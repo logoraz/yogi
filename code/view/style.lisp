@@ -1,0 +1,282 @@
+(defpackage :yogi/view/style
+  (:use :cl)
+  (:import-from :gtk
+                #:+style-provider-priority-application+
+                #:css-provider-load-from-string
+                #:make-css-provider
+                #:style-context-add-provider-for-display)
+  (:import-from :yogi/view/palette
+                #:nord-color)
+  (:export #:css-text
+           #:install-style)
+  (:documentation "The style of the window, on top of the icon and color
+theme the user has chosen for GTK."))
+
+(in-package :yogi/view/style)
+
+
+;;; Code:
+
+(defun css-text ()
+  "Return the style of the window, on top of the theme, as CSS. The
+accent of the theme is Nord blue, folder icons are Nord yellow, and
+marked rows are tinted Nord yellow. The selected row is the soft gray of
+a row under the pointer, in the basket as in the panes, and fainter in
+the pane the keys are not for. The panes and the shelf are set apart by
+thin, soft lines, as in a code editor; the selected row, or cell, of the
+one that has the focus has a Nord blue border, which shows where the
+keys are for. The address bar is a rounded pill whose border turns Nord
+blue when it has the focus. A thin line sets the header apart from them
+too, and another the echo area. The header has no frames: its buttons
+show a soft highlight under the pointer. No row shows a focus ring of
+its own, since the selected row is the one that counts. The circle
+behind the close icon turns red when the pointer is over it and a darker
+red when it is pressed, while the button around it stays clear."
+  (format nil "@define-color accent_bg_color ~A;
+@define-color accent_fg_color ~A;
+@define-color accent_color ~A;
+@define-color selected_bg_color ~A;
+@define-color selected_fg_color ~A;
+listview > row:selected {
+  background-color: alpha(currentColor, 0.07);
+}
+.folder-icon {
+  color: ~A;
+}
+.marked {
+  background-color: alpha(~A, 0.3);
+}
+windowcontrols button.close:hover,
+windowcontrols button.close:active {
+  background: transparent;
+}
+.crumb-current {
+  font-weight: bold;
+}
+windowcontrols button.close:hover > image {
+  background: ~A;
+  color: ~A;
+  border-radius: 100%;
+}
+windowcontrols button.close:active > image {
+  background: #a14f57;
+  color: ~A;
+  border-radius: 100%;
+}
+paned > separator {
+  min-width: 1px;
+  min-height: 1px;
+  background-image: none;
+  background-color: alpha(currentColor, 0.12);
+}
+listview > row {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  margin: 1px 4px;
+}
+gridview > child,
+.shelf row {
+  border: 1px solid transparent;
+}
+.pane.focused listview > row:selected,
+.pane.focused gridview > child:selected,
+.shelf.focused row:selected {
+  border-color: ~A;
+}
+.echo-area {
+  border-top: 1px solid alpha(currentColor, 0.12);
+  padding: 0 4px;
+  min-height: 24px;
+}
+.echo-segment {
+  font-size: 0.85em;
+  padding: 0 8px;
+}
+button.echo-segment {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 4px;
+  min-height: 20px;
+  min-width: 0;
+  padding: 0 8px;
+}
+button.echo-segment:hover {
+  background-color: alpha(currentColor, 0.1);
+}
+.yogi-header {
+  min-height: 0;
+  border-bottom: 1px solid alpha(currentColor, 0.12);
+}
+.pane.inactive listview > row:selected {
+  background-color: alpha(currentColor, 0.04);
+}
+.shelf list row:hover,
+.shelf list row:selected,
+.shelf list row:selected:hover {
+  background-color: alpha(currentColor, 0.07);
+}
+listview > row:focus,
+listview > row:focus-visible {
+  outline: none;
+}
+gridview > child {
+  border-radius: 8px;
+  margin: 2px;
+}
+gridview > child:selected {
+  background-color: alpha(currentColor, 0.07);
+}
+.pane.inactive gridview > child:selected {
+  background-color: alpha(currentColor, 0.04);
+}
+gridview > child:focus,
+gridview > child:focus-visible {
+  outline: none;
+}
+.rail {
+  border-right: 1px solid alpha(currentColor, 0.12);
+  padding: 0;
+}
+.rail button {
+  min-width: 42px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  border-left: 2px solid transparent;
+  box-shadow: none;
+  background: none;
+  opacity: 0.6;
+}
+.rail button:hover {
+  background: none;
+  opacity: 1;
+}
+.rail button.rail-active {
+  border-left-color: @accent_color;
+  opacity: 1;
+}
+.yogi-titlebar {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.yogi-titlebar button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  min-height: 24px;
+  min-width: 26px;
+  margin: 0;
+  padding: 0 4px;
+}
+.yogi-titlebar windowcontrols {
+  margin: 0;
+}
+.yogi-titlebar windowcontrols button {
+  min-height: 22px;
+  min-width: 22px;
+  margin: 0 1px;
+  padding: 0 4px;
+}
+.yogi-titlebar button:hover {
+  background-color: alpha(currentColor, 0.1);
+}
+.yogi-titlebar button:active {
+  background-color: alpha(currentColor, 0.18);
+}
+.yogi-titlebar popover button {
+  min-height: 0;
+  min-width: 0;
+  padding: 6px 12px;
+}
+.yogi-titlebar button:disabled {
+  opacity: 0.35;
+}
+.location-pill {
+  background-color: alpha(currentColor, 0.07);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  min-height: 25px;
+  padding: 0 2px 0 10px;
+}
+.location-pill.focused {
+  border-color: ~A;
+}
+.location-pill button {
+  min-height: 20px;
+  min-width: 0;
+  padding: 0 6px;
+}
+.location-pill entry {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 20px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.crumb-separator {
+  opacity: 0.45;
+}
+paned > separator {
+  transition: background-color 120ms ease 350ms,
+              box-shadow 120ms ease 350ms;
+}
+paned > separator:hover {
+  background-color: ~A;
+  box-shadow: 0 0 0 1px ~A;
+}
+scrollbar,
+scrollbar trough {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+scrollbar.overlay-indicator:hover trough {
+  background-color: alpha(currentColor, 0.05);
+}
+.location-pill button.history-button image {
+  opacity: 0.55;
+}
+.location-pill button.history-button:hover image,
+.location-pill button.history-active image {
+  opacity: 1;
+}
+.location-pill button.history-active {
+  background-color: alpha(currentColor, 0.15);
+}
+popover.history-panel > contents {
+  padding: 4px;
+}
+.history-list row:selected {
+  background-color: alpha(currentColor, 0.12);
+  border-radius: 6px;
+}
+scrollbar slider:active {
+  background-color: ~A;
+}"
+          (nord-color :nord10) (nord-color :nord6) (nord-color :nord9)
+          (nord-color :nord10) (nord-color :nord6)
+          (nord-color :nord13) (nord-color :nord13)
+          (nord-color :nord11) (nord-color :nord6) (nord-color :nord6)
+          (nord-color :nord10) (nord-color :nord10)
+          (nord-color :nord14) (nord-color :nord14)
+          (nord-color :nord14)))
+
+(defvar *style-installed-p* nil
+  "True once *CSS* has been added to the display.")
+
+(defun install-style ()
+  "Add *CSS* to the default display, once however many windows open."
+  (unless *style-installed-p*
+    (let ((provider (make-css-provider)))
+      (css-provider-load-from-string provider (css-text))
+      (style-context-add-provider-for-display
+       (gdk:display-default) provider
+       +style-provider-priority-application+)
+      (setf *style-installed-p* t))))

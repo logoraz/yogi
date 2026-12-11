@@ -1,0 +1,75 @@
+(defpackage :yogi/tests/view/style
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:view-suite)
+  (:import-from :yogi/view/palette
+                #:nord-color)
+  (:import-from :yogi/view/style
+                #:css-text)
+  (:documentation "Tests for YOGI/VIEW/STYLE, the parts that need no
+display."))
+
+(in-package :yogi/tests/view/style)
+
+(in-suite view-suite)
+
+
+;;; Code:
+
+(test css-text
+  "The accent is Nord blue, and the close button is Nord red."
+  (let ((css (css-text)))
+    (is (search (format nil "@define-color accent_bg_color ~A;"
+                        (nord-color :nord10))
+                css))
+    (is (search (format nil "background: ~A;" (nord-color :nord11)) css))
+    (is (not (search "~A" css)))))
+
+(test css-text-panes
+  "The panes are set apart by thin lines, and the selected row of the
+focused one has an accent border."
+  (let ((css (css-text)))
+    (is (search "paned > separator {" css))
+    (is (search ".shelf.focused row:selected {" css))
+    (is (search (format nil "  border-color: ~A;" (nord-color :nord10))
+                css))
+    (is (search ".pane.inactive listview > row:selected" css))
+    (is (search ".shelf list row:hover," css))
+    (is (search (format nil ".location-pill.focused {~%  border-color: ~A;"
+                        (nord-color :nord10))
+                css))))
+
+(test css-text-rows
+  "Folder icons are Nord yellow, and the selected row is soft gray."
+  (let ((css (css-text)))
+    (is (search (format nil ".folder-icon {~%  color: ~A;"
+                        (nord-color :nord13))
+                css))
+    (is (search "background-color: alpha(currentColor, 0.07);" css))))
+
+(test css-text-grid
+  "A selected cell of the grid is as gray as a selected row."
+  (let ((css (css-text)))
+    (is (search "gridview > child:selected {" css))
+    (is (search ".pane.inactive gridview > child:selected" css))))
+
+(test css-text-address-bar
+  "The address bar is a pill, and no row has a focus ring."
+  (let ((css (css-text)))
+    (is (search ".location-pill {" css))
+    (is (search ".crumb-separator {" css))
+    (is (search "listview > row:focus-visible {" css))))
+
+(test css-text-dividers-and-scrollbars
+  "A divider turns Nord green under the pointer, and scrollbars have no
+border."
+  (let ((css (css-text)))
+    (is (search "paned > separator:hover {" css))
+    (is (search (format nil "background-color: ~A;" (nord-color :nord14))
+                css))
+    (is (search "scrollbar trough {" css))
+    (is (search "scrollbar slider:active {" css))))

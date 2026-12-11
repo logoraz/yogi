@@ -1,0 +1,111 @@
+(defsystem "yogi"
+  :description "A configurable GTK4 File Manager in Common Lisp."
+  :author "Erik P Almaraz"
+  :license "MIT"
+  :version (:read-file-form "data/version.sexp" :at (0 1))
+  :depends-on ("sb-posix"
+               "sb-md5"
+               "bordeaux-threads"
+               "com.inuoe.jzon"
+               "cl-gtk4"
+               "cl-gdk4"
+               "cl-gtk4.adw")
+  :components
+  ((:module "base"
+    :pathname "code/base"
+    :components ((:file "paths")
+                 (:file "format")
+                 (:file "files"      :depends-on ("paths"))
+                 (:file "history"    :depends-on ("paths"))
+                 (:file "basket"     :depends-on ("paths" "operations"))
+                 (:file "operations" :depends-on ("paths"))
+                 (:file "browser"    :depends-on ("paths" "files" "history"))
+                 (:file "thumbnails" :depends-on ("paths" "files"))
+                 (:file "settings"   :depends-on ("paths"))
+                 (:file "keymap")
+                 (:file "fuzzy")))
+   (:module "view"
+    :pathname "code/view"
+    :depends-on ("base")
+    :components ((:file "palette")
+                 (:file "icons")
+                 (:file "style"         :depends-on ("palette"))
+                 (:file "browser-view")
+                 (:file "listing"       :depends-on ("browser-view"))
+                 (:file "echo"          :depends-on ("listing"))
+                 (:file "history-view"  :depends-on ("browser-view"
+                                                     "location"))
+                 (:file "location"      :depends-on ("browser-view"))
+                 (:file "basket-view"   :depends-on ("browser-view"
+                                                     "location"))
+                 (:file "minibuffer"    :depends-on ("browser-view"
+                                                     "location"))
+                 (:file "dired"         :depends-on ("listing" "minibuffer"))
+                 (:file "frame"         :depends-on ("location" "minibuffer"))
+                 (:file "context-menu"  :depends-on ("dired"))
+                 (:file "settings-menu" :depends-on ("context-menu"))
+                 (:file "rail"          :depends-on ("context-menu"))
+                 (:file "window"        :depends-on ("style" "icons"
+                                                     "history-view"
+                                                     "basket-view"
+                                                     "dired" "frame"
+                                                     "context-menu"
+                                                     "settings-menu"
+                                                     "rail"
+                                                     "echo"))))
+   (:module "interface"
+    :pathname "code"
+    :depends-on ("base" "view")
+    :components ((:file "yogi"))))
+  :in-order-to ((test-op (test-op "yogi/tests")))
+  :build-operation "program-op"
+  :build-pathname "out/yogi"
+  :entry-point "yogi:main"
+  :long-description "TBD...")
+
+
+;;; Subsystems
+
+(defsystem "yogi/tests"
+  :description "Unit Tests."
+  :depends-on ("yogi" "fiveam")
+  :components
+  ((:module "tests"
+    :components
+    ((:file "suite")
+     (:module "harness"
+      :depends-on ("suite")
+      :components ((:file "tree")
+                   (:file "env")))
+     (:module "base"
+      :depends-on ("suite" "harness")
+      :components ((:file "paths")
+                   (:file "format")
+                   (:file "files"      :depends-on ("paths"))
+                   (:file "history"    :depends-on ("paths"))
+                   (:file "basket"     :depends-on ("paths"))
+                   (:file "operations" :depends-on ("paths"))
+                   (:file "browser"    :depends-on ("paths" "files" 
+                                                    "history"))
+                   (:file "thumbnails" :depends-on ("paths" "files"))
+                   (:file "settings"   :depends-on ("paths"))
+                   (:file "keymap")
+                   (:file "fuzzy")))
+     (:module "view"
+      :depends-on ("suite" "harness")
+      :components ((:file "palette")
+                   (:file "icons")
+                   (:file "rail")
+                   (:file "style")
+                   (:file "listing")
+                   (:file "echo")
+                   (:file "history-view")
+                   (:file "dired")
+                   (:file "context-menu")
+                   (:file "location")))
+     (:file "yogi" :depends-on ("suite" "harness")))))
+  :perform (test-op (o c)
+                    (unwind-protect
+                         (symbol-call :fiveam :run!
+                                      (find-symbol "SUITE"
+                                              :yogi/tests/suite)))))

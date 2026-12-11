@@ -1,0 +1,18 @@
+# Packaged extension and archives
+*.zip
+
+# Common Lisp build artifacts
+*.fasl
+*.core
+
+# ocicl installs at any depth; only the pin file in root is tracked
+ocicl/
+ocicl.csv
+!/ocicl.csv
+
+# Editor and OS cruft
+*~
+.DS_Store
+
+# Notes
+docs/todo
