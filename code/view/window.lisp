@@ -147,6 +147,8 @@
                 #:watch-status)
   (:import-from :yogi/view/editor
                 #:connect-editor-keys)
+  (:import-from :yogi/view/shelf-view
+                #:connect-shelf-keys)
   (:import-from :yogi/view/project-view
                 #:make-project-page)
   (:import-from :yogi/view/rail
@@ -583,6 +585,7 @@ history."
     (connect-history-keys source window)
     (connect-basket-keys source window)
     (connect-editor-keys source window)
+    (connect-shelf-keys source window)
     (install-style)
     (show-browser view)
     (focus-entries view)

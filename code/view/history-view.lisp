@@ -209,7 +209,7 @@ follows the >, without the spaces around it."
   (string-trim " " (subseq text 1)))
 
 (defparameter *modal-keymaps*
-  '(:prompt :location-entry :basket :history :editor :search
+  '(:prompt :location-entry :basket :shelf-list :history :editor :search
     :search-list)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the

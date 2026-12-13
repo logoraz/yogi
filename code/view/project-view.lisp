@@ -71,6 +71,7 @@
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-focusers
+                #:frame-lists
                 #:set-zone
                 #:frame-shelf
                 #:frame-toggle
@@ -232,6 +233,7 @@ again."
     (box-append page scroller)
     (stack-add-named stack (make-empty-page frame) "empty")
     (stack-add-named stack page "tree")
+    (push (cons "project" list-box) (frame-lists frame))
     (push (cons "project"
                 (lambda ()
                   (let ((row (and *project-root*

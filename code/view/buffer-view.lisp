@@ -81,6 +81,7 @@
                 #:*pane-selected-functions*
                 #:frame-active
                 #:frame-focusers
+                #:frame-lists
                 #:frame-shelf
                 #:set-zone
                 #:frame-views
@@ -501,6 +502,7 @@ one shows it."
                (let ((index (list-box-row-index row)))
                  (when (< -1 index (length shown))
                    (go-to-buffer frame (aref shown index))))))
+    (push (cons "buffers" list-box) (frame-lists frame))
     (push (cons "buffers"
                 (lambda ()
                   (let ((row (or (list-box-selected-row list-box)

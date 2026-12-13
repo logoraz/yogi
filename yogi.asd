@@ -56,6 +56,7 @@
                                                      "minibuffer"
                                                      "search-view"
                                                      "welcome-view"))
+                 (:file "shelf-view"    :depends-on ("frame"))
                  (:file "editor"        :depends-on ("buffer-view"))
                  (:file "lisp-mode"     :depends-on ("buffer-view"))
                  (:file "project-view"  :depends-on ("buffer-view"))
@@ -72,6 +73,7 @@
                                                      "buffer-view"
                                                      "project-view"
                                                      "editor"
+                                                     "shelf-view"
                                                      "lisp-mode"
                                                      "config"
                                                      "rail"

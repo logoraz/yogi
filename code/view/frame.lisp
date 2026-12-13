@@ -78,6 +78,8 @@
            #:frame-active
            #:frame-shelf
            #:frame-focusers
+           #:frame-lists
+           #:pane-selected
            #:frame-prefix
            #:frame-echo
            #:frame-reset
@@ -128,8 +130,11 @@ RESET is a function with no arguments that puts the layout of the window
 back to its default, or NIL. TOGGLE is one that shows the sidebar, or
 hides it, or NIL. FOCUSERS are the pages of the sidebar that can take
 the focus, as a list of the name of the page and a function with no
-arguments that gives it, which returns true if it did."
+arguments that gives it, which returns true if it did. LISTS are the
+lists of the pages of the sidebar that are not the places, as a list of
+the name of the page and the list."
   (focusers '())
+  (lists '())
   (maker nil :read-only t)
   (holder nil :read-only t)
   (header nil :read-only t)

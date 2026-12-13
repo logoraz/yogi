@@ -12,8 +12,11 @@
                 #:make-search-buffer
                 #:make-text-buffer
                 #:the-welcome-buffer)
+  (:import-from :yogi/base/keymap
+                #:lookup-key)
   (:import-from :yogi/view/buffer-view
                 #:buffer-group)
+  (:import-from :yogi/view/shelf-view)
   (:documentation "Tests for the groups of the rail, in
 YOGI/VIEW/BUFFER-VIEW."))
 
@@ -37,3 +40,13 @@ directory, so it is Favorites."
   (is (string= "project" (buffer-group (the-welcome-buffer))))
   (is (string= "search"
                (buffer-group (make-search-buffer "/tmp")))))
+
+(test shelf-lists-have-emacs-keys
+  "n and C-n go down a list of the sidebar, p and C-p go up, and Escape
+and C-g leave it."
+  (loop :for (keys command) :in '(("n" :shelf-next) ("C-n" :shelf-next)
+                                  ("p" :shelf-previous)
+                                  ("C-p" :shelf-previous)
+                                  ("Escape" :shelf-leave)
+                                  ("C-g" :shelf-leave))
+        :do (is (eq command (lookup-key :shelf-list (list keys))))))
