@@ -91,11 +91,12 @@ heading, over TEXT."
     (box-append page caption)
     page))
 
-(defun make-sidebar-stack (favorites &optional buffers project)
+(defun make-sidebar-stack (favorites &optional buffers project search)
   "Return the stack of the views of the sidebar, with FAVORITES, a widget,
 as the page of Favorites, BUFFERS, a widget, if there is one, as the page
-of Buffers, PROJECT, likewise, as that of Project, and a page that says
-what it will hold for each of the others. It shows Favorites."
+of Buffers, PROJECT and SEARCH, likewise, as those of Project and Search,
+and a page that says what it will hold for each of the others. It shows
+Favorites."
   (let ((stack (make-stack)))
     (dolist (view *views*)
       (destructuring-bind (name icon title text) view
@@ -106,6 +107,8 @@ what it will hold for each of the others. It shows Favorites."
                                 buffers)
                                ((and project (string= name "project"))
                                 project)
+                               ((and search (string= name "search"))
+                                search)
                                (t (make-placeholder-page title text)))
                          name)))
     (setf (stack-visible-child-name stack) "favorites")

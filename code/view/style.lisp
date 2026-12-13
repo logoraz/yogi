@@ -270,6 +270,68 @@ scrollbar slider:active {
   padding: 2px 0;
   border-radius: 0;
 }
+.search-toggle {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  margin: 1px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+.search-toggle:checked {
+  background-color: alpha(@accent_bg_color, 0.35);
+  border-color: @accent_bg_color;
+}
+.search-field {
+  background-color: alpha(currentColor, 0.06);
+  border: 1px solid alpha(currentColor, 0.15);
+  border-radius: 4px;
+  padding: 1px 2px;
+}
+.search-field:focus-within {
+  border-color: @accent_bg_color;
+}
+.search-field entry.search-bare,
+.search-field entry.search-bare:focus-within {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 22px;
+  padding: 0 4px;
+}
+.search-arrow {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+}
+.search-action-bar,
+.search-action {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+  border-radius: 3px;
+}
+.search-action {
+  opacity: 0;
+}
+.search-results row:hover .search-action,
+.search-results row:selected .search-action {
+  opacity: 1;
+}
+.search-results row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.search-badge {
+  background-color: alpha(currentColor, 0.2);
+  border-radius: 9px;
+  padding: 0 6px;
+  font-size: 0.8em;
+}
 .section-header label {
   font-size: 0.8em;
   font-weight: bold;

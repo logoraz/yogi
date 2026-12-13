@@ -56,7 +56,10 @@
                 #:show-home)
   (:import-from :yogi/view/location
                 #:connect-keys)
-  (:export #:make-search-page)
+  (:export #:make-search-page
+           #:escape-markup
+           #:hit-markup
+           #:open-hit)
   (:documentation "The page of a pane that shows a search for files: a
 line to type what to look for in, and under it what was found, which
 grows while the search goes on in the background, the best match first.

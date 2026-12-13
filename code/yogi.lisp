@@ -1,5 +1,6 @@
 (defpackage :yogi
   (:use :cl)
+  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:connect
                 #:make-application
@@ -65,6 +66,36 @@ run most first.")
 (defparameter *application-id* "org.logoraz.yogi"
   "The id the application is known by on the session bus.")
 
+(defvar *pending* '()
+  "The functions that jobs have handed over to run on the main thread,
+the last one first.")
+
+(defvar *pending-lock* (bt2:make-lock :name "yogi pending")
+  "Held while *PENDING* is read or changed.")
+
+(defun post-to-main (thunk)
+  "Hand THUNK to the main thread. It is only queued here, and no GLib or
+GObject call is made, as those keep tables that are not safe to change
+from two threads at once, and a job runs on a thread of its own."
+  (bt2:with-lock-held (*pending-lock*)
+    (push thunk *pending*))
+  nil)
+
+(defun run-pending ()
+  "Run, on the main thread, the functions that jobs handed over, in the
+order they came. Return true, so that the timer that calls this goes
+on."
+  (let ((thunks (bt2:with-lock-held (*pending-lock*)
+                  (prog1 (nreverse *pending*)
+                    (setf *pending* '())))))
+    (dolist (thunk thunks)
+      (funcall thunk)))
+  t)
+
+(defparameter *pending-interval* 20
+  "The milliseconds between two times the main thread looks for what
+jobs have handed over.")
+
 (defun start-location (args)
   "Return the directory to open first: the first of ARGS, if there is
 one, else the home directory."
@@ -93,9 +124,10 @@ not a backtrace, when that directory cannot be read."
     (restore-command-usage (setting :command-usage))
     (multiple-value-bind (loaded problems) (load-config)
       (setf summary (and problems (config-summary loaded problems))))
-    (setf *dispatcher* (lambda (thunk) (glib:idle-add thunk)))
+    (setf *dispatcher* #'post-to-main)
     (connect app "activate"
              (lambda (app)
+               (glib:timeout-add *pending-interval* #'run-pending)
                (multiple-value-bind (window shown)
                    (make-browser-window app browser :baskets baskets)
                  (setf frame shown)

@@ -20,3 +20,14 @@
   (is (string= "/tmp" (yogi::start-location '("/tmp"))))
   (is (string= (yogi/base/paths:home-directory)
                (yogi::start-location '()))))
+
+(test jobs-hand-over-in-order
+  "What jobs hand over is queued, and run in the order it came."
+  (let ((seen '()))
+    (setf yogi::*pending* '())
+    (yogi::post-to-main (lambda () (push 1 seen)))
+    (yogi::post-to-main (lambda () (push 2 seen)))
+    (is (null seen))
+    (is (eq t (yogi::run-pending)))
+    (is (equal '(2 1) seen))
+    (is (null yogi::*pending*))))

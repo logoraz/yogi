@@ -26,10 +26,13 @@
                  (:file "lisp")
                  (:file "fuzzy")
                  (:file "jobs")
+                 (:file "regex")
                  (:file "search"     :depends-on ("files" "fuzzy"))
                  (:file "project"    :depends-on ("paths" "files"))
                  (:file "buffer"     :depends-on ("browser" "jobs"
-                                                  "search"))))
+                                                  "search"))
+                 (:file "grep"       :depends-on ("files" "regex"
+                                                  "buffer"))))
    (:module "view"
     :pathname "code/view"
     :depends-on ("base")
@@ -61,6 +64,10 @@
                  (:file "editor"        :depends-on ("buffer-view"))
                  (:file "lisp-mode"     :depends-on ("buffer-view"))
                  (:file "project-view"  :depends-on ("buffer-view" "icons"))
+                 (:file "search-panel"  :depends-on ("buffer-view"
+                                                     "project-view"
+                                                     "search-view"
+                                                     "icons"))
                  (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))
@@ -73,6 +80,7 @@
                                                      "settings-menu"
                                                      "buffer-view"
                                                      "project-view"
+                                                     "search-panel"
                                                      "editor"
                                                      "shelf-view"
                                                      "lisp-mode"
@@ -119,10 +127,13 @@
                    (:file "lisp")
                    (:file "fuzzy")
                    (:file "jobs")
+                   (:file "regex")
                    (:file "search"     :depends-on ("paths" "files"))
                    (:file "project"    :depends-on ("paths" "files"))
                    (:file "buffer"     :depends-on ("paths" "browser"
-                                                    "jobs" "search"))))
+                                                    "jobs" "search"))
+                   (:file "grep"       :depends-on ("paths" "files"
+                                                    "regex"))))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "palette")
@@ -138,7 +149,8 @@
                    (:file "history-view")
                    (:file "dired")
                    (:file "context-menu")
-                   (:file "location")))
+                   (:file "location")
+                   (:file "search-panel")))
      (:file "yogi" :depends-on ("suite" "harness")))))
   :perform (test-op (o c)
                     (unwind-protect

@@ -58,6 +58,21 @@ which a file has."))
          "<path d='M5.6 3.4L10.2 8l-4.6 4.6-.9-.9L8.4 8 4.7 4.3z'/>")
    (cons "yogi-chevron-down-symbolic"
          "<path d='M3.4 5.6L8 10.2l4.6-4.6-.9-.9L8 8.4 4.3 4.7z'/>")
+   (cons "yogi-replace-symbolic"
+         (concatenate
+          'string
+          "<path d='M2 3.5h8v-2l4 3-4 3v-2H2z'/>"
+          "<path d='M14 9.5H6v-2l-4 3 4 3v-2h8z'/>"))
+   (cons "yogi-clear-symbolic"
+         (concatenate
+          'string
+          "<path d='M3.5 2.6L8 7.1l4.5-4.5.9.9L8.9 8l4.5 4.5-.9.9L8 "
+          "8.9l-4.5 4.5-.9-.9L7.1 8 2.6 3.5z'/>"))
+   (cons "yogi-collapse-symbolic"
+         (concatenate
+          'string
+          "<path d='M3.4 7.4L8 2.8l4.6 4.6-.9.9L8 4.6 4.3 8.3z'/>"
+          "<path d='M3.4 13.4L8 8.8l4.6 4.6-.9.9L8 10.6l-3.7 3.7z'/>"))
    (cons "yogi-file-symbolic"
          (concatenate
           'string

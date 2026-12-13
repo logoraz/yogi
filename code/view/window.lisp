@@ -151,6 +151,8 @@
                 #:connect-shelf-keys)
   (:import-from :yogi/view/project-view
                 #:make-project-page)
+  (:import-from :yogi/view/search-panel
+                #:make-search-panel)
   (:import-from :yogi/view/rail
                 #:make-logo
                 #:make-rail
@@ -177,7 +179,7 @@ setting."))
   :type 'boolean
   :documentation "True when the sidebar is shown.")
 
-(define-setting :sidebar-width 170
+(define-setting :sidebar-width 220
   :type '(integer 100 1000)
   :documentation "The width, in pixels, of the sidebar when it is shown.")
 
@@ -343,7 +345,8 @@ mouse is put in them."
                          (make-basket-sidebar
                           (lambda () (frame-active frame)))
                          (make-buffers-page frame)
-                         (make-project-page frame))))
+                         (make-project-page frame)
+                         (make-search-panel frame))))
           (widget-add-css-class sidebar "shelf")
           (setf (frame-shelf frame) sidebar)
           (connect-zone-click sidebar (lambda () (set-zone frame :shelf)))
