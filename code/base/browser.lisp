@@ -34,6 +34,7 @@
            #:go-forward
            #:go-to-place
            #:refresh
+           #:call-with-listing
            #:toggle-hidden
            #:can-go-up-p
            #:can-go-back-p
@@ -86,13 +87,37 @@ leave HISTORY as it was."
                                    location)
                    :show-hidden-p show-hidden-p)))
 
+(defvar *listing* nil
+  "A listing made ahead of time, as a list of the directory, whether it
+shows hidden entries, and the entries, or NIL. See CALL-WITH-LISTING.")
+
+(defun call-with-listing (location show-hidden entries function)
+  "Call FUNCTION, with the listing ENTRIES of the directory LOCATION,
+made with SHOW-HIDDEN, at hand for the first browser that goes there.
+Listing a directory can take long, so a window lists it on a thread and
+then lets the browser move, which does not have to wait for the disk. A
+move to some other place lists it as it always did. Return what FUNCTION
+returns."
+  (let ((*listing* (list location (and show-hidden t) entries)))
+    (funcall function)))
+
+(defun listing-of (location show-hidden)
+  "Return the entries of the directory LOCATION: those that were listed
+ahead of time for it with the same SHOW-HIDDEN, or else a listing made
+now. Signal UNREADABLE-DIRECTORY when it cannot be read."
+  (if (and *listing*
+           (string= location (first *listing*))
+           (eq (and show-hidden t) (second *listing*)))
+      (third *listing*)
+      (list-directory location :show-hidden show-hidden)))
+
 (defun load-location (browser location
                       &key (show-hidden (browser-show-hidden-p browser)))
   "Make LOCATION the place of BROWSER, listed with SHOW-HIDDEN. The marks
 are dropped when LOCATION is another place than before, and when it is
 the same, kept for the entries still listed. Nothing changes when
 LOCATION cannot be read."
-  (let ((entries (list-directory location :show-hidden show-hidden))
+  (let ((entries (listing-of location show-hidden))
         (same (string= location (browser-location browser))))
     (setf (browser-marks browser)
           (and same

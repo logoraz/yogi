@@ -15,6 +15,8 @@
                 #:load-history
                 #:prune-history
                 #:save-history)
+  (:import-from :yogi/base/jobs
+                #:*dispatcher*)
   (:import-from :yogi/base/settings
                 #:define-setting
                 #:load-state
@@ -65,6 +67,7 @@ not a backtrace, when that directory cannot be read."
                                :flags gio:+application-flags-flags-none+))
         (frame nil))
     (load-state)
+    (setf *dispatcher* (lambda (thunk) (glib:idle-add thunk)))
     (connect app "activate"
              (lambda (app)
                (multiple-value-bind (window shown)

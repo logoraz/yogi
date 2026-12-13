@@ -66,6 +66,7 @@
                 #:setting)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:toggle-hidden-listing
                 #:browser-view
                 #:browser-view-active-p
                 #:browser-view-back-button
@@ -438,7 +439,7 @@ window has no sidebar."
                      "Hide hidden files"
                      "Show hidden files")
                  (lambda ()
-                   (act view (lambda () (toggle-hidden browser))))))
+                   (toggle-hidden-listing view))))
      (when toggle
        (list (cons (if (setting :sidebar-visible)
                        "Hide sidebar"

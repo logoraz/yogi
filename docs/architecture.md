@@ -35,6 +35,9 @@ Every file is its own package, named `yogi/base/<file>` or
 | settings      | every setting, state or config               |
 | keymap        | keys, commands and named keymaps             |
 | fuzzy         | fuzzy matching and scoring                   |
+| jobs          | background work, results handed to one thread|
+| search        | file search by name, near directories first  |
+| buffer        | what a pane shows, and the work it has going |
 
 ## View
 
@@ -51,6 +54,8 @@ Every file is its own package, named `yogi/base/<file>` or
 | basket-view   | the favorites sidebar                             |
 | rail          | the view buttons beside the sidebar               |
 | echo          | the status line along the bottom                  |
+| buffer-view   | text and messages in a pane, the Buffers list     |
+| search-view   | the page of a file search: entry and hits         |
 | minibuffer    | questions asked in the status line                |
 | context-menu  | the right click menu                              |
 | settings-menu | the three dot menu                                |
@@ -70,15 +75,24 @@ a setting.
 A frame holds one pane or two. Each pane has its own browser, history
 and marks. One pane is active; keys, sidebar and header act on it.
 
-## Buffers (plan)
+## Buffers
 
-Today every pane is a directory listing. The plan is that a pane shows
-a buffer, and a buffer has a kind:
+A pane shows a buffer, and a buffer has a kind:
 
-- directory: the listing that exists now
+- directory: the listing
 - messages: a log of what yogi reported
-- text: a small editor, later
+- text: a file, edited in a GtkSourceView
+- search: what a search for files found
 
 The Buffers view in the rail lists the open buffers and replaces the
-tabs that were planned for the top of the window. The Search view will
-reuse the fuzzy matcher.
+tabs that were planned for the top of the window.
+
+## Background work
+
+A buffer can have a job: work on a thread of its own, such as listing a
+directory or searching. A buffer has one job at a time; starting another
+cancels the one before. What a job finds is handed to the main thread
+through one dispatcher, so a buffer is only touched from that thread, and
+a cancelled job hands over nothing more. Directories are listed this way
+too: the window lists on a thread, then lets the browser move with the
+listing at hand.

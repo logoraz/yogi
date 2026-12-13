@@ -464,3 +464,11 @@ the popup that shows it.")
 (define-keymap :basket
   "Keys while the sidebar has the focus. The context is the view of the
 active pane.")
+
+(define-keymap :search
+  "Keys in the line a search for files is typed in. The context is the
+view of the pane.")
+
+(define-keymap :search-list
+  "Keys in the list of what a search found. The context is the view of
+the pane.")

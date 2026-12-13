@@ -13,6 +13,7 @@
   (:import-from :yogi/base/files
                 #:entry
                 #:entry-name
+                #:make-entry
                 #:unreadable-directory)
   (:import-from :yogi/base/history
                 #:history-current
@@ -28,6 +29,7 @@
                 #:go-back
                 #:browser-history
                 #:browser-marks
+                #:call-with-listing
                 #:entry-marked-p
                 #:go-forward
                 #:go-to-place
@@ -301,3 +303,29 @@ program.")
       (open-entry browser dir)
       (is (equal '("top.txt") *opened*))
       (is (string= (tree-path root "one") (browser-location browser))))))
+
+(test listing-made-ahead-is-used
+  "A listing made ahead of time is what the browser takes, once it goes
+to that place, and another place is listed as always."
+  (with-temp-tree (root *spec*)
+    (let ((browser (make-browser :location root))
+          (fake (list (make-entry :name "made-up"
+                                  :path (tree-path root "one" "made-up")))))
+      (call-with-listing (tree-path root "one") nil fake
+                         (lambda () (navigate browser (tree-path root "one"))))
+      (is (equal '("made-up") (names browser)))
+      (call-with-listing (tree-path root "one") nil fake
+                         (lambda () (navigate browser (tree-path root "two"))))
+      (is (equal '("deep") (names browser))))))
+
+(test listing-made-ahead-must-agree-on-hidden
+  "A listing made without the hidden entries is not used to show them."
+  (with-temp-tree (root *spec*)
+    (let ((browser (make-browser :location root))
+          (fake (list (make-entry :name "made-up"
+                                  :path (tree-path root "one" "made-up")))))
+      (call-with-listing (tree-path root "one") nil fake
+                         (lambda ()
+                           (navigate browser (tree-path root "one"))
+                           (toggle-hidden browser)))
+      (is (equal '(".dot" "a.txt") (names browser))))))

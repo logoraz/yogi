@@ -15,11 +15,14 @@
                 #:buffer-kind
                 #:buffer-label
                 #:buffer-name
+                #:buffer-busy-p
+                #:buffer-status
                 #:find-buffer
                 #:find-text-buffer
                 #:log-message
                 #:make-directory-buffer
                 #:make-messages-buffer
+                #:make-search-buffer
                 #:make-special-buffer
                 #:make-text-buffer
                 #:notify-buffers
@@ -27,6 +30,10 @@
                 #:not-text-file
                 #:read-text-file
                 #:register-buffer
+                #:run-buffer-job
+                #:search-buffer-hits
+                #:search-buffer-query
+                #:start-search
                 #:text-buffer-modified-p
                 #:text-buffer-path
                 #:the-messages-buffer
@@ -34,6 +41,11 @@
                 #:watch-buffers
                 #:watch-messages
                 #:write-text-file)
+  (:import-from :yogi/base/jobs
+                #:job-cancelled-p
+                #:job-wait)
+  (:import-from :yogi/base/search
+                #:hit-name)
   (:documentation "Tests for YOGI/BASE/BUFFER."))
 
 (in-package :yogi/tests/base/buffer)
@@ -137,3 +149,66 @@ buffers are said to have changed."
       (is (= 2 count))
       (unregister-buffer buffer)
       (is (= 3 count)))))
+
+(test a-buffer-has-no-work-at-first
+  "A buffer is idle until work is started for it."
+  (let ((buffer (make-text-buffer "/tmp/a.lisp")))
+    (is (eq :idle (buffer-status buffer)))
+    (is (not (buffer-busy-p buffer)))))
+
+(test starting-work-cancels-the-work-before
+  "A buffer has one job at a time: starting another cancels the one
+that was going on, and tells the buffers when it is over."
+  (let ((told 0)
+        (buffer (make-text-buffer "/tmp/a.lisp"))
+        (done '())
+        (old yogi/base/buffer::*buffer-watchers*))
+    (unwind-protect
+         (progn
+           (setf yogi/base/buffer::*buffer-watchers*
+                 (list (lambda () (incf told))))
+           (let ((first (run-buffer-job
+                         buffer
+                         (lambda (job)
+                           (loop :until (job-cancelled-p job)
+                                 :do (sleep 0.001))
+                           :first)
+                         :on-done (lambda (value) (push value done)))))
+             (is (buffer-busy-p buffer))
+             (let ((second (run-buffer-job
+                            buffer
+                            (lambda (job) (declare (ignore job)) :second)
+                            :on-done (lambda (value)
+                                       (push value done)))))
+               (job-wait first)
+               (job-wait second)
+               (is (job-cancelled-p first))
+               (is (equal '(:second) done))
+               (is (eq :done (buffer-status buffer)))
+               (is (= 1 told)))))
+      (setf yogi/base/buffer::*buffer-watchers* old))))
+
+(test search-buffer-collects-hits
+  "A search fills the buffer with what it found, the best first."
+  (with-temp-tree (root '("alpha.txt" "beta.txt" ("sub" . ("alpha2.txt"))))
+    (let ((buffer (make-search-buffer root)))
+      (job-wait (start-search buffer "alpha"))
+      (is (equal '("alpha.txt" "sub/alpha2.txt")
+                 (mapcar #'hit-name (search-buffer-hits buffer))))
+      (is (string= "alpha" (search-buffer-query buffer)))
+      (is (eq :done (buffer-status buffer))))))
+
+(test a-new-search-drops-the-old-hits
+  "Starting a search again begins from nothing."
+  (with-temp-tree (root '("alpha.txt" "beta.txt"))
+    (let ((buffer (make-search-buffer root)))
+      (job-wait (start-search buffer "alpha"))
+      (job-wait (start-search buffer "beta"))
+      (is (equal '("beta.txt")
+                 (mapcar #'hit-name (search-buffer-hits buffer)))))))
+
+(test search-buffer-label-names-root-and-query
+  "The label of a search says where, and for what."
+  (let ((buffer (make-search-buffer "/tmp")))
+    (is (eq :search (buffer-kind buffer)))
+    (is (string= "/tmp" (buffer-label buffer)))))

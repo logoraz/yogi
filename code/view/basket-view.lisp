@@ -69,6 +69,7 @@
                 #:connect-keys)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-load
                 #:browser-view-basket-list
                 #:browser-view-basket-rows
                 #:browser-view-baskets
@@ -268,7 +269,8 @@ the view SOURCE stands for then."
                       (entry (aref (browser-view-basket-rows view)
                                    (list-box-row-index row))))
                  (when (cdr entry)
-                   (act view (lambda ()
+                   (act-load view (item-path (cdr entry))
+                             (lambda ()
                                (navigate (browser-view-browser view)
                                          (item-path (cdr entry)))))))))
     scroller))
@@ -351,7 +353,8 @@ pane."
                      (aref (browser-view-basket-rows view)
                            (list-box-row-index selected)))))
     (if (cdr entry)
-        (progn (act view (lambda ()
+        (progn (act-load view (item-path (cdr entry))
+                         (lambda ()
                            (navigate (browser-view-browser view)
                                      (item-path (cdr entry)))))
                (focus-entries view)

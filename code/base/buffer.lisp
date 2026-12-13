@@ -3,6 +3,16 @@
   (:local-nicknames (:psx :sb-posix))
   (:import-from :yogi/base/browser
                 #:browser-location)
+  (:import-from :yogi/base/jobs
+                #:job-cancel
+                #:job-cancelled-p
+                #:job-post
+                #:job-running-p
+                #:job-status
+                #:start-job)
+  (:import-from :yogi/base/search
+                #:merge-hits
+                #:search-files)
   (:export #:buffer
            #:buffer-name
            #:buffer-kind
@@ -22,6 +32,21 @@
            #:watch-messages
            #:special-buffer
            #:make-special-buffer
+           #:search-buffer
+           #:make-search-buffer
+           #:search-buffer-root
+           #:search-buffer-query
+           #:search-buffer-hits
+           #:search-buffer-looked
+           #:search-buffer-hit-limit
+           #:search-buffer-show-hidden-p
+           #:start-search
+           #:watch-search
+           #:buffer-job
+           #:buffer-status
+           #:buffer-busy-p
+           #:run-buffer-job
+           #:cancel-buffer-job
            #:*buffers*
            #:watch-buffers
            #:notify-buffers
@@ -39,8 +64,14 @@ A buffer has a name and a kind. A DIRECTORY-BUFFER holds a browser, the
 listing that yogi began with. A TEXT-BUFFER stands for a file that is
 edited, and a MESSAGES-BUFFER keeps what yogi has said. A SPECIAL-BUFFER
 is one that no pane shows, such as the places of the sidebar, which is
-used as the minibuffer is in Emacs. A buffer can be shown in any number
+used as the minibuffer is in Emacs. A SEARCH-BUFFER holds what a search
+for files found. A buffer can be shown in any number
 of panes; the open ones are in *BUFFERS*, in the order they were opened.
+
+A buffer may have work going on in the background, a JOB (see
+YOGI/BASE/JOBS), such as a search. Starting another cancels the one that
+was running. What the work finds is put in the buffer on the main thread,
+so a buffer is never touched from two threads at once.
 
 Text is read and written as UTF-8. A file that is not text is not read,
 so that saving cannot spoil it."))
@@ -52,8 +83,47 @@ so that saving cannot spoil it."))
 
 (defclass buffer ()
   ((name :initarg :name :accessor buffer-name :type string
-         :documentation "The name the buffer goes by, which is unique."))
+         :documentation "The name the buffer goes by, which is unique.")
+   (job :initform nil :accessor buffer-job
+        :documentation "The work going on in the background for the
+buffer, or the last that did, or NIL."))
   (:documentation "What a pane shows."))
+
+(defun buffer-status (buffer)
+  "Return what the work of BUFFER is up to: :IDLE when it has had none,
+else :RUNNING, :DONE, :FAILED or :CANCELLED."
+  (if (buffer-job buffer)
+      (job-status (buffer-job buffer))
+      :idle))
+
+(defun buffer-busy-p (buffer)
+  "True while work is going on in the background for BUFFER."
+  (and (buffer-job buffer) (job-running-p (buffer-job buffer)) t))
+
+(defun cancel-buffer-job (buffer)
+  "Stop the work going on for BUFFER, if there is some. Return BUFFER."
+  (when (buffer-job buffer)
+    (job-cancel (buffer-job buffer)))
+  buffer)
+
+(defun run-buffer-job (buffer work &key (name "job") on-result on-done
+                                     on-error)
+  "Run WORK in the background for BUFFER, as START-JOB does, after
+cancelling what was going on. The functions are called on the main
+thread, and the buffers are told when the work is over, since what a
+list of them shows may change. Return the job."
+  (cancel-buffer-job buffer)
+  (setf (buffer-job buffer)
+        (start-job work
+                   :name name
+                   :on-result on-result
+                   :on-done (lambda (value)
+                              (when on-done (funcall on-done value))
+                              (notify-buffers))
+                   :on-error (lambda (condition)
+                               (when on-error
+                                 (funcall on-error condition))
+                               (notify-buffers)))))
 
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
@@ -109,6 +179,83 @@ sidebar are."))
 
 (defmethod buffer-kind ((buffer special-buffer))
   :special)
+
+(defparameter *hit-limit* 500
+  "How many of the best hits a search buffer keeps.")
+
+(defclass search-buffer (buffer)
+  ((root :initarg :root :accessor search-buffer-root
+         :documentation "The directory the search looks through.")
+   (query :initform "" :accessor search-buffer-query
+          :documentation "What is looked for.")
+   (hits :initform '() :accessor search-buffer-hits
+         :documentation "What was found so far, the best first.")
+   (looked :initform 0 :accessor search-buffer-looked
+           :documentation "How many entries have been looked at.")
+   (show-hidden-p :initarg :show-hidden-p :initform nil
+                  :accessor search-buffer-show-hidden-p
+                  :documentation "True when hidden entries are looked
+at as well.")
+   (hit-limit :initarg :hit-limit :initform *hit-limit*
+              :reader search-buffer-hit-limit
+              :documentation "How many hits are kept.")
+   (watchers :initform '() :accessor search-watchers))
+  (:documentation "What a search for files found, which grows while the
+search goes on, in the background."))
+
+(defmethod buffer-kind ((buffer search-buffer))
+  :search)
+
+(defmethod buffer-label ((buffer search-buffer))
+  (format nil "~A~:[~;: ~:*~A~]" (search-buffer-root buffer)
+          (let ((query (search-buffer-query buffer)))
+            (and (plusp (length query)) query))))
+
+(defun watch-search (buffer function)
+  "Have FUNCTION, with no arguments, called whenever the hits of the
+search BUFFER, or what is looked for, change."
+  (push function (search-watchers buffer)))
+
+(defun notify-search (buffer)
+  "Tell those who watch the search BUFFER that it changed."
+  (dolist (watcher (reverse (search-watchers buffer)))
+    (funcall watcher)))
+
+(defun make-search-buffer (root &key (name "*search*") show-hidden-p)
+  "Return a search buffer called NAME that looks through ROOT."
+  (make-instance 'search-buffer :name name :root root
+                                :show-hidden-p show-hidden-p))
+
+(defun start-search (buffer query)
+  "Look for QUERY in the background, for the search BUFFER, which drops
+what it had found, and what it found for a query before. The hits come
+in as the search goes on. Return the job."
+  (setf (search-buffer-query buffer) query
+        (search-buffer-hits buffer) '()
+        (search-buffer-looked buffer) 0)
+  (notify-search buffer)
+  (let ((root (search-buffer-root buffer))
+        (show-hidden (search-buffer-show-hidden-p buffer))
+        (limit (search-buffer-hit-limit buffer)))
+    (run-buffer-job
+     buffer
+     (lambda (job)
+       (search-files root query
+                     :show-hidden show-hidden
+                     :cancelled-p (lambda () (job-cancelled-p job))
+                     :on-batch (lambda (hits) (job-post job hits))))
+     :name "search"
+     :on-result (lambda (hits)
+                  (setf (search-buffer-hits buffer)
+                        (merge-hits (search-buffer-hits buffer) hits
+                                    limit))
+                  (notify-search buffer))
+     :on-done (lambda (looked)
+                (setf (search-buffer-looked buffer) looked)
+                (notify-search buffer))
+     :on-error (lambda (condition)
+                 (declare (ignore condition))
+                 (notify-search buffer)))))
 
 (defmethod print-object ((buffer buffer) stream)
   (print-unreadable-object (buffer stream :type t)

@@ -68,6 +68,7 @@
                 #:open-entry)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-open
                 #:browser-view-browser
                 #:browser-view-bound
                 #:browser-view-by-name
@@ -437,12 +438,9 @@ VIEW, which is a double click or the enter key, open the entry."
   (connect widget "activate"
            (lambda (widget position)
              (declare (ignore widget))
-             (let ((entries (browser-view-entries view))
-                   (browser (browser-view-browser view)))
+             (let ((entries (browser-view-entries view)))
                (when (< position (length entries))
-                 (act view (lambda ()
-                             (open-entry browser
-                                         (aref entries position)))))))))
+                 (act-open view (aref entries position)))))))
 
 (defun make-entry-list (view)
   "Return the list widget of VIEW. A row is made once, filled with its

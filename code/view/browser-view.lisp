@@ -3,8 +3,23 @@
   (:import-from :gtk
                 #:label-text
                 #:widget-grab-focus)
+  (:import-from :yogi/base/browser
+                #:browser-location
+                #:browser-show-hidden-p
+                #:call-with-listing
+                #:open-entry
+                #:toggle-hidden)
   (:import-from :yogi/base/buffer
-                #:buffer-kind)
+                #:buffer-busy-p
+                #:buffer-job
+                #:buffer-kind
+                #:run-buffer-job)
+  (:import-from :yogi/base/files
+                #:entry-directory-p
+                #:entry-path
+                #:list-directory)
+  (:import-from :yogi/base/paths
+                #:normalize-path)
   (:import-from :yogi/base/settings
                 #:define-setting)
   (:export #:browser-view
@@ -55,7 +70,10 @@
            #:show-home
            #:show-status
            #:show-context-menu
-           #:act)
+           #:act
+           #:act-load
+           #:act-open
+           #:toggle-hidden-listing)
   (:documentation "The widgets of one file manager window, kept together,
 and what every part of the window does when the user acts."))
 
@@ -226,3 +244,76 @@ program. Return true when it went well."
       (setf (label-text (browser-view-status-label view))
             (princ-to-string condition))
       nil)))
+
+(defparameter *loading-delay* 250
+  "The milliseconds a directory may take to be listed before the status
+line says it is being listed, so a quick one shows no flicker.")
+
+(defun act-load (view path function &key (show-hidden :keep) on-success)
+  "Go to the directory PATH, as FUNCTION, called through ACT, does, but
+list the directory in the background first, as a job of the directory
+buffer of VIEW, so the window keeps answering while a slow disk or a
+network share is read. FUNCTION is called on the main thread, with what
+was listed at hand, once that is done. SHOW-HIDDEN says whether hidden
+entries are listed, and is the way the browser has it unless given.
+ON-SUCCESS, a function with no arguments, is called when FUNCTION went
+well. Going to another place meanwhile cancels this one. When the
+directory cannot be read, say so on the status line and leave the window
+as it was. Return true when the listing was started."
+  (let* ((browser (browser-view-browser view))
+         (home (browser-view-home view))
+         (location (normalize-path path))
+         (hidden (if (eq show-hidden :keep)
+                     (browser-show-hidden-p browser)
+                     show-hidden)))
+    (cond
+      ((null home)
+       (when (act view function)
+         (when on-success (funcall on-success))
+         t))
+      (t
+       (let ((job (run-buffer-job
+                   home
+                   (lambda (job)
+                     (declare (ignore job))
+                     (list-directory location :show-hidden hidden))
+                   :name "listing"
+                   :on-done (lambda (entries)
+                              (when (act view
+                                         (lambda ()
+                                           (call-with-listing
+                                            location hidden entries
+                                            function)))
+                                (when on-success (funcall on-success))))
+                   :on-error (lambda (condition)
+                               (setf (label-text
+                                      (browser-view-status-label view))
+                                     (princ-to-string condition))))))
+         (glib:timeout-add *loading-delay*
+                           (lambda ()
+                             (when (and (eq (buffer-job home) job)
+                                        (buffer-busy-p home))
+                               (setf (label-text
+                                      (browser-view-status-label view))
+                                     (format nil "Listing ~A..."
+                                             location)))
+                             nil))
+         t)))))
+
+(defun act-open (view entry)
+  "Open ENTRY in VIEW: a directory is listed in the background, as
+ACT-LOAD does, and anything else is opened with its program."
+  (let ((browser (browser-view-browser view)))
+    (if (entry-directory-p entry)
+        (act-load view (entry-path entry)
+                  (lambda () (open-entry browser entry)))
+        (act view (lambda () (open-entry browser entry))))))
+
+(defun toggle-hidden-listing (view)
+  "List the hidden entries of the directory of VIEW if they were left
+out, and leave them out if they were listed, listing in the background
+as ACT-LOAD does."
+  (let ((browser (browser-view-browser view)))
+    (act-load view (browser-location browser)
+              (lambda () (toggle-hidden browser))
+              :show-hidden (not (browser-show-hidden-p browser)))))

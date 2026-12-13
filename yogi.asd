@@ -24,7 +24,10 @@
                  (:file "settings"   :depends-on ("paths"))
                  (:file "keymap")
                  (:file "fuzzy")
-                 (:file "buffer"     :depends-on ("browser"))))
+                 (:file "jobs")
+                 (:file "search"     :depends-on ("files" "fuzzy"))
+                 (:file "buffer"     :depends-on ("browser" "jobs"
+                                                  "search"))))
    (:module "view"
     :pathname "code/view"
     :depends-on ("base")
@@ -43,8 +46,11 @@
                                                      "location"))
                  (:file "dired"         :depends-on ("listing" "minibuffer"))
                  (:file "frame"         :depends-on ("location" "minibuffer"))
+                 (:file "search-view"   :depends-on ("browser-view"
+                                                     "location"))
                  (:file "buffer-view"   :depends-on ("listing" "frame"
-                                                     "minibuffer"))
+                                                     "minibuffer"
+                                                     "search-view"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))
                  (:file "rail"          :depends-on ("context-menu"))
@@ -95,7 +101,10 @@
                    (:file "settings"   :depends-on ("paths"))
                    (:file "keymap")
                    (:file "fuzzy")
-                   (:file "buffer"     :depends-on ("paths" "browser"))))
+                   (:file "jobs")
+                   (:file "search"     :depends-on ("paths" "files"))
+                   (:file "buffer"     :depends-on ("paths" "browser"
+                                                    "jobs" "search"))))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "palette")

@@ -22,6 +22,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Branching history tree, with fuzzy search
 - Address bar with completion and breadcrumbs
 - `M-x` command palette in the address bar
+- Search for files by name, results as they are found
 - Sidebar rail: favorites, drives, bookmarks
 - Emacs style key chords from one keymap registry
 - Echo area with status segments
@@ -67,6 +68,7 @@ sbcl
 | Key       | Does                        |
 |-----------|-----------------------------|
 | `M-x`     | command palette             |
+| `M-s f`   | search for files by name    |
 | `C-l`     | type a location             |
 | `Tab`     | other pane; history in bar  |
 | `C-x 3`   | split into two panes        |
@@ -83,7 +85,6 @@ sbcl
 
 - Pane kinds and buffers, in the sidebar Buffers view
 - A messages buffer
-- A search view, using the fuzzy matcher
 - Palette use counts kept between runs
 - A user config file for theming and keybindings
 - Extensions view

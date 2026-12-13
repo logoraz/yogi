@@ -33,6 +33,7 @@
                 #:human-size)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:toggle-hidden-listing
                 #:browser-view-browser
                 #:browser-view-buffer
                 #:browser-view-listing-p
@@ -184,6 +185,7 @@ no entries, no size and no hidden files."
         (ecase (buffer-kind buffer)
           (:text (format nil "Text ~A~:[~;*~]" (buffer-name buffer)
                          (text-buffer-modified-p buffer)))
+          (:search "Search")
           (:messages "Messages")))))
   :tooltip "What the pane shows")
 
@@ -200,8 +202,7 @@ no entries, no size and no hidden files."
      (and (browser-show-hidden-p (browser-view-browser view))
           "Hidden files shown")))
   :click (lambda (view)
-           (act view (lambda ()
-                       (toggle-hidden (browser-view-browser view)))))
+           (toggle-hidden-listing view))
   :tooltip "Hide the hidden files")
 
 (define-segment :selection :right 0 (listing-only #'selection-text)

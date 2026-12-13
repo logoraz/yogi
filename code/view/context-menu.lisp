@@ -35,6 +35,7 @@
                 #:in-trash-p)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-open
                 #:browser-view-browser
                 #:browser-view-pane
                 #:show-context-menu
@@ -81,7 +82,7 @@ NIL is a line between two groups."
       (append
        (list (cons "Open"
                    (lambda ()
-                     (act view (lambda () (open-entry browser entry)))))
+                     (act-open view entry)))
              (cons (if marked "Unmark" "Mark") #'mark)
              (cons nil nil)
              (cons "Copy to..."

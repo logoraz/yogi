@@ -28,6 +28,8 @@
   (:import-from :yogi/base/buffer
                 #:*buffers*
                 #:buffer-kind
+                #:cancel-buffer-job
+                #:make-search-buffer
                 #:buffer-label
                 #:buffer-name
                 #:find-text-buffer
@@ -73,6 +75,8 @@
                 #:select-view)
   (:import-from :yogi/view/listing
                 #:entry-at-point)
+  (:import-from :yogi/view/search-view
+                #:make-search-page)
   (:import-from :yogi/view/minibuffer
                 #:ask-path
                 #:ask-yes-or-no)
@@ -211,7 +215,9 @@ and the messages are only read."
 the pane has none yet."
   (or (gethash buffer (browser-view-editors view))
       (setf (gethash buffer (browser-view-editors view))
-            (make-editor view buffer))))
+            (if (eq (buffer-kind buffer) :search)
+                (make-search-page view buffer (page-name buffer))
+                (make-editor view buffer)))))
 
 (defun show-buffer (view buffer)
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
@@ -278,6 +284,7 @@ its directory, and the text is let go."
     (when (eq (browser-view-buffer view) buffer)
       (show-home view))
     (forget-editor view buffer))
+  (cancel-buffer-job buffer)
   (remhash buffer *source-buffers*)
   (unregister-buffer buffer))
 
@@ -391,12 +398,21 @@ not been saved. A directory has nothing to close."
          (buffer (browser-view-buffer view)))
     (cond ((null buffer) (say frame "Nothing to close"))
           ((eq (buffer-kind buffer) :messages) (show-home view))
-          ((text-buffer-modified-p buffer)
+          ((and (eq (buffer-kind buffer) :text)
+                (text-buffer-modified-p buffer))
            (ask-yes-or-no view
                           (format nil "~A has unsaved changes. Close it?"
                                   (buffer-name buffer))
                           (lambda () (close-text-buffer frame buffer))))
           (t (close-text-buffer frame buffer)))))
+
+(define-command :search-files (frame)
+  "Search for files by name under the directory of the active pane, and
+show what is found, as it is found, in that pane."
+  (let* ((view (frame-active frame))
+         (root (browser-location (browser-view-browser view)))
+         (buffer (register-buffer (make-search-buffer root))))
+    (show-buffer view buffer)))
 
 (define-command :show-messages (frame)
   "Show what yogi has said, in the active pane."
@@ -411,4 +427,5 @@ not been saved. A directory has nothing to close."
 (bind-key :frame "C-x k" :close-buffer)
 (bind-key :frame "C-x d" :show-directory)
 (bind-key :frame "C-h e" :show-messages)
+(bind-key :frame "M-s f" :search-files)
 (bind-key :dired "e" :edit-entry)

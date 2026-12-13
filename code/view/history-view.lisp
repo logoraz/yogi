@@ -75,6 +75,7 @@
                 #:home-directory)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-load
                 #:browser-view-browser
                 #:browser-view-frame
                 #:browser-view-history-popup
@@ -193,7 +194,8 @@ it starts with >."
 follows the >, without the spaces around it."
   (string-trim " " (subseq text 1)))
 
-(defparameter *modal-keymaps* '(:prompt :location-entry :basket :history)
+(defparameter *modal-keymaps*
+  '(:prompt :location-entry :basket :history :search :search-list)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the
 palette.")
@@ -508,7 +510,8 @@ when it lists commands, run the command of the row, for what it is for."
           (run-command place (if (eq (command-context place) :frame)
                                  (browser-view-frame view)
                                  view)))
-        (act view (lambda ()
+        (act-load view (node-path place)
+                  (lambda ()
                     (go-to-place (browser-view-browser view) place))))))
 
 (define-command :show-history (view)

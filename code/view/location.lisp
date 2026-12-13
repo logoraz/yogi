@@ -47,6 +47,7 @@
                 #:run-key)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-load
                 #:browser-view-browser
                 #:browser-view-crumbs
                 #:focus-entries
@@ -118,7 +119,8 @@ the focus to the list."
     (connect button "clicked"
              (lambda (button)
                (declare (ignore button))
-               (act view (lambda () (navigate browser path)))))
+               (act-load view path
+                         (lambda () (navigate browser path)))))
     button))
 
 (defun make-separator ()
@@ -179,11 +181,10 @@ bar back to buttons if that worked."
                                  (browser-view-location-entry view)))))
     (if (string= text "")
         (stop-typing view)
-        (when (act view (lambda ()
-                          (navigate browser
-                                    (resolve-path
-                                     text (browser-location browser)))))
-          (stop-typing view)))))
+        (let ((path (resolve-path text (browser-location browser))))
+          (act-load view path
+                    (lambda () (navigate browser path))
+                    :on-success (lambda () (stop-typing view)))))))
 
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to

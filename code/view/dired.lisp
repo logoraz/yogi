@@ -6,6 +6,7 @@
   (:import-from :yogi/base/browser
                 #:browser-location
                 #:browser-marks
+                #:can-go-up-p
                 #:go-up
                 #:invert-marks
                 #:mark-entry
@@ -25,10 +26,13 @@
                 #:in-trash-p
                 #:perform)
   (:import-from :yogi/base/paths
+                #:parent-directory
                 #:path-segments
                 #:resolve-path)
   (:import-from :yogi/view/browser-view
                 #:act
+                #:act-load
+                #:act-open
                 #:browser-view-browser
                 #:browser-view-listing-p
                 #:browser-view-peer
@@ -246,19 +250,23 @@ show what it did."
 
 (define-command :refresh (view)
   "List the directory again."
-  (act view (lambda () (refresh (browser-view-browser view)))))
+  (act-load view (browser-location (browser-view-browser view))
+            (lambda () (refresh (browser-view-browser view)))))
 
 (define-command :go-up (view)
   "Go to the directory above this one."
-  (act view (lambda () (go-up (browser-view-browser view)))))
+  (let ((browser (browser-view-browser view)))
+    (if (can-go-up-p browser)
+        (act-load view (parent-directory (browser-location browser))
+                  (lambda () (go-up browser)))
+        (act view (lambda () (go-up browser))))))
 
 (define-command :open-entry (view)
   "Open the entry at the point: go into a directory, or open a file with
 its program."
   (let ((entry (entry-at-point view)))
     (if entry
-        (act view (lambda ()
-                    (open-entry (browser-view-browser view) entry)))
+        (act-open view entry)
         :pass)))
 
 (define-command :trash (view)
