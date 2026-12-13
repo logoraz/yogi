@@ -44,6 +44,12 @@ to a directory in the cache, and the icon theme is told to look there."))
           "6.5 6.5 0 1 0 8 1.5zM8 2.8A5.2 5.2 0 1 0 8 13.2 5.2 5.2 "
           "0 1 0 8 2.8z'/>"
           "<path d='M7.4 4.5h1.2v3h2.6v1.2H7.4z'/>"))
+   (cons "yogi-controls-symbolic"
+         (concatenate
+          'string
+          "<path d='M1.5 4.2h13v1.2h-13zM1.5 10.6h13v1.2h-13z'/>"
+          "<circle cx='10.5' cy='4.8' r='2.2'/>"
+          "<circle cx='5.5' cy='11.2' r='2.2'/>"))
    (cons "yogi-folder-symbolic"
          (concatenate
           'string

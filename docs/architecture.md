@@ -49,7 +49,7 @@ Every file is its own package, named `yogi/base/<file>` or
 | listing       | rows and the thumbnail grid                       |
 | dired         | mark and file operation keys                      |
 | location      | breadcrumbs, address entry, completion            |
-| history-view  | the list under the address bar: history and `M-x` |
+| history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
 | palette       | Nord colors                                       |
 | theme         | themes: colors by role, inheriting, extra CSS     |
 | config        | `config.lisp` of the user, in `yogi-user`         |

@@ -15,10 +15,17 @@
                 #:node-path
                 #:step-back
                 #:visit)
+  (:import-from :yogi/base/basket
+                #:basket
+                #:basket-ejectable-p
+                #:basket-items
+                #:make-item)
   (:import-from :yogi/view/history-view
                 #:*long-place*
                 #:commands-text-p
                 #:expand-query
+                #:favorite-items
+                #:favorite-text
                 #:history-lanes
                 #:match-markup
                 #:palette-commands
@@ -115,3 +122,29 @@ and the others keep their order."
                               (counts :a 1 :c 1))))
     (is (equal '(:a :b) (palette-order '(:a :b) '(:x) (counts :x 9))))
     (is (equal '(:a :b) (palette-order '(:a :b) '() (counts))))))
+
+(defclass fake-basket (basket)
+  ((items :initarg :items :reader fake-items)
+   (drive-p :initarg :drive-p :initform nil :reader fake-drive-p))
+  (:documentation "A basket with fixed items, for tests."))
+
+(defmethod basket-items ((basket fake-basket))
+  (fake-items basket))
+
+(defmethod basket-ejectable-p ((basket fake-basket))
+  (fake-drive-p basket))
+
+(test favorite-items-skip-drives
+  "Favorites are the items of the baskets that are not drives."
+  (let* ((home (make-item :name "Home" :path "/h" :icon "i"))
+         (disk (make-item :name "Disk" :path "/d" :icon "i"))
+         (baskets (list (make-instance 'fake-basket :items (list home))
+                        (make-instance 'fake-basket :items (list disk)
+                                                    :drive-p t))))
+    (is (equal (list home) (favorite-items baskets)))))
+
+(test favorite-text-has-name-and-path
+  "A favorite is matched by its name and by its path."
+  (is (string= "Home /h"
+               (favorite-text (make-item :name "Home" :path "/h"
+                                         :icon "i")))))

@@ -11,6 +11,9 @@
   (:import-from :yogi/tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
+  (:import-from :yogi/base/buffer
+                #:find-buffer
+                #:unregister-buffer)
   (:import-from :yogi/base/keymap
                 #:lookup-key
                 #:parse-keys)
@@ -32,11 +35,15 @@
 
 (defmacro with-config ((text) &body body)
   "Run BODY with a config file that holds TEXT, and put what it did to
-the keys and the theme back afterwards."
+the keys and the theme back afterwards, and drop the messages the
+loader logged, so they do not show up in a running yogi."
   `(with-temp-tree (root (list (cons "yogi"
                                      (list (cons "config.lisp" ,text)))))
      (with-environment ("XDG_CONFIG_HOME" root)
        (unwind-protect (progn ,@body)
+         (let ((messages (find-buffer "*messages*")))
+           (when messages
+             (unregister-buffer messages)))
          (use-theme :nord)
          (yogi/base/keymap:unbind-key :frame "s-j")
          (yogi/base/keymap:unbind-key :frame "s-k")

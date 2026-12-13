@@ -244,14 +244,14 @@ scrollbar trough {
 scrollbar.overlay-indicator:hover trough {
   background-color: alpha(currentColor, 0.05);
 }
-.location-pill button.history-button image {
+.location-pill button.controls-button image {
   opacity: 0.55;
 }
-.location-pill button.history-button:hover image,
-.location-pill button.history-active image {
+.location-pill button.controls-button:hover image,
+.location-pill button.controls-active image {
   opacity: 1;
 }
-.location-pill button.history-active {
+.location-pill button.controls-active {
   background-color: alpha(currentColor, 0.15);
 }
 popover.history-panel > contents {

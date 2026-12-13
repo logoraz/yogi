@@ -18,7 +18,10 @@
                 #:list-box-select-row
                 #:list-box-selected-row
                 #:list-box-selection-mode
+                #:button-child
+                #:make-box
                 #:make-button
+                #:make-image
                 #:make-label
                 #:make-list-box
                 #:make-popover
@@ -34,6 +37,8 @@
                 #:scrolled-window-propagate-natural-height-p
                 #:scrolled-window-vadjustment
                 #:+orientation-horizontal+
+                #:+orientation-vertical+
+                #:box-append
                 #:widget-add-css-class
                 #:widget-hexpand-p
                 #:widget-allocated-height
@@ -47,9 +52,15 @@
                 #:widget-remove-css-class
                 #:widget-tooltip-text
                 #:widget-visible-p)
+  (:import-from :yogi/base/basket
+                #:basket-ejectable-p
+                #:basket-items
+                #:item-name
+                #:item-path)
   (:import-from :yogi/base/browser
                 #:browser-history
-                #:go-to-place)
+                #:go-to-place
+                #:navigate)
   (:import-from :yogi/base/fuzzy
                 #:fuzzy-filter)
   (:import-from :yogi/base/history
@@ -76,6 +87,7 @@
   (:import-from :yogi/view/browser-view
                 #:act
                 #:act-load
+                #:browser-view-baskets
                 #:browser-view-browser
                 #:browser-view-frame
                 #:browser-view-history-popup
@@ -94,7 +106,9 @@
            #:match-markup
            #:place-text
            #:history-lanes
-           #:make-history-button
+           #:favorite-items
+           #:favorite-text
+           #:make-controls-button
            #:connect-history-keys)
   (:documentation "The history of a window, shown as the tree it is: a
 button that opens a list of every place visited, each below the one it
@@ -344,15 +358,79 @@ each once. Return the places as a vector, in the order of the rows."
                   nil))))
     (map 'vector #'cdr outline)))
 
+(defun favorite-items (baskets)
+  "Return the items of BASKETS that the list of favorites shows: those of
+the baskets that are not drives, in the order of the baskets."
+  (loop :for basket :in baskets
+        :unless (basket-ejectable-p basket)
+          :append (basket-items basket)))
+
+(defun favorite-text (item)
+  "Return the text a query is matched against for the favorite ITEM: its
+name and its path, so either finds it."
+  (format nil "~A ~A" (item-name item) (item-path item)))
+
+(defun make-favorite-label (item positions)
+  "Return the row for the favorite ITEM: its name, with the letters at
+POSITIONS, a list of indexes into its name, underlined, and its path in a
+lighter colour."
+  (let* ((box (make-box :orientation +orientation-horizontal+
+                        :spacing 12))
+         (title (make-label :str (item-name item)))
+         (path (make-label :str (place-text (item-path item)))))
+    (when positions
+      (setf (label-markup title)
+            (match-markup (item-name item) positions)))
+    (setf (label-xalign title) 0.0
+          (label-xalign path) 0.0
+          (widget-hexpand-p path) t
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4)
+    (setf (gir:property path "ellipsize") 1)
+    (widget-add-css-class path "dim-label")
+    (box-append box title)
+    (box-append box path)
+    box))
+
+(defun fill-favorites (baskets list-box &optional (query ""))
+  "Replace the rows of LIST-BOX with the favorites in BASKETS (see
+FAVORITE-ITEMS): all of them, or, when QUERY is not empty, the ones whose
+name or path it fuzzy matches, the best match first. Return the items as
+a vector, in the order of the rows."
+  (list-box-remove-all list-box)
+  (let* ((items (favorite-items baskets))
+         (found (if (string= query "")
+                    (mapcar #'list items)
+                    (fuzzy-filter query items :key #'favorite-text))))
+    (dolist (match found)
+      (let* ((item (first match))
+             (name-length (length (item-name item))))
+        (list-box-append
+         list-box
+         (make-favorite-label
+          item
+          (and (string/= query "")
+               (remove-if (lambda (index) (>= index name-length))
+                          (third match)))))))
+    (unless found
+      (list-box-append list-box (make-no-match-label "No favorite matches"))
+      (setf (gir:property (list-box-get-row-at-index list-box 0)
+                          "selectable")
+            nil))
+    (map 'vector #'first found)))
+
 (defstruct (popup (:copier nil))
   "The history shown under the address bar of a VIEW: the POPOVER, with
 the LIST-BOX in the SCROLLER, which the BUTTON opens, and the PLACES, a
 vector, in the order of the rows. The BASE is the text of the address bar
 when the history opened, and the QUERY the text the places are for,
 which is empty while the text is still the base, or NIL when there is
-none yet. MODE is :HISTORY, when the places are history nodes, or
-:COMMANDS, when text that starts with > has made them the names of
-commands."
+none yet. SECTION is what the button asked to be listed, :HISTORY or
+:FAVORITES, and MODE what is listed now: that, or :COMMANDS, when text that
+starts with > has made them the names of commands. The PLACES are history
+nodes, items of favorites, or names of commands, as MODE says."
   (view nil :read-only t)
   (button nil)
   (popover nil :read-only t)
@@ -361,6 +439,7 @@ commands."
   (places #() :type vector)
   (base "" :type string)
   (query nil)
+  (section :history)
   (mode :history))
 
 (defun popup-open-p (popup)
@@ -426,11 +505,12 @@ be typed in."
 (defun refresh-history (popup)
   "Make the places of POPUP what the text in the address bar asks for: the
 commands that the text after a > fuzzy matches, or the places of the
-history, all of them while the text is still what it was when the
-history opened, else the ones it fuzzy matches. The first match is
-chosen, or the current place when all are shown."
+history or the favorites, as the section says, all of them while the text
+is still what it was when the list opened, else the ones it fuzzy
+matches. The first match is chosen, or the current place when all of the
+history are shown."
   (let* ((text (address-text popup))
-         (mode (if (commands-text-p text) :commands :history))
+         (mode (if (commands-text-p text) :commands (popup-section popup)))
          (query (cond ((eq mode :commands) (palette-query text))
                       ((string= text (popup-base popup)) "")
                       (t text))))
@@ -442,13 +522,15 @@ chosen, or the current place when all are shown."
               (popup-mode popup) mode
               (popup-query popup) query
               (popup-places popup)
-              (if (eq mode :commands)
-                  (fill-commands (popup-list-box popup) query)
-                  (fill-history history (popup-list-box popup) query)))
-        (if (eq mode :history)
-            (widget-add-css-class (popup-button popup) "history-active")
-            (widget-remove-css-class (popup-button popup)
-                                     "history-active"))
+              (ecase mode
+                (:commands
+                 (fill-commands (popup-list-box popup) query))
+                (:favorites
+                 (fill-favorites (browser-view-baskets view)
+                                 (popup-list-box popup) query))
+                (:history
+                 (fill-history history (popup-list-box popup) query))))
+        (widget-add-css-class (popup-button popup) "controls-active")
         (choose-row popup
                     (if (and (eq mode :history) (string= query ""))
                         (or (position (history-current history)
@@ -497,28 +579,52 @@ picks what is shown."
   (setf (widget-opacity (popup-popover popup)) 1d0)
   (popover-popdown (popup-popover popup)))
 
+(defun open-section (popup section)
+  "Show the list under the address bar of POPUP as SECTION, :HISTORY or
+:FAVORITES, says, opening it if it is shut, and listing that, if it was
+open and listed the other."
+  (setf (popup-section popup) section)
+  (if (popup-open-p popup)
+      (progn (setf (popup-query popup) nil)
+             (refresh-history popup))
+      (open-history popup)))
+
 (defun go-to-row (popup index)
   "Close the list of POPUP and go to the place of its row at INDEX, or,
 when it lists commands, run the command of the row, for what it is for."
   (let ((place (aref (popup-places popup) index))
         (view (popup-view popup)))
     (close-history popup)
-    (if (eq (popup-mode popup) :commands)
-        (progn
-          (run-command :stop-typing view)
-          (note-command-run place)
-          (run-command place (if (eq (command-context place) :frame)
-                                 (browser-view-frame view)
-                                 view)))
-        (act-load view (node-path place)
-                  (lambda ()
-                    (go-to-place (browser-view-browser view) place))))))
+    (ecase (popup-mode popup)
+      (:commands
+       (run-command :stop-typing view)
+       (note-command-run place)
+       (run-command place (if (eq (command-context place) :frame)
+                              (browser-view-frame view)
+                              view)))
+      (:favorites
+       (run-command :stop-typing view)
+       (act-load view (item-path place)
+                 (lambda ()
+                   (navigate (browser-view-browser view) (item-path place)))))
+      (:history
+       (act-load view (node-path place)
+                 (lambda ()
+                   (go-to-place (browser-view-browser view) place)))))))
 
 (define-command :show-history (view)
   "Show the history under the address bar, to choose a place from."
   (let ((popup (browser-view-history-popup view)))
-    (when (and popup (not (popup-open-p popup)))
-      (open-history popup))))
+    (when (and popup
+               (not (and (popup-open-p popup)
+                         (eq (popup-section popup) :history))))
+      (open-section popup :history))))
+
+(define-command :show-favorites (view)
+  "Show the favorites under the address bar, to choose a place from."
+  (let ((popup (browser-view-history-popup view)))
+    (when popup
+      (open-section popup :favorites))))
 
 (define-command :toggle-history (view)
   "Show the history under the address bar, or hide it."
@@ -560,12 +666,71 @@ when it lists commands, run the command of the row, for what it is for."
 (bind-key :history "Escape" :history-close)
 (bind-key :history "C-g" :history-close)
 
-(defun make-history-button (view)
-  "Return a button for the address bar of VIEW that shows the history of
-its browser under the bar, and hides it again. The list is made again
-each time it is shown, with the current place chosen. A click on a place
-goes there."
-  (let* ((button (make-button :icon-name "yogi-history-symbolic"))
+(defun make-section-row (icon title hint function menu)
+  "Return a row of the panel of the controls: a flat button with the
+icon named ICON, TITLE, and HINT, which says how else to get there, in a
+lighter colour. A click closes the popover MENU and calls FUNCTION."
+  (let ((button (make-button))
+        (box (make-box :orientation +orientation-horizontal+
+                       :spacing 12))
+        (name (make-label :str title))
+        (keys (make-label :str hint)))
+    (setf (label-xalign name) 0.0
+          (widget-hexpand-p name) t
+          (widget-margin-start box) 4
+          (widget-margin-end box) 4
+          (widget-margin-top box) 2
+          (widget-margin-bottom box) 2)
+    (widget-add-css-class keys "dim-label")
+    (widget-add-css-class button "flat")
+    (box-append box (make-image :icon-name icon))
+    (box-append box name)
+    (box-append box keys)
+    (setf (button-child button) box)
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (popover-popdown menu)
+               (funcall function)))
+    button))
+
+(defun make-controls-menu (view button)
+  "Return the panel that BUTTON opens, as the icon of a site opens one in
+a browser: a row for each thing the address bar can list. Favorites and
+History list their places under the address bar, and Commands starts the
+palette. The panel belongs to BUTTON, of VIEW."
+  (let ((popover (make-popover))
+        (box (make-box :orientation +orientation-vertical+ :spacing 2)))
+    (flet ((row (icon title hint command)
+             (box-append box
+                         (make-section-row
+                          icon title hint
+                          (lambda ()
+                            (if (eq command :command-palette)
+                                (start-typing view ">")
+                                (run-command command view)))
+                          popover))))
+      (row "starred-symbolic" "Favorites" "" :show-favorites)
+      (row "yogi-history-symbolic" "History" "Tab" :show-history)
+      (row "yogi-search-symbolic" "Commands" "M-x" :command-palette))
+    (setf (widget-margin-start box) 4
+          (widget-margin-end box) 4
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4
+          (popover-child popover) box
+          (popover-has-arrow-p popover) nil
+          (widget-parent popover) button)
+    (widget-add-css-class popover "controls-panel")
+    popover))
+
+(defun make-controls-button (view)
+  "Return the button at the start of the address bar of VIEW, which opens
+a panel to choose what to list under the bar: the favorites, the history
+of its browser, or the commands. The list is made again each time it is
+shown, with the current place chosen in the history, and a click on a
+place goes there. Tab or Control+L, in the bar, show the history at once."
+  (let* ((button (make-button :icon-name "yogi-controls-symbolic"))
+         (menu nil)
          (popover (make-popover))
          (list-box (make-list-box))
          (scroller (make-scrolled-window))
@@ -574,8 +739,9 @@ goes there."
     (widget-add-css-class list-box "history-list")
     (widget-add-css-class popover "history-panel")
     (widget-add-css-class button "flat")
-    (widget-add-css-class button "history-button")
-    (setf (widget-tooltip-text button) "History (Tab in the address bar)"
+    (widget-add-css-class button "controls-button")
+    (setf (widget-tooltip-text button)
+          "Favorites, history and commands"
           (list-box-selection-mode list-box) +selection-mode-single+
           (scrolled-window-min-content-height scroller) 200
           (scrolled-window-max-content-height scroller) 360
@@ -584,12 +750,23 @@ goes there."
           (popover-child popover) scroller
           (popover-has-arrow-p popover) nil
           (widget-parent popover) (browser-view-pill view)
-          (browser-view-history-popup view) popup)
+          (browser-view-history-popup view) popup
+          menu (make-controls-menu view button))
     (setf (gir:property popover "autohide") nil)
     (connect popover "closed"
              (lambda (popover)
                (declare (ignore popover))
-               (widget-remove-css-class button "history-active")))
+               (setf (popup-section popup) :history)
+               (widget-remove-css-class button "controls-active")))
+    (connect menu "show"
+             (lambda (menu)
+               (declare (ignore menu))
+               (widget-add-css-class button "controls-active")))
+    (connect menu "closed"
+             (lambda (menu)
+               (declare (ignore menu))
+               (unless (popup-open-p popup)
+                 (widget-remove-css-class button "controls-active"))))
     (connect list-box "row-activated"
              (lambda (list-box row)
                (declare (ignore list-box))
@@ -599,7 +776,9 @@ goes there."
     (connect button "clicked"
              (lambda (button)
                (declare (ignore button))
-               (run-command :toggle-history view)))
+               (if (popup-open-p popup)
+                   (close-history popup)
+                   (popover-popup menu))))
     (connect (browser-view-location-entry view) "changed"
              (lambda (entry)
                (declare (ignore entry))

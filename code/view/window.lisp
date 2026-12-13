@@ -94,7 +94,6 @@
                 #:make-basket-sidebar
                 #:connect-basket-keys
                 #:focus-baskets
-                #:make-bookmark-button
                 #:show-baskets)
   (:import-from :yogi/view/dired
                 #:connect-dired-keys)
@@ -119,7 +118,7 @@
                 #:install-icons)
   (:import-from :yogi/view/history-view
                 #:connect-history-keys
-                #:make-history-button)
+                #:make-controls-button)
   (:import-from :yogi/view/listing
                 #:make-entry-grid
                 #:make-entry-list
@@ -247,11 +246,10 @@ goes on to do inside it."
                (funcall function)))
     (widget-add-controller widget gesture)))
 
-(defun make-bar (view baskets)
+(defun make-bar (view)
   "Return what goes in the header while VIEW is the active pane: the
 buttons to move about, and the address bar, a pill with the location in
-it and, at its end, the star that bookmarks it. The star is only there
-when there are BASKETS."
+it and, at its end, the button of the controls."
   (let ((box (make-box :orientation +orientation-horizontal+ :spacing 0))
         (pill (make-box :orientation +orientation-horizontal+ :spacing 0)))
     (setf (widget-hexpand-p box) t
@@ -266,9 +264,7 @@ when there are BASKETS."
     (box-append box (make-tool-button view "view-refresh-symbolic"
                                       "Reload" #'refresh))
     (box-append pill (make-location-bar view))
-    (box-append pill (make-history-button view))
-    (when baskets
-      (box-append pill (make-bookmark-button view)))
+    (box-append pill (make-controls-button view))
     (box-append box pill)
     box))
 
@@ -287,7 +283,7 @@ and MODE, :LIST or :GRID, how the entries are shown to begin with."
           (browser-view-list-view view) (make-entry-list view)
           (browser-view-grid-view view) (make-entry-grid view)
           (browser-view-status-label view) (make-label :str ""))
-    (setf (browser-view-bar view) (make-bar view baskets)
+    (setf (browser-view-bar view) (make-bar view)
           (browser-view-pane view) (make-main-area view)
           (browser-view-home view)
           (register-buffer (make-directory-buffer "dired" browser)))
