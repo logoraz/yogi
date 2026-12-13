@@ -41,9 +41,10 @@
 at the top the logo of yogi, under it a button for each of the views of
 the sidebar, Favorites, Project, Search, Buffers and Extensions, and at
 the bottom the buttons for the user and for the settings of yogi. A
-button of a view shows that view in the sidebar; the button of the view that is shown
-hides the sidebar. Favorites, the baskets, Project and Buffers have
-something in them: the others are the place where their work will go."))
+button of a view shows that view in the sidebar; the button of the view
+that is shown hides the sidebar. Favorites, the baskets, Project and
+Buffers have something in them: the others are the place where their
+work will go."))
 
 (in-package :yogi/view/rail)
 

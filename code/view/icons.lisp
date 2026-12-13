@@ -50,6 +50,15 @@ to a directory in the cache, and the icon theme is told to look there."))
           "<path d='M1.5 4.2h13v1.2h-13zM1.5 10.6h13v1.2h-13z'/>"
           "<circle cx='10.5' cy='4.8' r='2.2'/>"
           "<circle cx='5.5' cy='11.2' r='2.2'/>"))
+   (cons "yogi-chevron-right-symbolic"
+         "<path d='M5.6 3.4L10.2 8l-4.6 4.6-.9-.9L8.4 8 4.7 4.3z'/>")
+   (cons "yogi-chevron-down-symbolic"
+         "<path d='M3.4 5.6L8 10.2l4.6-4.6-.9-.9L8 8.4 4.3 4.7z'/>")
+   (cons "yogi-file-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M3.5 1.5h6l3 3v10h-9z"
+          "m1.2 1.2v10.6h6.6V5.1H8.9V2.7z'/>"))
    (cons "yogi-lambda-symbolic"
          (concatenate
           'string

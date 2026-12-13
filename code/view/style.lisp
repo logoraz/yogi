@@ -264,6 +264,24 @@ popover.history-panel > contents {
 scrollbar slider:active {
   background-color: ~A;
 }
+.shelf .project-tree row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.shelf .project-tree row:selected,
+.shelf.focused .project-tree row:selected {
+  background-color: alpha(currentColor, 0.12);
+  border-color: transparent;
+}
+.shelf .project-tree:focus-within row:selected {
+  background-color: ~A;
+  color: ~A;
+}
+.shelf .project-tree row:focus-visible {
+  outline: none;
+}
 ~A"
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent-text)
@@ -274,6 +292,7 @@ scrollbar slider:active {
           (theme-color :focus) (theme-color :focus)
           (theme-color :handle) (theme-color :handle)
           (theme-color :handle)
+          (theme-color :accent) (theme-color :on-accent)
           (theme-css)))
 
 (defvar *provider* nil

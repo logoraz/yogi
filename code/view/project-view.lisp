@@ -14,7 +14,9 @@
                 #:list-box-select-row
                 #:list-box-remove-all
                 #:list-box-row-index
+                #:image-pixel-size
                 #:make-box
+                #:make-image
                 #:make-button
                 #:make-label
                 #:make-list-box
@@ -139,20 +141,28 @@ holds it."
 ;;; Page
 
 (defun make-tree-row-widget (row)
-  "Return what a line of the tree holds: a mark that tells whether a
-directory is open, indented by how deep ROW is, and its name."
-  (let ((box (make-box :orientation +orientation-horizontal+ :spacing 6))
-        (mark (make-label :str (cond ((not (tree-row-directory-p row)) " ")
-                                     ((tree-row-expanded-p row) "▾")
-                                     (t "▸"))))
-        (name (make-label :str (tree-row-name row))))
+  "Return what a line of the tree holds, as in the explorer of VS Code:
+the arrow of a directory, which points down when it is open, or the icon
+of a file, indented by how deep ROW is, and its name."
+  (let* ((box (make-box :orientation +orientation-horizontal+
+                        :spacing 4))
+         (directory-p (tree-row-directory-p row))
+         (icon (make-image
+                :icon-name (cond ((not directory-p) "yogi-file-symbolic")
+                                 ((tree-row-expanded-p row)
+                                  "yogi-chevron-down-symbolic")
+                                 (t "yogi-chevron-right-symbolic"))))
+         (name (make-label :str (tree-row-name row))))
     (setf (label-xalign name) 0.0
-          (widget-margin-start box) (+ 8 (* 14 (tree-row-depth row)))
+          (image-pixel-size icon) (if directory-p 12 14)
+          (widget-margin-start box) (+ 6 (* 12 (tree-row-depth row)))
           (widget-margin-end box) 8
-          (widget-margin-top box) 3
-          (widget-margin-bottom box) 3)
-    (widget-add-css-class mark "dim-label")
-    (box-append box mark)
+          (widget-margin-top box) 2
+          (widget-margin-bottom box) 2)
+    (unless directory-p
+      (incf (widget-margin-start box) 16))
+    (widget-add-css-class icon "dim-label")
+    (box-append box icon)
     (box-append box name)
     box))
 
@@ -211,6 +221,7 @@ again."
     (widget-add-css-class heading "caption-heading")
     (widget-add-css-class heading "dim-label")
     (widget-add-css-class list-box "navigation-sidebar")
+    (widget-add-css-class list-box "project-tree")
     (box-append page heading)
     (box-append page scroller)
     (stack-add-named stack (make-empty-page frame) "empty")
