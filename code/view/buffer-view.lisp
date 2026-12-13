@@ -64,6 +64,7 @@
                 #:browser-view-browser
                 #:browser-view-buffer
                 #:browser-view-editors
+                #:browser-view-frame
                 #:browser-view-groups
                 #:browser-view-entry-stack
                 #:browser-view-home
@@ -73,7 +74,9 @@
                 #:refresh-echo
                 #:show-home)
   (:import-from :yogi/view/frame
+                #:*pane-selected-functions*
                 #:frame-active
+                #:frame-shelf
                 #:frame-views
                 #:say
                 #:select-view)
@@ -86,7 +89,8 @@
   (:import-from :yogi/view/minibuffer
                 #:ask-path
                 #:ask-yes-or-no)
-  (:export #:*file-opened-functions*
+  (:export #:sync-rail
+           #:*file-opened-functions*
            #:*source-buffer-functions*
            #:emit
            #:source-buffer
@@ -281,6 +285,17 @@ and Project for any text, the messages and the welcome page."
         ((eq (buffer-kind buffer) :search) "search")
         (t "project")))
 
+(defun sync-rail (frame)
+  "Make the sidebar of FRAME show the page of the group of what its active
+pane shows, so that the rail follows the pane: the files for a directory,
+the project for a text. It does not show or hide the sidebar."
+  (let ((sidebar (frame-shelf frame)))
+    (when sidebar
+      (setf (stack-visible-child-name sidebar)
+            (buffer-group (browser-view-buffer (frame-active frame)))))))
+
+(pushnew 'sync-rail *pane-selected-functions*)
+
 (defun show-buffer (view buffer)
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
 directory buffer, the directory of the pane. The focus goes to it. The
@@ -297,7 +312,10 @@ pane remembers BUFFER as the last of its group."
            (setf (browser-view-buffer view) buffer
                  (stack-visible-child-name stack) (page-name buffer))))
     (focus-entries view)
-    (refresh-echo view)))
+    (refresh-echo view)
+    (let ((frame (browser-view-frame view)))
+      (when (and frame (eq view (frame-active frame)))
+        (sync-rail frame)))))
 
 (defun group-target (view group)
   "Return the buffer that the pane VIEW is to show for GROUP, a view of

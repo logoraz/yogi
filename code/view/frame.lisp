@@ -83,6 +83,7 @@
            #:set-zone
            #:frame-history
            #:select-view
+           #:*pane-selected-functions*
            #:split-frame
            #:close-view
            #:keep-view
@@ -199,6 +200,17 @@ one."
 
 (declaim (ftype function select-view))
 
+(defvar *pane-selected-functions* '()
+  "Functions called with the frame when the user selects into a pane,
+by clicking in it or by going to another, as the rail needs to know to
+follow what the pane shows.")
+
+(defun pane-selected (frame)
+  "Tell the *PANE-SELECTED-FUNCTIONS* that the user selected into the
+active pane of FRAME."
+  (dolist (function *pane-selected-functions*)
+    (funcall function frame)))
+
 (defun adopt-view (frame view)
   "Tie VIEW to FRAME: the view can tell which zone has the focus, and a
 click in its pane gives the pane the keys, and the focus."
@@ -216,7 +228,8 @@ click in its pane gives the pane the keys, and the focus."
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x y))
                (if (eq view (frame-active frame))
-                   (set-zone frame :pane)
+                   (progn (set-zone frame :pane)
+                          (pane-selected frame))
                    (select-view frame view))))
     (widget-add-controller (browser-view-pane view) gesture)))
 
@@ -238,7 +251,8 @@ sidebar, and give it the keys."
   (setf (frame-active frame) view)
   (mark-views frame)
   (show-browser view)
-  (focus-entries view))
+  (focus-entries view)
+  (pane-selected frame))
 
 (defun other-view (frame)
   "Return the pane of FRAME that is not the active one, or NIL."

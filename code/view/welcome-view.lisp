@@ -40,10 +40,10 @@ the same things."))
 ;;; Code:
 
 (defparameter *welcome-actions*
-  '(("yogi-folder-symbolic" "Open File" "C-x C-f" :find-file)
+  '(("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch)
+    ("yogi-folder-symbolic" "Open File" "C-x C-f" :find-file)
     ("yogi-folder-symbolic" "Open Directory" "C-x p d" :open-directory)
-    ("yogi-folder-symbolic" "Open Project" "C-x p p" :open-project)
-    ("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch))
+    ("yogi-folder-symbolic" "Open Project" "C-x p p" :open-project))
   "What the welcome page offers, each as an icon, a title, the keys that
 do it too, and the command that does it.")
 

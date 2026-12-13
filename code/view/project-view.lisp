@@ -191,6 +191,8 @@ do to open one."
           (widget-halign heading) +align-start+)
     (widget-add-css-class heading "dim-label")
     (box-append page heading)
+    (box-append page (make-start-button "Scratch Buffer" :show-scratch
+                                        frame))
     (box-append page (make-start-button "Open File" :find-file frame))
     (box-append page (make-start-button "Open Directory"
                                         :open-directory frame))
