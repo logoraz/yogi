@@ -77,10 +77,13 @@
                 #:entry-at-point)
   (:import-from :yogi/view/search-view
                 #:make-search-page)
+  (:import-from :yogi/view/welcome-view
+                #:make-welcome-page)
   (:import-from :yogi/view/minibuffer
                 #:ask-path
                 #:ask-yes-or-no)
-  (:export #:show-buffer
+  (:export #:*file-opened-functions*
+           #:show-buffer
            #:make-buffers-page
            #:open-text-file
            #:save-text-buffer
@@ -215,9 +218,11 @@ and the messages are only read."
 the pane has none yet."
   (or (gethash buffer (browser-view-editors view))
       (setf (gethash buffer (browser-view-editors view))
-            (if (eq (buffer-kind buffer) :search)
-                (make-search-page view buffer (page-name buffer))
-                (make-editor view buffer)))))
+            (case (buffer-kind buffer)
+              (:search (make-search-page view buffer (page-name buffer)))
+              (:welcome
+               (make-welcome-page view buffer (page-name buffer)))
+              (t (make-editor view buffer))))))
 
 (defun show-buffer (view buffer)
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
@@ -248,6 +253,10 @@ directory buffer, the directory of the pane. The focus goes to it."
 
 ;;; Files
 
+(defvar *file-opened-functions* '()
+  "Functions called with the path of a file when it has been opened as
+text, in the pane it was opened in, as the project view needs to know.")
+
 (defun open-text-file (view path)
   "Show the file at PATH, as text, in the pane VIEW, opening a buffer
 for it if there is none. When it cannot be read as text, say so and
@@ -258,6 +267,8 @@ leave the pane as it was. Return true when it was opened."
                           (source-buffer new)
                           (register-buffer new)))))
         (show-buffer view buffer)
+        (dolist (function *file-opened-functions*)
+          (funcall function path))
         t)
     (error (condition)
       (setf (label-text (browser-view-status-label view))
@@ -397,7 +408,8 @@ not been saved. A directory has nothing to close."
   (let* ((view (frame-active frame))
          (buffer (browser-view-buffer view)))
     (cond ((null buffer) (say frame "Nothing to close"))
-          ((eq (buffer-kind buffer) :messages) (show-home view))
+          ((member (buffer-kind buffer) '(:messages :welcome))
+           (show-home view))
           ((and (eq (buffer-kind buffer) :text)
                 (text-buffer-modified-p buffer))
            (ask-yes-or-no view

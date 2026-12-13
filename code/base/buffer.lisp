@@ -30,6 +30,9 @@
            #:messages-lines
            #:log-message
            #:watch-messages
+           #:welcome-buffer
+           #:make-welcome-buffer
+           #:the-welcome-buffer
            #:special-buffer
            #:make-special-buffer
            #:search-buffer
@@ -127,7 +130,7 @@ list of them shows may change. Return the job."
 
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
-:MESSAGES or :SPECIAL."))
+:MESSAGES, :SEARCH, :WELCOME or :SPECIAL."))
 
 (defgeneric buffer-label (buffer)
   (:documentation "Return the words that say what BUFFER holds, for a
@@ -172,6 +175,16 @@ Only the last LIMIT lines are kept."))
 
 (defmethod buffer-kind ((buffer messages-buffer))
   :messages)
+
+(defclass welcome-buffer (buffer) ()
+  (:documentation "The page a pane starts on when it edits text, with
+what to open."))
+
+(defmethod buffer-kind ((buffer welcome-buffer))
+  :welcome)
+
+(defmethod buffer-label ((buffer welcome-buffer))
+  "Open a file, a directory or a project")
 
 (defclass special-buffer (buffer) ()
   (:documentation "A buffer that no pane shows, as the places of the
@@ -340,6 +353,15 @@ name of the file unless given."
   "Return the messages buffer of yogi, which is opened the first time."
   (or (find-buffer "*messages*")
       (register-buffer (make-messages-buffer))))
+
+(defun make-welcome-buffer (&optional (name "*welcome*"))
+  "Return a welcome buffer called NAME."
+  (make-instance 'welcome-buffer :name name))
+
+(defun the-welcome-buffer ()
+  "Return the welcome buffer of yogi, which is opened the first time."
+  (or (find-buffer "*welcome*")
+      (register-buffer (make-welcome-buffer))))
 
 (defun make-special-buffer (name)
   "Return a special buffer called NAME."

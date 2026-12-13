@@ -26,6 +26,7 @@
                  (:file "fuzzy")
                  (:file "jobs")
                  (:file "search"     :depends-on ("files" "fuzzy"))
+                 (:file "project"    :depends-on ("paths" "files"))
                  (:file "buffer"     :depends-on ("browser" "jobs"
                                                   "search"))))
    (:module "view"
@@ -49,9 +50,12 @@
                  (:file "frame"         :depends-on ("location" "minibuffer"))
                  (:file "search-view"   :depends-on ("browser-view"
                                                      "location"))
+                 (:file "welcome-view"  :depends-on ("browser-view"))
                  (:file "buffer-view"   :depends-on ("listing" "frame"
                                                      "minibuffer"
-                                                     "search-view"))
+                                                     "search-view"
+                                                     "welcome-view"))
+                 (:file "project-view"  :depends-on ("buffer-view"))
                  (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))
@@ -63,6 +67,7 @@
                                                      "context-menu"
                                                      "settings-menu"
                                                      "buffer-view"
+                                                     "project-view"
                                                      "config"
                                                      "rail"
                                                      "echo"))))
@@ -106,6 +111,7 @@
                    (:file "fuzzy")
                    (:file "jobs")
                    (:file "search"     :depends-on ("paths" "files"))
+                   (:file "project"    :depends-on ("paths" "files"))
                    (:file "buffer"     :depends-on ("paths" "browser"
                                                     "jobs" "search"))))
      (:module "view"

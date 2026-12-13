@@ -39,11 +39,11 @@
            #:make-rail)
   (:documentation "The rail down the left of the window, as in VS Code:
 at the top the logo of yogi, under it a button for each of the views of
-the sidebar, Favorites, Search, Buffers and Extensions, and at the bottom
-the buttons for the user and for the settings of yogi. A button of a
-view shows that view in the sidebar; the button of the view that is shown
-hides the sidebar. Only Favorites, the baskets, has anything in it so
-far: the other views are the place where their work will go."))
+the sidebar, Favorites, Project, Search, Buffers and Extensions, and at
+the bottom the buttons for the user and for the settings of yogi. A
+button of a view shows that view in the sidebar; the button of the view that is shown
+hides the sidebar. Favorites, the baskets, Project and Buffers have
+something in them: the others are the place where their work will go."))
 
 (in-package :yogi/view/rail)
 
@@ -53,6 +53,8 @@ far: the other views are the place where their work will go."))
 (defparameter *views*
   '(("favorites" "yogi-folder-symbolic" "Favorites"
      "The places you keep are in the baskets.")
+    ("project" "yogi-lambda-symbolic" "Project"
+     "The files of the project you edit are in the tree.")
     ("search" "yogi-search-symbolic" "Search"
      "Searching for files will be done here.")
     ("buffers" "yogi-buffers-symbolic" "Buffers"
@@ -88,11 +90,11 @@ heading, over TEXT."
     (box-append page caption)
     page))
 
-(defun make-sidebar-stack (favorites &optional buffers)
+(defun make-sidebar-stack (favorites &optional buffers project)
   "Return the stack of the views of the sidebar, with FAVORITES, a widget,
-as the page of the first, BUFFERS, a widget, if there is one, as the page
-of the third, and a page that says what it will hold for each of the
-others. It shows the first."
+as the page of Favorites, BUFFERS, a widget, if there is one, as the page
+of Buffers, PROJECT, likewise, as that of Project, and a page that says
+what it will hold for each of the others. It shows Favorites."
   (let ((stack (make-stack)))
     (dolist (view *views*)
       (destructuring-bind (name icon title text) view
@@ -101,6 +103,8 @@ others. It shows the first."
                          (cond ((string= name "favorites") favorites)
                                ((and buffers (string= name "buffers"))
                                 buffers)
+                               ((and project (string= name "project"))
+                                project)
                                (t (make-placeholder-page title text)))
                          name)))
     (setf (stack-visible-child-name stack) "favorites")
@@ -146,7 +150,8 @@ items are asked for each time the menu opens."
                  (setf (popover-child popover) box))))
     button))
 
-(defun make-rail (stack toggle visible-p user-items settings-items)
+(defun make-rail (stack toggle visible-p user-items settings-items
+                  &optional on-view)
   "Return the rail for STACK, the stack of the views of the sidebar. A
 button of a view shows it in STACK, and shows the sidebar if it is
 hidden, by calling TOGGLE; the button of the view that is shown hides the
@@ -154,7 +159,8 @@ sidebar, by calling TOGGLE. VISIBLE-P is a function with no arguments
 that tells whether the sidebar is shown. USER-ITEMS and SETTINGS-ITEMS
 are functions with no arguments that return the items of the menus of the
 two buttons at the bottom, as MAKE-RAIL-MENU takes them. The button of
-the view that STACK shows is marked, whoever changes the view."
+the view that STACK shows is marked, whoever changes the view. ON-VIEW,
+if given, is called with the name of a view when its button shows it."
   (let ((rail (make-box :orientation +orientation-vertical+ :spacing 2))
         (buttons '())
         (spacer (make-box :orientation +orientation-vertical+ :spacing 0)))
@@ -175,7 +181,9 @@ the view that STACK shows is marked, whoever changes the view."
                          (progn
                            (setf (stack-visible-child-name stack) name)
                            (unless (funcall visible-p)
-                             (funcall toggle))))))
+                             (funcall toggle))
+                           (when on-view
+                             (funcall on-view name))))))
           (box-append rail button))))
     (flet ((mark ()
              (loop :for (name . button) :in buttons

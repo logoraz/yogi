@@ -141,6 +141,9 @@
   (:import-from :yogi/view/buffer-view
                 #:make-buffers-page
                 #:watch-status)
+  (:import-from :yogi/view/project-view
+                #:enter-project-view
+                #:make-project-page)
   (:import-from :yogi/view/rail
                 #:make-logo
                 #:make-rail
@@ -337,7 +340,8 @@ mouse is put in them."
                (sidebar (make-sidebar-stack
                          (make-basket-sidebar
                           (lambda () (frame-active frame)))
-                         (make-buffers-page frame))))
+                         (make-buffers-page frame)
+                         (make-project-page frame))))
           (widget-add-css-class sidebar "shelf")
           (setf (frame-shelf frame) sidebar)
           (connect-zone-click sidebar (lambda () (set-zone frame :shelf)))
@@ -360,7 +364,10 @@ mouse is put in them."
                                    (funcall (frame-toggle frame)))
                                  (lambda () (widget-visible-p sidebar))
                                  (lambda () (rail-user-items frame))
-                                 (lambda () (rail-settings-items frame))))
+                                 (lambda () (rail-settings-items frame))
+                                 (lambda (name)
+                                   (when (string= name "project")
+                                     (enter-project-view frame)))))
           (box-append body paned)
           (values body sidebar paned))
         (values holder nil nil))))

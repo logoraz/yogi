@@ -70,6 +70,9 @@ sbcl
 |-----------|-----------------------------|
 | `M-x`     | command palette             |
 | `M-s f`   | search for files by name    |
+| `C-x p d` | open a directory as project |
+| `C-x p p` | open a project              |
+| `C-x p c` | close the project           |
 | `C-l`     | type a location             |
 | `Tab`     | other pane; history in bar  |
 | `C-x 3`   | split into two panes        |

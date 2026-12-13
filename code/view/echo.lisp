@@ -186,6 +186,7 @@ no entries, no size and no hidden files."
           (:text (format nil "Text ~A~:[~;*~]" (buffer-name buffer)
                          (text-buffer-modified-p buffer)))
           (:search "Search")
+          (:welcome "Welcome")
           (:messages "Messages")))))
   :tooltip "What the pane shows")
 
