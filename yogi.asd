@@ -23,6 +23,7 @@
                  (:file "thumbnails" :depends-on ("paths" "files"))
                  (:file "settings"   :depends-on ("paths"))
                  (:file "keymap")
+                 (:file "lisp")
                  (:file "fuzzy")
                  (:file "jobs")
                  (:file "search"     :depends-on ("files" "fuzzy"))
@@ -56,6 +57,7 @@
                                                      "search-view"
                                                      "welcome-view"))
                  (:file "editor"        :depends-on ("buffer-view"))
+                 (:file "lisp-mode"     :depends-on ("buffer-view"))
                  (:file "project-view"  :depends-on ("buffer-view"))
                  (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
@@ -70,6 +72,7 @@
                                                      "buffer-view"
                                                      "project-view"
                                                      "editor"
+                                                     "lisp-mode"
                                                      "config"
                                                      "rail"
                                                      "echo"))))
@@ -110,6 +113,7 @@
                    (:file "thumbnails" :depends-on ("paths" "files"))
                    (:file "settings"   :depends-on ("paths"))
                    (:file "keymap")
+                   (:file "lisp")
                    (:file "fuzzy")
                    (:file "jobs")
                    (:file "search"     :depends-on ("paths" "files"))

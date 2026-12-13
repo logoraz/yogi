@@ -17,6 +17,7 @@
                 #:widget-visible-p)
   (:import-from :yogi/base/buffer
                 #:buffer-kind
+                #:buffer-mode
                 #:buffer-name
                 #:text-buffer-modified-p)
   (:import-from :yogi/base/browser
@@ -183,7 +184,8 @@ no entries, no size and no hidden files."
     (let ((buffer (browser-view-buffer view)))
       (when buffer
         (ecase (buffer-kind buffer)
-          (:text (format nil "Text ~A~:[~;*~]" (buffer-name buffer)
+          (:text (format nil "~A ~A~:[~;*~]" (buffer-mode buffer)
+                         (buffer-name buffer)
                          (text-buffer-modified-p buffer)))
           (:search "Search")
           (:welcome "Welcome")

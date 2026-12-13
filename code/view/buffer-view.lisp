@@ -85,7 +85,9 @@
                 #:ask-path
                 #:ask-yes-or-no)
   (:export #:*file-opened-functions*
+           #:*source-buffer-functions*
            #:emit
+           #:source-buffer
            #:show-buffer
            #:make-buffers-page
            #:open-text-file
@@ -136,6 +138,10 @@ no such file yet, as when one is to be made."
       (read-text-file path)
       ""))
 
+(defvar *source-buffer-functions* '()
+  "Functions called with a text buffer and its GtkSource buffer when the
+latter is made, to give it a mode, as the Lisp mode colors Lisp.")
+
 (defun make-source-buffer (buffer)
   "Return a GtkSource buffer holding the text of the text BUFFER, with the
 language of its file."
@@ -157,6 +163,8 @@ language of its file."
     (when scheme
       (gir:invoke (sbuf 'set-style-scheme) scheme))
     (gir:invoke (sbuf 'set-modified) nil)
+    (dolist (function *source-buffer-functions*)
+      (funcall function buffer sbuf))
     sbuf))
 
 (defun messages-text (buffer)

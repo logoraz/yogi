@@ -27,6 +27,8 @@
            #:scratch-buffer
            #:make-scratch-buffer
            #:the-scratch-buffer
+           #:buffer-mode
+           #:*lisp-types*
            #:*scratch-text*
            #:messages-buffer
            #:make-messages-buffer
@@ -179,6 +181,21 @@ was read or saved."))
   (:default-initargs :path nil)
   (:documentation "A text that is not in a file, as the scratch buffer of
 Emacs is, until it is saved to one."))
+
+(defparameter *lisp-types* '("lisp" "asd" "cl" "lsp" "ros")
+  "The types of the files that are Lisp.")
+
+(defun buffer-mode (buffer)
+  "Return the name of the mode of the text BUFFER, as Emacs shows it:
+Lisp Interaction for the scratch buffer while it is in no file, Lisp for
+a file of Lisp, and Text for any other."
+  (let ((path (text-buffer-path buffer)))
+    (cond ((and (null path) (typep buffer 'scratch-buffer))
+           "Lisp Interaction")
+          ((and path (member (pathname-type path) *lisp-types*
+                             :test #'equalp))
+           "Lisp")
+          (t "Text"))))
 
 (defmethod buffer-label ((buffer scratch-buffer))
   (if (text-buffer-path buffer)

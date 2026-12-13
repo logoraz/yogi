@@ -12,6 +12,7 @@
   (:import-from :yogi/view/history-view
                 #:palette-commands)
   (:import-from :yogi/view/editor)
+  (:import-from :yogi/view/lisp-mode)
   (:documentation "Tests for YOGI/VIEW/EDITOR."))
 
 (in-package :yogi/tests/view/editor)
@@ -31,7 +32,9 @@
     ("C-d" :editor-delete-char) ("C-k" :editor-kill-line)
     ("C-w" :editor-kill-region) ("M-w" :editor-copy-region)
     ("C-y" :editor-yank) ("C-/" :editor-undo)
-    ("C-SPC" :editor-set-mark) ("C-g" :editor-quit))
+    ("C-SPC" :editor-set-mark) ("C-g" :editor-quit)
+    ("C-M-x" :eval-defun) ("C-j" :eval-print-last-sexp)
+    ("C-M-i" :complete-symbol))
   "The Emacs keys of the editor, and the commands they are bound to.")
 
 (test emacs-keys-are-bound
@@ -39,6 +42,10 @@
   (loop :for (keys command) :in *keys*
         :do (is (eq command (lookup-key :editor (list keys))))
             (is (eq :view (command-context command)))))
+
+(test eval-last-sexp-is-a-frame-key
+  "C-x C-e evaluates, and is for the frame, as the C-x keys are."
+  (is (eq :eval-last-sexp (lookup-key :frame (list "C-x" "C-e")))))
 
 (test editor-commands-are-not-for-the-palette
   "The palette does not list commands that only work in the text."

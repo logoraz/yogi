@@ -78,6 +78,10 @@ sbcl
 | `C-a` `C-e` `M-f` `M-b` | line, word    |
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |
 | `C-SPC` `C-/` | set mark, undo          |
+| `C-x C-e` | evaluate the form before point |
+| `C-M-x`   | evaluate the top level form |
+| `C-j`     | evaluate and print, in scratch |
+| `C-M-i`   | complete the symbol         |
 | `C-l`     | type a location             |
 | `Tab`     | other pane; history in bar  |
 | `C-x 3`   | split into two panes        |
