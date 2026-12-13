@@ -15,6 +15,10 @@
                 #:widget-hexpand-p
                 #:widget-tooltip-text
                 #:widget-visible-p)
+  (:import-from :yogi/base/buffer
+                #:buffer-kind
+                #:buffer-name
+                #:text-buffer-modified-p)
   (:import-from :yogi/base/browser
                 #:browser-entries
                 #:browser-location
@@ -30,6 +34,8 @@
   (:import-from :yogi/view/browser-view
                 #:act
                 #:browser-view-browser
+                #:browser-view-buffer
+                #:browser-view-listing-p
                 #:browser-view-mode
                 #:browser-view-status-label
                 #:resolve-view)
@@ -163,29 +169,50 @@ answer is more than a few seconds old, since the echo area asks often."
       (and (plusp (length text)) text)))
   :tooltip "What the last command said")
 
-(define-segment :view-mode :right 40
+(defun listing-only (function)
+  "Return a function of a view that says what FUNCTION says for it when
+the pane shows a directory, and nothing when it shows a text, which has
+no entries, no size and no hidden files."
   (lambda (view)
-    (if (eq (browser-view-mode view) :grid) "Grid" "List"))
+    (and (browser-view-listing-p view)
+         (funcall function view))))
+
+(define-segment :buffer :right 35
+  (lambda (view)
+    (let ((buffer (browser-view-buffer view)))
+      (when buffer
+        (ecase (buffer-kind buffer)
+          (:text (format nil "Text ~A~:[~;*~]" (buffer-name buffer)
+                         (text-buffer-modified-p buffer)))
+          (:messages "Messages")))))
+  :tooltip "What the pane shows")
+
+(define-segment :view-mode :right 40
+  (listing-only
+   (lambda (view)
+     (if (eq (browser-view-mode view) :grid) "Grid" "List")))
   :click #'toggle-view-mode
   :tooltip "Switch between list and grid")
 
 (define-segment :hidden :right 30
-  (lambda (view)
-    (and (browser-show-hidden-p (browser-view-browser view))
-         "Hidden files shown"))
+  (listing-only
+   (lambda (view)
+     (and (browser-show-hidden-p (browser-view-browser view))
+          "Hidden files shown")))
   :click (lambda (view)
            (act view (lambda ()
                        (toggle-hidden (browser-view-browser view)))))
   :tooltip "Hide the hidden files")
 
-(define-segment :selection :right 0 #'selection-text
+(define-segment :selection :right 0 (listing-only #'selection-text)
   :tooltip "Size of the selected file")
 
 (define-segment :items :right 10
-  (lambda (view) (items-text (browser-view-browser view)))
+  (listing-only
+   (lambda (view) (items-text (browser-view-browser view))))
   :tooltip "Entries in this folder")
 
-(define-segment :free :right 20 #'free-text
+(define-segment :free :right 20 (listing-only #'free-text)
   :tooltip "Space free where this folder is")
 
 

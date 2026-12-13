@@ -305,25 +305,18 @@ out."
 
 (defun fill-history (history list-box &optional (query ""))
   "Replace the rows of LIST-BOX with the places in HISTORY: all of them,
-the one visited last at the top, a branch of them set in from the place
-it left, or, when QUERY is not empty, the places it fuzzy matches, the
-best match first, each once. Return the places as a vector, in the order
-of the rows."
-  (let* ((outline (history-outline history))
-         (lanes (history-lanes outline))
-         (outline (reverse outline))
+the one visited last at the top, each on a line of its own, or, when
+QUERY is not empty, the places it fuzzy matches, the best match first,
+each once. Return the places as a vector, in the order of the rows."
+  (let* ((outline (reverse (history-outline history)))
          (query (expand-query query)))
     (list-box-remove-all list-box)
     (if (string= query "")
         (dolist (item outline)
-          (let* ((node (cdr item))
-                 (parent (node-parent node)))
+          (let ((node (cdr item)))
             (list-box-append list-box
                              (make-place-label
-                              (gethash node lanes)
-                              (and parent (/= (gethash node lanes)
-                                              (gethash parent lanes)))
-                              node
+                              0 nil node
                               (eq node (history-current history))))))
         (let ((found (fuzzy-filter
                       query

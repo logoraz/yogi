@@ -34,9 +34,12 @@
                 #:browser-location
                 #:browser-show-hidden-p
                 #:make-browser)
+  (:import-from :yogi/base/buffer
+                #:unregister-buffer)
   (:import-from :yogi/base/keymap
                 #:bind-key
                 #:define-command
+                #:chord-string
                 #:dispatch-key
                 #:keys-string)
   (:import-from :yogi/base/settings
@@ -44,6 +47,8 @@
   (:import-from :yogi/view/browser-view
                 #:browser-view-active-p
                 #:browser-view-bar
+                #:browser-view-editing-p
+                #:browser-view-home
                 #:browser-view-echo-function
                 #:browser-view-browser
                 #:browser-view-mode
@@ -296,6 +301,8 @@ the whole window and becomes the active one."
       (box-remove holder paned)
       (box-append holder (browser-view-pane survivor))
       (stack-remove (frame-header frame) (browser-view-bar view))
+      (when (browser-view-home view)
+        (unregister-buffer (browser-view-home view)))
       (setf (frame-paned frame) nil
             (frame-views frame) (list survivor)
             (browser-view-peer survivor) nil
@@ -357,7 +364,10 @@ it did. Nothing is done while the location is being typed or a question
 is open. After the keys of a prefix, such as Control+X, the key that goes
 with it is awaited; Control+G gives that up."
   (let ((view (frame-active frame)))
-    (cond ((or (typing-p view) (browser-view-prompt view))
+    (cond ((or (typing-p view) (browser-view-prompt view)
+               (and (browser-view-editing-p view)
+                    (null (frame-prefix frame))
+                    (equal "Tab" (chord-string keyval state))))
            (setf (frame-prefix frame) nil)
            nil)
           (t

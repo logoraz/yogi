@@ -21,6 +21,7 @@
     "glib"
     "gobject-introspection"
     "libadwaita"
+    "gtksourceview"          ; text of files, with syntax highlighting
 
     ;; Thumbnails: images, videos and PDFs
     "ffmpeg"

@@ -76,6 +76,7 @@
                 #:browser-view-entry-stack
                 #:browser-view-grid-view
                 #:browser-view-list-view
+                #:browser-view-listing-p
                 #:browser-view-mode
                 #:browser-view-selection
                 #:focus-entries
@@ -328,8 +329,9 @@ shown, and an empty one to the other, so only one of them makes rows."
 entry selected, and give the focus to them."
   (check-type mode (member :list :grid))
   (setf (browser-view-mode view) mode)
-  (setf (stack-visible-child-name (browser-view-entry-stack view))
-        (string-downcase (symbol-name mode)))
+  (when (browser-view-listing-p view)
+    (setf (stack-visible-child-name (browser-view-entry-stack view))
+          (string-downcase (symbol-name mode))))
   (clrhash (browser-view-bound view))
   (when (browser-view-selection view)
     (attach-selection view))

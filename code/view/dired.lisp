@@ -30,6 +30,7 @@
   (:import-from :yogi/view/browser-view
                 #:act
                 #:browser-view-browser
+                #:browser-view-listing-p
                 #:browser-view-peer
                 #:browser-view-prompt
                 #:browser-view-status-label
@@ -308,5 +309,6 @@ open."
                 (lambda (keyval state)
                   (let ((view (resolve-view source)))
                     (unless (or (typing-p view)
-                                (browser-view-prompt view))
+                                (browser-view-prompt view)
+                                (not (browser-view-listing-p view)))
                       (dired-key view keyval state))))))

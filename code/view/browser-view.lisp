@@ -3,6 +3,8 @@
   (:import-from :gtk
                 #:label-text
                 #:widget-grab-focus)
+  (:import-from :yogi/base/buffer
+                #:buffer-kind)
   (:import-from :yogi/base/settings
                 #:define-setting)
   (:export #:browser-view
@@ -37,6 +39,11 @@
            #:browser-view-pill
            #:browser-view-zone-function
            #:browser-view-frame
+           #:browser-view-buffer
+           #:browser-view-home
+           #:browser-view-editors
+           #:browser-view-listing-p
+           #:browser-view-editing-p
            #:focus-zone
            #:browser-view-echo-function
            #:refresh-echo
@@ -45,6 +52,7 @@
            #:browser-view-active-p
            #:resolve-view
            #:show-browser
+           #:show-home
            #:show-status
            #:show-context-menu
            #:act)
@@ -92,7 +100,12 @@ PILL the address bar itself. HISTORY-POPUP is what shows the history
 under it, or NIL. FRAME is the frame the view is in, once it is in one,
 and ZONE-FUNCTION is what the frame of the view sets, to be told which
 part of the window has the focus, and ECHO-FUNCTION what it sets to have
-the echo area say it again."
+the echo area say it again.
+
+A pane shows a buffer: BUFFER, or NIL while it shows HOME, the directory
+buffer that came with it. EDITORS holds the widget that shows each other
+buffer in this pane, by buffer, since a widget can only be in one pane
+while a buffer can be in many."
   (browser nil :read-only t)
   (list-view nil)
   (grid-view nil)
@@ -123,17 +136,35 @@ the echo area say it again."
   (zone-function nil)
   (frame nil)
   (echo-function nil)
+  (buffer nil)
+  (home nil)
+  (editors (make-hash-table :test #'eq) :type hash-table)
   (peer nil)
   (bookmark-button nil)
   (history-popup nil)
   (active-p t))
 
+(defun browser-view-listing-p (view)
+  "True when the pane VIEW shows a directory, and not a text or the
+messages."
+  (let ((buffer (browser-view-buffer view)))
+    (or (null buffer) (eq (buffer-kind buffer) :directory))))
+
+(defun browser-view-editing-p (view)
+  "True when the pane VIEW shows the text of a file, which is typed in."
+  (let ((buffer (browser-view-buffer view)))
+    (and buffer (eq (buffer-kind buffer) :text))))
+
 (defun focus-entries (view)
-  "Give the focus to the entries of VIEW, in the list or in the grid,
-whichever it shows."
-  (widget-grab-focus (if (eq (browser-view-mode view) :grid)
-                         (browser-view-grid-view view)
-                         (browser-view-list-view view))))
+  "Give the focus to what VIEW shows: the entries, in the list or in the
+grid, whichever it shows, or the text of its buffer."
+  (let ((editor (and (not (browser-view-listing-p view))
+                     (gethash (browser-view-buffer view)
+                              (browser-view-editors view)))))
+    (widget-grab-focus (cond (editor editor)
+                             ((eq (browser-view-mode view) :grid)
+                              (browser-view-grid-view view))
+                             (t (browser-view-list-view view))))))
 
 (defun focus-zone (view zone)
   "Tell the frame of VIEW that ZONE has the focus: :PANE, :SHELF or :BAR.
@@ -162,6 +193,11 @@ time, since which one they are for changes."
   (:documentation "Make the window of VIEW show the browser of VIEW as it
 stands now. The window defines the method, since it knows every part."))
 
+(defgeneric show-home (view)
+  (:documentation "Make the pane VIEW show its directory again, if it
+shows the text of a file or the messages. The buffers define the
+method."))
+
 (defgeneric show-status (view)
   (:documentation "Make the status line of VIEW say what the browser of
 VIEW holds now, without touching anything else. The window defines the
@@ -182,6 +218,8 @@ say so on the status line and leave the window as it was, so a directory
 that cannot be read or a program that cannot be started does not end the
 program. Return true when it went well."
   (handler-case (progn (funcall function)
+                       (unless (browser-view-listing-p view)
+                         (show-home view))
                        (show-browser view)
                        t)
     (error (condition)

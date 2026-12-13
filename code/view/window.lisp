@@ -72,6 +72,7 @@
                 #:browser-view-baskets
                 #:browser-view-browser
                 #:browser-view-bar
+                #:browser-view-home
                 #:browser-view-entry-stack
                 #:browser-view-forward-button
                 #:browser-view-grid-view
@@ -132,6 +133,11 @@
   (:import-from :yogi/view/minibuffer
                 #:connect-minibuffer-keys
                 #:make-minibuffer)
+  (:import-from :yogi/base/buffer
+                #:make-directory-buffer
+                #:register-buffer)
+  (:import-from :yogi/view/buffer-view
+                #:watch-status)
   (:import-from :yogi/view/rail
                 #:make-logo
                 #:make-rail
@@ -277,7 +283,10 @@ and MODE, :LIST or :GRID, how the entries are shown to begin with."
           (browser-view-grid-view view) (make-entry-grid view)
           (browser-view-status-label view) (make-label :str ""))
     (setf (browser-view-bar view) (make-bar view baskets)
-          (browser-view-pane view) (make-main-area view))
+          (browser-view-pane view) (make-main-area view)
+          (browser-view-home view)
+          (register-buffer (make-directory-buffer "dired" browser)))
+    (watch-status view)
     view))
 
 (defun apply-sidebar-settings (sidebar paned)

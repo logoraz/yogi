@@ -1,0 +1,334 @@
+(defpackage :yogi/view/buffer-view
+  (:use :cl)
+  (:import-from :gtk
+                #:connect
+                #:label-text
+                #:make-scrolled-window
+                #:scrolled-window-child
+                #:stack-add-named
+                #:stack-remove
+                #:stack-visible-child-name
+                #:widget-add-css-class
+                #:widget-hexpand-p
+                #:widget-parent
+                #:widget-vexpand-p)
+  (:import-from :yogi/base/buffer
+                #:*buffers*
+                #:buffer-kind
+                #:buffer-name
+                #:find-text-buffer
+                #:log-message
+                #:make-text-buffer
+                #:messages-lines
+                #:not-text-file
+                #:read-text-file
+                #:register-buffer
+                #:text-buffer-modified-p
+                #:text-buffer-path
+                #:the-messages-buffer
+                #:unregister-buffer
+                #:watch-messages
+                #:write-text-file)
+  (:import-from :yogi/base/files
+                #:entry-directory-p
+                #:entry-path)
+  (:import-from :yogi/base/keymap
+                #:bind-key
+                #:define-command)
+  (:import-from :yogi/base/browser
+                #:browser-location
+                #:open-entry)
+  (:import-from :yogi/view/browser-view
+                #:act
+                #:browser-view-browser
+                #:browser-view-buffer
+                #:browser-view-editors
+                #:browser-view-entry-stack
+                #:browser-view-home
+                #:browser-view-mode
+                #:browser-view-status-label
+                #:focus-entries
+                #:refresh-echo
+                #:show-home)
+  (:import-from :yogi/view/frame
+                #:frame-active
+                #:frame-views
+                #:say)
+  (:import-from :yogi/view/listing
+                #:entry-at-point)
+  (:import-from :yogi/view/minibuffer
+                #:ask-path
+                #:ask-yes-or-no)
+  (:export #:show-buffer
+           #:open-text-file
+           #:save-text-buffer
+           #:close-text-buffer
+           #:watch-status)
+  (:documentation "Buffers in panes. A pane shows its directory, or the
+text of a file, which is edited in a GtkSourceView with the language of
+the file, or the messages, which is the log of what yogi said.
+
+A buffer may be shown in more than one pane: the text lives in one
+GtkSource buffer for each yogi buffer, and each pane has a view of its
+own on it, since a widget can only be in one place.
+
+C-x C-f opens a file, C-x C-s saves it and C-x k closes the buffer, which
+asks first when there is unsaved text. C-x d goes back to the directory
+and C-h e shows the messages. e, in a directory, opens the file at the
+point."))
+
+(in-package :yogi/view/buffer-view)
+
+
+;;; Code:
+
+(defvar *source* nil
+  "The GtkSource namespace, once it has been loaded.")
+
+(defun source ()
+  "Return the GtkSource namespace, loading it the first time."
+  (or *source*
+      (let ((namespace (gir:require-namespace "GtkSource" "5")))
+        (gir:invoke (namespace "init"))
+        (setf *source* namespace))))
+
+(defvar *source-buffers* (make-hash-table :test #'eq)
+  "The GtkSource buffer that holds the text of each yogi buffer.")
+
+(defun style-scheme ()
+  "Return the color scheme of the text, a dark one, or NIL when the
+installation has none."
+  (let ((manager (gir:invoke ((source) "StyleSchemeManager" 'get-default))))
+    (gir:invoke (manager 'get-scheme) "Adwaita-dark")))
+
+(defun file-text (path)
+  "Return the text of the file at PATH, or an empty text when there is
+no such file yet, as when one is to be made."
+  (if (probe-file path)
+      (read-text-file path)
+      ""))
+
+(defun make-source-buffer (buffer)
+  "Return a GtkSource buffer holding the text of the text BUFFER, with the
+language of its file."
+  (let* ((source (source))
+         (sbuf (gir:invoke (source "Buffer" 'new) nil))
+         (manager (gir:invoke (source "LanguageManager" 'get-default)))
+         (language (gir:invoke (manager 'guess-language)
+                               (text-buffer-path buffer) nil))
+         (scheme (style-scheme)))
+    (setf (gir:property sbuf "text") (file-text (text-buffer-path buffer)))
+    (when language
+      (gir:invoke (sbuf 'set-language) language))
+    (when scheme
+      (gir:invoke (sbuf 'set-style-scheme) scheme))
+    (gir:invoke (sbuf 'set-modified) nil)
+    sbuf))
+
+(defun messages-text (buffer)
+  "Return the lines of the messages BUFFER as one text, the last first."
+  (format nil "~{~A~^~%~}" (reverse (messages-lines buffer))))
+
+(defun make-messages-source (buffer)
+  "Return a GtkSource buffer that shows the messages BUFFER, and is made
+again whenever a line is said."
+  (let ((sbuf (gir:invoke ((source) "Buffer" 'new) nil))
+        (scheme (style-scheme)))
+    (setf (gir:property sbuf "text") (messages-text buffer))
+    (when scheme
+      (gir:invoke (sbuf 'set-style-scheme) scheme))
+    (watch-messages buffer
+                    (lambda (line)
+                      (declare (ignore line))
+                      (setf (gir:property sbuf "text")
+                            (messages-text buffer))))
+    sbuf))
+
+(defun source-buffer (buffer)
+  "Return the GtkSource buffer of BUFFER, which is made the first time."
+  (or (gethash buffer *source-buffers*)
+      (setf (gethash buffer *source-buffers*)
+            (ecase (buffer-kind buffer)
+              (:text (make-source-buffer buffer))
+              (:messages (make-messages-source buffer))))))
+
+(defun page-name (buffer)
+  "Return the name of the page of BUFFER in the stack of a pane."
+  (format nil "buffer:~A" (buffer-name buffer)))
+
+(defun make-editor (view buffer)
+  "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
+which is in a scrolled window in the stack of the pane. A text is edited,
+and the messages are only read."
+  (let* ((sbuf (source-buffer buffer))
+         (editor (gir:invoke ((source) "View" 'new-with-buffer) sbuf))
+         (scroller (make-scrolled-window))
+         (text-p (eq (buffer-kind buffer) :text)))
+    (setf (gir:property editor "monospace") t
+          (gir:property editor "editable") text-p
+          (gir:property editor "show-line-numbers") text-p
+          (gir:property editor "highlight-current-line") text-p
+          (gir:property editor "auto-indent") t
+          (gir:property editor "insert-spaces-instead-of-tabs") t
+          (gir:property editor "indent-width") 2
+          (gir:property editor "left-margin") 8
+          (gir:property editor "top-margin") 4
+          (widget-hexpand-p scroller) t
+          (widget-vexpand-p scroller) t
+          (scrolled-window-child scroller) editor)
+    (widget-add-css-class editor "yogi-editor")
+    (when text-p
+      (connect sbuf "modified-changed"
+               (lambda (sbuf)
+                 (setf (text-buffer-modified-p buffer)
+                       (and (gir:invoke (sbuf 'get-modified)) t))
+                 (refresh-echo view))))
+    (stack-add-named (browser-view-entry-stack view) scroller
+                     (page-name buffer))
+    editor))
+
+(defun ensure-editor (view buffer)
+  "Return the widget that shows BUFFER in the pane VIEW, making it if
+the pane has none yet."
+  (or (gethash buffer (browser-view-editors view))
+      (setf (gethash buffer (browser-view-editors view))
+            (make-editor view buffer))))
+
+(defun show-buffer (view buffer)
+  "Make the pane VIEW show BUFFER: its text or messages, or, for a
+directory buffer, the directory of the pane. The focus goes to it."
+  (let ((stack (browser-view-entry-stack view)))
+    (cond ((eq (buffer-kind buffer) :directory)
+           (setf (browser-view-buffer view) nil
+                 (stack-visible-child-name stack)
+                 (string-downcase
+                  (symbol-name (browser-view-mode view)))))
+          (t
+           (ensure-editor view buffer)
+           (setf (browser-view-buffer view) buffer
+                 (stack-visible-child-name stack) (page-name buffer))))
+    (focus-entries view)
+    (refresh-echo view)))
+
+(defmethod show-home ((view yogi/view/browser-view:browser-view))
+  (show-buffer view (browser-view-home view)))
+
+(defun forget-editor (view buffer)
+  "Take the widget that shows BUFFER out of the pane VIEW."
+  (let ((editor (gethash buffer (browser-view-editors view))))
+    (when editor
+      (stack-remove (browser-view-entry-stack view) (widget-parent editor))
+      (remhash buffer (browser-view-editors view)))))
+
+
+;;; Files
+
+(defun open-text-file (view path)
+  "Show the file at PATH, as text, in the pane VIEW, opening a buffer
+for it if there is none. When it cannot be read as text, say so and
+leave the pane as it was. Return true when it was opened."
+  (handler-case
+      (let ((buffer (or (find-text-buffer path)
+                        (let ((new (make-text-buffer path)))
+                          (source-buffer new)
+                          (register-buffer new)))))
+        (show-buffer view buffer)
+        t)
+    (error (condition)
+      (setf (label-text (browser-view-status-label view))
+            (princ-to-string condition))
+      nil)))
+
+(defun save-text-buffer (view buffer)
+  "Write the text of BUFFER to its file, and say so in the pane VIEW."
+  (handler-case
+      (progn
+        (write-text-file (text-buffer-path buffer)
+                         (gir:property (source-buffer buffer) "text"))
+        (gir:invoke ((source-buffer buffer) 'set-modified) nil)
+        (setf (label-text (browser-view-status-label view))
+              (format nil "Wrote ~A" (text-buffer-path buffer))))
+    (error (condition)
+      (setf (label-text (browser-view-status-label view))
+            (princ-to-string condition)))))
+
+(defun close-text-buffer (frame buffer)
+  "Close the text BUFFER: every pane of FRAME that shows it goes back to
+its directory, and the text is let go."
+  (dolist (view (frame-views frame))
+    (when (eq (browser-view-buffer view) buffer)
+      (show-home view))
+    (forget-editor view buffer))
+  (remhash buffer *source-buffers*)
+  (unregister-buffer buffer))
+
+(defun watch-status (view)
+  "Put each thing the status line of VIEW says in the messages, except
+the keys of a prefix that are waited on, which end in -."
+  (connect (browser-view-status-label view) "notify::label"
+           (lambda (label pspec)
+             (declare (ignore pspec))
+             (let ((text (label-text label)))
+               (when (and (plusp (length text))
+                          (not (and (> (length text) 2)
+                                    (string= " -" text
+                                             :start2 (- (length text)
+                                                        2)))))
+                 (log-message (the-messages-buffer) text))))))
+
+
+;;; Commands
+
+(define-command :edit-entry (view)
+  "Edit the file at the point as text, or go into a directory."
+  (let ((entry (entry-at-point view)))
+    (cond ((null entry) :pass)
+          ((entry-directory-p entry)
+           (act view (lambda ()
+                       (open-entry (browser-view-browser view) entry))))
+          (t (open-text-file view (entry-path entry))))))
+
+(define-command :find-file (frame)
+  "Ask for a file, and edit it as text."
+  (let ((view (frame-active frame)))
+    (ask-path view "Find file:"
+              (format nil "~A/" (browser-location
+                                 (browser-view-browser view)))
+              (lambda (path) (open-text-file view path)))))
+
+(define-command :save-buffer (frame)
+  "Save the text in the active pane to its file."
+  (let* ((view (frame-active frame))
+         (buffer (browser-view-buffer view)))
+    (if (and buffer (eq (buffer-kind buffer) :text))
+        (save-text-buffer view buffer)
+        (say frame "Nothing to save"))))
+
+(define-command :close-buffer (frame)
+  "Close the buffer of the active pane, asking first when its text has
+not been saved. A directory has nothing to close."
+  (let* ((view (frame-active frame))
+         (buffer (browser-view-buffer view)))
+    (cond ((null buffer) (say frame "Nothing to close"))
+          ((eq (buffer-kind buffer) :messages) (show-home view))
+          ((text-buffer-modified-p buffer)
+           (ask-yes-or-no view
+                          (format nil "~A has unsaved changes. Close it?"
+                                  (buffer-name buffer))
+                          (lambda () (close-text-buffer frame buffer))))
+          (t (close-text-buffer frame buffer)))))
+
+(define-command :show-messages (frame)
+  "Show what yogi has said, in the active pane."
+  (show-buffer (frame-active frame) (the-messages-buffer)))
+
+(define-command :show-directory (frame)
+  "Show the directory of the active pane again."
+  (show-home (frame-active frame)))
+
+(bind-key :frame "C-x C-f" :find-file)
+(bind-key :frame "C-x C-s" :save-buffer)
+(bind-key :frame "C-x k" :close-buffer)
+(bind-key :frame "C-x d" :show-directory)
+(bind-key :frame "C-h e" :show-messages)
+(bind-key :dired "e" :edit-entry)
