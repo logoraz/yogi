@@ -58,6 +58,7 @@
            #:browser-view-home
            #:browser-view-editors
            #:browser-view-groups
+           #:shelf-list-focused-p
            #:browser-view-listing-p
            #:browser-view-editing-p
            #:focus-zone
@@ -153,6 +154,7 @@ while a buffer can be in many."
   (bar nil)
   (pill nil)
   (zone-function nil)
+  (shelf-list-function nil)
   (frame nil)
   (echo-function nil)
   (buffer nil)
@@ -163,6 +165,13 @@ while a buffer can be in many."
   (bookmark-button nil)
   (history-popup nil)
   (active-p t))
+
+(defun shelf-list-focused-p (view)
+  "True when a list of the sidebar that is not the places, the buffers
+or the tree of the project, has the focus, so that the keys of the
+directory in VIEW are not for it."
+  (let ((function (browser-view-shelf-list-function view)))
+    (and function (funcall function))))
 
 (defun browser-view-listing-p (view)
   "True when the pane VIEW shows a directory, and not a text or the

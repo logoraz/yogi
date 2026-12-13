@@ -7,6 +7,8 @@
                 #:label-text
                 #:label-xalign
                 #:list-box-append
+                #:list-box-get-row-at-index
+                #:list-box-selected-row
                 #:list-box-remove-all
                 #:list-box-row-index
                 #:make-box
@@ -18,6 +20,7 @@
                 #:stack-remove
                 #:stack-visible-child-name
                 #:widget-add-css-class
+                #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-margin-bottom
                 #:widget-margin-end
@@ -34,6 +37,7 @@
                 #:buffer-name
                 #:find-text-buffer
                 #:log-message
+                #:neighbor-buffer
                 #:notify-buffers
                 #:make-text-buffer
                 #:messages-lines
@@ -76,7 +80,9 @@
   (:import-from :yogi/view/frame
                 #:*pane-selected-functions*
                 #:frame-active
+                #:frame-focusers
                 #:frame-shelf
+                #:set-zone
                 #:frame-views
                 #:say
                 #:select-view)
@@ -296,9 +302,10 @@ the project for a text. It does not show or hide the sidebar."
 
 (pushnew 'sync-rail *pane-selected-functions*)
 
-(defun show-buffer (view buffer)
+(defun show-buffer (view buffer &key (focus t))
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
-directory buffer, the directory of the pane. The focus goes to it. The
+directory buffer, the directory of the pane. The focus goes to it, and
+the rail follows it, unless FOCUS is false, which is for a look at it. The
 pane remembers BUFFER as the last of its group."
   (setf (gethash (buffer-group buffer) (browser-view-groups view)) buffer)
   (let ((stack (browser-view-entry-stack view)))
@@ -311,10 +318,11 @@ pane remembers BUFFER as the last of its group."
            (ensure-editor view buffer)
            (setf (browser-view-buffer view) buffer
                  (stack-visible-child-name stack) (page-name buffer))))
-    (focus-entries view)
+    (when focus
+      (focus-entries view))
     (refresh-echo view)
     (let ((frame (browser-view-frame view)))
-      (when (and frame (eq view (frame-active frame)))
+      (when (and focus frame (eq view (frame-active frame)))
         (sync-rail frame)))))
 
 (defun group-target (view group)
@@ -452,6 +460,15 @@ which becomes the active one, any other in the active pane."
           (show-home view)))
       (show-buffer (frame-active frame) buffer)))
 
+(defun peek-buffer (frame buffer)
+  "Show BUFFER in the active pane of FRAME to look at it: the focus stays
+where it is, and so does the rail. A directory is the one of its pane,
+which is shown only when that pane is the active one."
+  (let ((view (frame-active frame)))
+    (when (or (not (eq (buffer-kind buffer) :directory))
+              (eq buffer (browser-view-home view)))
+      (show-buffer view buffer :focus nil))))
+
 (defun make-buffers-page (frame)
   "Return the page of the Buffers view of the sidebar of FRAME: a list of
 the open buffers, which is made again whenever they change. A click on
@@ -470,12 +487,29 @@ one shows it."
                                         (make-buffer-row buffer)))))
       (fill-list)
       (watch-buffers #'fill-list))
+    (setf (gir:property list-box "activate-on-single-click") nil)
+    (connect list-box "row-selected"
+             (lambda (list-box row)
+               (declare (ignore list-box))
+               (when row
+                 (let ((index (list-box-row-index row)))
+                   (when (< -1 index (length shown))
+                     (peek-buffer frame (aref shown index)))))))
     (connect list-box "row-activated"
              (lambda (list-box row)
                (declare (ignore list-box))
                (let ((index (list-box-row-index row)))
                  (when (< -1 index (length shown))
                    (go-to-buffer frame (aref shown index))))))
+    (push (cons "buffers"
+                (lambda ()
+                  (let ((row (or (list-box-selected-row list-box)
+                                 (list-box-get-row-at-index list-box 0))))
+                    (when row
+                      (set-zone frame :shelf)
+                      (widget-grab-focus row)
+                      t))))
+          (frame-focusers frame))
     scroller))
 
 (defun watch-status (view)
@@ -544,6 +578,28 @@ show what is found, as it is found, in that pane."
          (buffer (register-buffer (make-search-buffer root))))
     (show-buffer view buffer)))
 
+(defun cycle-buffer (frame step)
+  "Show the buffer STEP places on from the one in the active pane of
+FRAME, among the open buffers of its group, going round at the ends,
+which is what C-x Right and C-x Left do."
+  (let* ((current (browser-view-buffer (frame-active frame)))
+         (group (buffer-group current))
+         (buffers (remove-if-not
+                   (lambda (buffer) (string= group (buffer-group buffer)))
+                   (listed-buffers)))
+         (target (neighbor-buffer buffers current step)))
+    (cond ((null target) (say frame "No buffer in this group"))
+          ((eq target current) (say frame "Only buffer in this group"))
+          (t (go-to-buffer frame target)))))
+
+(define-command :next-buffer (frame)
+  "Show the next buffer of the group of the active pane."
+  (cycle-buffer frame 1))
+
+(define-command :previous-buffer (frame)
+  "Show the previous buffer of the group of the active pane."
+  (cycle-buffer frame -1))
+
 (define-command :show-scratch (frame)
   "Show the scratch buffer, in the active pane."
   (show-buffer (frame-active frame) (the-scratch-buffer)))
@@ -562,5 +618,7 @@ show what is found, as it is found, in that pane."
 (bind-key :frame "C-x d" :show-directory)
 (bind-key :frame "C-h e" :show-messages)
 (bind-key :frame "C-x x s" :show-scratch)
+(bind-key :frame "C-x Right" :next-buffer)
+(bind-key :frame "C-x Left" :previous-buffer)
 (bind-key :frame "M-s f" :search-files)
 (bind-key :dired "e" :edit-entry)

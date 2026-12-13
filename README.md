@@ -74,6 +74,7 @@ sbcl
 | `C-x p p` | open a project              |
 | `C-x p c` | close the project           |
 | `C-x x s` | the scratch buffer          |
+| `C-x Right` `C-x Left` | next, previous buffer of the group |
 | `C-n` `C-p` `C-f` `C-b` | move in text  |
 | `C-a` `C-e` `M-f` `M-b` | line, word    |
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |

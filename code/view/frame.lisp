@@ -22,6 +22,7 @@
                 #:paned-start-child
                 #:stack-add-child
                 #:stack-remove
+                #:stack-visible-child-name
                 #:stack-visible-child
                 #:widget-add-controller
                 #:widget-add-css-class
@@ -61,6 +62,7 @@
                 #:browser-view-status-label
                 #:browser-view-frame
                 #:browser-view-zone-function
+                #:browser-view-shelf-list-function
                 #:show-browser
                 #:show-status)
   (:import-from :yogi/view/location
@@ -75,6 +77,7 @@
            #:frame-views
            #:frame-active
            #:frame-shelf
+           #:frame-focusers
            #:frame-prefix
            #:frame-echo
            #:frame-reset
@@ -123,7 +126,10 @@ focus: :PANE, :SHELF or :BAR. ECHO is a function with no arguments that
 makes the echo area say what it should of the active pane, or NIL.
 RESET is a function with no arguments that puts the layout of the window
 back to its default, or NIL. TOGGLE is one that shows the sidebar, or
-hides it, or NIL."
+hides it, or NIL. FOCUSERS are the pages of the sidebar that can take
+the focus, as a list of the name of the page and a function with no
+arguments that gives it, which returns true if it did."
+  (focusers '())
   (maker nil :read-only t)
   (holder nil :read-only t)
   (header nil :read-only t)
@@ -217,6 +223,12 @@ click in its pane gives the pane the keys, and the focus."
   (setf (browser-view-frame view) frame
         (browser-view-zone-function view)
         (lambda (zone) (set-zone frame zone))
+        (browser-view-shelf-list-function view)
+        (lambda ()
+          (and (eq (frame-zone frame) :shelf)
+               (frame-shelf frame)
+               (member (stack-visible-child-name (frame-shelf frame))
+                       '("buffers" "project") :test #'equal)))
         (browser-view-echo-function view)
         (lambda ()
           (when (and (frame-echo frame) (eq view (frame-active frame)))

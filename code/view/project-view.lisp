@@ -12,6 +12,7 @@
                 #:list-box-append
                 #:list-box-get-row-at-index
                 #:list-box-select-row
+                #:list-box-selected-row
                 #:list-box-remove-all
                 #:list-box-row-index
                 #:image-pixel-size
@@ -69,6 +70,8 @@
                 #:show-group)
   (:import-from :yogi/view/frame
                 #:frame-active
+                #:frame-focusers
+                #:set-zone
                 #:frame-shelf
                 #:frame-toggle
                 #:say)
@@ -229,6 +232,17 @@ again."
     (box-append page scroller)
     (stack-add-named stack (make-empty-page frame) "empty")
     (stack-add-named stack page "tree")
+    (push (cons "project"
+                (lambda ()
+                  (let ((row (and *project-root*
+                                  (or (list-box-selected-row list-box)
+                                      (list-box-get-row-at-index
+                                       list-box 0)))))
+                    (when row
+                      (set-zone frame :shelf)
+                      (widget-grab-focus row)
+                      t))))
+          (frame-focusers frame))
     (flet ((fill-tree ()
              (list-box-remove-all list-box)
              (cond (*project-root*

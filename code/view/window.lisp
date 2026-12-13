@@ -73,6 +73,7 @@
                 #:browser-view-back-button
                 #:browser-view-baskets
                 #:browser-view-browser
+                #:browser-view-buffer
                 #:browser-view-bar
                 #:browser-view-home
                 #:browser-view-entry-stack
@@ -107,6 +108,7 @@
                 #:frame-toggle
                 #:frame-views
                 #:frame-holder
+                #:frame-focusers
                 #:frame-shelf
                 #:set-zone
                 #:frame-header
@@ -139,6 +141,7 @@
                 #:notify-buffers
                 #:register-buffer)
   (:import-from :yogi/view/buffer-view
+                #:buffer-group
                 #:make-buffers-page
                 #:show-group
                 #:watch-status)
@@ -463,16 +466,31 @@ window has no sidebar."
 (bind-key :window "F9" :toggle-sidebar)
 
 (define-command :focus-sidebar (frame)
-  "Give the focus to the sidebar, showing it first if it is hidden."
-  (let ((view (frame-active frame))
-        (shelf (frame-shelf frame)))
+  "Give the focus to the sidebar, showing it first if it is hidden, on
+the page of the group of the active pane: the places for a directory, the
+tree for a text. When the Buffers page is the one shown, as when buffers
+are being looked at, it stays."
+  (let* ((view (frame-active frame))
+         (shelf (frame-shelf frame))
+         (page (and shelf
+                    (if (string= (stack-visible-child-name shelf)
+                                 "buffers")
+                        "buffers"
+                        (buffer-group (browser-view-buffer view)))))
+         (focuser (cdr (assoc page (frame-focusers frame)
+                              :test #'equal))))
     (cond ((null shelf) (say frame "There is no sidebar"))
           (t
            (unless (widget-visible-p shelf)
              (funcall (frame-toggle frame)))
-           (setf (stack-visible-child-name shelf) "favorites")
-           (unless (focus-baskets view)
-             (say frame "The sidebar has no places"))))))
+           (setf (stack-visible-child-name shelf) page)
+           (cond ((string= page "favorites")
+                  (unless (focus-baskets view)
+                    (say frame "The sidebar has no places")))
+                 ((null focuser)
+                  (say frame "This page has nothing to focus yet"))
+                 ((not (funcall focuser))
+                  (say frame "Nothing to focus here")))))))
 
 (bind-key :frame "C-c o" :focus-sidebar)
 

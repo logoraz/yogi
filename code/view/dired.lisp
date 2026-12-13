@@ -35,6 +35,7 @@
                 #:act-open
                 #:browser-view-browser
                 #:browser-view-listing-p
+                #:shelf-list-focused-p
                 #:browser-view-peer
                 #:browser-view-prompt
                 #:browser-view-status-label
@@ -318,5 +319,6 @@ open."
                   (let ((view (resolve-view source)))
                     (unless (or (typing-p view)
                                 (browser-view-prompt view)
+                                (shelf-list-focused-p view)
                                 (not (browser-view-listing-p view)))
                       (dired-key view keyval state))))))

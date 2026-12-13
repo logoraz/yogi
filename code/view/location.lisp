@@ -52,6 +52,7 @@
                 #:browser-view-crumbs
                 #:focus-entries
                 #:browser-view-listing-p
+                #:shelf-list-focused-p
                 #:browser-view-location-entry
                 #:browser-view-location-stack
                 #:browser-view-prompt
@@ -271,5 +272,6 @@ SOURCE stands for, except while a question is open."
                 (lambda (keyval state)
                   (let ((view (resolve-view source)))
                     (unless (or (browser-view-prompt view)
+                                (shelf-list-focused-p view)
                                 (not (browser-view-listing-p view)))
                       (run-key :pane keyval state view))))))

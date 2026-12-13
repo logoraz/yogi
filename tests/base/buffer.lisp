@@ -27,6 +27,7 @@
                 #:make-search-buffer
                 #:make-special-buffer
                 #:make-text-buffer
+                #:neighbor-buffer
                 #:notify-buffers
                 #:messages-lines
                 #:not-text-file
@@ -82,6 +83,17 @@ other text is Text."
     (is (string= "Lisp Interaction" (buffer-mode (the-scratch-buffer))))
     (is (string= "Lisp" (buffer-mode (make-text-buffer "/tmp/a.lisp"))))
     (is (string= "Text" (buffer-mode (make-text-buffer "/tmp/a.txt"))))))
+
+(test neighbor-buffer-goes-round
+  "The next and the previous buffer wrap at the ends, and a buffer that
+is not in the list gives the first, or the last going back."
+  (let ((list '(a b c)))
+    (is (eq 'b (neighbor-buffer list 'a 1)))
+    (is (eq 'a (neighbor-buffer list 'c 1)))
+    (is (eq 'c (neighbor-buffer list 'a -1)))
+    (is (eq 'a (neighbor-buffer list 'x 1)))
+    (is (eq 'c (neighbor-buffer list 'x -1)))
+    (is (null (neighbor-buffer '() 'a 1)))))
 
 (test text-buffer-is-named-for-its-file
   "A text buffer is called by the last part of its path, unless named."

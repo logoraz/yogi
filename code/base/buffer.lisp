@@ -28,6 +28,7 @@
            #:make-scratch-buffer
            #:the-scratch-buffer
            #:buffer-mode
+           #:neighbor-buffer
            #:*lisp-types*
            #:*scratch-text*
            #:messages-buffer
@@ -350,6 +351,17 @@ has."
         *buffers* (append *buffers* (list buffer)))
   (notify-buffers)
   buffer)
+
+(defun neighbor-buffer (buffers current step)
+  "Return the buffer STEP places after CURRENT in BUFFERS, going round
+at the ends, which is the one before it when STEP is -1. When CURRENT is
+not in BUFFERS, the first comes for a step forwards and the last for a
+step back. NIL when there are none."
+  (when buffers
+    (let ((place (position current buffers)))
+      (cond (place (nth (mod (+ place step) (length buffers)) buffers))
+            ((plusp step) (first buffers))
+            (t (car (last buffers)))))))
 
 (defun unregister-buffer (buffer)
   "Take BUFFER off *BUFFERS*. Return it."
