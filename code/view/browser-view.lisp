@@ -57,6 +57,7 @@
            #:browser-view-buffer
            #:browser-view-home
            #:browser-view-editors
+           #:browser-view-groups
            #:browser-view-listing-p
            #:browser-view-editing-p
            #:focus-zone
@@ -157,6 +158,7 @@ while a buffer can be in many."
   (buffer nil)
   (home nil)
   (editors (make-hash-table :test #'eq) :type hash-table)
+  (groups (make-hash-table :test #'equal) :type hash-table)
   (peer nil)
   (bookmark-button nil)
   (history-popup nil)

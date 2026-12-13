@@ -140,11 +140,11 @@
                 #:register-buffer)
   (:import-from :yogi/view/buffer-view
                 #:make-buffers-page
+                #:show-group
                 #:watch-status)
   (:import-from :yogi/view/editor
                 #:connect-editor-keys)
   (:import-from :yogi/view/project-view
-                #:enter-project-view
                 #:make-project-page)
   (:import-from :yogi/view/rail
                 #:make-logo
@@ -368,8 +368,7 @@ mouse is put in them."
                                  (lambda () (rail-user-items frame))
                                  (lambda () (rail-settings-items frame))
                                  (lambda (name)
-                                   (when (string= name "project")
-                                     (enter-project-view frame)))))
+                                   (show-group frame name))))
           (box-append body paned)
           (values body sidebar paned))
         (values holder nil nil))))

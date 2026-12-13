@@ -65,7 +65,8 @@
   (:import-from :yogi/view/buffer-view
                 #:*file-opened-functions*
                 #:open-text-file
-                #:show-buffer)
+                #:show-buffer
+                #:show-group)
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-shelf
@@ -268,14 +269,10 @@ again."
     stack))
 
 (defun enter-project-view (frame)
-  "Called when the Project view of the sidebar of FRAME is shown: with no
-project open, the active pane shows the welcome page, unless it is
-editing something."
-  (unless *project-root*
-    (let* ((view (frame-active frame))
-           (buffer (browser-view-buffer view)))
-      (when (or (null buffer) (browser-view-listing-p view))
-        (show-buffer view (the-welcome-buffer))))))
+  "Called when the Project view of the sidebar of FRAME is shown: the
+panes show their texts, or the welcome page, as the group of the view
+has it."
+  (show-group frame "project"))
 
 
 ;;; Commands

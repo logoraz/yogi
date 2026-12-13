@@ -43,6 +43,7 @@
                 #:text-buffer-modified-p
                 #:text-buffer-path
                 #:the-scratch-buffer
+                #:the-welcome-buffer
                 #:*scratch-text*
                 #:the-messages-buffer
                 #:unregister-buffer
@@ -63,6 +64,7 @@
                 #:browser-view-browser
                 #:browser-view-buffer
                 #:browser-view-editors
+                #:browser-view-groups
                 #:browser-view-entry-stack
                 #:browser-view-home
                 #:browser-view-mode
@@ -89,6 +91,8 @@
            #:emit
            #:source-buffer
            #:show-buffer
+           #:show-group
+           #:buffer-group
            #:make-buffers-page
            #:open-text-file
            #:save-text-buffer
@@ -268,9 +272,20 @@ the pane has none yet."
                (make-welcome-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
+(defun buffer-group (buffer)
+  "Return the group of BUFFER, the name of the view of the rail that goes
+with it: Favorites for a directory, which NIL is, Search for a search,
+and Project for any text, the messages and the welcome page."
+  (cond ((null buffer) "favorites")
+        ((eq (buffer-kind buffer) :directory) "favorites")
+        ((eq (buffer-kind buffer) :search) "search")
+        (t "project")))
+
 (defun show-buffer (view buffer)
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
-directory buffer, the directory of the pane. The focus goes to it."
+directory buffer, the directory of the pane. The focus goes to it. The
+pane remembers BUFFER as the last of its group."
+  (setf (gethash (buffer-group buffer) (browser-view-groups view)) buffer)
   (let ((stack (browser-view-entry-stack view)))
     (cond ((eq (buffer-kind buffer) :directory)
            (setf (browser-view-buffer view) nil
@@ -283,6 +298,34 @@ directory buffer, the directory of the pane. The focus goes to it."
                  (stack-visible-child-name stack) (page-name buffer))))
     (focus-entries view)
     (refresh-echo view)))
+
+(defun group-target (view group)
+  "Return the buffer that the pane VIEW is to show for GROUP, a view of
+the rail: the last it showed of that group, if it is still open, else the
+directory of the pane for Favorites and the welcome page for Project; a
+group that has none gives NIL."
+  (let ((last (gethash group (browser-view-groups view))))
+    (cond ((and last (or (eq (buffer-kind last) :directory)
+                         (member last *buffers*)
+                         (eq (buffer-kind last) :welcome)))
+           last)
+          ((string= group "favorites") (browser-view-home view))
+          ((string= group "project") (the-welcome-buffer)))))
+
+(defun show-group (frame group)
+  "Make every pane of FRAME show what it showed last of GROUP, a view of
+the rail, as the files for Favorites, the texts for Project and the
+searches for Search. A pane that shows one of the group already is left
+as it is, and the groups without panes, Buffers and Extensions, change
+nothing. The focus stays in the active pane."
+  (when (member group '("favorites" "project" "search")
+                :test #'string=)
+    (dolist (view (frame-views frame))
+      (unless (string= group (buffer-group (browser-view-buffer view)))
+        (let ((target (group-target view group)))
+          (when target
+            (show-buffer view target)))))
+    (focus-entries (frame-active frame))))
 
 (defmethod show-home ((view yogi/view/browser-view:browser-view))
   (show-buffer view (browser-view-home view)))

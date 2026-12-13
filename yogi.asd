@@ -125,6 +125,7 @@
       :components ((:file "palette")
                    (:file "icons")
                    (:file "editor")
+                   (:file "groups")
                    (:file "rail")
                    (:file "theme")
                    (:file "style")
