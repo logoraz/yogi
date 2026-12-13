@@ -56,7 +56,9 @@ stand.
 The left side is yogi's own, and is where searches and commands will
 speak. The right side is about the active pane, from how many entries it
 lists and how much room is free to how they are shown, so that a state
-sits next to what it changes. A segment is defined with DEFINE-SEGMENT,
+sits next to what it changes. The mode of a pane is the last of them,
+at the right end: how a directory is shown, or the mode of a text, after
+the name of the buffer. A segment is defined with DEFINE-SEGMENT,
 from a function that returns its text for a view, and none when it has
 nothing to say. One
 that has a function to call when it is clicked is a button, so that a
@@ -184,15 +186,21 @@ no entries, no size and no hidden files."
     (let ((buffer (browser-view-buffer view)))
       (when buffer
         (ecase (buffer-kind buffer)
-          (:text (format nil "~A ~A~:[~;*~]" (buffer-mode buffer)
-                         (buffer-name buffer)
+          (:text (format nil "~A~:[~;*~]" (buffer-name buffer)
                          (text-buffer-modified-p buffer)))
           (:search "Search")
           (:welcome "Welcome")
           (:messages "Messages")))))
   :tooltip "What the pane shows")
 
-(define-segment :view-mode :right 40
+(define-segment :mode :right 110
+  (lambda (view)
+    (let ((buffer (browser-view-buffer view)))
+      (and buffer (eq (buffer-kind buffer) :text)
+           (buffer-mode buffer))))
+  :tooltip "The mode of the text")
+
+(define-segment :view-mode :right 100
   (listing-only
    (lambda (view)
      (if (eq (browser-view-mode view) :grid) "Grid" "List")))
@@ -248,8 +256,9 @@ for, and a function of no arguments that makes it say what it should of
 that view now. The segments of the left side are at the left, and those
 of the right side at the right."
   (let ((bar (make-box :orientation +orientation-horizontal+ :spacing 2))
-        (left (make-box :orientation +orientation-horizontal+ :spacing 2))
-        (right (make-box :orientation +orientation-horizontal+ :spacing 2))
+        (left (make-box :orientation +orientation-horizontal+ :spacing 6))
+        (right (make-box :orientation +orientation-horizontal+
+                         :spacing 6))
         (spacer (make-box :orientation +orientation-horizontal+ :spacing 0))
         (shown '()))
     (setf (widget-hexpand-p spacer) t

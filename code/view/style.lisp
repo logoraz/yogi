@@ -71,6 +71,7 @@ paned > separator {
   min-width: 1px;
   min-height: 1px;
   background-image: none;
+  background-clip: content-box;
   background-color: alpha(currentColor, 0.12);
 }
 listview > row {
@@ -263,6 +264,15 @@ popover.history-panel > contents {
 }
 scrollbar slider:active {
   background-color: ~A;
+}
+.section-header {
+  min-height: 0;
+  padding: 2px 0;
+  border-radius: 0;
+}
+.section-header label {
+  font-size: 0.8em;
+  font-weight: bold;
 }
 .shelf .project-tree row {
   min-height: 0;

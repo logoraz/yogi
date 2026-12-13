@@ -13,7 +13,9 @@
                 #:common-prefix
                 #:complete-symbol
                 #:eval-text
+                #:indentation
                 #:last-sexp
+                #:line-indents
                 #:scan
                 #:toplevel-form)
   (:import-from :yogi/view/browser-view
@@ -36,7 +38,9 @@ colors, as calls and variables. Nothing is set but the colors of tokens.
 C-x C-e evaluates the form before the cursor and says what it gave,
 C-M-x evaluates the top level form the cursor is in, and C-M-i completes
 the symbol before the cursor from the symbols of the running image, as
-far as the names agree, or says which there are. In the scratch buffer,
+far as the names agree, or says which there are. Tab indents the line, or
+the lines of the region, as Emacs does Lisp, and Return starts the next
+line at its indent. In the scratch buffer,
 the Lisp Interaction mode, C-j evaluates the form before the cursor and
 prints the value after it. All of it happens in the image that yogi runs
 in."))
@@ -230,3 +234,80 @@ names agree, and when they do not, say which there are."
           t))))
 
 (bind-key :editor "C-M-i" :complete-symbol)
+
+
+;;; Indenting
+
+(defun set-indent (sbuf start old new)
+  "Give the line of SBUF that starts at the offset START, whose blanks are
+OLD characters long, an indent of NEW columns."
+  (gir:invoke (sbuf 'delete) (iter-at sbuf start)
+              (iter-at sbuf (+ start old)))
+  (gir:invoke (sbuf 'insert) (iter-at sbuf start)
+              (make-string new :initial-element #\Space) -1))
+
+(defun apply-indents (sbuf indents)
+  "Do INDENTS, a list of (START OLD NEW) as LINE-INDENTS gives, in SBUF as
+one change, last line first so that the offsets stay right."
+  (when indents
+    (gir:invoke (sbuf 'begin-user-action))
+    (loop :for (start old new) :in (reverse indents)
+          :do (set-indent sbuf start old new))
+    (gir:invoke (sbuf 'end-user-action))))
+
+(defun selection-offsets (sbuf)
+  "Return the start and end offsets of the selection of SBUF, or NIL."
+  (let ((bounds (multiple-value-list
+                 (gir:invoke (sbuf 'get-selection-bounds)))))
+    (when (first bounds)
+      (values (gir:property (second bounds) "offset")
+              (gir:property (third bounds) "offset")))))
+
+(define-command :indent-line (view)
+  "In Lisp, indent the line the cursor is in, or the lines of the region,
+by the rules of Emacs, and move the cursor after the indent when it was
+in it. In text that is not Lisp the key is left alone."
+  (let ((sbuf (source-of view)))
+    (if (null sbuf)
+        :pass
+        (let* ((text (buffer-string sbuf))
+               (cursor (cursor-offset sbuf)))
+          (multiple-value-bind (from to) (selection-offsets sbuf)
+            (let* ((from (or from cursor))
+                   (to (if (and to (> to from)
+                                (char= #\Newline (char text (1- to))))
+                           (1- to)
+                           (or to cursor)))
+                   (indents (line-indents text from to))
+                   (line (let ((p (position #\Newline text :end cursor
+                                                          :from-end t)))
+                           (if p (1+ p) 0))))
+              (apply-indents sbuf indents)
+              (let ((own (and (null (selection-offsets sbuf))
+                              (find line indents :key #'first))))
+                (when own
+                  (when (<= cursor (+ line (second own)))
+                    (let ((at (iter-at sbuf (+ line (third own)))))
+                      (gir:invoke (sbuf 'place-cursor) at))))))
+            t)))))
+
+(define-command :newline-and-indent (view)
+  "In Lisp, start a new line at the indent that Emacs gives it. In text
+that is not Lisp the key is a new line, as it is."
+  (let ((sbuf (source-of view)))
+    (if (null sbuf)
+        :pass
+        (progn
+          (gir:invoke (sbuf 'begin-user-action))
+          (gir:invoke (sbuf 'insert-at-cursor) (string #\Newline) -1)
+          (let* ((at (cursor-offset sbuf))
+                 (column (indentation (buffer-string sbuf) at)))
+            (when (and column (plusp column))
+              (gir:invoke (sbuf 'insert-at-cursor)
+                          (make-string column :initial-element #\Space)
+                          -1)))
+          (gir:invoke (sbuf 'end-user-action))
+          t))))
+
+(bind-key :editor "Tab" :indent-line)
+(bind-key :editor "Return" :newline-and-indent)

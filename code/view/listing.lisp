@@ -58,6 +58,9 @@
                 #:cached-thumbnail
                 #:request-thumbnail
                 #:thumbnail-kind)
+  (:import-from :yogi/base/settings
+                #:define-setting
+                #:setting)
   (:import-from :yogi/base/format
                 #:format-mtime
                 #:human-size)
@@ -84,6 +87,7 @@
                 #:refresh-echo
                 #:show-context-menu)
   (:export #:entry-icon-name
+           #:make-icon-size-controls
            #:entry-size-text
            #:entry-mtime-text
            #:make-entry-list
@@ -111,21 +115,25 @@ same in either."))
 
 ;;; Code:
 
-(defconstant +thumbnail-size+ 80
-  "The side, in pixels, of the thumbnails made for the rows.")
+(define-setting :list-icon-size 40
+  :type '(integer 16 96)
+  :documentation "The side, in pixels, that the icon of a row of the list
+is shown at.")
 
-(defconstant +icon-size+ 40
-  "The side, in pixels, that the icon of a row is shown at.")
+(define-setting :grid-icon-size 96
+  :type '(integer 48 256)
+  :documentation "The side, in pixels, that the icon of a cell of the grid
+is shown at.")
 
-(defconstant +grid-thumbnail-size+ 192
-  "The side, in pixels, of the thumbnails made for the grid.")
+(defun thumbnail-size (icon-size)
+  "Return the side of the thumbnails to make for icons of ICON-SIZE: twice
+that, so they stay sharp on a screen of a higher density."
+  (* 2 icon-size))
 
 (defconstant +ellipsize-middle+ 2
   "The value of PangoEllipsizeMode that cuts a text short in the middle,
 which cl-gtk4 has no name for.")
 
-(defconstant +grid-icon-size+ 96
-  "The side, in pixels, that the icon of a cell of the grid is shown at.")
 
 (defgeneric entry-icon-name (entry)
   (:documentation "Return the name, in the icon theme, of the icon that
@@ -164,7 +172,7 @@ name, the size and the time of the last change."
           (label-xalign size) 1.0
           (label-width-chars size) 9
           (label-width-chars time) 16
-          (image-pixel-size icon) +icon-size+)
+          (image-pixel-size icon) (setting :list-icon-size))
     (widget-add-css-class size "dim-label")
     (widget-add-css-class time "dim-label")
     (dolist (child (list icon name size time))
@@ -178,7 +186,7 @@ name, the size and the time of the last change."
         :while child
         :collect child))
 
-(defun show-thumbnail (row icon entry &optional (size +thumbnail-size+))
+(defun show-thumbnail (row icon entry size)
   "Put the thumbnail of ENTRY, made at SIZE, in ICON, in ROW, when it gets
 one. One that is not made yet is made in the background, and shown when
 it is done, if ROW still shows ENTRY by then, since a list reuses its
@@ -214,7 +222,9 @@ has the folder-icon class, so the style can color it."
       (if (entry-directory-p entry)
           (widget-add-css-class icon "folder-icon")
           (widget-remove-css-class icon "folder-icon"))
-      (show-thumbnail row icon entry))))
+      (setf (image-pixel-size icon) (setting :list-icon-size))
+      (show-thumbnail row icon entry
+                      (thumbnail-size (setting :list-icon-size))))))
 
 (defun make-cell ()
   "Return a new, empty cell for the grid: an icon, and under it the name."
@@ -225,7 +235,7 @@ has the folder-icon class, so the style can color it."
           (widget-margin-end cell) 8
           (widget-margin-top cell) 8
           (widget-margin-bottom cell) 8
-          (image-pixel-size icon) +grid-icon-size+
+          (image-pixel-size icon) (setting :grid-icon-size)
           (label-ellipsize name) +ellipsize-middle+
           (label-max-width-chars name) 14
           (label-justify name) +justification-center+)
@@ -244,7 +254,9 @@ place of the icon when it gets one."
       (if (entry-directory-p entry)
           (widget-add-css-class icon "folder-icon")
           (widget-remove-css-class icon "folder-icon"))
-      (show-thumbnail cell icon entry +grid-thumbnail-size+))))
+      (setf (image-pixel-size icon) (setting :grid-icon-size))
+      (show-thumbnail cell icon entry
+                      (thumbnail-size (setting :grid-icon-size))))))
 
 (defun selection (view)
   "Return the selection model of the entries of VIEW, which is the same
@@ -442,6 +454,60 @@ VIEW, which is a double click or the enter key, open the entry."
                (when (< position (length entries))
                  (act-open view (aref entries position)))))))
 
+(defvar *listed-views* '()
+  "The views that have a list and a grid, to show again when the size of
+the icons changes.")
+
+(defun apply-icon-sizes ()
+  "Show again the rows and the cells that are on screen in every view, so
+that they have the sizes of the icons that the settings give."
+  (dolist (view *listed-views*)
+    (let ((fill (if (eq (browser-view-mode view) :grid)
+                    #'fill-cell
+                    #'fill-row)))
+      (maphash (lambda (name child)
+                 (let ((entry (gethash name (browser-view-by-name view))))
+                   (when entry
+                     (funcall fill child entry))))
+               (browser-view-bound view)))))
+
+(defun make-icon-size-control (title name low high step)
+  "Return a row with the label TITLE and a slider that sets the setting
+NAME, from LOW to HIGH by STEP. The icons are shown again as it moves."
+  (let* ((row (make-box :orientation +orientation-horizontal+
+                        :spacing 12))
+         (label (make-label :str title))
+         (gtk (gir:require-namespace "Gtk" "4.0"))
+         (scale (gir:invoke (gtk "Scale" 'new-with-range) 0
+                                (float low 1d0) (float high 1d0)
+                                (float step 1d0))))
+    (setf (label-xalign label) 0.0
+          (widget-margin-start row) 8
+          (widget-margin-end row) 8
+          (widget-hexpand-p label) t)
+    (gir:invoke (scale 'set-value) (float (setting name) 1d0))
+    (gir:invoke (scale 'set-draw-value) nil)
+    (gir:invoke (scale 'set-size-request) 140 -1)
+    (connect scale "value-changed"
+             (lambda (scale)
+               (let ((value (round (gir:invoke (scale 'get-value)))))
+                 (unless (= value (setting name))
+                   (setf (setting name) value)
+                   (apply-icon-sizes)))))
+    (box-append row label)
+    (box-append row (gobj:coerce scale 'gtk:widget))
+    row))
+
+(defun make-icon-size-controls ()
+  "Return the sliders for the size of the icons of the list and of the
+grid, one under the other, for the panel of the controls."
+  (let ((box (make-box :orientation +orientation-vertical+ :spacing 2)))
+    (box-append box (make-icon-size-control "List icons" :list-icon-size
+                                            16 96 4))
+    (box-append box (make-icon-size-control "Grid icons" :grid-icon-size
+                                            48 256 16))
+    box))
+
 (defun make-entry-list (view)
   "Return the list widget of VIEW. A row is made once, filled with its
 entry when it comes on screen, and double clicking or pressing enter on
@@ -451,6 +517,7 @@ it opens the entry."
                     :factory (make-entry-factory view #'make-row
                                                  #'fill-row))))
     (connect-open view list-view)
+    (pushnew view *listed-views*)
     list-view))
 
 (defun make-entry-grid (view)

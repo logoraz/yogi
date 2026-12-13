@@ -23,7 +23,7 @@ display."))
 (test sidebar-views
   "The views are in the order of the rail, and each has an icon of its
 own that yogi draws."
-  (is (equal '("favorites" "project" "search" "buffers"
+  (is (equal '("favorites" "search" "buffers" "project"
                "extensions")
              (mapcar #'first (sidebar-views))))
   (dolist (view (sidebar-views))

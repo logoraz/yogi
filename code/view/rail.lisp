@@ -39,10 +39,10 @@
            #:make-rail)
   (:documentation "The rail down the left of the window, as in VS Code:
 at the top the logo of yogi, under it a button for each of the views of
-the sidebar, Favorites, Project, Search, Buffers and Extensions, and at
+the sidebar, Dired, Search, Buffers, Lambda and Extensions, and at
 the bottom the buttons for the user and for the settings of yogi. A
 button of a view shows that view in the sidebar; the button of the view
-that is shown hides the sidebar. Favorites, the baskets, Project and
+that is shown hides the sidebar. Dired, the baskets, Lambda and
 Buffers have something in them: the others are the place where their
 work will go."))
 
@@ -52,14 +52,14 @@ work will go."))
 ;;; Code:
 
 (defparameter *views*
-  '(("favorites" "yogi-folder-symbolic" "Favorites"
+  '(("favorites" "yogi-folder-symbolic" "Dired"
      "The places you keep are in the baskets.")
-    ("project" "yogi-lambda-symbolic" "Project"
-     "The files of the project you edit are in the tree.")
     ("search" "yogi-search-symbolic" "Search"
      "Searching for files will be done here.")
     ("buffers" "yogi-buffers-symbolic" "Buffers"
      "What is open as a buffer will be listed here.")
+    ("project" "yogi-lambda-symbolic" "Lambda"
+     "The files of the project you edit are in the tree.")
     ("extensions" "yogi-extensions-symbolic" "Extensions"
      "Extensions of yogi will be managed here."))
   "The views of the sidebar, from the top of the rail down, each as its

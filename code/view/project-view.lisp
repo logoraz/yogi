@@ -23,9 +23,7 @@
                 #:make-list-box
                 #:make-scrolled-window
                 #:scrolled-window-child
-                #:stack-add-named
                 #:stack-visible-child-name
-                #:make-stack
                 #:widget-add-css-class
                 #:widget-halign
                 #:widget-grab-focus
@@ -48,6 +46,10 @@
   (:import-from :yogi/base/paths
                 #:parent-directory
                 #:normalize-path)
+  (:import-from :yogi/view/icons #:file-icon-name)
+  (:import-from :yogi/base/settings
+                #:define-setting
+                #:setting)
   (:import-from :yogi/base/project
                 #:directory-p
                 #:path-under-p
@@ -80,6 +82,7 @@
                 #:ask-path)
   (:export #:*project-root*
            #:set-project-root
+           #:restore-project-root
            #:enter-project-view
            #:make-project-page
            #:watch-project)
@@ -94,7 +97,10 @@ directory above it that has a marker of a project, or its own directory
 when there is none, and it changes when a file outside of it is
 opened. C-x p d opens a directory as the root, C-x p p a project, whose
 root is found from the path that is given, and C-x p c closes it. With
-no root, the view and the pane say how to begin, on a welcome page."))
+no root, the view and the pane say how to begin, on a welcome page.
+A section at the top of the view, which can be shut, always has the ways
+to begin, the scratch buffer first, so the project can be changed from
+it."))
 
 (in-package :yogi/view/project-view)
 
@@ -103,6 +109,11 @@ no root, the view and the pane say how to begin, on a welcome page."))
 
 (defvar *project-root* nil
   "The directory the tree shows, or NIL when no project is open.")
+
+(define-setting :project-root nil
+  :type '(or null string)
+  :documentation "The directory of the project that was open when yogi
+was left, which the tree shows again at the next start.")
 
 (defvar *expanded* '()
   "The directories of the tree that are open, as paths.")
@@ -124,8 +135,18 @@ what is open in its tree, changes."
   "Make ROOT, a path, or NIL for none, the root of the project, with
 every directory shut."
   (setf *project-root* (and root (normalize-path root))
-        *expanded* '())
+        *expanded* '()
+        (setting :project-root) *project-root*)
   (notify-project))
+
+(defun restore-project-root ()
+  "Open the project that was open when yogi was left, as the setting
+:PROJECT-ROOT has it, if its directory is still there. Return the root,
+or NIL."
+  (let ((root (setting :project-root)))
+    (when (and root (directory-p root))
+      (set-project-root root)
+      *project-root*)))
 
 (defun toggle-directory (path)
   "Open the directory at PATH in the tree if it is shut, and shut it if
@@ -148,34 +169,86 @@ holds it."
 (defun make-tree-row-widget (row)
   "Return what a line of the tree holds, as in the explorer of VS Code:
 the arrow of a directory, which points down when it is open, or the icon
-of a file, indented by how deep ROW is, and its name."
+of the kind of a file, in the same place, indented by how deep ROW is, and
+its name. A file is level with the directories beside it."
   (let* ((box (make-box :orientation +orientation-horizontal+
                         :spacing 4))
          (directory-p (tree-row-directory-p row))
          (icon (make-image
-                :icon-name (cond ((not directory-p) "yogi-file-symbolic")
+                :icon-name (cond ((not directory-p)
+                                  (file-icon-name (tree-row-name row)))
                                  ((tree-row-expanded-p row)
                                   "yogi-chevron-down-symbolic")
                                  (t "yogi-chevron-right-symbolic"))))
          (name (make-label :str (tree-row-name row))))
     (setf (label-xalign name) 0.0
-          (image-pixel-size icon) (if directory-p 12 14)
+          (image-pixel-size icon) 14
           (widget-margin-start box) (+ 6 (* 12 (tree-row-depth row)))
           (widget-margin-end box) 8
           (widget-margin-top box) 2
           (widget-margin-bottom box) 2)
-    (unless directory-p
-      (incf (widget-margin-start box) 16))
-    (widget-add-css-class icon "dim-label")
+    (when directory-p
+      (widget-add-css-class icon "dim-label"))
     (box-append box icon)
     (box-append box name)
     box))
+
+;;; Sections
+
+(define-setting :basket-section-open nil
+  :type 'boolean
+  :documentation "True when the Basket section at the bottom of the Lambda
+view is open while a project is.")
+
+(defun make-section (title body open &key grow on-toggle)
+  "Return a section of a view of the sidebar, as the explorer of VS Code
+has them: a header that is TITLE, in capitals, with an arrow that points
+down when the section is open and right when it is shut, over BODY, a
+widget, which is shown while it is open. It starts open when OPEN is true,
+and fills the room that is left while it is open when GROW is. ON-TOGGLE,
+a function of whether it is open now, is called when the header is
+clicked. The label of the header is the second value, and the function
+that opens or shuts the section the third."
+  (let* ((section (make-box :orientation +orientation-vertical+
+                            :spacing 0))
+         (header (make-button))
+         (row (make-box :orientation +orientation-horizontal+ :spacing 6))
+         (down (make-image :icon-name "yogi-chevron-down-symbolic"))
+         (right (make-image :icon-name "yogi-chevron-right-symbolic"))
+         (label (make-label :str title)))
+    (flet ((show (open)
+             (setf (widget-visible-p body) open
+                   (widget-visible-p down) open
+                   (widget-visible-p right) (not open)
+                   (widget-vexpand-p section) (and open grow))))
+      (setf (image-pixel-size down) 12
+            (image-pixel-size right) 12
+            (label-xalign label) 0.0
+            (widget-margin-start row) 6
+            (button-child header) row)
+      (widget-add-css-class header "flat")
+      (widget-add-css-class header "section-header")
+      (widget-add-css-class label "caption-heading")
+      (box-append row down)
+      (box-append row right)
+      (box-append row label)
+      (box-append section header)
+      (box-append section body)
+      (show open)
+      (connect header "clicked"
+               (lambda (button)
+                 (declare (ignore button))
+                 (let ((open (not (widget-visible-p body))))
+                   (show open)
+                   (when on-toggle (funcall on-toggle open)))))
+      (values section label #'show))))
 
 (defun make-start-button (title command frame)
   "Return a flat button called TITLE that runs COMMAND on FRAME."
   (let ((button (make-button))
         (label (make-label :str title)))
     (setf (label-xalign label) 0.0
+          (widget-margin-start label) 12
           (button-child button) label)
     (widget-add-css-class button "flat")
     (connect button "clicked"
@@ -184,94 +257,100 @@ of a file, indented by how deep ROW is, and its name."
                (run-command command frame)))
     button))
 
-(defun make-empty-page (frame)
-  "Return the page of the tree for when no project is open: what to
-do to open one."
-  (let ((page (make-box :orientation +orientation-vertical+ :spacing 4))
-        (heading (make-label :str "No project open")))
-    (setf (widget-margin-start heading) 12
-          (widget-margin-top heading) 12
-          (widget-margin-bottom heading) 8
-          (widget-halign heading) +align-start+)
-    (widget-add-css-class heading "dim-label")
-    (box-append page heading)
-    (box-append page (make-start-button "Scratch Buffer" :show-scratch
-                                        frame))
-    (box-append page (make-start-button "Open File" :find-file frame))
-    (box-append page (make-start-button "Open Directory"
-                                        :open-directory frame))
-    (box-append page (make-start-button "Open Project"
-                                        :open-project frame))
-    page))
+(defun make-basket-section (frame)
+  "Return the Basket section of the Lambda view: the scratch buffer first,
+then the ways to open a file, a directory or a project, and to close the
+one that is open. The first button is the second value, and the function
+that opens or shuts the section the third."
+  (let ((body (make-box :orientation +orientation-vertical+ :spacing 0))
+        (first nil))
+    (dolist (item '(("Scratch Buffer" :show-scratch)
+                    ("Open File" :find-file)
+                    ("Open Directory" :open-directory)
+                    ("Open Project" :open-project)
+                    ("Close Project" :close-project)))
+      (let ((button (make-start-button (first item) (second item) frame)))
+        (unless first (setf first button))
+        (box-append body button)))
+    (multiple-value-bind (section label show)
+        (make-section "BASKET" body (setting :basket-section-open)
+                      :on-toggle (lambda (open)
+                                   (when *project-root*
+                                     (setf (setting :basket-section-open)
+                                           open))))
+      (declare (ignore label))
+      (values section first show))))
 
 (defun make-project-page (frame)
-  "Return the page of the Project view of the sidebar of FRAME: the tree
-under the root of the project, made again whenever the project or what is
-open in it changes, or the page that says how to open one. The row of a
-directory that was opened or shut keeps the focus when the tree is made
-again."
-  (let ((stack (make-stack))
-        (page (make-box :orientation +orientation-vertical+ :spacing 0))
-        (heading (make-label :str ""))
+  "Return the page of the Project view of the sidebar of FRAME, as the
+explorer of VS Code has it: the tree under the root of the project at
+the top, made again whenever the project or what is open in it changes,
+and the Basket section below it, thin and shut until it is opened. With no
+project the tree is gone and the Basket fills the view, open, so that the
+way to begin is the first thing there. The row of a directory that was
+opened or shut keeps the focus when the tree is made again."
+  (let ((page (make-box :orientation +orientation-vertical+ :spacing 0))
         (list-box (make-list-box))
         (scroller (make-scrolled-window))
         (shown (vector))
         (keep nil))
-    (setf (label-xalign heading) 0.0
-          (widget-margin-start heading) 12
-          (widget-margin-end heading) 12
-          (widget-margin-top heading) 12
-          (widget-margin-bottom heading) 4
-          (widget-vexpand-p scroller) t
+    (setf (widget-vexpand-p scroller) t
           (widget-hexpand-p scroller) t
           (scrolled-window-child scroller) list-box)
-    (widget-add-css-class heading "caption-heading")
-    (widget-add-css-class heading "dim-label")
     (widget-add-css-class list-box "navigation-sidebar")
     (widget-add-css-class list-box "project-tree")
-    (box-append page heading)
-    (box-append page scroller)
-    (stack-add-named stack (make-empty-page frame) "empty")
-    (stack-add-named stack page "tree")
-    (push (cons "project" list-box) (frame-lists frame))
-    (push (cons "project"
-                (lambda ()
-                  (let ((row (and *project-root*
-                                  (or (list-box-selected-row list-box)
-                                      (list-box-get-row-at-index
-                                       list-box 0)))))
-                    (when row
-                      (set-zone frame :shelf)
-                      (widget-grab-focus row)
-                      t))))
-          (frame-focusers frame))
-    (flet ((fill-tree ()
-             (list-box-remove-all list-box)
-             (cond (*project-root*
-                    (setf shown (coerce (tree-rows *project-root*
-                                                   *expanded*)
-                                        'vector)
-                          (label-text heading)
-                          (string-upcase (project-name *project-root*))
-                          (widget-tooltip-text heading) *project-root*
-                          (stack-visible-child-name stack) "tree")
-                    (loop :for row :across shown
-                          :do (list-box-append
-                               list-box (make-tree-row-widget row)))
-                    (when keep
-                      (let ((index (position keep shown
-                                             :key #'tree-row-path
-                                             :test #'string=)))
-                        (setf keep nil)
-                        (when index
-                          (let ((row (list-box-get-row-at-index
-                                      list-box index)))
-                            (list-box-select-row list-box row)
-                            (widget-grab-focus row))))))
-                   (t (setf shown (vector)
-                            (stack-visible-child-name stack) "empty")))))
-      (fill-tree)
-      (watch-project #'fill-tree))
+    (multiple-value-bind (basket first show-basket) (make-basket-section
+                                                     frame)
+      (multiple-value-bind (tree heading)
+          (make-section "" scroller t :grow t)
+        (box-append page tree)
+        (box-append page basket)
+        (push (cons "project" list-box) (frame-lists frame))
+        (push (cons "project"
+                    (lambda ()
+                      (let ((row (and *project-root*
+                                      (or (list-box-selected-row list-box)
+                                          (list-box-get-row-at-index
+                                           list-box 0)))))
+                        (cond (row
+                               (set-zone frame :shelf)
+                               (widget-grab-focus row)
+                               t)
+                              ((widget-visible-p first)
+                               (set-zone frame :shelf)
+                               (widget-grab-focus first)
+                               t)))))
+              (frame-focusers frame))
+        (flet ((fill-tree ()
+                 (list-box-remove-all list-box)
+                 (setf (widget-visible-p tree) (and *project-root* t)
+                       (widget-vexpand-p basket) (null *project-root*))
+                 (cond (*project-root*
+                        (funcall show-basket (setting :basket-section-open))
+                        (setf shown (coerce (tree-rows *project-root*
+                                                       *expanded*)
+                                            'vector)
+                              (label-text heading)
+                              (string-upcase (project-name *project-root*))
+                              (widget-tooltip-text heading) *project-root*)
+                        (loop :for row :across shown
+                              :do (list-box-append
+                                   list-box (make-tree-row-widget row)))
+                        (when keep
+                          (let ((index (position keep shown
+                                                 :key #'tree-row-path
+                                                 :test #'string=)))
+                            (setf keep nil)
+                            (when index
+                              (let ((row (list-box-get-row-at-index
+                                          list-box index)))
+                                (list-box-select-row list-box row)
+                                (widget-grab-focus row))))))
+                       (t (setf shown (vector))
+                          (funcall show-basket t)
+                          (setf (widget-vexpand-p basket) t)))))
+          (fill-tree)
+          (watch-project #'fill-tree))))
     (connect list-box "row-activated"
              (lambda (list-box row)
                (declare (ignore list-box))
@@ -284,7 +363,7 @@ again."
                            (toggle-directory (tree-row-path row)))
                          (open-text-file (frame-active frame)
                                          (tree-row-path row))))))))
-    stack))
+    page))
 
 (defun enter-project-view (frame)
   "Called when the Project view of the sidebar of FRAME is shown: the

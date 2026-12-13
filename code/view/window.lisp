@@ -318,15 +318,10 @@ the window runs as, and sudo, which is not there yet. FRAME says so."
 
 (defun rail-settings-items (frame)
   "Return the items of the menu of the settings button of the rail, which
-act on the window of FRAME: reloading the config, and showing the layout of
-the window."
+has an item for the window of FRAME that reloads the config, and one that
+puts the layout of the window back to the default, all of it."
   (list (cons "Reload config"
               (lambda () (run-command :reload-config frame)))
-        (cons nil nil)
-        (cons "Show or hide sidebar"
-              (lambda ()
-                (when (frame-toggle frame)
-                  (funcall (frame-toggle frame)))))
         (cons "Reset layout"
               (lambda ()
                 (when (frame-reset frame)

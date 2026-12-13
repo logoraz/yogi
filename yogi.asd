@@ -41,6 +41,7 @@
                  (:file "listing"       :depends-on ("browser-view"))
                  (:file "echo"          :depends-on ("listing"))
                  (:file "history-view"  :depends-on ("browser-view"
+                                                     "listing"
                                                      "location"))
                  (:file "location"      :depends-on ("browser-view"))
                  (:file "basket-view"   :depends-on ("browser-view"
@@ -59,7 +60,7 @@
                  (:file "shelf-view"    :depends-on ("frame"))
                  (:file "editor"        :depends-on ("buffer-view"))
                  (:file "lisp-mode"     :depends-on ("buffer-view"))
-                 (:file "project-view"  :depends-on ("buffer-view"))
+                 (:file "project-view"  :depends-on ("buffer-view" "icons"))
                  (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))

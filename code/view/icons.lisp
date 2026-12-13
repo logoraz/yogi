@@ -8,13 +8,17 @@
                 #:join-path)
   (:export #:icon-names
            #:icon-svg
+           #:file-icon-name
            #:write-icons
            #:install-icons)
   (:documentation "The icons that yogi draws for itself, so that the
 buttons look the same whatever icon theme is in use. They are symbolic
 icons, which take the color of the text, and are all of shapes that are
 filled, as GTK does not color a line. They are kept here as SVG, written
-to a directory in the cache, and the icon theme is told to look there."))
+to a directory in the cache, and the icon theme is told to look there.
+The icons of the kinds of file, as the tree of a project shows, are
+colored, as the explorer of VS Code has them, and FILE-ICON-NAME says
+which a file has."))
 
 (in-package :yogi/view/icons)
 
@@ -102,13 +106,114 @@ to a directory in the cache, and the icon theme is told to look there."))
                                        angle)))))
   "The icons, as pairs of a name and what goes inside the SVG.")
 
+(defparameter *page*
+  (concatenate
+   'string
+   "<path fill-rule='evenodd' d='M3.5 1.5h6l3 3v10h-9z"
+   "m1.2 1.2v10.6h6.6V5.1H8.9V2.7z'/>")
+  "The outline of a page, which each icon of a kind of file has.")
+
+(defparameter *file-kinds*
+  `(("lisp" "#e0a8e8" ,(concatenate
+                        'string
+                        "<g transform='translate(3.4 6) scale(.55)'>"
+                        "<path d='M3 2h2l8 12h-2z'/>"
+                        "<path d='M3 14l4.3-6.6 1.2 1.8L5.2 14z'/></g>"))
+    ("scheme" "#e8b068" ,(concatenate
+                          'string
+                          "<g transform='translate(3.4 6) scale(.55)'>"
+                          "<path d='M3 2h2l8 12h-2z'/>"
+                          "<path d='M3 14l4.3-6.6 1.2 1.8L5.2 14z'/></g>"))
+    ("markdown" "#80a8c8"
+     "<path d='M7.4 6.5h1.2v3.2l1.3-1.3.8.8L8 12 5.3 9.2l.8-.8 1.3 1.3z'/>")
+    ("text" "#b0b0b0"
+     "<path d='M5 7h6v1H5zM5 9h6v1H5zM5 11h4v1H5z'/>")
+    ("config" "#f8d078"
+     ,(concatenate
+       'string
+       "<g id='b'><path d='M6.6 6.5c-1 0-1.4.5-1.4 1.3v.7c0 .5-.3.8-.8.9v"
+       ".2c.5.1.8.4.8.9v.7c0 .8.4 1.3 1.4 1.3v-.8c-.4 0-.5-.2-.5-.6v-.8c0"
+       "-.5-.2-.8-.6-1 .4-.2.6-.5.6-1v-.8c0-.4.1-.6.5-.6z'/></g>"
+       "<use href='#b' transform='translate(16 0) scale(-1 1)'/>"))
+    ("shell" "#b0c870"
+     "<path d='M4.8 6.8l2.6 2.2-2.6 2.2-.8-.9L5.8 9 4 7.7zM8 11h3.2v1.1H8z'/>")
+    ("code" "#b8d0f8"
+     ,(concatenate
+       'string
+       "<path d='M6.6 6.6L4.4 9l2.2 2.4.8-.8L6 9l1.4-1.6zM9.4 6.6l2.2 "
+       "2.4-2.2 2.4-.8-.8L10 9 8.6 7.4z'/>"))
+    ("image" "#7fd1c8"
+     ,(concatenate
+       'string
+       "<path d='M4.7 12.5l2-3 1.5 1.8 1.3-1.6 1.8 2.8z'/>"
+       "<circle cx='9.8' cy='7.6' r='.9'/>"))
+    ("pdf" "#e07070" "<path d='M5 7h6v5H5z'/>")
+    ("archive" "#c09060"
+     ,(concatenate
+       'string
+       "<path d='M7.4 6h1.2v1H7.4zM8.6 7h1.2v1H8.6zM7.4 8h1.2v1H7.4z"
+       "M8.6 9h1.2v1H8.6zM7.4 10h1.2v2H7.4z'/>"))
+    ("table" "#90c878"
+     ,(concatenate
+       'string
+       "<path fill-rule='evenodd' d='M5 7h6v5H5zM6 8v1h1.8V8zM8.8 8v1H10V8"
+       "zM6 10v1h1.8v-1zM8.8 10v1H10v-1z'/>")))
+  "The kinds of file that have an icon: the name, the color and the mark on
+the page of each.")
+
+(defparameter *file-extensions*
+  '(("lisp" "lisp" "lsp" "cl" "asd" "asdf" "el" "sexp")
+    ("scheme" "scm" "ss" "sld")
+    ("markdown" "md" "markdown")
+    ("text" "txt" "org" "log" "rst")
+    ("config" "json" "yaml" "yml" "toml" "ini" "conf" "cfg" "xml" "lock")
+    ("shell" "sh" "bash" "zsh" "fish")
+    ("code" "c" "h" "cc" "cpp" "hpp" "py" "rs" "go" "js" "ts" "css"
+     "html" "java")
+    ("image" "png" "jpg" "jpeg" "gif" "svg" "webp" "bmp")
+    ("pdf" "pdf")
+    ("archive" "zip" "tar" "gz" "xz" "zst" "bz2" "7z")
+    ("table" "csv" "tsv"))
+  "For each kind of file, the file types that are of it.")
+
+(defparameter *file-names*
+  '(("LICENSE" . "text") ("COPYING" . "text") ("README" . "text")
+    ("Makefile" . "shell") ("manifest.scm" . "scheme"))
+  "The files that have the icon of a kind whatever their type.")
+
+(defun file-icon-name (name)
+  "Return the name of the icon of the file called NAME: of its kind, by its
+name or else its type, or the plain icon of a file when it is of none."
+  (let* ((kind (or (cdr (assoc name *file-names* :test #'string=))
+                   (let ((dot (position #\. name :from-end t)))
+                     (and dot (plusp dot)
+                          (car (find (subseq name (1+ dot))
+                                     *file-extensions*
+                                     :key #'cdr
+                                     :test (lambda (type types)
+                                             (member type types
+                                                     :test
+                                                     #'string-equal)))))))))
+    (if kind
+        (format nil "yogi-file-~A" kind)
+        "yogi-file-symbolic")))
+
+(defun file-icons ()
+  "Return the colored icons of the kinds of file, as pairs of a name and
+what goes inside the SVG."
+  (loop :for (kind color mark) :in *file-kinds*
+        :collect (cons (format nil "yogi-file-~A" kind)
+                       (format nil "<g fill='~A'>~A~A</g>"
+                               color *page* mark))))
+
 (defun icon-names ()
   "Return the names of the icons that yogi draws."
-  (mapcar #'car *icons*))
+  (append (mapcar #'car *icons*) (mapcar #'car (file-icons))))
 
 (defun icon-svg (name)
   "Return the SVG of the icon NAME, as text, or NIL if there is none."
-  (let ((icon (assoc name *icons* :test #'string=)))
+  (let ((icon (or (assoc name *icons* :test #'string=)
+                  (assoc name (file-icons) :test #'string=))))
     (and icon
          (format nil "<svg xmlns='http://www.w3.org/2000/svg' ~
                       width='16' height='16' viewBox='0 0 16 16'>~

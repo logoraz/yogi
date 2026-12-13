@@ -25,6 +25,7 @@
                 #:make-label
                 #:make-list-box
                 #:make-popover
+                #:make-separator
                 #:make-scrolled-window
                 #:popover-child
                 #:popover-has-arrow-p
@@ -94,6 +95,8 @@
                 #:browser-view-location-entry
                 #:browser-view-pill
                 #:resolve-view)
+  (:import-from :yogi/view/listing
+                #:make-icon-size-controls)
   (:import-from :yogi/view/location
                 #:connect-keys
                 #:start-typing)
@@ -714,6 +717,9 @@ palette. The panel belongs to BUTTON, of VIEW."
       (row "starred-symbolic" "Favorites" "" :show-favorites)
       (row "yogi-history-symbolic" "History" "Tab" :show-history)
       (row "yogi-search-symbolic" "Commands" "M-x" :command-palette))
+    (box-append box (make-separator :orientation
+                                    +orientation-horizontal+))
+    (box-append box (make-icon-size-controls))
     (setf (widget-margin-start box) 4
           (widget-margin-end box) 4
           (widget-margin-top box) 4

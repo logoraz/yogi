@@ -27,7 +27,8 @@
 (test segments-go-from-global-to-pane
   "The left segments are yogi's, the right ones the pane's."
   (is (equal '(:yogi :message) (segment-names :left)))
-  (is (equal '(:selection :items :free :hidden :buffer :view-mode)
+  (is (equal '(:selection :items :free :hidden :buffer :view-mode
+               :mode)
              (segment-names :right))))
 
 (test free-space-is-a-number-or-nil

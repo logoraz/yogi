@@ -11,7 +11,9 @@
                 #:common-prefix
                 #:complete-symbol
                 #:eval-text
+                #:indentation
                 #:last-sexp
+                #:line-indents
                 #:scan
                 #:toplevel-form)
   (:documentation "Tests for YOGI/BASE/LISP."))
@@ -106,3 +108,64 @@
   (is (string= "string-" (common-prefix '("string-up" "string-down"))))
   (is (string= "" (common-prefix '())))
   (is (string= "ab" (common-prefix '("ab")))))
+
+(defun indent-of (text)
+  "Return the column the last line of TEXT is indented to."
+  (indentation text (1+ (position #\Newline text :from-end t))))
+
+(test indentation-of-calls-and-bodies
+  "A call lines up with its first argument, a body is 2 in, an if has 4
+and 2, and the clauses of a loop line up."
+  (is (= 0 (indentation "" 0)))
+  (is (= 0 (indent-of (format nil "(foo)~%"))))
+  (is (= 1 (indent-of (format nil "(foo~%"))))
+  (is (= 5 (indent-of (format nil "(foo a~%"))))
+  (is (= 4 (indent-of (format nil "(if a~%"))))
+  (is (= 2 (indent-of (format nil "(if a~%    b~%"))))
+  (is (= 2 (indent-of (format nil "(progn~%"))))
+  (is (= 4 (indent-of (format nil "(defun f~%"))))
+  (is (= 2 (indent-of (format nil "(defun f ()~%"))))
+  (is (= 2 (indent-of (format nil "(when x~%"))))
+  (is (= 4 (indent-of (format nil "(when~%"))))
+  (is (= 2 (indent-of (format nil "(let ((a 1))~%"))))
+  (is (= 2 (indent-of (format nil "(with-open-file (s p)~%"))))
+  (is (= 6 (indent-of (format nil "(loop for x in y~%"))))
+  (is (= 2 (indent-of (format nil "(loop~%"))))
+  (is (= 2 (indent-of (format nil "(loop (foo)~%")))
+      "A loop of forms has its body 2 in, and the forms are no clauses.")
+  (is (= 6 (indent-of (format nil "(let ((a 1)~%")))
+      "The bindings line up."))
+
+(test indentation-of-data-and-nesting
+  "Data lines up with its first element, as a list with a form as head,
+and a nested call lines up with its own first argument."
+  (is (= 2 (indent-of (format nil "'(a b~%"))))
+  (is (= 2 (indent-of (format nil "'(a~%"))))
+  (is (= 7 (indent-of (format nil "(f (if a~%"))) "The inner if is 4.")
+  (is (= 1 (indent-of (format nil "((a b)~%"))))
+  (is (= 3 (indent-of (format nil "(f (g x)~%")))
+      "A call lines up with the first argument.")
+  (is (= 0 (indent-of (format nil "(foo)~%(bar)~%")))))
+
+(test indentation-leaves-strings-and-comments
+  "No indent is given in a string or a block comment, and parentheses in
+a line comment, a string or a character count for nothing."
+  (is (null (indent-of (format nil "(foo \"a~%"))))
+  (is (null (indent-of (format nil "#| a~%"))))
+  (is (= 0 (indent-of (format nil "#| a |#~%"))))
+  (is (= 1 (indent-of (format nil "(a ; )~%"))))
+  (is (= 3 (indent-of (format nil "(f \"(\"~%"))))
+  (is (= 3 (indent-of (format nil "(f #\\(~%")))))
+
+(test indentation-knows-macros-of-the-image
+  "A macro of the image that has a body is indented by its parameters."
+  (is (= 2 (indent-of (format nil "(with-output-to-string (s)~%"))))
+  (is (= 4 (indent-of (format nil "(define-foo x~%"))))
+  (is (= 2 (indent-of (format nil "(restart-case x~%")))))
+
+(test line-indents-of-a-region
+  "Each line that moves is given, blank lines and lines that are right
+are not."
+  (let ((text (format nil "(defun f (x)~%x~%~%    (g x))")))
+    (is (equal '((13 0 2) (16 4 2))
+               (line-indents text 0 (length text))))))

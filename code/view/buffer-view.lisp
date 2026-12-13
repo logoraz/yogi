@@ -177,6 +177,10 @@ language of its file."
       (gir:invoke (sbuf 'set-language) language))
     (when scheme
       (gir:invoke (sbuf 'set-style-scheme) scheme))
+    (unless (text-buffer-path buffer)
+      (gir:invoke (sbuf 'place-cursor)
+                  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset)
+                                           (length *scratch-text*)))))
     (gir:invoke (sbuf 'set-modified) nil)
     (dolist (function *source-buffer-functions*)
       (funcall function buffer sbuf))
@@ -259,8 +263,9 @@ and the messages are only read."
           (scrolled-window-child scroller) editor)
     (widget-add-css-class editor "yogi-editor")
     ;; Setting the text leaves the cursor at its end; a file is opened
-    ;; at its start.
-    (emit editor "move-cursor" 8 -1 0)
+    ;; at its start, and the scratch buffer is left ready for commands.
+    (unless (and text-p (null (text-buffer-path buffer)))
+      (emit editor "move-cursor" 8 -1 0))
     (when text-p
       (connect sbuf "modified-changed"
                (lambda (sbuf)
