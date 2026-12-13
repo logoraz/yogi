@@ -18,6 +18,7 @@
                 #:define-command
                 #:*recent-commands*
                 #:command-count
+                #:command-usage
                 #:define-keymap
                 #:dispatch-key
                 #:keymap-bindings
@@ -25,6 +26,7 @@
                 #:keymap-names
                 #:lookup-key
                 #:note-command-run
+                #:restore-command-usage
                 #:parse-keys
                 #:run-key
                 #:unbind-key)
@@ -220,3 +222,33 @@ counts it."
     (is (equal '(:b :a) *recent-commands*))
     (note-command-run :c)
     (is (equal '(:c :b :a) *recent-commands*))))
+
+(test command-usage-round-trips
+  "What was run can be put back, in the same order, with the counts."
+  (let ((before (command-usage)))
+    (unwind-protect
+         (progn
+           (restore-command-usage '())
+           (note-command-run :split-pane)
+           (note-command-run :test-note)
+           (note-command-run :split-pane)
+           (let ((usage (command-usage)))
+             (is (equal '((:split-pane 2) (:test-note 1)) usage))
+             (restore-command-usage '())
+             (is (null (command-usage)))
+             (restore-command-usage usage)
+             (is (equal usage (command-usage)))
+             (is (= 2 (command-count :split-pane)))))
+      (restore-command-usage before))))
+
+(test restoring-command-usage-drops-what-does-not-fit
+  "A bad list, a command that is gone, or a repeat does no harm."
+  (let ((before (command-usage)))
+    (unwind-protect
+         (progn
+           (restore-command-usage
+            '((:test-no-such-command 5) (:split-pane 0) "x" (:split-pane)
+              (:test-note 3) (:test-note 9)))
+           (is (equal '((:test-note 3)) (command-usage)))
+           (is (zerop (command-count :split-pane))))
+      (restore-command-usage before))))

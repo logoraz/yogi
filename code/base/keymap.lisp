@@ -2,6 +2,8 @@
   (:use :cl)
   (:export #:*recent-commands*
            #:command-count
+           #:command-usage
+           #:restore-command-usage
            #:note-command-run
            #:keymap-error
            #:modifier-key-p
@@ -383,6 +385,33 @@ palette."
   (incf (gethash name *command-counts* 0))
   (setf *recent-commands*
         (cons name (remove name *recent-commands*))))
+
+(defun command-usage ()
+  "Return what was run, as a list of (NAME COUNT) for each command run by
+a key or from the palette, the one run last first. It is what
+RESTORE-COMMAND-USAGE takes, to keep the palette in order from one run to
+the next."
+  (loop :for name :in *recent-commands*
+        :collect (list name (command-count name))))
+
+(defun restore-command-usage (usage)
+  "Make the commands count as USAGE, a list as COMMAND-USAGE returns, says,
+the first having been run last. What was counted before is dropped. An
+item that is no list of a command and a count above 0, or that names a
+command there is no more, is left out, so a bad list does no harm."
+  (clrhash *command-counts*)
+  (setf *recent-commands* '())
+  (dolist (item usage)
+    (when (and (consp item)
+               (keywordp (first item))
+               (consp (rest item))
+               (typep (second item) '(integer 1))
+               (member (first item) (command-names))
+               (not (member (first item) *recent-commands*)))
+      (setf (gethash (first item) *command-counts*) (second item))
+      (push (first item) *recent-commands*)))
+  (setf *recent-commands* (nreverse *recent-commands*))
+  *recent-commands*)
 
 (defun run-key-command (name context)
   "Run the command NAME for CONTEXT as RUN-BINDING does, and note it among

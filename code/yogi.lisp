@@ -17,6 +17,9 @@
                 #:save-history)
   (:import-from :yogi/base/jobs
                 #:*dispatcher*)
+  (:import-from :yogi/base/keymap
+                #:command-usage
+                #:restore-command-usage)
   (:import-from :yogi/base/settings
                 #:define-setting
                 #:load-state
@@ -43,6 +46,12 @@
   :documentation "How many places the history keeps when yogi is left.
 The oldest ones that nothing was reached from go first.")
 
+(define-setting :command-usage '()
+  :type 'list
+  :documentation "The commands that were run from a key or the palette,
+the last one first, each with how many times. The palette lists the ones
+run most first.")
+
 (defparameter *application-id* "org.logoraz.yogi"
   "The id the application is known by on the session bus.")
 
@@ -67,6 +76,7 @@ not a backtrace, when that directory cannot be read."
                                :flags gio:+application-flags-flags-none+))
         (frame nil))
     (load-state)
+    (restore-command-usage (setting :command-usage))
     (setf *dispatcher* (lambda (thunk) (glib:idle-add thunk)))
     (connect app "activate"
              (lambda (app)
@@ -82,4 +92,5 @@ not a backtrace, when that directory cannot be read."
                                    (setting :history-limit))
                     (history-file))
       (remember-view-modes frame)
+      (setf (setting :command-usage) (command-usage))
       (save-state))))

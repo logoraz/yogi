@@ -85,7 +85,6 @@ sbcl
 
 - Pane kinds and buffers, in the sidebar Buffers view
 - A messages buffer
-- Palette use counts kept between runs
 - A user config file for theming and keybindings
 - Extensions view
 - A small text editor pane
