@@ -51,6 +51,8 @@ Every file is its own package, named `yogi/base/<file>` or
 | location      | breadcrumbs, address entry, completion            |
 | history-view  | the list under the address bar: history and `M-x` |
 | palette       | Nord colors                                       |
+| theme         | themes: colors by role, inheriting, extra CSS     |
+| config        | `config.lisp` of the user, in `yogi-user`         |
 | basket-view   | the favorites sidebar                             |
 | rail          | the view buttons beside the sidebar               |
 | echo          | the status line along the bottom                  |

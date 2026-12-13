@@ -59,6 +59,7 @@
   (:import-from :yogi/base/keymap
                 #:bind-key
                 #:define-command
+                #:run-command
                 #:run-key)
   (:import-from :yogi/base/settings
                 #:define-setting
@@ -311,10 +312,10 @@ the window runs as, and sudo, which is not there yet. FRAME says so."
 
 (defun rail-settings-items (frame)
   "Return the items of the menu of the settings button of the rail, which
-act on the window of FRAME: reloading the config, which is not there yet,
-and showing the layout of the window."
+act on the window of FRAME: reloading the config, and showing the layout of
+the window."
   (list (cons "Reload config"
-              (lambda () (say frame "Reloading the config is not there yet")))
+              (lambda () (run-command :reload-config frame)))
         (cons nil nil)
         (cons "Show or hide sidebar"
               (lambda ()

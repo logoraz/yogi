@@ -19,6 +19,7 @@
                 #:*recent-commands*
                 #:command-count
                 #:command-usage
+                #:define-key
                 #:define-keymap
                 #:dispatch-key
                 #:keymap-bindings
@@ -252,3 +253,48 @@ counts it."
            (is (equal '((:test-note 3)) (command-usage)))
            (is (zerop (command-count :split-pane))))
       (restore-command-usage before))))
+
+(test define-key-binds-keys-and-commands
+  "A list of keys and bindings binds each, and a group binds its keys
+after the prefix."
+  (clear-test-keys)
+  (define-key :test-keys "a" :test-note "b" :test-pass
+    "C-c" ("m" :test-note "d" :test-pass))
+  (is (eq :test-note (lookup-key :test-keys (parse-keys "a"))))
+  (is (eq :test-pass (lookup-key :test-keys (parse-keys "b"))))
+  (is (eq :test-note (lookup-key :test-keys (parse-keys "C-c m"))))
+  (is (eq :test-pass (lookup-key :test-keys (parse-keys "C-c d"))))
+  (clear-test-keys))
+
+(test define-key-binds-functions-and-takes-keys-away
+  "A function is a binding, and NIL takes the binding away."
+  (clear-test-keys)
+  (define-key :test-keys "l" (lambda (context) (push context *seen*)))
+  (is (functionp (lookup-key :test-keys (parse-keys "l"))))
+  (define-key :test-keys "l" nil)
+  (is (null (lookup-key :test-keys (parse-keys "l"))))
+  (clear-test-keys))
+
+(test define-key-refuses-what-is-not-a-command
+  "A mistyped name of a command is found when it is bound."
+  (clear-test-keys)
+  (signals keymap-error (define-key :test-keys "z" :test-no-such-command))
+  (signals error (macroexpand-1 '(define-key :test-keys "a")))
+  (signals error (macroexpand-1 '(define-key :test-keys :a :test-note)))
+  (clear-test-keys))
+
+(test define-key-global-goes-where-the-command-is-for
+  "Keys with no keymap go in the keymap of the context of the command,
+and a command that no keymap of everywhere has the context for is
+refused."
+  (unwind-protect
+       (progn
+         (define-key "s-j" :split-pane "s-k" :toggle-view-mode)
+         (is (eq :split-pane (lookup-key :frame (parse-keys "s-j"))))
+         (is (eq :toggle-view-mode
+                 (lookup-key :pane (parse-keys "s-k"))))
+         (signals keymap-error (define-key "s-m" (lambda (c) c)))
+         (signals keymap-error (define-key "s-m" :test-note)))
+    (define-key :global "s-j" nil "s-k" nil))
+  (is (null (lookup-key :frame (parse-keys "s-j"))))
+  (is (null (lookup-key :pane (parse-keys "s-k")))))

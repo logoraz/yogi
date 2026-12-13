@@ -27,9 +27,13 @@
                 #:setting)
   (:import-from :yogi/base/paths
                 #:home-directory)
+  (:import-from :yogi/view/config
+                #:config-summary
+                #:load-config)
   (:import-from :yogi/view/frame
                 #:frame-history
-                #:remember-view-modes)
+                #:remember-view-modes
+                #:say)
   (:import-from :yogi/view/window
                 #:make-browser-window)
   (:export #:main)
@@ -74,15 +78,20 @@ not a backtrace, when that directory cannot be read."
         (baskets (default-baskets))
         (app (make-application :application-id *application-id*
                                :flags gio:+application-flags-flags-none+))
-        (frame nil))
+        (frame nil)
+        (summary nil))
     (load-state)
     (restore-command-usage (setting :command-usage))
+    (multiple-value-bind (loaded problems) (load-config)
+      (setf summary (and problems (config-summary loaded problems))))
     (setf *dispatcher* (lambda (thunk) (glib:idle-add thunk)))
     (connect app "activate"
              (lambda (app)
                (multiple-value-bind (window shown)
                    (make-browser-window app browser :baskets baskets)
                  (setf frame shown)
+                 (when summary
+                   (say shown summary))
                  (window-present window))))
     (gio:application-run app nil)
     ;; A run that only handed its work to a window already open has

@@ -1,0 +1,99 @@
+(defpackage :yogi/tests/view/config
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:view-suite)
+  (:import-from :yogi/tests/harness/env
+                #:with-environment)
+  (:import-from :yogi/tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
+  (:import-from :yogi/base/keymap
+                #:lookup-key
+                #:parse-keys)
+  (:import-from :yogi/view/config
+                #:config-file
+                #:config-summary
+                #:load-config)
+  (:import-from :yogi/view/theme
+                #:current-theme
+                #:use-theme)
+  (:documentation "Tests for YOGI/VIEW/CONFIG."))
+
+(in-package :yogi/tests/view/config)
+
+(in-suite view-suite)
+
+
+;;; Code:
+
+(defmacro with-config ((text) &body body)
+  "Run BODY with a config file that holds TEXT, and put what it did to
+the keys and the theme back afterwards."
+  `(with-temp-tree (root (list (cons "yogi"
+                                     (list (cons "config.lisp" ,text)))))
+     (with-environment ("XDG_CONFIG_HOME" root)
+       (unwind-protect (progn ,@body)
+         (use-theme :nord)
+         (yogi/base/keymap:unbind-key :frame "s-j")
+         (yogi/base/keymap:unbind-key :frame "s-k")
+         (remhash :test-config yogi/view/theme::*themes*)))))
+
+(test config-file-is-under-the-config-directory
+  "The file is config.lisp in the directory of yogi."
+  (with-temp-tree (root '())
+    (with-environment ("XDG_CONFIG_HOME" root)
+      (is (string= (tree-path root "yogi" "config.lisp")
+                   (config-file))))))
+
+(test no-config-file-is-no-problem
+  "Without a file nothing is loaded, and nothing is said."
+  (with-temp-tree (root '())
+    (with-environment ("XDG_CONFIG_HOME" root)
+      (is (equal '(nil nil) (multiple-value-list (load-config))))
+      (is (null (config-summary nil '()))))))
+
+(test config-binds-keys-and-chooses-a-theme
+  "The file is read in YOGI-USER, where DEFINE-KEY and DEFINE-THEME are."
+  (with-config ("(define-key \"s-j\" :split-pane)
+(define-theme test-config :colors (:accent \"#123456\") :enable t)")
+    (multiple-value-bind (loaded problems) (load-config)
+      (is (eq t loaded))
+      (is (null problems))
+      (is (eq :split-pane (lookup-key :frame (parse-keys "s-j"))))
+      (is (eq :test-config (current-theme)))
+      (is (string= "Config loaded" (config-summary loaded problems))))))
+
+(test config-error-stops-the-file-and-is-said
+  "What came before an error stays, what follows is not read, and the
+error is returned, not signalled."
+  (with-config ("(define-key \"s-j\" :split-pane)
+(define-key \"s-k\" :no-such-command)
+(define-key \"s-m\" :split-pane)")
+    (multiple-value-bind (loaded problems) (load-config)
+      (is (eq t loaded))
+      (is (= 1 (length problems)))
+      (is (search "no-such-command" (string-downcase (first problems))))
+      (is (eq :split-pane (lookup-key :frame (parse-keys "s-j"))))
+      (is (null (lookup-key :frame (parse-keys "s-k"))))
+      (is (null (lookup-key :frame (parse-keys "s-m"))))
+      (is (search "Config: " (config-summary loaded problems))))))
+
+(test config-warning-is-collected
+  "A warning does not stop the file, and is one of the problems."
+  (with-config ("(warn \"careful\")
+(define-key \"s-j\" :split-pane)")
+    (multiple-value-bind (loaded problems) (load-config)
+      (declare (ignore loaded))
+      (is (equal '("warning: careful") problems))
+      (is (eq :split-pane (lookup-key :frame (parse-keys "s-j")))))))
+
+(test config-that-cannot-be-read-is-a-problem
+  "Text that is not Lisp is an error that is said."
+  (with-config ("(define-key \"s-j\"")
+    (multiple-value-bind (loaded problems) (load-config)
+      (is (eq t loaded))
+      (is (= 1 (length problems))))))

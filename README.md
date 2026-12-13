@@ -27,6 +27,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Emacs style key chords from one keymap registry
 - Echo area with status segments
 - Nord colors; state kept between runs
+- Config file in Lisp: `define-key` and `define-theme`
 
 ## How it works
 
@@ -81,11 +82,42 @@ sbcl
 | `D` `X`   | trash, delete marked        |
 | `(`       | list or thumbnails          |
 
+## Configuration
+
+`~/.config/yogi/config.lisp` is read at start, and again by the
+`reload-config` command, in the package `yogi-user`. A file with an error
+does not stop yogi; the error shows in the echo area and in `*messages*`.
+
+```lisp
+;; No keymap name: bound where the command's context is, :frame or :pane.
+(define-key "C-c f" :search-files)
+
+;; In a keymap, several at once; a list is a group after a prefix;
+;; NIL takes a key away; a lambda gets the keymap's context.
+(define-key :dired "x" nil)
+(define-key :frame "C-c" ("m" :show-messages
+                          "d" :show-directory))
+
+;; Themes inherit, and change colors by role. Nord is the base.
+(define-theme dusk
+  :inherit nord
+  :colors (:accent :nord12 :focus "#d08770")
+  :css ".echo-area { font-style: italic; }"
+  :enable t)
+
+;; Settings of the kind :config
+(setf (setting :history-limit) 200)
+```
+
+Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
+`:history` `:basket` `:search` `:search-list`. Roles: `:accent`
+`:on-accent` `:accent-text` `:folder` `:marked` `:danger`
+`:danger-pressed` `:on-danger` `:focus` `:handle`.
+
 ## Plans
 
 - Pane kinds and buffers, in the sidebar Buffers view
 - A messages buffer
-- A user config file for theming and keybindings
 - Extensions view
 - A small text editor pane
 - Guix package

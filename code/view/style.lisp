@@ -5,10 +5,12 @@
                 #:css-provider-load-from-string
                 #:make-css-provider
                 #:style-context-add-provider-for-display)
-  (:import-from :yogi/view/palette
-                #:nord-color)
+  (:import-from :yogi/view/theme
+                #:theme-color
+                #:theme-css)
   (:export #:css-text
-           #:install-style)
+           #:install-style
+           #:apply-theme)
   (:documentation "The style of the window, on top of the icon and color
 theme the user has chosen for GTK."))
 
@@ -31,7 +33,9 @@ too, and another the echo area. The header has no frames: its buttons
 show a soft highlight under the pointer. No row shows a focus ring of
 its own, since the selected row is the one that counts. The circle
 behind the close icon turns red when the pointer is over it and a darker
-red when it is pressed, while the button around it stays clear."
+red when it is pressed, while the button around it stays clear. The colors
+are those of the current theme, by role (see YOGI/VIEW/THEME), and the CSS
+the theme adds comes last."
   (format nil "@define-color accent_bg_color ~A;
 @define-color accent_fg_color ~A;
 @define-color accent_color ~A;
@@ -59,7 +63,7 @@ windowcontrols button.close:hover > image {
   border-radius: 100%;
 }
 windowcontrols button.close:active > image {
-  background: #a14f57;
+  background: ~A;
   color: ~A;
   border-radius: 100%;
 }
@@ -259,24 +263,37 @@ popover.history-panel > contents {
 }
 scrollbar slider:active {
   background-color: ~A;
-}"
-          (nord-color :nord10) (nord-color :nord6) (nord-color :nord9)
-          (nord-color :nord10) (nord-color :nord6)
-          (nord-color :nord13) (nord-color :nord13)
-          (nord-color :nord11) (nord-color :nord6) (nord-color :nord6)
-          (nord-color :nord10) (nord-color :nord10)
-          (nord-color :nord14) (nord-color :nord14)
-          (nord-color :nord14)))
+}
+~A"
+          (theme-color :accent) (theme-color :on-accent)
+          (theme-color :accent-text)
+          (theme-color :accent) (theme-color :on-accent)
+          (theme-color :folder) (theme-color :marked)
+          (theme-color :danger) (theme-color :on-danger)
+          (theme-color :danger-pressed) (theme-color :on-danger)
+          (theme-color :focus) (theme-color :focus)
+          (theme-color :handle) (theme-color :handle)
+          (theme-color :handle)
+          (theme-css)))
 
-(defvar *style-installed-p* nil
-  "True once *CSS* has been added to the display.")
+(defvar *provider* nil
+  "The CSS provider of the style of the window, once it has been added to
+the display.")
 
 (defun install-style ()
-  "Add *CSS* to the default display, once however many windows open."
-  (unless *style-installed-p*
+  "Add the style of the window to the default display, once however many
+windows open."
+  (unless *provider*
     (let ((provider (make-css-provider)))
       (css-provider-load-from-string provider (css-text))
       (style-context-add-provider-for-display
        (gdk:display-default) provider
        +style-provider-priority-application+)
-      (setf *style-installed-p* t))))
+      (setf *provider* provider))))
+
+(defun apply-theme ()
+  "Make the windows that are open show the current theme, as the user may
+have changed it. Do nothing before the style was installed, since it
+will be made with the theme then."
+  (when *provider*
+    (css-provider-load-from-string *provider* (css-text))))

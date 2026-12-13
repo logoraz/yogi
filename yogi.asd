@@ -33,7 +33,8 @@
     :depends-on ("base")
     :components ((:file "palette")
                  (:file "icons")
-                 (:file "style"         :depends-on ("palette"))
+                 (:file "theme"         :depends-on ("palette"))
+                 (:file "style"         :depends-on ("theme"))
                  (:file "browser-view")
                  (:file "listing"       :depends-on ("browser-view"))
                  (:file "echo"          :depends-on ("listing"))
@@ -51,6 +52,7 @@
                  (:file "buffer-view"   :depends-on ("listing" "frame"
                                                      "minibuffer"
                                                      "search-view"))
+                 (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))
                  (:file "rail"          :depends-on ("context-menu"))
@@ -61,6 +63,7 @@
                                                      "context-menu"
                                                      "settings-menu"
                                                      "buffer-view"
+                                                     "config"
                                                      "rail"
                                                      "echo"))))
    (:module "interface"
@@ -110,7 +113,9 @@
       :components ((:file "palette")
                    (:file "icons")
                    (:file "rail")
+                   (:file "theme")
                    (:file "style")
+                   (:file "config")
                    (:file "listing")
                    (:file "echo")
                    (:file "history-view")

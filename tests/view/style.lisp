@@ -10,6 +10,9 @@
                 #:nord-color)
   (:import-from :yogi/view/style
                 #:css-text)
+  (:import-from :yogi/view/theme
+                #:define-theme
+                #:use-theme)
   (:documentation "Tests for YOGI/VIEW/STYLE, the parts that need no
 display."))
 
@@ -73,3 +76,21 @@ border."
                 css))
     (is (search "scrollbar trough {" css))
     (is (search "scrollbar slider:active {" css))))
+
+(test css-text-follows-the-theme
+  "The colors are those of the current theme, those it leaves are Nord's,
+and the CSS it adds comes last."
+  (unwind-protect
+       (progn
+         (define-theme test-style
+           :colors (:accent "#123456" :danger-pressed "#654321")
+           :css ".test-style { color: red; }"
+           :enable t)
+         (let ((css (css-text)))
+           (is (search "@define-color accent_bg_color #123456;" css))
+           (is (search "background: #654321;" css))
+           (is (search ".test-style { color: red; }" css))
+           (is (search (nord-color :nord10) css))
+           (is (not (search "~A" css)))))
+    (use-theme :nord)
+    (remhash :test-style yogi/view/theme::*themes*)))

@@ -15,6 +15,8 @@
            #:keymap-names
            #:keymap-bindings
            #:bind-key
+           #:bind-keys
+           #:define-key
            #:unbind-key
            #:lookup-key
            #:define-command
@@ -248,6 +250,93 @@ BINDING."
                        (setf (gethash chord (keymap-table map)) prefix
                              map prefix)))))
     binding))
+
+(defun global-keymaps ()
+  "Return the names of the keymaps that :GLOBAL stands for: the ones that
+work wherever a pane or a window is, with no question or entry in the
+way."
+  '(:window :frame :pane))
+
+(defun global-keymap (binding)
+  "Return the name of the keymap that a global key bound to BINDING goes
+in, which is the one whose context is the context of the command: :FRAME
+for a command of a frame, :PANE for one of a view and :WINDOW for one of
+a window. Signal a KEYMAP-ERROR when BINDING is not the name of a command
+there is, or the command is for something that has no keys of its own to
+every pane, such as a popup."
+  (unless (and (keywordp binding) (command-context binding))
+    (keymap-error "A key bound for everywhere has to be bound to the name ~
+                   of a command, and ~S is none." binding))
+  (case (command-context binding)
+    (:frame :frame)
+    (:view :pane)
+    (:window :window)
+    (t (keymap-error "~S is for a ~(~A~), which has keys of its own, so ~
+                      bind it in a keymap." binding
+                     (command-context binding)))))
+
+(defun bind-keys (keymap keys binding)
+  "Bind KEYS, written as \"C-x 3\" is, in KEYMAP as BIND-KEY does, with
+three things more. KEYMAP may be :GLOBAL, and the keys go in the keymap
+that suits the command (see GLOBAL-KEYMAP). A BINDING of NIL takes the
+binding of KEYS away, from every global keymap for :GLOBAL. And a
+BINDING that is the name of a command that is not there is an error, so
+that a mistyped name is found when the keys are bound and not when they
+are pressed. Return BINDING."
+  (cond ((null binding)
+         (dolist (map (if (eq keymap :global) (global-keymaps) (list keymap)))
+           (unbind-key map keys)))
+        (t
+         (when (and (keywordp binding) (null (command-context binding)))
+           (keymap-error "There is no command ~S." binding))
+         (bind-key (if (eq keymap :global) (global-keymap binding) keymap)
+                   keys binding)))
+  binding)
+
+(defmacro define-key (&rest arguments)
+  "Bind keys in a keymap, from a list of keys and what they do, as the
+user does in a config file. ARGUMENTS begin with the name of a keymap,
+a keyword such as :DIRED, or :GLOBAL, which is what there is when none is
+named, and go on as keys followed by their binding, which is the name of
+a command, a function (a LAMBDA form, say) of the context, or NIL, to
+take the keys away:
+
+  (define-key :dired \"m\" :mark-entry \"x\" nil)
+  (define-key \"C-c f\" :search-files)
+  (define-key :frame \"C-c\" (\"m\" :show-messages \"d\" :show-directory))
+
+A binding that is a list that begins with a string is a group of keys that
+follow the keys before it, as the keys after a prefix do. Return the name
+of the keymap."
+  (let ((keymap (if (keywordp (first arguments))
+                    (first arguments)
+                    :global))
+        (items (if (keywordp (first arguments))
+                   (rest arguments)
+                   arguments)))
+    (labels ((group-p (binding)
+               (and (consp binding) (stringp (first binding))))
+             (expand (items prefix)
+               (loop :while items
+                     :for keys := (pop items)
+                     :collect (progn
+                                (unless (stringp keys)
+                                  (error "DEFINE-KEY: ~S is not keys, as ~
+                                          \"C-x 3\" is." keys))
+                                (when (endp items)
+                                  (error "DEFINE-KEY: ~S has no binding."
+                                         keys))
+                                (let ((full (if prefix
+                                                (format nil "~A ~A"
+                                                        prefix keys)
+                                                keys))
+                                      (binding (pop items)))
+                                  (if (group-p binding)
+                                      `(progn ,@(expand binding full))
+                                      `(bind-keys ,keymap ,full
+                                                  ,binding)))))))
+      `(progn ,@(expand items nil)
+              ,keymap))))
 
 (defun unbind-key (keymap keys)
   "Take the binding of KEYS, written as \"C-x 3\" is, out of KEYMAP, a
