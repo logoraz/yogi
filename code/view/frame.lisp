@@ -75,6 +75,7 @@
            #:frame-views
            #:frame-active
            #:frame-shelf
+           #:frame-prefix
            #:frame-echo
            #:frame-reset
            #:frame-toggle

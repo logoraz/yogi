@@ -24,6 +24,10 @@
            #:make-text-buffer
            #:text-buffer-path
            #:text-buffer-modified-p
+           #:scratch-buffer
+           #:make-scratch-buffer
+           #:the-scratch-buffer
+           #:*scratch-text*
            #:messages-buffer
            #:make-messages-buffer
            #:the-messages-buffer
@@ -165,6 +169,21 @@ was read or saved."))
 (defmethod buffer-label ((buffer text-buffer))
   (format nil "~A~:[~;*~]" (text-buffer-path buffer)
           (text-buffer-modified-p buffer)))
+
+(defparameter *scratch-text*
+  (format nil ";; This buffer is for notes you do not want to save, and for~%~
+;; Lisp you want to try out. Save it with C-x C-s to keep it in a file.~%~%")
+  "What the scratch buffer holds when it is made.")
+
+(defclass scratch-buffer (text-buffer) ()
+  (:default-initargs :path nil)
+  (:documentation "A text that is not in a file, as the scratch buffer of
+Emacs is, until it is saved to one."))
+
+(defmethod buffer-label ((buffer scratch-buffer))
+  (if (text-buffer-path buffer)
+      (call-next-method)
+      (format nil "Not in a file~:[~;*~]" (text-buffer-modified-p buffer))))
 
 (defclass messages-buffer (buffer)
   ((lines :initform '() :accessor %messages-lines)
@@ -325,6 +344,7 @@ has."
   "Return the open text buffer for the file at PATH, or NIL."
   (find-if (lambda (buffer)
              (and (eq (buffer-kind buffer) :text)
+                  (text-buffer-path buffer)
                   (string= (text-buffer-path buffer) path)))
            *buffers*))
 
@@ -362,6 +382,15 @@ name of the file unless given."
   "Return the welcome buffer of yogi, which is opened the first time."
   (or (find-buffer "*welcome*")
       (register-buffer (make-welcome-buffer))))
+
+(defun make-scratch-buffer (&optional (name "*scratch*"))
+  "Return a scratch buffer called NAME."
+  (make-instance 'scratch-buffer :name name))
+
+(defun the-scratch-buffer ()
+  "Return the scratch buffer of yogi, which is opened the first time."
+  (or (find-buffer "*scratch*")
+      (register-buffer (make-scratch-buffer))))
 
 (defun make-special-buffer (name)
   "Return a special buffer called NAME."

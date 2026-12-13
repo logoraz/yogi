@@ -58,6 +58,7 @@ Every file is its own package, named `yogi/base/<file>` or
 | rail          | the view buttons beside the sidebar               |
 | echo          | the status line along the bottom                  |
 | buffer-view   | text and messages in a pane, the Buffers list     |
+| editor        | Emacs keys in a text buffer                       |
 | search-view   | the page of a file search: entry and hits         |
 | welcome-view  | the page to begin on: open file, directory, project |
 | project-view  | the Project tree in the sidebar, root, commands   |

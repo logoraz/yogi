@@ -8,6 +8,10 @@
                 #:make-browser)
   (:import-from :yogi/base/basket
                 #:default-baskets)
+  (:import-from :yogi/base/buffer
+                #:log-message
+                #:the-messages-buffer
+                #:the-scratch-buffer)
   (:import-from :yogi/base/files
                 #:unreadable-directory)
   (:import-from :yogi/base/history
@@ -80,6 +84,8 @@ not a backtrace, when that directory cannot be read."
                                :flags gio:+application-flags-flags-none+))
         (frame nil)
         (summary nil))
+    (log-message (the-messages-buffer) "Yogi started")
+    (the-scratch-buffer)
     (load-state)
     (restore-command-usage (setting :command-usage))
     (multiple-value-bind (loaded problems) (load-config)

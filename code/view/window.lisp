@@ -141,6 +141,8 @@
   (:import-from :yogi/view/buffer-view
                 #:make-buffers-page
                 #:watch-status)
+  (:import-from :yogi/view/editor
+                #:connect-editor-keys)
   (:import-from :yogi/view/project-view
                 #:enter-project-view
                 #:make-project-page)
@@ -563,6 +565,7 @@ history."
     (connect-frame-keys frame window)
     (connect-history-keys source window)
     (connect-basket-keys source window)
+    (connect-editor-keys source window)
     (install-style)
     (show-browser view)
     (focus-entries view)

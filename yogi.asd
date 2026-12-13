@@ -55,6 +55,7 @@
                                                      "minibuffer"
                                                      "search-view"
                                                      "welcome-view"))
+                 (:file "editor"        :depends-on ("buffer-view"))
                  (:file "project-view"  :depends-on ("buffer-view"))
                  (:file "config"        :depends-on ("frame" "style"))
                  (:file "context-menu"  :depends-on ("dired"))
@@ -68,6 +69,7 @@
                                                      "settings-menu"
                                                      "buffer-view"
                                                      "project-view"
+                                                     "editor"
                                                      "config"
                                                      "rail"
                                                      "echo"))))
@@ -118,6 +120,7 @@
       :depends-on ("suite" "harness")
       :components ((:file "palette")
                    (:file "icons")
+                   (:file "editor")
                    (:file "rail")
                    (:file "theme")
                    (:file "style")

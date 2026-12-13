@@ -42,6 +42,8 @@
                 #:register-buffer
                 #:text-buffer-modified-p
                 #:text-buffer-path
+                #:the-scratch-buffer
+                #:*scratch-text*
                 #:the-messages-buffer
                 #:unregister-buffer
                 #:watch-buffers
@@ -83,6 +85,7 @@
                 #:ask-path
                 #:ask-yes-or-no)
   (:export #:*file-opened-functions*
+           #:emit
            #:show-buffer
            #:make-buffers-page
            #:open-text-file
@@ -139,10 +142,16 @@ language of its file."
   (let* ((source (source))
          (sbuf (gir:invoke (source "Buffer" 'new) nil))
          (manager (gir:invoke (source "LanguageManager" 'get-default)))
-         (language (gir:invoke (manager 'guess-language)
-                               (text-buffer-path buffer) nil))
+         (language (and (text-buffer-path buffer)
+                        (gir:invoke (manager 'guess-language)
+                                    (text-buffer-path buffer) nil)))
          (scheme (style-scheme)))
-    (setf (gir:property sbuf "text") (file-text (text-buffer-path buffer)))
+    (setf (gir:property sbuf "text")
+          (if (text-buffer-path buffer)
+              (file-text (text-buffer-path buffer))
+              *scratch-text*))
+    (when (and (null language) (null (text-buffer-path buffer)))
+      (setf language (gir:invoke (manager 'get-language) "commonlisp")))
     (when language
       (gir:invoke (sbuf 'set-language) language))
     (when scheme
@@ -181,6 +190,30 @@ again whenever a line is said."
   "Return the name of the page of BUFFER in the stack of a pane."
   (format nil "buffer:~A" (buffer-name buffer)))
 
+(defun emit (editor signal &rest integers)
+  "Emit SIGNAL, a string, on EDITOR, which the keys of GtkTextView are
+signals of, with INTEGERS as its arguments."
+  (let ((pointer (gir::this-of editor))
+        (name (cffi:foreign-symbol-pointer "g_signal_emit_by_name")))
+    (ecase (length integers)
+      (0 (cffi:foreign-funcall-pointer name () :pointer pointer
+                                                :string signal :void))
+      (1 (cffi:foreign-funcall-pointer name () :pointer pointer
+                                                :string signal
+                                                :int (first integers)
+                                                :void))
+      (2 (cffi:foreign-funcall-pointer name () :pointer pointer
+                                                :string signal
+                                                :int (first integers)
+                                                :int (second integers)
+                                                :void))
+      (3 (cffi:foreign-funcall-pointer name () :pointer pointer
+                                                :string signal
+                                                :int (first integers)
+                                                :int (second integers)
+                                                :int (third integers)
+                                                :void)))))
+
 (defun make-editor (view buffer)
   "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
 which is in a scrolled window in the stack of the pane. A text is edited,
@@ -202,6 +235,9 @@ and the messages are only read."
           (widget-vexpand-p scroller) t
           (scrolled-window-child scroller) editor)
     (widget-add-css-class editor "yogi-editor")
+    ;; Setting the text leaves the cursor at its end; a file is opened
+    ;; at its start.
+    (emit editor "move-cursor" 8 -1 0)
     (when text-p
       (connect sbuf "modified-changed"
                (lambda (sbuf)
@@ -276,6 +312,19 @@ leave the pane as it was. Return true when it was opened."
       nil)))
 
 (defun save-text-buffer (view buffer)
+  "Write the text of BUFFER to its file, and say so in the pane VIEW. A
+scratch buffer has none yet: ask for where to put it, as Emacs does."
+  (if (text-buffer-path buffer)
+      (write-buffer-file view buffer)
+      (ask-path view "Write file:"
+                (format nil "~A/" (browser-location
+                                   (browser-view-browser view)))
+                (lambda (path)
+                  (setf (text-buffer-path buffer) path)
+                  (write-buffer-file view buffer)
+                  (notify-buffers)))))
+
+(defun write-buffer-file (view buffer)
   "Write the text of BUFFER to its file, and say so in the pane VIEW."
   (handler-case
       (progn
@@ -426,6 +475,10 @@ show what is found, as it is found, in that pane."
          (buffer (register-buffer (make-search-buffer root))))
     (show-buffer view buffer)))
 
+(define-command :show-scratch (frame)
+  "Show the scratch buffer, in the active pane."
+  (show-buffer (frame-active frame) (the-scratch-buffer)))
+
 (define-command :show-messages (frame)
   "Show what yogi has said, in the active pane."
   (show-buffer (frame-active frame) (the-messages-buffer)))
@@ -439,5 +492,6 @@ show what is found, as it is found, in that pane."
 (bind-key :frame "C-x k" :close-buffer)
 (bind-key :frame "C-x d" :show-directory)
 (bind-key :frame "C-h e" :show-messages)
+(bind-key :frame "C-x x s" :show-scratch)
 (bind-key :frame "M-s f" :search-files)
 (bind-key :dired "e" :edit-entry)

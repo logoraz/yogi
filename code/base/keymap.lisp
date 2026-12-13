@@ -583,6 +583,11 @@ the popup that shows it.")
   "Keys while the sidebar has the focus. The context is the view of the
 active pane.")
 
+(define-keymap :editor
+  "Keys for moving about and editing in the text of a pane, which do
+nothing unless the text has the focus. The context is the view of the
+pane.")
+
 (define-keymap :search
   "Keys in the line a search for files is typed in. The context is the
 view of the pane.")

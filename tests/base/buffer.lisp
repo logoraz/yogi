@@ -22,6 +22,7 @@
                 #:log-message
                 #:make-directory-buffer
                 #:make-messages-buffer
+                #:make-scratch-buffer
                 #:make-search-buffer
                 #:make-special-buffer
                 #:make-text-buffer
@@ -37,6 +38,7 @@
                 #:text-buffer-modified-p
                 #:text-buffer-path
                 #:the-messages-buffer
+                #:the-scratch-buffer
                 #:unregister-buffer
                 #:watch-buffers
                 #:watch-messages
@@ -58,6 +60,19 @@
   (is (eq :text (buffer-kind (make-text-buffer "/tmp/a.lisp"))))
   (is (eq :messages (buffer-kind (make-messages-buffer))))
   (is (eq :special (buffer-kind (make-special-buffer "favorites")))))
+
+(test scratch-buffer-is-text-with-no-file
+  "The scratch buffer is a text that is in no file, until it is saved
+to one, and no search for a file finds it."
+  (let ((*buffers* '()))
+    (let ((scratch (the-scratch-buffer)))
+      (is (eq :text (buffer-kind scratch)))
+      (is (string= "*scratch*" (buffer-name scratch)))
+      (is (null (text-buffer-path scratch)))
+      (is (string= "Not in a file" (buffer-label scratch)))
+      (is (eq scratch (the-scratch-buffer)))
+      (is (null (find-text-buffer "/tmp/a.lisp")))
+      (is (typep (make-scratch-buffer) 'yogi/base/buffer:scratch-buffer)))))
 
 (test text-buffer-is-named-for-its-file
   "A text buffer is called by the last part of its path, unless named."
