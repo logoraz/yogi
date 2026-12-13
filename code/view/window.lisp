@@ -135,8 +135,10 @@
                 #:make-minibuffer)
   (:import-from :yogi/base/buffer
                 #:make-directory-buffer
+                #:notify-buffers
                 #:register-buffer)
   (:import-from :yogi/view/buffer-view
+                #:make-buffers-page
                 #:watch-status)
   (:import-from :yogi/view/rail
                 #:make-logo
@@ -187,6 +189,7 @@ result."
 
 (defmethod show-browser ((view browser-view))
   (let ((browser (browser-view-browser view)))
+    (notify-buffers)
     (show-entries view)
     (show-status view)
     (setf (widget-sensitive-p (browser-view-back-button view))
@@ -335,7 +338,8 @@ mouse is put in them."
                                :spacing 0))
                (sidebar (make-sidebar-stack
                          (make-basket-sidebar
-                          (lambda () (frame-active frame))))))
+                          (lambda () (frame-active frame)))
+                         (make-buffers-page frame))))
           (widget-add-css-class sidebar "shelf")
           (setf (frame-shelf frame) sidebar)
           (connect-zone-click sidebar (lambda () (set-zone frame :shelf)))

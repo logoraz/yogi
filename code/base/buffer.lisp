@@ -23,6 +23,8 @@
            #:special-buffer
            #:make-special-buffer
            #:*buffers*
+           #:watch-buffers
+           #:notify-buffers
            #:register-buffer
            #:unregister-buffer
            #:find-buffer
@@ -120,6 +122,19 @@ sidebar are."))
 (defvar *buffers* '()
   "The open buffers, in the order they were opened.")
 
+(defvar *buffer-watchers* '()
+  "The functions that are called when the open buffers change.")
+
+(defun watch-buffers (function)
+  "Have FUNCTION, with no arguments, called whenever a buffer is opened
+or closed, or changes in a way a list of buffers shows."
+  (push function *buffer-watchers*))
+
+(defun notify-buffers ()
+  "Tell those who watch the buffers that they changed."
+  (dolist (watcher (reverse *buffer-watchers*))
+    (funcall watcher)))
+
 (defun find-buffer (name)
   "Return the open buffer called NAME, or NIL."
   (find name *buffers* :key #'buffer-name :test #'string=))
@@ -137,11 +152,13 @@ has."
   "Add BUFFER to *BUFFERS*, giving it a name no other has. Return it."
   (setf (buffer-name buffer) (unique-name (buffer-name buffer))
         *buffers* (append *buffers* (list buffer)))
+  (notify-buffers)
   buffer)
 
 (defun unregister-buffer (buffer)
   "Take BUFFER off *BUFFERS*. Return it."
   (setf *buffers* (remove buffer *buffers*))
+  (notify-buffers)
   buffer)
 
 (defun find-text-buffer (path)

@@ -1,8 +1,17 @@
 (defpackage :yogi/view/buffer-view
   (:use :cl)
   (:import-from :gtk
+                #:+orientation-vertical+
+                #:box-append
                 #:connect
                 #:label-text
+                #:label-xalign
+                #:list-box-append
+                #:list-box-remove-all
+                #:list-box-row-index
+                #:make-box
+                #:make-label
+                #:make-list-box
                 #:make-scrolled-window
                 #:scrolled-window-child
                 #:stack-add-named
@@ -10,14 +19,20 @@
                 #:stack-visible-child-name
                 #:widget-add-css-class
                 #:widget-hexpand-p
+                #:widget-margin-bottom
+                #:widget-margin-end
+                #:widget-margin-start
+                #:widget-margin-top
                 #:widget-parent
                 #:widget-vexpand-p)
   (:import-from :yogi/base/buffer
                 #:*buffers*
                 #:buffer-kind
+                #:buffer-label
                 #:buffer-name
                 #:find-text-buffer
                 #:log-message
+                #:notify-buffers
                 #:make-text-buffer
                 #:messages-lines
                 #:not-text-file
@@ -27,6 +42,7 @@
                 #:text-buffer-path
                 #:the-messages-buffer
                 #:unregister-buffer
+                #:watch-buffers
                 #:watch-messages
                 #:write-text-file)
   (:import-from :yogi/base/files
@@ -53,13 +69,15 @@
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-views
-                #:say)
+                #:say
+                #:select-view)
   (:import-from :yogi/view/listing
                 #:entry-at-point)
   (:import-from :yogi/view/minibuffer
                 #:ask-path
                 #:ask-yes-or-no)
   (:export #:show-buffer
+           #:make-buffers-page
            #:open-text-file
            #:save-text-buffer
            #:close-text-buffer
@@ -182,6 +200,7 @@ and the messages are only read."
                (lambda (sbuf)
                  (setf (text-buffer-modified-p buffer)
                        (and (gir:invoke (sbuf 'get-modified)) t))
+                 (notify-buffers)
                  (refresh-echo view))))
     (stack-add-named (browser-view-entry-stack view) scroller
                      (page-name buffer))
@@ -261,6 +280,67 @@ its directory, and the text is let go."
     (forget-editor view buffer))
   (remhash buffer *source-buffers*)
   (unregister-buffer buffer))
+
+(defun listed-buffers ()
+  "Return the open buffers that the list of buffers shows: all but the
+special ones, which no pane shows."
+  (remove :special *buffers* :key #'buffer-kind))
+
+(defun make-buffer-row (buffer)
+  "Return what a row of the list of buffers holds: the name of BUFFER,
+and under it what it holds."
+  (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
+        (name (make-label :str (buffer-name buffer)))
+        (what (make-label :str (buffer-label buffer))))
+    (setf (label-xalign name) 0.0
+          (label-xalign what) 0.0
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4
+          (gir:property what "ellipsize") 1)
+    (widget-add-css-class what "dim-label")
+    (widget-add-css-class what "caption")
+    (box-append box name)
+    (box-append box what)
+    box))
+
+(defun go-to-buffer (frame buffer)
+  "Show BUFFER in FRAME: a directory buffer in the pane it belongs to,
+which becomes the active one, any other in the active pane."
+  (if (eq (buffer-kind buffer) :directory)
+      (let ((view (find buffer (frame-views frame)
+                        :key #'browser-view-home)))
+        (when view
+          (select-view frame view)
+          (show-home view)))
+      (show-buffer (frame-active frame) buffer)))
+
+(defun make-buffers-page (frame)
+  "Return the page of the Buffers view of the sidebar of FRAME: a list of
+the open buffers, which is made again whenever they change. A click on
+one shows it."
+  (let ((list-box (make-list-box))
+        (scroller (make-scrolled-window))
+        (shown (vector)))
+    (widget-add-css-class list-box "navigation-sidebar")
+    (setf (widget-vexpand-p scroller) t
+          (scrolled-window-child scroller) list-box)
+    (flet ((fill-list ()
+             (list-box-remove-all list-box)
+             (setf shown (coerce (listed-buffers) 'vector))
+             (loop :for buffer :across shown
+                   :do (list-box-append list-box
+                                        (make-buffer-row buffer)))))
+      (fill-list)
+      (watch-buffers #'fill-list))
+    (connect list-box "row-activated"
+             (lambda (list-box row)
+               (declare (ignore list-box))
+               (let ((index (list-box-row-index row)))
+                 (when (< -1 index (length shown))
+                   (go-to-buffer frame (aref shown index))))))
+    scroller))
 
 (defun watch-status (view)
   "Put each thing the status line of VIEW says in the messages, except

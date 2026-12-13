@@ -22,6 +22,7 @@
                 #:make-messages-buffer
                 #:make-special-buffer
                 #:make-text-buffer
+                #:notify-buffers
                 #:messages-lines
                 #:not-text-file
                 #:read-text-file
@@ -30,6 +31,7 @@
                 #:text-buffer-path
                 #:the-messages-buffer
                 #:unregister-buffer
+                #:watch-buffers
                 #:watch-messages
                 #:write-text-file)
   (:documentation "Tests for YOGI/BASE/BUFFER."))
@@ -121,3 +123,17 @@ the file keeps its mode."
     (let ((buffer (the-messages-buffer)))
       (is (eq buffer (the-messages-buffer)))
       (is (equal (list buffer) *buffers*)))))
+
+(test watchers-hear-of-buffers-opened-and-closed
+  "A watcher is called when a buffer is registered, unregistered, or the
+buffers are said to have changed."
+  (let ((*buffers* '())
+        (yogi/base/buffer::*buffer-watchers* '())
+        (count 0))
+    (watch-buffers (lambda () (incf count)))
+    (let ((buffer (register-buffer (make-text-buffer "/tmp/a.lisp"))))
+      (is (= 1 count))
+      (notify-buffers)
+      (is (= 2 count))
+      (unregister-buffer buffer)
+      (is (= 3 count)))))
