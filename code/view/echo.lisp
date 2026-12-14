@@ -26,6 +26,9 @@
                 #:browser-marks
                 #:browser-show-hidden-p
                 #:toggle-hidden)
+  (:import-from :yogi/base/doas
+                #:disable-doas
+                #:doas-active-p)
   (:import-from :yogi/base/files
                 #:entry-directory-p
                 #:entry-size
@@ -40,6 +43,7 @@
                 #:browser-view-listing-p
                 #:browser-view-mode
                 #:browser-view-status-label
+                #:refresh-echo
                 #:resolve-view)
   (:import-from :yogi/view/listing
                 #:entry-at-point
@@ -166,6 +170,15 @@ answer is more than a few seconds old, since the echo area asks often."
     (declare (ignore view))
     "Yogi")
   :tooltip "Yogi")
+
+(define-segment :doas :left 5
+  (lambda (view)
+    (declare (ignore view))
+    (and (doas-active-p) "doas"))
+  :click (lambda (view)
+           (disable-doas)
+           (refresh-echo view))
+  :tooltip "File operations are done as root; click to stop")
 
 (define-segment :message :left 10
   (lambda (view)

@@ -99,6 +99,7 @@
                 #:make-icon-size-controls)
   (:import-from :yogi/view/location
                 #:connect-keys
+                #:setting-bar-p
                 #:start-typing)
   (:export #:*long-place*
            #:commands-text-p
@@ -789,7 +790,9 @@ place goes there. Tab or Control+L, in the bar, show the history at once."
     (connect (browser-view-location-entry view) "changed"
              (lambda (entry)
                (declare (ignore entry))
-               (cond ((popup-open-p popup)
+               (cond ((setting-bar-p)
+                      nil)
+                     ((popup-open-p popup)
                       (refresh-history popup))
                      ((commands-text-p (address-text popup))
                       (open-history popup)))))

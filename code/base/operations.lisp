@@ -1,6 +1,10 @@
 (defpackage :yogi/base/operations
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
+  (:import-from :yogi/base/doas
+                #:doas-active-p
+                #:doas-output
+                #:run-doas)
   (:import-from :yogi/base/paths
                 #:data-directory
                 #:join-path
@@ -15,6 +19,9 @@
            #:eject)
   (:documentation "What can be done to files: copy them, move them and put
 them in the trash or delete them for good.
+
+When doas is on, the programs are run as root, and so these can be done
+to what the user may not touch.
 
 PERFORM does one of these to a list of paths, one after the other. It
 never writes over anything, and a path that cannot be dealt with is
@@ -36,11 +43,26 @@ deleted from the trash takes its note with it."))
   "Return the last part of PATH, or / for the root."
   (car (first (last (path-segments path)))))
 
+(defun doas-mode (path)
+  "Return the mode of PATH as root sees it, or NIL when there is nothing
+at PATH. It is asked of stat, as the user may not look inside the
+directory that PATH is in."
+  (multiple-value-bind (status text)
+      (doas-output (list "stat" "-c" "%f" "--" path))
+    (and (eql status 0)
+         (parse-integer text :radix 16 :junk-allowed t))))
+
 (defun lstat-mode (path)
   "Return the mode of PATH, without following a link, or NIL when there
-is nothing at PATH."
-  (let ((stat (ignore-errors (psx:lstat path))))
-    (and stat (psx:stat-mode stat))))
+is nothing at PATH. When doas is on and the user is not allowed to look,
+root is asked."
+  (handler-case (psx:stat-mode (psx:lstat path))
+    (psx:syscall-error (condition)
+      (and (doas-active-p)
+           (= (psx:syscall-errno condition) psx:eacces)
+           (doas-mode path)))
+    (error ()
+      nil)))
 
 (defun make-directories (path)
   "Make the directory PATH and the ones above it that are missing."
@@ -48,8 +70,17 @@ is nothing at PATH."
    (sb-ext:parse-native-namestring (concatenate 'string path "/"))))
 
 (defun run (command)
-  "Run COMMAND, a list of a program and its arguments, with no shell.
-Return NIL when it worked, else the message that says why it did not."
+  "Run COMMAND, a list of a program and its arguments, with no shell, as
+root when doas is on. Return NIL when it worked, else the message that
+says why it did not."
+  (if (doas-active-p)
+      (run-doas command)
+      (run-as-user command)))
+
+(defun run-as-user (command)
+  "Run COMMAND, a list of a program and its arguments, with no shell, as
+the user. Return NIL when it worked, else the message that says why it
+did not."
   (handler-case
       (multiple-value-bind (output errors status)
           (uiop:run-program command :ignore-error-status t

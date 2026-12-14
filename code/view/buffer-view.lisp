@@ -77,6 +77,8 @@
                 #:focus-entries
                 #:refresh-echo
                 #:show-home)
+  (:import-from :yogi/view/location
+                #:fit-bar)
   (:import-from :yogi/view/frame
                 #:*pane-selected-functions*
                 #:frame-active
@@ -324,6 +326,7 @@ pane remembers BUFFER as the last of its group."
            (ensure-editor view buffer)
            (setf (browser-view-buffer view) buffer
                  (stack-visible-child-name stack) (page-name buffer))))
+    (fit-bar view)
     (when focus
       (focus-entries view))
     (refresh-echo view)

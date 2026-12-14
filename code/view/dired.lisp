@@ -15,6 +15,12 @@
                 #:refresh
                 #:unmark-all
                 #:unmark-entry)
+  (:import-from :yogi/base/doas
+                #:disable-doas
+                #:doas-active-p
+                #:enable-doas)
+  (:import-from :yogi/base/jobs
+                #:start-job)
   (:import-from :yogi/base/keymap
                 #:bind-key
                 #:define-command
@@ -39,6 +45,7 @@
                 #:browser-view-peer
                 #:browser-view-prompt
                 #:browser-view-status-label
+                #:refresh-echo
                 #:resolve-view
                 #:show-status)
   (:import-from :yogi/view/listing
@@ -51,12 +58,14 @@
                 #:typing-p)
   (:import-from :yogi/view/minibuffer
                 #:ask-path
+                #:ask-secret
                 #:ask-yes-or-no)
   (:export #:describe-entries
            #:result-text
            #:ask-transfer
            #:ask-trash
            #:ask-delete
+           #:toggle-doas
            #:connect-dired-keys)
   (:documentation "Keys for working on files, as Emacs dired has them:
 m and u mark and unmark the file at the point and go down a line, U
@@ -270,6 +279,43 @@ its program."
         (act-open view entry)
         :pass)))
 
+(defun say-doas (view text)
+  "Say TEXT on the status line of VIEW, and have the echo area show
+whether doas is on."
+  (setf (label-text (browser-view-status-label view)) text)
+  (refresh-echo view))
+
+(defun toggle-doas (view)
+  "Turn doas off when it is on. Otherwise ask for the password in VIEW,
+check it in the background, as doas may take a while to refuse a wrong
+one, and turn doas on, so that the file operations of dired are done as
+root, until it is turned off."
+  (cond ((doas-active-p)
+         (disable-doas)
+         (say-doas view "doas is off"))
+        (t
+         (ask-secret
+          view "doas password:"
+          (lambda (password)
+            (say-doas view "Checking the password...")
+            (start-job (lambda (job)
+                         (declare (ignore job))
+                         (unwind-protect (enable-doas password)
+                           (fill password #\nul)))
+                       :name "doas"
+                       :on-done
+                       (lambda (problem)
+                         (say-doas view (or problem "")))
+                       :on-error
+                       (lambda (condition)
+                         (say-doas view (format nil "doas: ~A"
+                                                condition)))))))))
+
+(define-command :doas (view)
+  "Do the file operations as root, after asking for the password, or go
+back to doing them as the user when that is on."
+  (toggle-doas view))
+
 (define-command :trash (view)
   "Ask to put the marked entries, or the one at the point, in the trash."
   (ask-trash view))
@@ -304,6 +350,7 @@ its program."
 (bind-key :dired "S-Delete" :delete)
 (bind-key :dired "C" :copy)
 (bind-key :dired "R" :move)
+(bind-key :dired "!" :doas)
 
 (defun dired-key (view keyval state)
   "Do what the key with the key value KEYVAL does in VIEW, as the :DIRED

@@ -56,6 +56,8 @@
                 #:go-up
                 #:refresh
                 #:toggle-hidden)
+  (:import-from :yogi/base/doas
+                #:doas-active-p)
   (:import-from :yogi/base/keymap
                 #:bind-key
                 #:define-command
@@ -97,7 +99,8 @@
                 #:focus-baskets
                 #:show-baskets)
   (:import-from :yogi/view/dired
-                #:connect-dired-keys)
+                #:connect-dired-keys
+                #:toggle-doas)
   (:import-from :yogi/view/echo
                 #:make-echo-area)
   (:import-from :yogi/view/frame
@@ -310,13 +313,15 @@ the settings say."
 
 (defun rail-user-items (frame)
   "Return the items of the menu of the user button of the rail: the user
-the window runs as, and sudo, which is not there yet. FRAME says so."
+the window runs as, and doas, which turns the file operations of dired
+into ones done as root, and back. FRAME says so."
   (let ((user (or (uiop:getenv "USER") "user")))
     (list (cons (format nil "~A (current)" user)
                 (lambda () (say frame (format nil "Running as ~A" user))))
-          (cons "sudo"
+          (cons (if (doas-active-p) "Stop doas" "doas")
                 (lambda ()
-                  (say frame "Running as sudo is not there yet"))))))
+                  (let ((view (frame-active frame)))
+                    (toggle-doas view)))))))
 
 (defun rail-settings-items (frame)
   "Return the items of the menu of the settings button of the rail, which

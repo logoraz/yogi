@@ -18,7 +18,8 @@
                  (:file "files"      :depends-on ("paths"))
                  (:file "history"    :depends-on ("paths"))
                  (:file "basket"     :depends-on ("paths" "operations"))
-                 (:file "operations" :depends-on ("paths"))
+                 (:file "doas")
+                 (:file "operations" :depends-on ("paths" "doas"))
                  (:file "browser"    :depends-on ("paths" "files" "history"))
                  (:file "thumbnails" :depends-on ("paths" "files"))
                  (:file "settings"   :depends-on ("paths"))
@@ -46,7 +47,7 @@
                  (:file "history-view"  :depends-on ("browser-view"
                                                      "listing"
                                                      "location"))
-                 (:file "location"      :depends-on ("browser-view"))
+                 (:file "location"      :depends-on ("browser-view" "palette"))
                  (:file "basket-view"   :depends-on ("browser-view"
                                                      "location"))
                  (:file "minibuffer"    :depends-on ("browser-view"
@@ -118,6 +119,7 @@
                    (:file "files"      :depends-on ("paths"))
                    (:file "history"    :depends-on ("paths"))
                    (:file "basket"     :depends-on ("paths"))
+                   (:file "doas")
                    (:file "operations" :depends-on ("paths"))
                    (:file "browser"    :depends-on ("paths" "files" 
                                                     "history"))

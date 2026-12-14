@@ -93,6 +93,7 @@ sbcl
 | `m` `u`   | mark, unmark                |
 | `C` `R`   | copy, move marked           |
 | `D` `X`   | trash, delete marked        |
+| `!`       | file operations as root (doas) |
 | `(`       | list or thumbnails          |
 
 ## Configuration

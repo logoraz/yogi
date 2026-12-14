@@ -19,6 +19,7 @@
                 #:make-button
                 #:make-entry
                 #:make-label
+                #:make-event-controller-focus
                 #:make-event-controller-key
                 #:make-scrolled-window
                 #:make-stack
@@ -45,6 +46,8 @@
                 #:define-command
                 #:run-command
                 #:run-key)
+  (:import-from :yogi/view/palette
+                #:nord-color)
   (:import-from :yogi/view/browser-view
                 #:act
                 #:act-load
@@ -54,6 +57,7 @@
                 #:browser-view-listing-p
                 #:shelf-list-focused-p
                 #:browser-view-location-entry
+                #:browser-view-listing-p
                 #:browser-view-location-stack
                 #:browser-view-prompt
                 #:browser-view-status-label
@@ -62,6 +66,8 @@
   (:export #:matches-text
            #:make-location-bar
            #:show-crumbs
+           #:fit-bar
+           #:setting-bar-p
            #:connect-keys
            #:typing-p
            #:start-typing
@@ -82,6 +88,111 @@ eight of them."
   (format nil "~{~A~^  ~}~:[~; ...~]"
           (subseq matches 0 (min 8 (length matches)))
           (> (length matches) 8)))
+
+(defvar *setting-bar* nil
+  "True while the program sets the text of an address bar, as against the
+user typing in it.")
+
+(defvar *command-bars* (make-hash-table :test #'eq :weakness :key)
+  "The views whose address bar is for commands, as they show a text and
+not a directory, which a path is no use for.")
+
+(defun setting-bar-p ()
+  "True while the text of an address bar is being set by the program."
+  *setting-bar*)
+
+(defun command-bar-p (view)
+  "True when the address bar of VIEW is for commands, not for places."
+  (gethash view *command-bars*))
+
+(defun set-bar-text (view text)
+  "Put TEXT in the address bar of VIEW, as the program and not the user
+typing it, so that nothing reacts to it."
+  (let ((*setting-bar* t))
+    (setf (editable-text (browser-view-location-entry view)) text)))
+
+(defun fit-bar (view)
+  "Make the address bar of VIEW fit what the pane shows. A directory has
+the buttons of its path. Anything else, a text or the messages, has no
+path to show, so the bar is the entry for commands, holding > until one
+is typed. It is not given the focus."
+  (cond ((browser-view-listing-p view)
+         (when (command-bar-p view)
+           (remhash view *command-bars*)
+           (setf (stack-visible-child-name
+                  (browser-view-location-stack view))
+                 "crumbs")))
+        ((not (command-bar-p view))
+         (setf (gethash view *command-bars*) t)
+         (set-bar-text view ">")
+         (setf (stack-visible-child-name
+                (browser-view-location-stack view))
+               "entry"))))
+
+(defvar *chevron-lists* nil
+  "The attribute lists that color the chevron of the address bar, as a
+list of (STATE . LIST), made when first asked for, as Pango has to be
+loaded first.")
+
+(defparameter *chevron-idle* "#7b88a1"
+  "The color of the chevron while the address bar does not have the
+focus, a gray.")
+
+(defun chevron-list (state)
+  "Return the Pango attribute list that colors the first character of
+the address bar for STATE, in bold, :ACTIVE for the nord green, :IDLE for
+gray, or :NONE for no color and weight at all."
+  (let ((found (assoc state *chevron-lists*)))
+    (unless found
+      (let ((pango (gir:require-namespace "Pango")))
+        (setf found
+              (cons state
+                    (if (eq state :none)
+                        (gir:invoke (pango "AttrList" 'new))
+                        (gir:invoke (pango 'attr-list-from-string)
+                                    (format nil
+                                            "0 1 foreground ~A~%~
+                                             0 1 weight bold"
+                                            (if (eq state :active)
+                                                (nord-color :nord14)
+                                                *chevron-idle*))))))
+        (push found *chevron-lists*)))
+    (cdr found)))
+
+(defun paint-chevron (entry active)
+  "Color the chevron of ENTRY, the > that makes what is typed in it a
+command: the nord green when ACTIVE, which is when the entry has the
+focus, else gray. Text that is not a command has no chevron."
+  (let ((text (editable-text entry)))
+    (gir:invoke (entry 'set-attributes)
+                (chevron-list (cond ((not (and (plusp (length text))
+                                               (char= (char text 0) #\>)))
+                                     :none)
+                                    (active :active)
+                                    (t :idle))))))
+
+(defun watch-chevron (entry)
+  "Keep the chevron of ENTRY colored as what is typed in it and the
+focus change."
+  (let ((active nil)
+        (focus (make-event-controller-focus)))
+    (flet ((paint ()
+             (paint-chevron entry active)))
+      (connect entry "changed"
+               (lambda (entry)
+                 (declare (ignore entry))
+                 (paint)))
+      (connect focus "enter"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (setf active t)
+                 (paint)))
+      (connect focus "leave"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (setf active nil)
+                 (paint)))
+      (widget-add-controller entry focus))))
 
 (defun typing-p (view)
   "True when the location bar of VIEW is a text entry."
@@ -105,10 +216,13 @@ its end."
     (setf (editable-position entry) -1)))
 
 (defun stop-typing (view)
-  "Change the location bar of VIEW back into the path buttons, and give
-the focus to the list."
-  (setf (stack-visible-child-name (browser-view-location-stack view))
-        "crumbs")
+  "Change the location bar of VIEW back into the path buttons, or when it
+is for commands, to the empty entry for them, and give the focus to the
+list."
+  (if (command-bar-p view)
+      (set-bar-text view ">")
+      (setf (stack-visible-child-name (browser-view-location-stack view))
+            "crumbs"))
   (focus-entries view)
   (focus-zone view :pane))
 
@@ -132,7 +246,9 @@ the focus to the list."
 
 (defun show-crumbs (view)
   "Fill the path buttons of VIEW anew, one for each place on the way to
-the location, the last in bold."
+the location, the last in bold, and make the bar fit what the pane
+shows."
+  (fit-bar view)
   (let ((box (browser-view-crumbs view)))
     (loop :for child := (widget-first-child box)
           :while child
@@ -176,16 +292,21 @@ the directories that match on the status line."
 
 (defun go-typed (view)
   "Go to the place typed in the location bar of VIEW, and change the
-bar back to buttons if that worked."
+bar back to buttons if that worked. A command is not a place, and is
+left to the list of commands."
   (let* ((browser (browser-view-browser view))
          (text (string-trim " " (editable-text
                                  (browser-view-location-entry view)))))
-    (if (string= text "")
-        (stop-typing view)
-        (let ((path (resolve-path text (browser-location browser))))
-          (act-load view path
-                    (lambda () (navigate browser path))
-                    :on-success (lambda () (stop-typing view)))))))
+    (cond
+      ((and (plusp (length text)) (char= (char text 0) #\>))
+       nil)
+      ((string= text "")
+       (stop-typing view))
+      (t
+       (let ((path (resolve-path text (browser-location browser))))
+         (act-load view path
+                   (lambda () (navigate browser path))
+                   :on-success (lambda () (stop-typing view))))))))
 
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to
@@ -207,6 +328,7 @@ In the entry Tab completes, Enter goes there and Escape gives up."
                  (setf (adjustment-value adjustment)
                        (- (adjustment-upper adjustment)
                           (adjustment-page-size adjustment))))))
+    (watch-chevron entry)
     (stack-add-named stack scroller "crumbs")
     (stack-add-named stack entry "entry")
     (setf (browser-view-location-stack view) stack
