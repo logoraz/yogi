@@ -18,13 +18,15 @@ A configurable GTK4 File Manager in Common Lisp.
 
 - Directory listing, one pane or two side by side
 - Dired keys: mark, copy, move, trash, delete
+- Optional doas: file operations as root, after a password
 - List or thumbnail grid (images, PDFs, videos)
 - Branching history tree, with fuzzy search
-- Address bar with completion and breadcrumbs
-- `M-x` command palette in the address bar
-- Search for files by name, results as they are found
-- Sidebar rail: favorites, drives, bookmarks
-- Emacs style key chords from one keymap registry
+- Address bar with completion and breadcrumbs; `M-x` palette
+- Search in the sidebar: text or regex in files, with replace, or
+  file names
+- Text editor with Emacs keys; Lisp colors, eval and completion
+- Projects, a scratch buffer and a messages buffer
+- Sidebar rail of groups: favorites, search, buffers, project
 - Echo area with status segments
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`
@@ -69,6 +71,8 @@ sbcl
 | Key       | Does                        |
 |-----------|-----------------------------|
 | `M-x`     | command palette             |
+| `M-s g`   | search text in the project  |
+| `M-s d`   | search text in this directory |
 | `M-s f`   | search for files by name    |
 | `C-x p d` | open a directory as project |
 | `C-x p p` | open a project              |
@@ -93,7 +97,7 @@ sbcl
 | `m` `u`   | mark, unmark                |
 | `C` `R`   | copy, move marked           |
 | `D` `X`   | trash, delete marked        |
-| `!`       | file operations as root (doas) |
+| `!`       | doas on or off, for file operations |
 | `(`       | list or thumbnails          |
 
 ## Configuration
@@ -124,16 +128,14 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 ```
 
 Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
-`:history` `:basket` `:search` `:search-list`. Roles: `:accent`
+`:history` `:basket` `:search` `:search-list` `:search-panel`
+`:search-panel-list`. Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.
 
 ## Plans
 
-- Pane kinds and buffers, in the sidebar Buffers view
-- A messages buffer
 - Extensions view
-- A small text editor pane
 - Guix package
 
 ## Documentation

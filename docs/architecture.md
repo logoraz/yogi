@@ -31,6 +31,7 @@ Every file is its own package, named `yogi/base/<file>` or
 | browser       | the current place and its history            |
 | basket        | favorites, bookmarks and drives              |
 | operations    | copy, move, trash, delete                    |
+| doas          | running commands as root, with a password    |
 | thumbnails    | cached pictures, made in worker threads      |
 | settings      | every setting, state or config               |
 | keymap        | keys, commands and named keymaps             |
@@ -38,6 +39,8 @@ Every file is its own package, named `yogi/base/<file>` or
 | fuzzy         | fuzzy matching and scoring                   |
 | jobs          | background work, results handed to one thread|
 | search        | file search by name, near directories first  |
+| regex         | a small regex engine and globs               |
+| grep          | text search and replace in files             |
 | project       | project roots by markers, tree rows of a root |
 | buffer        | what a pane shows, and the work it has going |
 
@@ -62,6 +65,8 @@ Every file is its own package, named `yogi/base/<file>` or
 | editor        | Emacs keys in a text buffer                       |
 | lisp-mode     | Lisp colors, eval and completion in the image     |
 | search-view   | the page of a file search: entry and hits         |
+| search-panel  | the Search view of the sidebar: text, replace     |
+| shelf-view    | lists in the sidebar                              |
 | welcome-view  | the page to begin on: open file, directory, project |
 | project-view  | the Project tree in the sidebar, root, commands   |
 | minibuffer    | questions asked in the status line                |
@@ -95,12 +100,26 @@ A pane shows a buffer, and a buffer has a kind:
 The Buffers view in the rail lists the open buffers and replaces the
 tabs that were planned for the top of the window.
 
+## Search
+
+The Search view of the sidebar looks in file contents, as text or regex,
+under the project or a directory, and can replace. It runs as a job in
+`base/grep`. Matches are handed over in batches, never one widget call per
+file from the thread.
+
+## Doas
+
+`base/doas` holds a password while doas is on. File operations run their
+programs through it, on a terminal of their own, as doas reads its
+password there. Only the operations of dired use it.
+
 ## Background work
 
 A buffer can have a job: work on a thread of its own, such as listing a
 directory or searching. A buffer has one job at a time; starting another
 cancels the one before. What a job finds is handed to the main thread
-through one dispatcher, so a buffer is only touched from that thread, and
-a cancelled job hands over nothing more. Directories are listed this way
+through one dispatcher, which queues them for a timer on the main thread,
+so a buffer is only touched from that thread, and a cancelled job hands
+over nothing more. Directories are listed this way
 too: the window lists on a thread, then lets the browser move with the
 listing at hand.
