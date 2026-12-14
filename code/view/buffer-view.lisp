@@ -60,9 +60,13 @@
   (:import-from :yogi/base/keymap
                 #:bind-key
                 #:define-command)
+  (:import-from :yogi/base/paths
+                #:cache-directory)
   (:import-from :yogi/base/browser
                 #:browser-location
                 #:open-entry)
+  (:import-from :yogi/view/style
+                #:window-translucent-p)
   (:import-from :yogi/view/browser-view
                 #:act
                 #:browser-view-browser
@@ -142,11 +146,51 @@ point."))
 (defvar *source-buffers* (make-hash-table :test #'eq)
   "The GtkSource buffer that holds the text of each yogi buffer.")
 
+(defparameter *scheme-text*
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<style-scheme id=\"yogi-dark\" name=\"Yogi Dark\" version=\"1.0\"
+              parent-scheme=\"Adwaita-dark\">
+  <style name=\"current-line\" background=\"#00000033\"/>
+  <style name=\"current-line-number\" background=\"#00000033\"
+         foreground=\"#9A9996\"/>
+  <style name=\"line-numbers\" background=\"#00000040\"
+         foreground=\"#5E5C64\"/>
+</style-scheme>
+"
+  "The color scheme of the text: Adwaita dark, with the gutter and the
+line of the point as a clear shade of black over the window, not a solid
+color, so that they are as see-through as the window is.")
+
+(defvar *scheme-installed* nil
+  "True once the scheme of yogi was written and made known.")
+
+(defun install-scheme (manager)
+  "Write the scheme of yogi under the cache, if that was not done, and
+tell the scheme MANAGER where to look for it. Return true when it is
+there."
+  (unless *scheme-installed*
+    (let* ((directory (concatenate 'string (cache-directory) "/styles"))
+           (file (concatenate 'string directory "/yogi-dark.xml")))
+      (ensure-directories-exist
+       (sb-ext:parse-native-namestring (concatenate 'string directory "/")))
+      (with-open-file (out (sb-ext:parse-native-namestring file)
+                           :direction :output :if-exists :supersede
+                           :external-format :utf-8)
+        (write-string *scheme-text* out))
+      (gir:invoke (manager 'append-search-path) directory)
+      (setf *scheme-installed* t)))
+  *scheme-installed*)
+
 (defun style-scheme ()
   "Return the color scheme of the text, a dark one, or NIL when the
-installation has none."
+installation has none. It is Adwaita dark, or the scheme of yogi when the
+window is see-through and that can be made. It is chosen as a text is
+opened, so a change of the opacity shows in the texts opened after it."
   (let ((manager (gir:invoke ((source) "StyleSchemeManager" 'get-default))))
-    (gir:invoke (manager 'get-scheme) "Adwaita-dark")))
+    (or (and (window-translucent-p)
+             (ignore-errors (install-scheme manager))
+             (gir:invoke (manager 'get-scheme) "yogi-dark"))
+        (gir:invoke (manager 'get-scheme) "Adwaita-dark"))))
 
 (defun file-text (path)
   "Return the text of the file at PATH, or an empty text when there is

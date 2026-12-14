@@ -58,7 +58,7 @@
                                                      "location"))
                  (:file "welcome-view"  :depends-on ("browser-view"))
                  (:file "buffer-view"   :depends-on ("listing" "frame"
-                                                     "minibuffer"
+                                                     "minibuffer" "style"
                                                      "search-view"
                                                      "welcome-view"))
                  (:file "shelf-view"    :depends-on ("frame"))

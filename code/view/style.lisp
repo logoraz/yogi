@@ -5,10 +5,14 @@
                 #:css-provider-load-from-string
                 #:make-css-provider
                 #:style-context-add-provider-for-display)
+  (:import-from :yogi/base/settings
+                #:define-setting
+                #:setting)
   (:import-from :yogi/view/theme
                 #:theme-color
                 #:theme-css)
   (:export #:css-text
+           #:window-translucent-p
            #:install-style
            #:apply-theme)
   (:documentation "The style of the window, on top of the icon and color
@@ -18,6 +22,43 @@ theme the user has chosen for GTK."))
 
 
 ;;; Code:
+
+(define-setting :window-opacity 1
+  :type '(real 0.1 1)
+  :kind :config
+  :documentation "How opaque the background of the window is, from 0.1
+to 1. Below 1 the desktop shows through, if the compositor allows it; the
+text and the icons stay as they are.")
+
+(defun window-translucent-p ()
+  "True when the background of the window is see-through, as the setting
+:WINDOW-OPACITY says."
+  (< (setting :window-opacity) 1))
+
+(defun opacity-css ()
+  "Return the CSS that makes the background of the window see-through, as
+the setting :WINDOW-OPACITY says, or an empty text when it is 1. Only the
+window paints a background, as every part on top of it is clear, so that
+the layers do not add up to more than what was asked for."
+  (let ((opacity (setting :window-opacity)))
+    (if (not (window-translucent-p))
+        ""
+        (format nil "window.background {
+  background-color: alpha(@theme_bg_color, ~,2F);
+}
+.view,
+listview,
+list,
+scrolledwindow,
+textview,
+textview > text,
+textview > gutter,
+textview > border,
+.pane,
+.shelf {
+  background-color: transparent;
+}
+" (float opacity 1d0)))))
 
 (defun css-text ()
   "Return the style of the window, on top of the theme, as CSS. The
@@ -365,7 +406,7 @@ scrollbar slider:active {
           (theme-color :handle) (theme-color :handle)
           (theme-color :handle)
           (theme-color :accent) (theme-color :on-accent)
-          (theme-css)))
+          (concatenate 'string (opacity-css) (theme-css))))
 
 (defvar *provider* nil
   "The CSS provider of the style of the window, once it has been added to

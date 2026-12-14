@@ -117,6 +117,9 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 (define-key :frame "C-c" ("m" :show-messages
                           "d" :show-directory))
 
+;; See-through window; 1 is opaque. Text buffers pick it up on open.
+(setf (setting :window-opacity) 0.85)
+
 ;; Themes inherit, and change colors by role. Nord is the base.
 (define-theme dusk
   :inherit nord

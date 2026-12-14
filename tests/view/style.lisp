@@ -8,8 +8,11 @@
                 #:view-suite)
   (:import-from :yogi/view/palette
                 #:nord-color)
+  (:import-from :yogi/base/settings
+                #:setting)
   (:import-from :yogi/view/style
-                #:css-text)
+                #:css-text
+                #:window-translucent-p)
   (:import-from :yogi/view/theme
                 #:define-theme
                 #:use-theme)
@@ -94,3 +97,17 @@ and the CSS it adds comes last."
            (is (not (search "~A" css)))))
     (use-theme :nord)
     (remhash :test-style yogi/view/theme::*themes*)))
+
+
+(test window-opacity
+  "Opacity below 1 adds the see-through rules; 1 adds none."
+  (let ((old (setting :window-opacity)))
+    (unwind-protect
+         (progn
+           (setf (setting :window-opacity) 1)
+           (is (not (window-translucent-p)))
+           (is (not (search "window.background" (css-text))))
+           (setf (setting :window-opacity) 0.5)
+           (is (window-translucent-p))
+           (is (search "alpha(@theme_bg_color, 0.50)" (css-text))))
+      (setf (setting :window-opacity) old))))
