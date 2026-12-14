@@ -47,7 +47,8 @@
                 #:browser-view-status-label
                 #:refresh-echo
                 #:resolve-view
-                #:show-status)
+                #:show-status
+                #:toggle-hidden-listing)
   (:import-from :yogi/view/listing
                 #:entry-at-point
                 #:move-point
@@ -316,6 +317,10 @@ root, until it is turned off."
 back to doing them as the user when that is on."
   (toggle-doas view))
 
+(define-command :toggle-hidden (view)
+  "Show the hidden files of the directory, or hide them again."
+  (toggle-hidden-listing view))
+
 (define-command :trash (view)
   "Ask to put the marked entries, or the one at the point, in the trash."
   (ask-trash view))
@@ -351,6 +356,7 @@ back to doing them as the user when that is on."
 (bind-key :dired "C" :copy)
 (bind-key :dired "R" :move)
 (bind-key :dired "!" :doas)
+(bind-key :dired "." :toggle-hidden)
 
 (defun dired-key (view keyval state)
   "Do what the key with the key value KEYVAL does in VIEW, as the :DIRED

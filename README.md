@@ -98,6 +98,7 @@ sbcl
 | `C` `R`   | copy, move marked           |
 | `D` `X`   | trash, delete marked        |
 | `!`       | doas on or off, for file operations |
+| `.`       | show or hide hidden files   |
 | `(`       | list or thumbnails          |
 
 ## Configuration
