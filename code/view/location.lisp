@@ -171,6 +171,9 @@ focus, else gray. Text that is not a command has no chevron."
                                     (active :active)
                                     (t :idle))))))
 
+(defvar *focused-bars* (make-hash-table :test #'eq :weakness :key)
+  "The address bar entries that have the focus now.")
+
 (defun watch-chevron (entry)
   "Keep the chevron of ENTRY colored as what is typed in it and the
 focus change."
@@ -185,19 +188,27 @@ focus change."
       (connect focus "enter"
                (lambda (controller)
                  (declare (ignore controller))
-                 (setf active t)
+                 (setf active t
+                       (gethash entry *focused-bars*) t)
                  (paint)))
       (connect focus "leave"
                (lambda (controller)
                  (declare (ignore controller))
-                 (setf active nil)
+                 (setf active nil
+                       (gethash entry *focused-bars*) nil)
                  (paint)))
       (widget-add-controller entry focus))))
 
 (defun typing-p (view)
-  "True when the location bar of VIEW is a text entry."
-  (equal (stack-visible-child-name (browser-view-location-stack view))
-         "entry"))
+  "True when the location bar of VIEW is a text entry that is being
+typed in. The entry for commands that a text pane has is not, until it
+has the focus."
+  (and (equal (stack-visible-child-name
+               (browser-view-location-stack view))
+              "entry")
+       (or (not (command-bar-p view))
+           (gethash (browser-view-location-entry view) *focused-bars*))
+       t))
 
 (defun start-typing (view &optional text)
   "Change the location bar of VIEW into a text entry holding TEXT, which

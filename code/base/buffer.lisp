@@ -175,13 +175,14 @@ was read or saved."))
 
 (defparameter *scratch-text*
   (format nil ";; This buffer is for notes you do not want to save, and for~%~
-;; Lisp you want to try out. Save it with C-x C-s to keep it in a file.~%~%")
+;; Lisp you want to try out. It is not saved.~%~%")
   "What the scratch buffer holds when it is made.")
 
 (defclass scratch-buffer (text-buffer) ()
   (:default-initargs :path nil)
-  (:documentation "A text that is not in a file, as the scratch buffer of
-Emacs is, until it is saved to one."))
+  (:documentation "A text that is in no file and cannot be saved, as the
+scratch buffer of Emacs is for notes that are let go. It is edited as
+any text is."))
 
 (defparameter *lisp-types* '("lisp" "asd" "cl" "lsp" "ros")
   "The types of the files that are Lisp.")

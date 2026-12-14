@@ -169,3 +169,19 @@ are not."
   (let ((text (format nil "(defun f (x)~%x~%~%    (g x))")))
     (is (equal '((13 0 2) (16 4 2))
                (line-indents text 0 (length text))))))
+
+(test line-indents-follow-the-lines-before
+  "A region is indented a line after the other, so that a line lines up
+with the lines before it as they are by then, not as they were."
+  (let* ((text (format nil "(let ((a 1)~%(b 2))~%(foo a~%b))"))
+         (indents (line-indents text 0 (length text))))
+    (is (equal '((12 0 6) (19 0 2) (26 0 7)) indents))))
+
+(test indentation-of-clauses
+  "The functions of flet and the clauses of handler-case have their body
+2 in from the parenthesis, and a function quote is no data."
+  (is (= 9 (indent-of (format nil "(flet ((f (z)~%"))))
+  (is (= 4 (indent-of (format nil "(handler-case (f)~%  (error (e)~%"))))
+  (is (= 2 (indent-of (format nil "(handler-case (f)~%"))))
+  (is (= 4 (indent-of (format nil "#'(lambda (x)~%"))))
+  (is (= 12 (indent-of (format nil "(mapcar #'(lambda (x)~%")))))

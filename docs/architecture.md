@@ -36,6 +36,7 @@ Every file is its own package, named `yogi/base/<file>` or
 | settings      | every setting, state or config               |
 | keymap        | keys, commands and named keymaps             |
 | lisp          | Lisp scan, eval and completion in the image  |
+| rectangle     | rectangles of text, as spans and edits       |
 | fuzzy         | fuzzy matching and scoring                   |
 | jobs          | background work, results handed to one thread|
 | search        | file search by name, near directories first  |
@@ -63,7 +64,8 @@ Every file is its own package, named `yogi/base/<file>` or
 | echo          | the status line along the bottom                  |
 | buffer-view   | text and messages in a pane, the Buffers list     |
 | editor        | Emacs keys in a text buffer                       |
-| lisp-mode     | Lisp colors, eval and completion in the image     |
+| lisp-mode     | Lisp colors, eval, completion and indent          |
+| rectangle-view | rectangle selection and the C-x r commands        |
 | search-view   | the page of a file search: entry and hits         |
 | search-panel  | the Search view of the sidebar: text, replace     |
 | shelf-view    | lists in the sidebar                              |

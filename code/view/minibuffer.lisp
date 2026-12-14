@@ -47,6 +47,7 @@
            #:ask-yes-or-no
            #:ask-path
            #:ask-secret
+           #:ask-text
            #:connect-minibuffer-keys)
   (:documentation "The line at the bottom of the window, which is the
 status line until a question needs asking. A question is either one to
@@ -62,9 +63,9 @@ key does anything."))
 ;;; Code:
 
 (defstruct (prompt (:copier nil))
-  "A question being asked: its KIND, :CONFIRM, :PATH or :SECRET, the
-QUESTION, and the FUNCTION to call with the answer, which for :PATH and
-:SECRET is the text typed and for :CONFIRM nothing."
+  "A question being asked: its KIND, :CONFIRM, :PATH, :TEXT or :SECRET,
+the QUESTION, and the FUNCTION to call with the answer, which for :PATH,
+:TEXT and :SECRET is the text typed and for :CONFIRM nothing."
   (kind :confirm :read-only t)
   (question "" :type string :read-only t)
   (function nil :read-only t))
@@ -112,7 +113,7 @@ until a question is asked."
 
 (defun typed-prompt-p (prompt)
   "True when PROMPT is answered with text typed in the entry."
-  (member (prompt-kind prompt) '(:path :secret)))
+  (member (prompt-kind prompt) '(:path :text :secret)))
 
 (defun hide-letters (entry hidden)
   "Make ENTRY show dots in place of the letters typed in it when HIDDEN,
@@ -177,6 +178,14 @@ starts out holding TEXT, and call FUNCTION with what was typed."
                              :function function)
                 text))
 
+(defun ask-text (view question function)
+  "Ask QUESTION in VIEW, to be answered with any text typed in an entry,
+and call FUNCTION with what was typed. Tab does not complete it."
+  (start-prompt view
+                (make-prompt :kind :text :question question
+                             :function function)
+                ""))
+
 (defun ask-secret (view question function)
   "Ask QUESTION in VIEW, to be answered with a secret typed in an entry
 that shows no letters, and call FUNCTION with what was typed."
@@ -187,10 +196,12 @@ that shows no letters, and call FUNCTION with what was typed."
 
 (defun complete-prompt (view)
   "Complete the path in the entry of VIEW, as Tab does, and list the
-directories that match after the question. A secret is not completed."
+directories that match after the question. Text and a secret are not
+completed."
   (let ((entry (browser-view-prompt-entry view))
         (question (prompt-question (browser-view-prompt view))))
-    (when (eq (prompt-kind (browser-view-prompt view)) :secret)
+    (when (member (prompt-kind (browser-view-prompt view))
+                  '(:text :secret))
       (return-from complete-prompt nil))
     (multiple-value-bind (text matches)
         (complete-path (editable-text entry)

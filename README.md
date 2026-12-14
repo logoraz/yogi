@@ -83,6 +83,11 @@ sbcl
 | `C-a` `C-e` `M-f` `M-b` | line, word    |
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |
 | `C-SPC` `C-/` | set mark, undo          |
+| `C-x C-x` | swap point and mark         |
+| `C-x SPC` | rectangle selection         |
+| `C-x r k` `d` `c` `o` `t` `y` | kill, delete, clear, open, string, yank rectangle |
+| `C-x C-s` `C-x s` | save the buffer     |
+| `Tab` `Return` | indent Lisp, new line indented |
 | `C-x C-e` | evaluate the form before point |
 | `C-M-x`   | evaluate the top level form |
 | `C-j`     | evaluate and print, in scratch |

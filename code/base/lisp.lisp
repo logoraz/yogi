@@ -370,7 +370,6 @@ a string or a block comment."
                      (when (eql next #\@) (incf i)))
                     ((and (char= c #\#) (member next '(#\' #\+ #\-)))
                      (unless prefix (setf prefix i))
-                     (when (char= next #\') (setf kind :quote))
                      (incf i 2))
                     (t
                      (let ((stop (atom-end
@@ -395,6 +394,37 @@ operator, not a list, a string, a number or a keyword."
              (number-token-p (subseq text start
                                      (atom-end text start)))))))
 
+(defun form-operator (text form)
+  "Return the name, in lower case, of the operator of FORM, one of the
+open forms that OPEN-FORMS gives, or NIL when it is data, has none yet or
+starts with something that is no symbol."
+  (let ((elements (third form)))
+    (when (and elements (not (second form)))
+      (let ((start (car (last elements))))
+        (when (plain-symbol-p text start)
+          (string-downcase (subseq text start
+                                   (atom-end text start))))))))
+
+(defun clause-indent (text forms)
+  "Return how the first of FORMS, the open forms at a line, is indented
+when it is not a call but a clause its parent holds, or NIL. The
+functions that flet, labels and macrolet define, and the clauses of
+handler-case and restart-case, have a lambda list and then a body, which
+is in 2 from the parenthesis, as for a defun with one argument before
+the body."
+  (let ((parent (second forms))
+        (grand (third forms)))
+    (cond ((and grand
+                (member (form-operator text grand)
+                        '("flet" "labels" "macrolet") :test #'equal)
+                (= 1 (length (third grand))))
+           1)
+          ((and parent
+                (member (form-operator text parent)
+                        '("handler-case" "restart-case") :test #'equal)
+                (>= (length (third parent)) 2))
+           1))))
+
 (defun indentation (text line-start)
   "Return the column to indent the line of TEXT that starts at
 LINE-START to, as Emacs does Lisp, or NIL when the line is in a string
@@ -418,10 +448,11 @@ the arguments before it 4; the clauses of a loop line up."
                   ((or data (not (plain-symbol-p text (first elements))))
                    (column-of text (first elements)))
                   (t
-                   (let ((how (operator-indent
-                               (subseq text (first elements)
-                                       (atom-end text
-                                                 (first elements))))))
+                   (let ((how (or (clause-indent text forms)
+                                  (operator-indent
+                                   (subseq text (first elements)
+                                           (atom-end
+                                            text (first elements)))))))
                      (cond
                        ((eq how :loop)
                         (cond ((zerop given) (+ paren 2))
@@ -440,23 +471,37 @@ the arguments before it 4; the clauses of a loop line up."
   "Return what indenting the lines of TEXT from the one START is in to
 the one END is in does, as a list of (LINE-START OLD NEW) for each line
 that changes, where OLD is the length of its leading blanks and NEW the
-column it is to have. Lines that are blank, or inside a string or a
-comment, are left. The indents are worked out from the text as it is,
-so that a line that moves does not move the next."
-  (let ((first (let ((p (position #\Newline text :end start :from-end t)))
-                 (if p (1+ p) 0)))
-        (result '()))
+column it is to have, and LINE-START is where the line starts in TEXT as
+it is. Lines that are blank, or inside a string or a comment, are left.
+The lines are indented one after the other, as Emacs does, so that each
+is lined up with the lines before it as they are by then."
+  (let* ((first (let ((p (position #\Newline text :end start
+                                                  :from-end t)))
+                  (if p (1+ p) 0)))
+         (limit end)
+         (work text)
+         (shift 0)
+         (result '()))
     (loop :with at := first
-          :while (and (<= at end) (<= at (length text)))
-          :do (let* ((stop (line-end text at))
+          :while (and (<= at limit) (<= at (length work)))
+          :do (let* ((stop (line-end work at))
                      (blanks (or (position-if-not
                                   (lambda (c) (member c '(#\Space #\Tab)))
-                                  text :start at :end stop)
+                                  work :start at :end stop)
                                  stop))
-                     (new (and (< blanks stop) (indentation text at))))
-                (when (and new (/= new (- blanks at)))
-                  (push (list at (- blanks at) new) result))
-                (when (>= stop (length text)) (return))
+                     (old (- blanks at))
+                     (new (and (< blanks stop) (indentation work at))))
+                (when (and new (/= new old))
+                  (push (list (- at shift) old new) result)
+                  (setf work (concatenate 'string
+                                          (subseq work 0 at)
+                                          (make-string
+                                           new :initial-element #\Space)
+                                          (subseq work blanks))
+                        stop (+ stop (- new old))
+                        limit (+ limit (- new old))
+                        shift (+ shift (- new old))))
+                (when (>= stop (length work)) (return))
                 (setf at (1+ stop))))
     (nreverse result)))
 

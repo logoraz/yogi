@@ -46,6 +46,7 @@
                 #:register-buffer
                 #:text-buffer-modified-p
                 #:text-buffer-path
+                #:scratch-buffer
                 #:the-scratch-buffer
                 #:the-welcome-buffer
                 #:*scratch-text*
@@ -123,10 +124,10 @@ A buffer may be shown in more than one pane: the text lives in one
 GtkSource buffer for each yogi buffer, and each pane has a view of its
 own on it, since a widget can only be in one place.
 
-C-x C-f opens a file, C-x C-s saves it and C-x k closes the buffer, which
-asks first when there is unsaved text. C-x d goes back to the directory
-and C-h e shows the messages. e, in a directory, opens the file at the
-point."))
+C-x C-f opens a file, C-x C-s or C-x s saves it and C-x k closes the
+buffer, which asks first when there is unsaved text. C-x d goes back to
+the directory and C-h e shows the messages. e, in a directory, opens the
+file at the point."))
 
 (in-package :yogi/view/buffer-view)
 
@@ -442,17 +443,23 @@ leave the pane as it was. Return true when it was opened."
       nil)))
 
 (defun save-text-buffer (view buffer)
-  "Write the text of BUFFER to its file, and say so in the pane VIEW. A
-scratch buffer has none yet: ask for where to put it, as Emacs does."
-  (if (text-buffer-path buffer)
-      (write-buffer-file view buffer)
-      (ask-path view "Write file:"
-                (format nil "~A/" (browser-location
-                                   (browser-view-browser view)))
-                (lambda (path)
-                  (setf (text-buffer-path buffer) path)
-                  (write-buffer-file view buffer)
-                  (notify-buffers)))))
+  "Write the text of BUFFER to its file, and say so in the pane VIEW. The
+scratch buffer is not saved: it says so. A buffer with no file yet asks
+for where to put it."
+  (cond
+    ((typep buffer 'scratch-buffer)
+     (setf (label-text (browser-view-status-label view))
+           "The scratch buffer cannot be saved"))
+    ((text-buffer-path buffer)
+     (write-buffer-file view buffer))
+    (t
+     (ask-path view "Write file:"
+               (format nil "~A/" (browser-location
+                                  (browser-view-browser view)))
+               (lambda (path)
+                 (setf (text-buffer-path buffer) path)
+                 (write-buffer-file view buffer)
+                 (notify-buffers))))))
 
 (defun write-buffer-file (view buffer)
   "Write the text of BUFFER to its file, and say so in the pane VIEW."
@@ -617,6 +624,7 @@ not been saved. A directory has nothing to close."
           ((member (buffer-kind buffer) '(:messages :welcome))
            (show-home view))
           ((and (eq (buffer-kind buffer) :text)
+                (not (typep buffer 'scratch-buffer))
                 (text-buffer-modified-p buffer))
            (ask-yes-or-no view
                           (format nil "~A has unsaved changes. Close it?"
@@ -668,6 +676,7 @@ which is what C-x Right and C-x Left do."
 
 (bind-key :frame "C-x C-f" :find-file)
 (bind-key :frame "C-x C-s" :save-buffer)
+(bind-key :frame "C-x s" :save-buffer)
 (bind-key :frame "C-x k" :close-buffer)
 (bind-key :frame "C-x d" :show-directory)
 (bind-key :frame "C-h e" :show-messages)

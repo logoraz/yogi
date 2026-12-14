@@ -25,6 +25,7 @@
                  (:file "settings"   :depends-on ("paths"))
                  (:file "keymap")
                  (:file "lisp")
+                 (:file "rectangle")
                  (:file "fuzzy")
                  (:file "jobs")
                  (:file "regex")
@@ -64,6 +65,8 @@
                  (:file "shelf-view"    :depends-on ("frame"))
                  (:file "editor"        :depends-on ("buffer-view"))
                  (:file "lisp-mode"     :depends-on ("buffer-view"))
+                 (:file "rectangle-view" :depends-on ("editor"
+                                                      "minibuffer"))
                  (:file "project-view"  :depends-on ("buffer-view" "icons"))
                  (:file "search-panel"  :depends-on ("buffer-view"
                                                      "project-view"
@@ -85,6 +88,7 @@
                                                      "editor"
                                                      "shelf-view"
                                                      "lisp-mode"
+                                                     "rectangle-view"
                                                      "config"
                                                      "rail"
                                                      "echo"))))
@@ -127,6 +131,7 @@
                    (:file "settings"   :depends-on ("paths"))
                    (:file "keymap")
                    (:file "lisp")
+                   (:file "rectangle")
                    (:file "fuzzy")
                    (:file "jobs")
                    (:file "regex")

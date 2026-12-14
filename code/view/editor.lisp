@@ -19,7 +19,14 @@
   (:import-from :yogi/view/location
                 #:connect-keys
                 #:typing-p)
-  (:export #:connect-editor-keys)
+  (:export #:connect-editor-keys
+           #:editor-of
+           #:editor-buffer
+           #:*marks*
+           #:*mark-listeners*
+           #:*rectangle-kill*
+           #:*rectangle-copy*
+           #:give-up-mark)
   (:documentation "Emacs keys for moving about and editing in the text of
 a pane, which is the text of a file, the scratch buffer or the messages.
 They are the keys of the :EDITOR keymap, and each does what GtkTextView
@@ -59,8 +66,23 @@ kills use the clipboard of the desktop as the kill ring."))
 (defconstant +delete-word-ends+ 1
   "GtkDeleteType: to the end of a word.")
 
-(defvar *marks* (make-hash-table :test #'eq)
-  "The editors that have a mark set, so that moving extends the region.")
+(defvar *marks* (make-hash-table :test #'eq :weakness :key)
+  "The editors that have a mark set. The value is T when moving extends
+the region, and the offset of the mark when the region is a rectangle,
+which is not a selection.")
+
+(defvar *mark-listeners* '()
+  "Functions of an editor, called when its mark is given up.")
+
+(defvar *rectangle-kill* nil
+  "A function of an editor that kills its rectangle, for C-w, or NIL.")
+
+(defvar *rectangle-copy* nil
+  "A function of an editor that copies its rectangle, for M-w, or NIL.")
+
+(defun rectangle-mark-p (editor)
+  "True when the region of EDITOR is a rectangle."
+  (integerp (gethash editor *marks*)))
 
 (defun mark-set-p (editor)
   "True when the mark of EDITOR is set, so that moving extends the
@@ -71,13 +93,18 @@ region."
   "Move the cursor of EDITOR by STEP, a GtkMovementStep, COUNT times,
 which is backwards when it is negative. Extend the region when the mark
 is set."
-  (emit editor "move-cursor" step count (if (mark-set-p editor) 1 0)))
+  (emit editor "move-cursor" step count
+        (if (eq (gethash editor *marks*) t) 1 0)))
 
 (defun give-up-mark (editor)
   "Take the mark of EDITOR away, and the region with it."
-  (when (gethash editor *marks*)
-    (remhash editor *marks*)
-    (emit editor "select-all" 0)))
+  (let ((mark (gethash editor *marks*)))
+    (when mark
+      (remhash editor *marks*)
+      (dolist (listener *mark-listeners*)
+        (funcall listener editor))
+      (when (eq mark t)
+        (emit editor "select-all" 0)))))
 
 (defun editor-of (view)
   "Return the widget that edits the text VIEW shows."
@@ -152,13 +179,17 @@ left of it; what is killed is put on the clipboard." (editor)
 (define-editing :editor-kill-region "C-w"
   "Kill the region, which the mark and the cursor are the ends of; it is
 put on the clipboard." (editor)
-  (emit editor "cut-clipboard")
-  (remhash editor *marks*))
+  (if (and (rectangle-mark-p editor) *rectangle-kill*)
+      (funcall *rectangle-kill* editor)
+      (progn (emit editor "cut-clipboard")
+             (give-up-mark editor))))
 
 (define-editing :editor-copy-region "M-w"
   "Copy the region to the clipboard." (editor)
-  (emit editor "copy-clipboard")
-  (give-up-mark editor))
+  (if (and (rectangle-mark-p editor) *rectangle-copy*)
+      (funcall *rectangle-copy* editor)
+      (progn (emit editor "copy-clipboard")
+             (give-up-mark editor))))
 
 (define-editing :editor-yank "C-y" "Put what is on the clipboard at the
 cursor." (editor)
