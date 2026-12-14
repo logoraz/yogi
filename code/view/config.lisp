@@ -103,12 +103,19 @@ no file to read."
 
 ;;; Commands
 
-(define-command :reload-config (frame)
-  "Read the config file again, and show the theme it chose."
+(defun reload-config (frame &optional (prefix ""))
+  "Read the config file again, show the theme it chose, and say so in
+FRAME, after PREFIX."
   (multiple-value-bind (loaded problems) (load-config)
     (apply-theme)
-    (say frame (or (config-summary loaded problems)
-                   (format nil "No config file at ~A" (config-file))))))
+    (say frame (format nil "~A~A" prefix
+                       (or (config-summary loaded problems)
+                           (format nil "No config file at ~A"
+                                   (config-file)))))))
+
+(define-command :reload-config (frame)
+  "Read the config file again, and show the theme it chose."
+  (reload-config frame))
 
 
 ;;; Editing the file
@@ -120,5 +127,7 @@ no file to read."
 
 (pushnew (lambda (view buffer)
            (when (config-buffer-p buffer)
-             (run-command :reload-config (browser-view-frame view))))
+             (reload-config (browser-view-frame view)
+                            (format nil "Wrote ~A; "
+                                    (text-buffer-path buffer)))))
          *saved-functions*)

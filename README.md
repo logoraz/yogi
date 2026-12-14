@@ -88,7 +88,8 @@ sbcl
 | `C-x r k` `d` `c` `o` `t` `y` | kill, delete, clear, open, string, yank rectangle |
 | `C-x C-s` `C-x s` | save the buffer     |
 | `Tab` `Return` | indent Lisp, new line indented |
-| `C-;` `M-;` | comment lines, or take it away |
+| `C-;` `C-x C-;` | comment line or region, cursor stays |
+| `M-;` | comment region, cursor to its end |
 | `(` `"` `)` | paredit pairs; `)` closes the list |
 | `C-)` `C-}` `C-(` `C-{` | slurp, barf forward, backward |
 | `M-(` `M-r` | wrap, raise a form       |
