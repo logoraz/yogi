@@ -88,6 +88,13 @@ sbcl
 | `C-x r k` `d` `c` `o` `t` `y` | kill, delete, clear, open, string, yank rectangle |
 | `C-x C-s` `C-x s` | save the buffer     |
 | `Tab` `Return` | indent Lisp, new line indented |
+| `C-;` `M-;` | comment lines, or take it away |
+| `(` `"` `)` | paredit pairs; `)` closes the list |
+| `C-)` `C-}` `C-(` `C-{` | slurp, barf forward, backward |
+| `M-(` `M-r` | wrap, raise a form       |
+| `C-c s` `C-c S` `C-c j` | splice, split, join |
+| `C-M-f` `b` `u` `d` `n` `p` | move by forms, up, down |
+| `C-M-k`   | kill a form                 |
 | `C-x C-e` | evaluate the form before point |
 | `C-M-x`   | evaluate the top level form |
 | `C-j`     | evaluate and print, in scratch |

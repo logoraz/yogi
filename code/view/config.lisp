@@ -22,16 +22,23 @@ and DEFINE-THEME and USE-THEME choose the colors."))
   (:use :cl)
   (:import-from :yogi/base/buffer
                 #:log-message
+                #:text-buffer-path
                 #:the-messages-buffer)
   (:import-from :yogi/base/keymap
-                #:define-command)
+                #:define-command
+                #:run-command)
   (:import-from :yogi/base/paths
                 #:config-directory)
+  (:import-from :yogi/view/browser-view
+                #:browser-view-frame)
+  (:import-from :yogi/view/buffer-view
+                #:*saved-functions*)
   (:import-from :yogi/view/frame
                 #:say)
   (:import-from :yogi/view/style
                 #:apply-theme)
   (:export #:config-file
+           #:config-buffer-p
            #:load-config
            #:config-summary)
   (:documentation "The config file of the user: a Lisp file, in the
@@ -102,3 +109,16 @@ no file to read."
     (apply-theme)
     (say frame (or (config-summary loaded problems)
                    (format nil "No config file at ~A" (config-file))))))
+
+
+;;; Editing the file
+
+(defun config-buffer-p (buffer)
+  "True when the text BUFFER is the config file."
+  (let ((path (text-buffer-path buffer)))
+    (and path (string= path (config-file)))))
+
+(pushnew (lambda (view buffer)
+           (when (config-buffer-p buffer)
+             (run-command :reload-config (browser-view-frame view))))
+         *saved-functions*)

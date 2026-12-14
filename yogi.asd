@@ -26,6 +26,7 @@
                  (:file "keymap")
                  (:file "lisp")
                  (:file "rectangle")
+                 (:file "lisp-edit")
                  (:file "fuzzy")
                  (:file "jobs")
                  (:file "regex")
@@ -64,15 +65,18 @@
                                                      "welcome-view"))
                  (:file "shelf-view"    :depends-on ("frame"))
                  (:file "editor"        :depends-on ("buffer-view"))
-                 (:file "lisp-mode"     :depends-on ("buffer-view"))
+                 (:file "lisp-mode"     :depends-on ("buffer-view" "config"))
                  (:file "rectangle-view" :depends-on ("editor"
                                                       "minibuffer"))
+                 (:file "lisp-edit-view" :depends-on ("editor"
+                                                      "lisp-mode"))
                  (:file "project-view"  :depends-on ("buffer-view" "icons"))
                  (:file "search-panel"  :depends-on ("buffer-view"
                                                      "project-view"
                                                      "search-view"
                                                      "icons"))
-                 (:file "config"        :depends-on ("frame" "style"))
+                 (:file "config"        :depends-on ("frame" "style"
+                                                     "buffer-view"))
                  (:file "context-menu"  :depends-on ("dired"))
                  (:file "settings-menu" :depends-on ("context-menu"))
                  (:file "rail"          :depends-on ("context-menu"))
@@ -89,6 +93,7 @@
                                                      "shelf-view"
                                                      "lisp-mode"
                                                      "rectangle-view"
+                                                     "lisp-edit-view"
                                                      "config"
                                                      "rail"
                                                      "echo"))))
@@ -132,6 +137,7 @@
                    (:file "keymap")
                    (:file "lisp")
                    (:file "rectangle")
+                   (:file "lisp-edit")
                    (:file "fuzzy")
                    (:file "jobs")
                    (:file "regex")

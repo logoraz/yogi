@@ -109,5 +109,6 @@ and the CSS it adds comes last."
            (is (not (search "window.background" (css-text))))
            (setf (setting :window-opacity) 0.5)
            (is (window-translucent-p))
-           (is (search "alpha(@theme_bg_color, 0.50)" (css-text))))
+           (is (search "alpha(@theme_bg_color, 0.50)" (css-text)))
+           (is (search "textview.view > text" (css-text))))
       (setf (setting :window-opacity) old))))

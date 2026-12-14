@@ -19,16 +19,18 @@
                 #:*marks*
                 #:*rectangle-copy*
                 #:*rectangle-kill*
+                #:buffer-string
+                #:cursor-offset
+                #:do-edits
                 #:editor-buffer
                 #:editor-of
-                #:give-up-mark)
+                #:give-up-mark
+                #:iter-at)
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
   (:import-from :yogi/view/minibuffer
                 #:ask-text)
-  (:import-from :yogi/view/palette
-                #:nord-color)
   (:export #:*killed-rectangle*)
   (:documentation "Rectangles of text, the columns between the mark and
 the cursor on each line from one to the other, as Emacs has them.
@@ -55,25 +57,13 @@ Lines too short for a rectangle are left out of it."))
 (defvar *watched* (make-hash-table :test #'eq :weakness :key)
   "The editors whose cursor is watched, to show their rectangle.")
 
-(defun iter-at (sbuf offset)
-  "Return the iterator of SBUF at the character OFFSET."
-  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
-
-(defun buffer-string (sbuf)
-  "Return the text of SBUF."
-  (gir:property sbuf "text"))
-
-(defun cursor-offset (sbuf)
-  "Return the offset of the cursor in SBUF."
-  (gir:property sbuf "cursor-position"))
-
 (defun rectangle-tag (sbuf)
   "Return the tag that shades the rectangle in SBUF, made the first time
 it is asked for."
   (or (gethash sbuf *tags*)
       (let* ((gtk (gir:require-namespace "Gtk" "4.0"))
              (tag (gir:invoke (gtk "TextTag" 'new) nil)))
-        (setf (gir:property tag "background") (nord-color :nord3))
+        (setf (gir:property tag "background") "#3e5065")
         (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'add) tag)
         (setf (gethash sbuf *tags*) tag))))
 
@@ -89,8 +79,8 @@ rectangle has the mark where the selection ends that is not the cursor."
            (let ((bounds (multiple-value-list
                           (gir:invoke (sbuf 'get-selection-bounds)))))
              (when (first bounds)
-               (let ((start (gir:property (second bounds) "offset"))
-                     (end (gir:property (third bounds) "offset")))
+               (let ((start (gir:invoke ((second bounds) 'get-offset)))
+                     (end (gir:invoke ((third bounds) 'get-offset))))
                  (values (if (= cursor start) end start) cursor))))))))
 
 (defun paint (editor)
@@ -123,20 +113,6 @@ region is not a rectangle."
            (when (gethash (editor-buffer editor) *tags*)
              (paint editor)))
          *mark-listeners*)
-
-(defun do-edits (sbuf edits)
-  "Do EDITS, as APPLY-EDITS has them, in SBUF as one change, the last
-first so that none moves the next, and the ones at one offset in the
-order they are in."
-  (gir:invoke (sbuf 'begin-user-action))
-  (dolist (edit (stable-sort (reverse edits) #'> :key #'first))
-    (destructuring-bind (offset delete insert) edit
-      (when (plusp delete)
-        (gir:invoke (sbuf 'delete) (iter-at sbuf offset)
-                    (iter-at sbuf (+ offset delete))))
-      (when (plusp (length insert))
-        (gir:invoke (sbuf 'insert) (iter-at sbuf offset) insert -1))))
-  (gir:invoke (sbuf 'end-user-action)))
 
 (defun with-rectangle (view function)
   "Call FUNCTION with the editor of VIEW, the text, the spans of its

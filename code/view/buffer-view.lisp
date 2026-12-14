@@ -105,6 +105,7 @@
                 #:ask-yes-or-no)
   (:export #:sync-rail
            #:*file-opened-functions*
+           #:*saved-functions*
            #:*source-buffer-functions*
            #:emit
            #:source-buffer
@@ -147,50 +148,67 @@ file at the point."))
 (defvar *source-buffers* (make-hash-table :test #'eq)
   "The GtkSource buffer that holds the text of each yogi buffer.")
 
-(defparameter *scheme-text*
-  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+(defparameter *schemes*
+  `(("yogi-dark" . ,(format nil "~
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <style-scheme id=\"yogi-dark\" name=\"Yogi Dark\" version=\"1.0\"
               parent-scheme=\"Adwaita-dark\">
+  <style name=\"selection\" background=\"#5e81ac66\"/>
+  <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
+</style-scheme>
+"))
+    ("yogi-glass" . ,(format nil "~
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<style-scheme id=\"yogi-glass\" name=\"Yogi Glass\" version=\"1.0\"
+              parent-scheme=\"Adwaita-dark\">
+  <style name=\"selection\" background=\"#5e81ac66\"/>
+  <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
   <style name=\"current-line\" background=\"#00000033\"/>
   <style name=\"current-line-number\" background=\"#00000033\"
          foreground=\"#9A9996\"/>
-  <style name=\"line-numbers\" background=\"#00000040\"
+  <style name=\"line-numbers\" background=\"#00000000\"
          foreground=\"#5E5C64\"/>
 </style-scheme>
-"
-  "The color scheme of the text: Adwaita dark, with the gutter and the
-line of the point as a clear shade of black over the window, not a solid
-color, so that they are as see-through as the window is.")
+")))
+  "The color schemes of the text, by their id: Adwaita dark with the
+selection in Nord blue, and the same with the gutter and the line of the
+point as a clear shade of black over the window, not a solid color, so
+that they are as see-through as the window is.")
 
 (defvar *scheme-installed* nil
-  "True once the scheme of yogi was written and made known.")
+  "True once the schemes of yogi were written and made known.")
 
 (defun install-scheme (manager)
-  "Write the scheme of yogi under the cache, if that was not done, and
-tell the scheme MANAGER where to look for it. Return true when it is
+  "Write the schemes of yogi under the cache, if that was not done, and
+tell the scheme MANAGER where to look for them. Return true when they are
 there."
   (unless *scheme-installed*
-    (let* ((directory (concatenate 'string (cache-directory) "/styles"))
-           (file (concatenate 'string directory "/yogi-dark.xml")))
+    (let ((directory (concatenate 'string (cache-directory) "/styles")))
       (ensure-directories-exist
        (sb-ext:parse-native-namestring (concatenate 'string directory "/")))
-      (with-open-file (out (sb-ext:parse-native-namestring file)
-                           :direction :output :if-exists :supersede
-                           :external-format :utf-8)
-        (write-string *scheme-text* out))
+      (loop :for (id . text) :in *schemes*
+            :do (with-open-file
+                    (out (sb-ext:parse-native-namestring
+                          (format nil "~A/~A.xml" directory id))
+                         :direction :output :if-exists :supersede
+                         :external-format :utf-8)
+                  (write-string text out)))
       (gir:invoke (manager 'append-search-path) directory)
       (setf *scheme-installed* t)))
   *scheme-installed*)
 
 (defun style-scheme ()
   "Return the color scheme of the text, a dark one, or NIL when the
-installation has none. It is Adwaita dark, or the scheme of yogi when the
-window is see-through and that can be made. It is chosen as a text is
-opened, so a change of the opacity shows in the texts opened after it."
+installation has none. It is the scheme of yogi, with the gutter that
+shows the window through it when the window is see-through. It is chosen
+as a text is opened, so a change of the opacity shows in the texts opened
+after it."
   (let ((manager (gir:invoke ((source) "StyleSchemeManager" 'get-default))))
-    (or (and (window-translucent-p)
-             (ignore-errors (install-scheme manager))
-             (gir:invoke (manager 'get-scheme) "yogi-dark"))
+    (or (and (ignore-errors (install-scheme manager))
+             (gir:invoke (manager 'get-scheme)
+                         (if (window-translucent-p)
+                             "yogi-glass"
+                             "yogi-dark")))
         (gir:invoke (manager 'get-scheme) "Adwaita-dark"))))
 
 (defun file-text (path)
@@ -461,6 +479,10 @@ for where to put it."
                  (write-buffer-file view buffer)
                  (notify-buffers))))))
 
+(defvar *saved-functions* '()
+  "Functions called with a pane and the text buffer that was written from
+it, after a file is written, as the config file is read again.")
+
 (defun write-buffer-file (view buffer)
   "Write the text of BUFFER to its file, and say so in the pane VIEW."
   (handler-case
@@ -469,7 +491,9 @@ for where to put it."
                          (gir:property (source-buffer buffer) "text"))
         (gir:invoke ((source-buffer buffer) 'set-modified) nil)
         (setf (label-text (browser-view-status-label view))
-              (format nil "Wrote ~A" (text-buffer-path buffer))))
+              (format nil "Wrote ~A" (text-buffer-path buffer)))
+        (dolist (function *saved-functions*)
+          (funcall function view buffer)))
     (error (condition)
       (setf (label-text (browser-view-status-label view))
             (princ-to-string condition)))))

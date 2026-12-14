@@ -12,6 +12,7 @@
   (:import-from :yogi/base/lisp
                 #:common-prefix
                 #:complete-symbol
+                #:*eval-package*
                 #:eval-text
                 #:indentation
                 #:last-sexp
@@ -25,6 +26,8 @@
   (:import-from :yogi/view/buffer-view
                 #:*source-buffer-functions*
                 #:source-buffer)
+  (:import-from :yogi/view/config
+                #:config-buffer-p)
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
@@ -143,10 +146,20 @@ Lisp, and the yogi buffer with it, or NIL."
   (say frame text)
   (log-message (the-messages-buffer) text))
 
+(defun eval-package (frame)
+  "Return the package to evaluate in for the pane of FRAME that is active:
+YOGI-USER when it shows the config file, else the one that is."
+  (let ((buffer (browser-view-buffer (frame-active frame))))
+    (if (and buffer (config-buffer-p buffer))
+        (find-package :yogi-user)
+        *eval-package*)))
+
 (defun evaluate (frame sbuf start end)
   "Evaluate the text of SBUF from START to END, say what came of it, and
-return the text of that."
-  (let ((text (subseq (buffer-string sbuf) start end)))
+return the text of that. The config file is evaluated in YOGI-USER, the
+package it is read in, and the rest where EVAL-TEXT does."
+  (let ((text (subseq (buffer-string sbuf) start end))
+        (*eval-package* (eval-package frame)))
     (multiple-value-bind (result errorp) (eval-text text)
       (report frame (format nil "~:[=> ~;Error: ~]~A" errorp result))
       result)))
@@ -260,8 +273,8 @@ one change, last line first so that the offsets stay right."
   (let ((bounds (multiple-value-list
                  (gir:invoke (sbuf 'get-selection-bounds)))))
     (when (first bounds)
-      (values (gir:property (second bounds) "offset")
-              (gir:property (third bounds) "offset")))))
+      (values (gir:invoke ((second bounds) 'get-offset))
+              (gir:invoke ((third bounds) 'get-offset))))))
 
 (define-command :indent-line (view)
   "In Lisp, indent the line the cursor is in, or the lines of the region,

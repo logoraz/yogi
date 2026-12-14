@@ -26,7 +26,15 @@
            #:*mark-listeners*
            #:*rectangle-kill*
            #:*rectangle-copy*
-           #:give-up-mark)
+           #:*delete-char-hook*
+           #:*kill-line-hook*
+           #:give-up-mark
+           #:iter-at
+           #:buffer-string
+           #:cursor-offset
+           #:place-cursor
+           #:selection-offsets
+           #:do-edits)
   (:documentation "Emacs keys for moving about and editing in the text of
 a pane, which is the text of a file, the scratch buffer or the messages.
 They are the keys of the :EDITOR keymap, and each does what GtkTextView
@@ -79,6 +87,14 @@ which is not a selection.")
 
 (defvar *rectangle-copy* nil
   "A function of an editor that copies its rectangle, for M-w, or NIL.")
+
+(defvar *delete-char-hook* nil
+  "A function of a view, called by C-d, or NIL. It gives true when it did
+the deletion, as the Lisp mode does to keep parentheses balanced.")
+
+(defvar *kill-line-hook* nil
+  "A function of a view, called by C-k, or NIL. It gives true when it did
+the killing.")
 
 (defun rectangle-mark-p (editor)
   "True when the region of EDITOR is a rectangle."
@@ -157,7 +173,8 @@ keymap. It gives :PASS when the view has no text."
 
 (define-editing :editor-delete-char "C-d" "Delete the character at the
 cursor." (editor)
-  (emit editor "delete-from-cursor" +delete-chars+ 1))
+  (unless (and *delete-char-hook* (funcall *delete-char-hook* view))
+    (emit editor "delete-from-cursor" +delete-chars+ 1)))
 
 (define-editing :editor-kill-word "M-d" "Delete to the end of the word."
     (editor)
@@ -171,10 +188,11 @@ cursor." (editor)
   "Kill to the end of the line, or the line break when there is nothing
 left of it; what is killed is put on the clipboard." (editor)
   (give-up-mark editor)
-  (emit editor "move-cursor" +paragraph-ends+ 1 1)
-  (unless (gir:property (editor-buffer editor) "has-selection")
-    (emit editor "move-cursor" +logical-positions+ 1 1))
-  (emit editor "cut-clipboard"))
+  (unless (and *kill-line-hook* (funcall *kill-line-hook* view))
+    (emit editor "move-cursor" +paragraph-ends+ 1 1)
+    (unless (gir:property (editor-buffer editor) "has-selection")
+      (emit editor "move-cursor" +logical-positions+ 1 1))
+    (emit editor "cut-clipboard")))
 
 (define-editing :editor-kill-region "C-w"
   "Kill the region, which the mark and the cursor are the ends of; it is
@@ -216,6 +234,45 @@ is given up, with C-g." (editor)
 (defun editor-buffer (editor)
   "Return the GtkTextBuffer that EDITOR shows."
   (gir:property editor "buffer"))
+
+(defun iter-at (sbuf offset)
+  "Return the iterator of SBUF at the character OFFSET."
+  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
+
+(defun buffer-string (sbuf)
+  "Return the text of SBUF."
+  (gir:property sbuf "text"))
+
+(defun cursor-offset (sbuf)
+  "Return the offset of the cursor in SBUF."
+  (gir:property sbuf "cursor-position"))
+
+(defun place-cursor (sbuf offset)
+  "Put the cursor of SBUF at the character OFFSET."
+  (gir:invoke (sbuf 'place-cursor) (iter-at sbuf offset)))
+
+(defun selection-offsets (sbuf)
+  "Return the start and the end offset of the selection of SBUF, or NIL
+when there is none."
+  (let ((bounds (multiple-value-list
+                 (gir:invoke (sbuf 'get-selection-bounds)))))
+    (when (first bounds)
+      (values (gir:invoke ((second bounds) 'get-offset))
+              (gir:invoke ((third bounds) 'get-offset))))))
+
+(defun do-edits (sbuf edits)
+  "Do EDITS, each (OFFSET DELETE INSERT), in SBUF as one change, the last
+first so that none moves the next, and the ones at one offset in the
+order they are in."
+  (gir:invoke (sbuf 'begin-user-action))
+  (dolist (edit (stable-sort (reverse edits) #'> :key #'first))
+    (destructuring-bind (offset delete insert) edit
+      (when (plusp delete)
+        (gir:invoke (sbuf 'delete) (iter-at sbuf offset)
+                    (iter-at sbuf (+ offset delete))))
+      (when (plusp (length insert))
+        (gir:invoke (sbuf 'insert) (iter-at sbuf offset) insert -1))))
+  (gir:invoke (sbuf 'end-user-action)))
 
 (defun editor-key (view keyval state)
   "Do what the key with the key value KEYVAL does in the text of VIEW,
