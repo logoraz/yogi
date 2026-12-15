@@ -14,6 +14,7 @@
                 #:define-command
                 #:run-key)
   (:import-from :yogi/view/browser-view
+                #:*shelf-typing*
                 #:browser-view-frame
                 #:focus-entries
                 #:resolve-view)
@@ -97,6 +98,7 @@ SOURCE stands for, while a list of the sidebar has the focus."
                          (list-box (and frame (shelf-list frame)))
                          (focus (window-focus window)))
                     (and list-box
+                         (not *shelf-typing*)
                          focus
                          (widget-is-ancestor focus list-box)
                          (run-key :shelf-list keyval state view))))))

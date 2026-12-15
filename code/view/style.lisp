@@ -375,6 +375,23 @@ scrollbar slider:active {
   padding: 0 6px;
   font-size: 0.8em;
 }
+.tree-name {
+  min-height: 0;
+  padding: 0 4px;
+  margin: 0;
+  border-radius: 2px;
+  font-size: 0.95em;
+}
+.tree-name > text {
+  min-height: 0;
+  padding: 0;
+}
+.tree-action {
+  min-height: 0;
+  min-width: 0;
+  padding: 3px;
+  margin: 0 1px;
+}
 .section-header label {
   font-size: 0.8em;
   font-weight: bold;

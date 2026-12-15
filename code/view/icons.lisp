@@ -73,6 +73,23 @@ which a file has."))
           'string
           "<path d='M3.4 7.4L8 2.8l4.6 4.6-.9.9L8 4.6 4.3 8.3z'/>"
           "<path d='M3.4 13.4L8 8.8l4.6 4.6-.9.9L8 10.6l-3.7 3.7z'/>"))
+   (cons "yogi-new-file-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M3.5 1.5h6l3 3v4h-1.2V5.1H8.9V2.7"
+          "H4.7v10.6h3.8v1.2h-5z'/>"
+          "<path d='M12 9.6h1.2v2H15.2v1.2h-2v2H12v-2h-2v-1.2h2z'/>"))
+   (cons "yogi-new-folder-symbolic"
+         (concatenate
+          'string
+          "<path d='M1.5 3h5l1.5 1.5h6.5V8h-1.2V5.7H7.5L6 4.2H2.7v8.1h5.8"
+          "v1.2H1.5z'/>"
+          "<path d='M12 9.6h1.2v2H15.2v1.2h-2v2H12v-2h-2v-1.2h2z'/>"))
+   (cons "yogi-refresh-symbolic"
+         (concatenate
+          'string
+          "<path d='M13.4 8A5.4 5.4 0 1 1 11.8 4.2l1.1-1.1v3.4H9.5l1.3"
+          "-1.3A4.2 4.2 0 1 0 12.2 8z'/>"))
    (cons "yogi-file-symbolic"
          (concatenate
           'string

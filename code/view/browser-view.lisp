@@ -58,6 +58,7 @@
            #:browser-view-home
            #:browser-view-editors
            #:browser-view-groups
+           #:*shelf-typing*
            #:shelf-list-focused-p
            #:browser-view-listing-p
            #:browser-view-editing-p
@@ -165,6 +166,10 @@ while a buffer can be in many."
   (bookmark-button nil)
   (history-popup nil)
   (active-p t))
+
+(defvar *shelf-typing* nil
+  "True while a name is typed in a row of a list of the sidebar, so that
+the keys of the list leave the keys alone.")
 
 (defun shelf-list-focused-p (view)
   "True when a list of the sidebar that is not the places, the buffers

@@ -70,7 +70,7 @@
                                                       "minibuffer"))
                  (:file "lisp-edit-view" :depends-on ("editor"
                                                       "lisp-mode"))
-                 (:file "project-view"  :depends-on ("buffer-view" "icons"))
+                 (:file "project-view"  :depends-on ("buffer-view" "icons" "location"))
                  (:file "search-panel"  :depends-on ("buffer-view"
                                                      "project-view"
                                                      "search-view"

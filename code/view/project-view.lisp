@@ -15,7 +15,11 @@
                 #:list-box-selected-row
                 #:list-box-remove-all
                 #:list-box-row-index
+                #:editable-text
                 #:image-pixel-size
+                #:make-entry
+                #:make-event-controller-focus
+                #:widget-add-controller
                 #:make-box
                 #:make-image
                 #:make-button
@@ -44,6 +48,7 @@
   (:import-from :yogi/base/browser
                 #:browser-location)
   (:import-from :yogi/base/paths
+                #:join-path
                 #:parent-directory
                 #:normalize-path)
   (:import-from :yogi/view/icons #:file-icon-name)
@@ -64,7 +69,8 @@
   (:import-from :yogi/view/browser-view
                 #:browser-view-browser
                 #:browser-view-buffer
-                #:browser-view-listing-p)
+                #:browser-view-listing-p
+                #:*shelf-typing*)
   (:import-from :yogi/view/buffer-view
                 #:*file-opened-functions*
                 #:open-text-file
@@ -78,6 +84,8 @@
                 #:frame-shelf
                 #:frame-toggle
                 #:say)
+  (:import-from :yogi/view/location
+                #:connect-keys)
   (:import-from :yogi/view/minibuffer
                 #:ask-path)
   (:export #:*project-root*
@@ -164,6 +172,108 @@ holds it."
     (set-project-root (or (project-root path) (parent-directory path)))))
 
 
+;;; Making files
+
+(defvar *pending* nil
+  "NIL, or a list of the kind, :FILE or :DIRECTORY, and the directory of
+the new entry whose name is being typed in a row of the tree.")
+
+(defun make-action-button (icon tooltip function)
+  "Return a flat button of the icon named ICON, with TOOLTIP, that calls
+FUNCTION when it is clicked."
+  (let ((button (make-button))
+        (image (make-image :icon-name icon)))
+    (setf (image-pixel-size image) 14
+          (button-child button) image
+          (widget-tooltip-text button) tooltip)
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "tree-action")
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (funcall function)))
+    button))
+
+(defun ensure-directory (path)
+  "Make the directory PATH and the ones above it that are missing."
+  (ensure-directories-exist
+   (sb-ext:parse-native-namestring (concatenate 'string path "/"))))
+
+(defun create-entry (frame kind directory name)
+  "Make the file or directory called NAME, as KIND says, in DIRECTORY,
+with the directories above it that are missing, and show it in the tree.
+A new file is opened in the active pane of FRAME. Say why when it cannot
+be done."
+  (let ((path (join-path directory name)))
+    (handler-case
+        (cond ((or (directory-p path)
+                   (probe-file (sb-ext:parse-native-namestring path)))
+               (say frame (format nil "~A exists already" path)))
+              (t
+               (if (eq kind :directory)
+                   (ensure-directory path)
+                   (progn
+                     (ensure-directory (parent-directory path))
+                     (with-open-file
+                         (out (sb-ext:parse-native-namestring path)
+                              :direction :output
+                              :if-does-not-exist :create)
+                       (declare (ignorable out)))))
+               (pushnew directory *expanded* :test #'string=)
+               (notify-project)
+               (when (eq kind :file)
+                 (open-text-file (frame-active frame) path))))
+      (error (condition)
+        (say frame (princ-to-string condition))))))
+
+(defun make-name-row (frame pending depth)
+  "Return the row of the tree in which the name of the new entry that
+PENDING says is typed, DEPTH levels in: an icon and a text entry, where
+Enter makes it, and Escape, or leaving the entry, gives up."
+  (let* ((box (make-box :orientation +orientation-horizontal+
+                        :spacing 4))
+         (entry (make-entry))
+         (focus (make-event-controller-focus))
+         (icon (make-image
+                :icon-name (if (eq (first pending) :directory)
+                               "yogi-chevron-right-symbolic"
+                               "yogi-file-symbolic"))))
+    (flet ((give-up ()
+             (when (eq *pending* pending)
+               (setf *pending* nil)
+               (notify-project))))
+      (setf (image-pixel-size icon) 14
+            (widget-hexpand-p entry) t
+            (widget-margin-start box) (+ 6 (* 12 depth))
+            (widget-margin-end box) 8
+            (widget-margin-top box) 2
+            (widget-margin-bottom box) 2)
+      (widget-add-css-class entry "tree-name")
+      (box-append box icon)
+      (box-append box entry)
+      (connect entry "activate"
+               (lambda (entry)
+                 (let ((name (string-trim " " (editable-text entry))))
+                   (when (eq *pending* pending)
+                     (setf *pending* nil)
+                     (if (string= name "")
+                         (notify-project)
+                         (create-entry frame (first pending)
+                                       (second pending) name))))))
+      (connect-keys entry
+                    (lambda (keyval state)
+                      (declare (ignore state))
+                      (when (= keyval 65307)
+                        (give-up)
+                        t)))
+      (connect focus "leave"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (give-up)))
+      (widget-add-controller entry focus))
+    (values box entry)))
+
+
 ;;; Page
 
 (defun make-tree-row-widget (row)
@@ -200,14 +310,15 @@ its name. A file is level with the directories beside it."
   :documentation "True when the Basket section at the bottom of the Lambda
 view is open while a project is.")
 
-(defun make-section (title body open &key grow on-toggle)
+(defun make-section (title body open &key grow on-toggle actions)
   "Return a section of a view of the sidebar, as the explorer of VS Code
 has them: a header that is TITLE, in capitals, with an arrow that points
 down when the section is open and right when it is shut, over BODY, a
 widget, which is shown while it is open. It starts open when OPEN is true,
 and fills the room that is left while it is open when GROW is. ON-TOGGLE,
 a function of whether it is open now, is called when the header is
-clicked. The label of the header is the second value, and the function
+clicked. ACTIONS, a list of buttons, are put at the end of the header,
+always shown. The label of the header is the second value, and the function
 that opens or shuts the section the third."
   (let* ((section (make-box :orientation +orientation-vertical+
                             :spacing 0))
@@ -232,7 +343,15 @@ that opens or shuts the section the third."
       (box-append row down)
       (box-append row right)
       (box-append row label)
-      (box-append section header)
+      (setf (widget-hexpand-p header) t)
+      (if actions
+          (let ((top (make-box :orientation +orientation-horizontal+
+                               :spacing 0)))
+            (box-append top header)
+            (dolist (action actions)
+              (box-append top action))
+            (box-append section top))
+          (box-append section header))
       (box-append section body)
       (show open)
       (connect header "clicked"
@@ -281,6 +400,63 @@ that opens or shuts the section the third."
       (declare (ignore label))
       (values section first show))))
 
+(defun target-directory (shown list-box)
+  "Return the directory a new entry goes in: the selected row of the
+tree when it is a directory, the directory of the selected file, or the
+root when no row is selected."
+  (let* ((row (list-box-selected-row list-box))
+         (index (and row (list-box-row-index row)))
+         (entry (and index (< -1 index (length shown))
+                     (aref shown index))))
+    (cond ((null entry) *project-root*)
+          ((tree-row-directory-p entry) (tree-row-path entry))
+          (t (parent-directory (tree-row-path entry))))))
+
+(defun start-entry (kind shown list-box)
+  "Begin typing the name of a new file or directory, as KIND says, in
+the directory the selection says, which is opened to show it."
+  (when *project-root*
+    (let ((directory (target-directory shown list-box)))
+      (unless (string= directory *project-root*)
+        (pushnew directory *expanded* :test #'string=))
+      (setf *pending* (list kind directory))
+      (notify-project))))
+
+(defun show-name-row (frame list-box shown)
+  "Put the row where the name of the new entry is typed in LIST-BOX, as
+the first in its directory, and give it the focus. SHOWN is the vector of
+the rows of the tree."
+  (let* ((directory (second *pending*))
+         (at (position directory shown :key #'tree-row-path
+                                       :test #'string=))
+         (depth (if at (1+ (tree-row-depth (aref shown at))) 0))
+         (index (if at (1+ at) 0)))
+    (multiple-value-bind (box entry)
+        (make-name-row frame *pending* depth)
+      (gir:invoke (list-box 'insert) box index)
+      (widget-grab-focus entry))))
+
+(defun tree-actions (shown-function list-box frame)
+  "Return the buttons at the end of the header of the tree, as the
+explorer of VS Code has them: a new file, a new directory, read the
+tree again, and shut every directory. SHOWN-FUNCTION returns the rows."
+  (declare (ignorable frame))
+  (list (make-action-button
+         "yogi-new-file-symbolic" "New File..."
+         (lambda () (start-entry :file (funcall shown-function) list-box)))
+        (make-action-button
+         "yogi-new-folder-symbolic" "New Folder..."
+         (lambda ()
+           (start-entry :directory (funcall shown-function) list-box)))
+        (make-action-button
+         "yogi-refresh-symbolic" "Refresh Explorer"
+         #'notify-project)
+        (make-action-button
+         "yogi-collapse-symbolic" "Collapse Folders in Explorer"
+         (lambda ()
+           (setf *expanded* '())
+           (notify-project)))))
+
 (defun make-project-page (frame)
   "Return the page of the Project view of the sidebar of FRAME, as the
 explorer of VS Code has it: the tree under the root of the project at
@@ -302,7 +478,9 @@ opened or shut keeps the focus when the tree is made again."
     (multiple-value-bind (basket first show-basket) (make-basket-section
                                                      frame)
       (multiple-value-bind (tree heading)
-          (make-section "" scroller t :grow t)
+          (make-section "" scroller t :grow t
+                        :actions (tree-actions
+                                  (lambda () shown) list-box frame))
         (box-append page tree)
         (box-append page basket)
         (push (cons "project" list-box) (frame-lists frame))
@@ -323,6 +501,7 @@ opened or shut keeps the focus when the tree is made again."
               (frame-focusers frame))
         (flet ((fill-tree ()
                  (list-box-remove-all list-box)
+                 (setf *shelf-typing* (and *pending* t))
                  (setf (widget-visible-p tree) (and *project-root* t)
                        (widget-vexpand-p basket) (null *project-root*))
                  (cond (*project-root*
@@ -336,6 +515,8 @@ opened or shut keeps the focus when the tree is made again."
                         (loop :for row :across shown
                               :do (list-box-append
                                    list-box (make-tree-row-widget row)))
+                        (when *pending*
+                          (show-name-row frame list-box shown))
                         (when keep
                           (let ((index (position keep shown
                                                  :key #'tree-row-path
