@@ -11,6 +11,7 @@
                 #:barf-backward
                 #:barf-forward
                 #:close-paren
+                #:block-comment-edits
                 #:comment-edits
                 #:delete-forward
                 #:double-quote
@@ -197,44 +198,57 @@ of a line stays at the start, before a comment that is put there."
            :when (< at offset)
              :sum (- (length insert) (min delete (- offset at))))))
 
-(defun comment-text (view region-end-p)
-  "Comment the line of the cursor in VIEW, or the lines of its region, or
-take the comments away when they are comments already. The cursor stays
-where it was in the text, before what is put in at it, unless REGION-END-P
-is true and there is a region: then it goes to the end of the region.
-Return true, or :PASS when VIEW is not Lisp."
+(defun after-block-end (edits)
+  "Return where the cursor goes when EDITS put a block comment in: right
+after the |# that they put in, as the text is then, or NIL when they put
+none in."
+  (loop :for (at nil insert) :in edits
+        :for mark := (search "|#" insert)
+        :when mark
+          :return (+ (shifted-offset at edits) mark 2)))
+
+(defun comment-text (view function region-end-p)
+  "Comment, with FUNCTION, one of COMMENT-EDITS and BLOCK-COMMENT-EDITS,
+the line of the cursor in VIEW, or the lines of its region, or take the
+comments away when they are comments already. The cursor stays where it
+was in the text, before what is put in at it, unless REGION-END-P is true
+and there is a region: then it goes to the end of the region. Return
+true, or :PASS when VIEW is not Lisp."
   (let ((editor (lisp-editor view)))
     (if (null editor)
         :pass
         (let ((sbuf (editor-buffer editor)))
           (multiple-value-bind (from to) (selection-offsets sbuf)
             (let* ((cursor (cursor-offset sbuf))
-                   (edits (comment-edits (buffer-string sbuf)
-                                         (or from cursor)
-                                         (or to cursor))))
+                   (edits (funcall function (buffer-string sbuf)
+                                   (or from cursor)
+                                   (or to cursor))))
               (when edits
                 (do-edits sbuf edits))
               (give-up-mark editor)
-              (place-cursor sbuf (shifted-offset
-                                  (if (and region-end-p to) to cursor)
-                                  edits))))
+              (place-cursor sbuf
+                            (or (and region-end-p (after-block-end edits))
+                                (shifted-offset
+                                 (if (and region-end-p to) to cursor)
+                                 edits)))))
           t))))
 
 (define-command :lisp-comment-line (view)
   "Comment the line the cursor is in, or the lines of the region, or take
 the comments away. The cursor stays where it is."
-  (comment-text view nil))
+  (comment-text view #'comment-edits nil))
 
-(define-command :lisp-comment-region (view)
-  "Comment the lines of the region, or the line the cursor is in, or take
-the comments away. The cursor goes to the end of the region."
-  (comment-text view t))
+(define-command :lisp-comment-block (view)
+  "Put the lines of the region, or the line the cursor is in, between #|
+and |#, or take those away. The cursor goes after the |#, outside of the
+comment, or to the end of the region when they are taken away."
+  (comment-text view #'block-comment-edits t))
 
 (define-command :lisp-comment-line-frame (frame)
   "Do what :LISP-COMMENT-LINE does in the active pane of FRAME."
-  (comment-text (frame-active frame) nil)
+  (comment-text (frame-active frame) #'comment-edits nil)
   t)
 
 (bind-key :editor "C-;" :lisp-comment-line)
-(bind-key :editor "M-;" :lisp-comment-region)
+(bind-key :editor "M-;" :lisp-comment-block)
 (bind-key :frame "C-x C-;" :lisp-comment-line-frame)

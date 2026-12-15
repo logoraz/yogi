@@ -14,6 +14,7 @@
                 #:backward-up-list
                 #:barf-backward
                 #:barf-forward
+                #:block-comment-edits
                 #:close-paren
                 #:comment-edits
                 #:delete-forward
@@ -137,3 +138,29 @@ of comments when they all are in one."
                   (format nil ";; (a)~%;;   (b)~%~%;; (c)")
                   (comment-edits (format nil ";; (a)~%;;   (b)~%~%;; (c)")
                                  0 20))))))
+
+
+(test block-comment-wraps-lines-and-takes-them-away
+  "The lines are put between #| and |# at the indent of the first, and
+the two lines go when asked again, from inside, or from around."
+  (let* ((text (format nil "(a)~%  (b)~%(c)"))
+         (wrapped (apply-edits text (block-comment-edits text 0 8))))
+    (is (string= (format nil "#|~%(a)~%  (b)~%|#~%(c)") wrapped))
+    (is (string= text
+                 (apply-edits wrapped
+                              (block-comment-edits wrapped 0 14))))
+    (is (string= text
+                 (apply-edits wrapped
+                              (block-comment-edits wrapped 3 8)))))
+  (let* ((text (format nil "  (a)~%  (b)"))
+         (wrapped (apply-edits text (block-comment-edits text 0 11))))
+    (is (string= (format nil "  #|~%  (a)~%  (b)~%  |#") wrapped))
+    (is (string= text
+                 (apply-edits wrapped
+                              (block-comment-edits wrapped 0 20))))))
+
+(test block-comment-is-taken-away-from-inside
+  "With no region, a line inside a block has the block taken away."
+  (let ((text (format nil "#|~%(a)~%(b)~%|#~%(c)")))
+    (is (string= (format nil "(a)~%(b)~%(c)")
+                 (apply-edits text (block-comment-edits text 5 5))))))

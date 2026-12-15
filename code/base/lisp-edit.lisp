@@ -22,7 +22,8 @@
            #:forward-up-list
            #:down-list
            #:backward-down-list
-           #:comment-edits)
+           #:comment-edits
+           #:block-comment-edits)
   (:documentation "Editing Lisp by its structure, as paredit does, and
 commenting lines, for a text and the offset of the cursor in it. Each
 operation gives NIL when it has nothing to do, and the key is then left
@@ -623,3 +624,94 @@ line. Blank lines are left alone. NIL when there is no line."
                                        (- (second line) (first line))))))
             (loop :for (at nil) :in lines
                   :collect (list (+ at column) 0 ";; ")))))))
+
+
+(defun line-end (text at)
+  "Return where the line of TEXT that AT is in ends: the newline, or the
+end of TEXT."
+  (or (position #\Newline text :start at) (length text)))
+
+(defun line-start (text at)
+  "Return where the line of TEXT that AT is in starts."
+  (let ((p (position #\Newline text :end at :from-end t)))
+    (if p (1+ p) 0)))
+
+(defun line-is (text start end marker)
+  "True when the line of TEXT from START to END holds MARKER and nothing
+else but blanks."
+  (string= marker (string-trim '(#\Space #\Tab) (subseq text start end))))
+
+(defun enclosing-block (text first stop)
+  "Return the bounds, the start and the end of the line #| and then the
+start and the end of the line |#, of the block of lines that the line of
+TEXT from FIRST to STOP is in, or NIL when it is in none."
+  (let ((open nil)
+        (close nil))
+    (loop :with end := (and (> first 0) (1- first))
+          :while end
+          :do (let ((start (line-start text end)))
+                (cond ((line-is text start end "|#") (return))
+                      ((line-is text start end "#|")
+                       (setf open (list start end))
+                       (return)))
+                (setf end (and (> start 0) (1- start)))))
+    (when open
+      (loop :with start := (and (< stop (length text)) (1+ stop))
+            :while start
+            :do (let ((end (line-end text start)))
+                  (cond ((line-is text start end "#|") (return))
+                        ((line-is text start end "|#")
+                         (setf close (list start end))
+                         (return)))
+                  (setf start (and (< end (length text)) (1+ end)))))
+      (when close (append open close)))))
+
+(defun block-comment-edits (text start end)
+  "Return the edits that put the lines of TEXT from the one START is in to
+the one END is in between a line #| and a line |#, at the indent of the
+first, or take the two lines away when the lines are between them, or are
+them. NIL when that cannot be done."
+  (let* ((last (if (and (> end start)
+                        (char= #\Newline (char text (1- end))))
+                   (1- end)
+                   end))
+         (first (line-start text start))
+         (stop (line-end text last))
+         (code (or (position-if-not #'whitespace-p text :start first
+                                                        :end stop)
+                   first))
+         (indent (subseq text first code))
+         (before-end (and (> first 0) (1- first)))
+         (before-start (and before-end (line-start text before-end)))
+         (after-start (and (< stop (length text)) (1+ stop)))
+         (after-end (and after-start (line-end text after-start))))
+    (flet ((delete-line (from to)
+             "The edit that takes the line from FROM to TO, and a newline."
+             (if (< to (length text))
+                 (list from (- (1+ to) from) "")
+                 (list (max 0 (1- from)) (- to (max 0 (1- from))) ""))))
+      (cond
+        ;; The lines to take away are inside the region.
+        ((and (< first stop)
+              (line-is text first (line-end text first) "#|")
+              (line-is text (line-start text stop) stop "|#")
+              (/= first (line-start text stop)))
+         (list (delete-line first (line-end text first))
+               (delete-line (line-start text stop) stop)))
+        ;; Or just around it.
+        ((and before-start after-start
+              (line-is text before-start before-end "#|")
+              (line-is text after-start after-end "|#"))
+         (list (delete-line before-start before-end)
+               (delete-line after-start after-end)))
+        ;; Or the cursor is in a block that is made of lines.
+        ((and (= start end) (enclosing-block text first stop))
+         (destructuring-bind (open-start open-end close-start close-end)
+             (enclosing-block text first stop)
+           (list (delete-line open-start open-end)
+                 (delete-line close-start close-end))))
+        (t
+         (list (list first 0 (format nil "~A#|~%" indent))
+               (if (< stop (length text))
+                   (list (1+ stop) 0 (format nil "~A|#~%" indent))
+                   (list stop 0 (format nil "~%~A|#" indent)))))))))

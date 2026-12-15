@@ -90,7 +90,7 @@ sbcl
 | `C-x C-s` `C-x s` | save the buffer     |
 | `Tab` `Return` | indent Lisp, new line indented |
 | `C-;` `C-x C-;` | comment line or region, cursor stays |
-| `M-;` | comment region, cursor to its end |
+| `M-;` | block comment the region, or undo it |
 | `(` `"` `)` | paredit pairs; `)` closes the list |
 | `C-)` `C-}` `C-(` `C-{` | slurp, barf forward, backward |
 | `M-(` `M-r` | wrap, raise a form       |
