@@ -240,6 +240,11 @@ gridview > child:focus-visible {
   min-width: 0;
   padding: 6px 12px;
 }
+.tight-menu button,
+.yogi-titlebar popover .tight-menu button {
+  min-height: 0;
+  padding: 3px 10px;
+}
 .yogi-titlebar button:disabled {
   opacity: 0.35;
 }

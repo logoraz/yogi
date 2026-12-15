@@ -21,6 +21,8 @@
                 #:widget-margin-start
                 #:widget-valign
                 #:widget-vexpand-p)
+  (:import-from :yogi/base/about
+                #:yogi-version)
   (:import-from :yogi/base/keymap
                 #:run-command)
   (:import-from :yogi/view/browser-view
@@ -80,16 +82,21 @@ the focus."
   (let ((page (make-box :orientation +orientation-vertical+ :spacing 8))
         (title (make-label :str "Yogi"))
         (subtitle (make-label :str "A file manager in Common Lisp"))
+        (version (make-label
+                  :str (format nil "Version ~A" (yogi-version))))
         (first-button nil))
     (setf (widget-halign page) +align-center+
           (widget-valign page) +align-center+
           (widget-hexpand-p page) t
           (widget-vexpand-p page) t
-          (widget-margin-bottom subtitle) 16)
+          (widget-margin-bottom version) 16)
     (widget-add-css-class title "title-1")
     (widget-add-css-class subtitle "dim-label")
+    (widget-add-css-class version "dim-label")
+    (widget-add-css-class version "caption")
     (box-append page title)
     (box-append page subtitle)
+    (box-append page version)
     (dolist (action *welcome-actions*)
       (let ((button (make-action-button view action)))
         (unless first-button

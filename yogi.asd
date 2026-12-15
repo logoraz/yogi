@@ -14,6 +14,7 @@
   ((:module "base"
     :pathname "code/base"
     :components ((:file "paths")
+                 (:file "about")
                  (:file "format")
                  (:file "files"      :depends-on ("paths"))
                  (:file "history"    :depends-on ("paths"))
@@ -59,6 +60,7 @@
                  (:file "search-view"   :depends-on ("browser-view"
                                                      "location"))
                  (:file "welcome-view"  :depends-on ("browser-view"))
+                 (:file "about"         :depends-on ("frame"))
                  (:file "buffer-view"   :depends-on ("listing" "frame"
                                                      "minibuffer" "style"
                                                      "search-view"
@@ -96,6 +98,7 @@
                                                      "lisp-edit-view"
                                                      "config"
                                                      "rail"
+                                                     "about"
                                                      "echo"))))
    (:module "interface"
     :pathname "code"
@@ -134,6 +137,7 @@
                                                     "history"))
                    (:file "thumbnails" :depends-on ("paths" "files"))
                    (:file "settings"   :depends-on ("paths"))
+                   (:file "about")
                    (:file "keymap")
                    (:file "lisp")
                    (:file "rectangle")

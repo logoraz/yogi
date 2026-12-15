@@ -325,14 +325,18 @@ into ones done as root, and back. FRAME says so."
 
 (defun rail-settings-items (frame)
   "Return the items of the menu of the settings button of the rail, which
-has an item for the window of FRAME that reloads the config, and one that
-puts the layout of the window back to the default, all of it."
+has an item for the window of FRAME that reloads the config, one that
+puts the layout of the window back to the default, all of it, and one
+that says what yogi is and runs on."
   (list (cons "Reload config"
               (lambda () (run-command :reload-config frame)))
         (cons "Reset layout"
               (lambda ()
                 (when (frame-reset frame)
-                  (funcall (frame-reset frame)))))))
+                  (funcall (frame-reset frame)))))
+        (cons nil nil)
+        (cons "About Yogi"
+              (lambda () (run-command :show-about frame)))))
 
 (defun make-body (frame baskets)
   "Return what goes in the window under the header: the rail and the

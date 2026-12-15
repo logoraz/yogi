@@ -150,6 +150,7 @@ items are asked for each time the menu opens."
              (lambda (popover)
                (let ((box (make-box :orientation +orientation-vertical+
                                     :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
                  (fill-menu box (funcall items-function) popover)
                  (setf (popover-child popover) box))))
     button))

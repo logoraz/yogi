@@ -9,6 +9,7 @@
                 #:menu-button-icon-name
                 #:menu-button-popover
                 #:popover-child
+                #:widget-add-css-class
                 #:widget-tooltip-text)
   (:import-from :yogi/view/context-menu
                 #:fill-menu)
@@ -39,6 +40,7 @@ are at that moment."
              (lambda (popover)
                (let ((box (make-box :orientation +orientation-vertical+
                                     :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
                  (fill-menu box (funcall items-function) popover)
                  (setf (popover-child popover) box))))
     button))

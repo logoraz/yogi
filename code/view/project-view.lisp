@@ -214,11 +214,9 @@ be done."
                    (ensure-directory path)
                    (progn
                      (ensure-directory (parent-directory path))
-                     (with-open-file
-                         (out (sb-ext:parse-native-namestring path)
-                              :direction :output
-                              :if-does-not-exist :create)
-                       (declare (ignorable out)))))
+                     (close (open (sb-ext:parse-native-namestring path)
+                                  :direction :output
+                                  :if-does-not-exist :create))))
                (pushnew directory *expanded* :test #'string=)
                (notify-project)
                (when (eq kind :file)
