@@ -241,14 +241,20 @@ else the reason it did not."))
   (declare (ignore destination))
   (delete-problem path))
 
+(defmethod perform-one ((operation (eql :rename)) path destination)
+  "Give PATH the name DESTINATION, a full path, which may be in another
+directory. Nothing that is there already is written over."
+  (or (transfer-problem path (parent-directory destination) destination)
+      (run (transfer-command :move path destination))))
+
 (defmethod perform-one (operation path destination)
   (let ((target (join-path destination (base-name path))))
     (or (transfer-problem path destination target)
         (run (transfer-command operation path target)))))
 
 (defun perform (operation paths &optional destination)
-  "Do OPERATION, :COPY, :MOVE, :TRASH or :DELETE, to each of PATHS in
-turn. COPY and MOVE put each in the directory DESTINATION under its own
+  "Do OPERATION, :COPY, :MOVE, :RENAME, :TRASH or :DELETE, to each of
+PATHS in turn. RENAME takes one path, and DESTINATION is its new name. COPY and MOVE put each in the directory DESTINATION under its own
 name, and never write over a file there. Return two values: the paths
 that it worked for, and a list of (PATH . REASON) for the ones it did
 not."

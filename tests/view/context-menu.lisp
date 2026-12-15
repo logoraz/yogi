@@ -60,8 +60,8 @@ itself."
              (view (make-browser-view :browser browser))
              (entry (find "a.txt" (browser-entries browser)
                           :key #'entry-name :test #'string=)))
-        (is (equal '("Open" "Mark" nil "Copy to..." "Move to..." nil
-                     "Move to Trash" "Delete for good...")
+        (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
+                     "Move to..." nil "Move to Trash" "Delete...")
                    (labels-of view entry)))
         (mark-entry browser entry)
         (is (equal "Unmark" (second (labels-of view entry)))))
@@ -69,6 +69,6 @@ itself."
                        :location (tree-path root "data/Trash/files")))
              (view (make-browser-view :browser browser))
              (entry (first (browser-entries browser))))
-        (is (equal '("Open" "Mark" nil "Copy to..." "Move to..." nil
-                     "Delete for good...")
+        (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
+                     "Move to..." nil "Delete...")
                    (labels-of view entry)))))))

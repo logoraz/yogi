@@ -64,6 +64,7 @@
   (:export #:describe-entries
            #:result-text
            #:ask-transfer
+           #:ask-rename
            #:ask-trash
            #:ask-delete
            #:toggle-doas
@@ -89,6 +90,7 @@ pane, if there is one."))
 (defparameter *verbs*
   '((:copy "Copying" "Copied")
     (:move "Moving" "Moved")
+    (:rename "Renaming" "Renamed")
     (:trash "Moving to the trash" "Moved to the trash")
     (:delete "Deleting" "Deleted"))
   "What each operation is called while it is going on and when it is
@@ -185,13 +187,34 @@ starts the question."
                               (format nil "Not a directory: ~A"
                                       destination)))))))))
 
+(defun ask-rename (view &optional (entries (targets view)))
+  "Ask for a new name for the first of ENTRIES, which are the target
+entries of VIEW unless given, in an entry that starts out with its path,
+and rename it, in the background, to what is typed. A name with no
+slash is in the same directory."
+  (let ((entry (first entries)))
+    (when entry
+      (ask-path view (format nil "Rename ~A to:" (entry-name entry))
+                (entry-path entry)
+                (lambda (text)
+                  (let ((name (string-trim " " text)))
+                    (if (or (string= name "")
+                            (string= name (entry-path entry)))
+                        (setf (label-text (browser-view-status-label view))
+                              "Not renamed")
+                        (start-operation
+                         view :rename (list entry)
+                         (resolve-path name
+                                       (browser-location
+                                        (browser-view-browser view)))))))))))
+
 (defun ask-delete (view &optional (entries (targets view)))
   "Ask whether to delete ENTRIES, which are the target entries of VIEW
 unless given, for good, and do it if the answer is yes. The answer is
 typed in full, since there is no taking it back."
   (when entries
     (ask-path view
-              (format nil "Delete ~A for good? Type yes:"
+              (format nil "Delete ~A? Type yes:"
                       (describe-entries entries))
               ""
               (lambda (text)
@@ -337,6 +360,12 @@ back to doing them as the user when that is on."
   "Ask where to move the marked entries, or the one at the point."
   (ask-transfer view :move "Move"))
 
+(define-command :rename (view)
+  "Ask for a new name for the entry at the point, or the first marked."
+  (ask-rename view))
+
+(bind-key :dired "r" :rename)
+(bind-key :dired "F2" :rename)
 (bind-key :dired "Return" :open-entry)
 (bind-key :dired "m" :mark)
 (bind-key :dired "u" :unmark)

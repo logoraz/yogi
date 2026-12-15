@@ -60,6 +60,23 @@ nothing."
       (is (string= "old" (text (tree-path dst "b.txt"))))
       (is (string= "deep" (text (tree-path dst "dir" "deep.txt")))))))
 
+(test rename
+  "Renaming gives a file a new name and writes over nothing."
+  (with-temp-tree (root *spec*)
+    (let ((a (tree-path root "src" "a.txt"))
+          (b (tree-path root "src" "b.txt"))
+          (c (tree-path root "src" "c.txt")))
+      (multiple-value-bind (done failed) (perform :rename (list a) c)
+        (is (equal (list a) done))
+        (is (null failed)))
+      (is (not (exists-p a)))
+      (is (string= "alpha" (text c)))
+      (multiple-value-bind (done failed) (perform :rename (list c) b)
+        (is (null done))
+        (is (equal (list (cons c "Already exists in the destination"))
+                   failed)))
+      (is (string= "beta" (text b))))))
+
 (test move
   "Moving takes the source away."
   (with-temp-tree (root *spec*)

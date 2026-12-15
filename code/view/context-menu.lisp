@@ -42,6 +42,7 @@
                 #:show-status)
   (:import-from :yogi/view/dired
                 #:ask-delete
+                #:ask-rename
                 #:ask-transfer
                 #:ask-trash)
   (:import-from :yogi/view/listing
@@ -85,6 +86,8 @@ NIL is a line between two groups."
                      (act-open view entry)))
              (cons (if marked "Unmark" "Mark") #'mark)
              (cons nil nil)
+             (cons "Rename..."
+                   (lambda () (ask-rename view targets)))
              (cons "Copy to..."
                    (lambda () (ask-transfer view :copy "Copy" targets)))
              (cons "Move to..."
@@ -93,7 +96,7 @@ NIL is a line between two groups."
        (unless (in-trash-p (browser-location browser))
          (list (cons "Move to Trash"
                      (lambda () (ask-trash view targets)))))
-       (list (cons "Delete for good..."
+       (list (cons "Delete..."
                    (lambda () (ask-delete view targets))))))))
 
 (defun make-item-button (label function popover)
