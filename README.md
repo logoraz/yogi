@@ -2,18 +2,18 @@
 
 A configurable GTK4 File Manager in Common Lisp.
 
-> **Status:** early development...
+> **Status:** early development, API subject to change...
 
-<!-- <p align="center">
-  <img src="docs/images/tbd1.png"
+<p align="center">
+  <img src="docs/images/file-manager.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
 
 <p align="center">
-  <img src="docs/images/tbd2.png"
+  <img src="docs/images/lisp-editor.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
- -->
+
 ## Features
 
 - Directory listing, one pane or two side by side
