@@ -266,6 +266,15 @@ of by NEW blanks."
                                        (make-string
                                         new :initial-element #\Space))))))
 
+(defun indent-width (text line)
+  "Return the number of blanks that the line of TEXT starting at LINE
+begins with."
+  (let ((end (or (position #\Newline text :start line) (length text))))
+    (- (or (position-if-not (lambda (c) (member c '(#\Space #\Tab)))
+                            text :start line :end end)
+           end)
+       line)))
+
 (define-command :indent-line (view)
   "In Lisp, indent the line the cursor is in, or the lines of the region,
 by the rules of Emacs, and move the cursor after the indent when it was
@@ -287,10 +296,13 @@ in it. In text that is not Lisp the key is left alone."
                                                           :from-end t)))
                            (if p (1+ p) 0))))
               (apply-indents buffer indents)
-              (let ((own (and (null (selection-offsets editor))
-                              (find line indents :key #'first))))
-                (when (and own (<= cursor (+ line (second own))))
-                  (place-point editor (+ line (third own))))))
+              (when (null (selection-offsets editor))
+                (let* ((own (find line indents :key #'first))
+                       (old (if own (second own)
+                                (indent-width text line)))
+                       (new (if own (third own) old)))
+                  (when (<= cursor (+ line old))
+                    (place-point editor (+ line new))))))
             t)))))
 
 (define-command :newline-and-indent (view)
