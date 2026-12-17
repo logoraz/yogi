@@ -42,7 +42,8 @@
                  (:file "text"    :depends-on ("files"))
                  (:file "buffer"  :depends-on ("process" "files" "history"
                                                "text"))
-                 (:file "dired"   :depends-on ("files" "history" "buffer"))))))
+                 (:file "dired"   :depends-on ("files" "history" "buffer"))
+                 (:file "kill"    :depends-on ("text" "buffer"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."
@@ -156,6 +157,7 @@
                    (:file "files")
                    (:file "history")
                    (:file "keymap")
+                   (:file "kill")
                    (:file "lisp")
                    (:file "process")
                    (:file "rect")

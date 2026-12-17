@@ -38,6 +38,7 @@ load without GTK.
 | regex      | a small regex engine and globs; text search and replace  |
 | completion | fuzzy matching and scoring                               |
 | buffer     | what a pane shows: its text, markers, undo and work      |
+| kill       | the kill ring: kills, yanks, and the clipboard's copy    |
 | history    | a tree of values: visited places, changes for undo       |
 | keymap     | keys, commands and named keymaps                         |
 | custom     | every setting, state or config                           |
@@ -122,6 +123,12 @@ is put in it by a change hook. Undo is the buffer's, so the GtkSource
 buffers keep none. It is a tree of change groups: undo steps back, redo
 steps forward on the newest branch, and a change after an undo adds a
 branch, so nothing taken back is lost.
+
+Kills and yanks go through the kill ring, which is global to the session.
+A kill puts the text on the ring, and the ring on the clipboard of the
+desktop. A yank puts in the newest entry, or first takes onto the ring
+what another program put on the clipboard since, so the two never differ.
+M-y after a yank replaces the text with the entry before it.
 
 ## Search
 

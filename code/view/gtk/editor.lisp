@@ -1,13 +1,27 @@
 (defpackage :yogi/view/gtk/editor
   (:use :cl)
+  (:import-from :gtk
+                #:connect)
   (:import-from :yogi/core/buffer
+                #:add-change-hook
                 #:buffer-kind
                 #:buffer-redo
                 #:buffer-undo
                 #:clear-mark
                 #:editor-buffer
                 #:editor-mark-kind
+                #:editor-point
+                #:remove-change-hook
                 #:set-mark)
+  (:import-from :yogi/core/kill
+                #:*kill-send-function*
+                #:copy-region-as-kill
+                #:kill-receive
+                #:kill-region
+                #:line-kill-end
+                #:note-yank
+                #:yank
+                #:yank-pop)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
@@ -37,6 +51,7 @@
            #:*delete-char-hook*
            #:*kill-line-hook*
            #:give-up-mark
+           #:kill-offsets
            #:place-point
            #:select-offsets
            #:selection-offsets)
@@ -52,8 +67,10 @@ and M-> to the ends of the buffer. C-d, M-d and M-BackSpace delete a
 character and a word, C-k kills to the end of the line, C-w kills the
 region and M-w copies it, C-y yanks, C-/ undoes and C-? does again what
 was undone. C-SPC sets the mark: moves extend the region until C-g, or a
-kill, gives it up. The kills use the clipboard of the desktop as the
-kill ring.
+kill, gives it up. The kills go on the kill ring of the core, which is
+shared by every text, and M-y after a yank puts in the entry before. The
+ring is copied to the clipboard of the desktop, and what another program
+puts on the clipboard joins the ring when it is yanked.
 
 The cursor and the mark are markers of the buffer, which moves them as
 the text changes, so they stay by their words. Undo is the buffer's."))
@@ -180,42 +197,177 @@ cursor." (editor)
   (unless (and *delete-char-hook* (funcall *delete-char-hook* view))
     (emit editor "delete-from-cursor" +delete-chars+ 1)))
 
-(define-editing :editor-kill-word "M-d" "Delete to the end of the word."
+(defvar *clipboard-editor* nil
+  "The widget of the last editor that killed or yanked, which the
+clipboard of the desktop is asked of.")
+
+(defvar *clipboard-connected* nil
+  "True once the clipboard has been told to say when it changes.")
+
+(defvar *clipboard-sending* nil
+  "True while the kill ring is being copied to the clipboard, whose change
+is not another program's.")
+
+(defvar *clipboard-stale* t
+  "True when another program may have put something on the clipboard that
+the kill ring has not got. It is true at the start, as the clipboard may
+hold something already.")
+
+(defvar *pending-paste* nil
+  "The change hook of a paste that is waiting for GTK to put in the text
+of the clipboard, as a list of the buffer and the hook, or NIL.")
+
+(defun clipboard-of (editor)
+  "Return the clipboard of the desktop that EDITOR, a widget, is on."
+  (gir:invoke (editor 'get-clipboard)))
+
+(defun watch-clipboard (editor)
+  "Have the clipboard that EDITOR is on say when it changes, once. A change
+that is not the kill ring being copied to it is another program's, so
+what it holds is to be yanked."
+  (unless *clipboard-connected*
+    (let ((clipboard (clipboard-of editor)))
+      (connect clipboard "changed"
+               (lambda (clipboard)
+                 (declare (ignore clipboard))
+                 (unless *clipboard-sending*
+                   (setf *clipboard-stale* t))))
+      (setf *clipboard-connected* t))))
+
+(defun send-to-clipboard (string)
+  "Put STRING on the clipboard of the desktop, as the newest of the kill
+ring. Do nothing when no editor has been used yet, or there is no display."
+  (when *clipboard-editor*
+    (ignore-errors
+     (let ((*clipboard-sending* t))
+       (gir:invoke ((clipboard-of *clipboard-editor*) 'set-text) string))
+     (setf *clipboard-stale* nil))))
+
+(setf *kill-send-function* #'send-to-clipboard)
+
+(defun use-clipboard (editor)
+  "Note that EDITOR is the one the clipboard is asked of, and watch the
+clipboard if that was not done yet."
+  (setf *clipboard-editor* editor)
+  (ignore-errors (watch-clipboard editor)))
+
+(defun text-of (editor)
+  "Return the buffer that EDITOR, a widget, edits."
+  (editor-buffer (editor-state editor)))
+
+(defun point-of (editor)
+  "Return the offset of the cursor of EDITOR."
+  (editor-point (editor-state editor)))
+
+(defun kill-offsets (editor start end &key backward)
+  "Kill the text of EDITOR from START up to END onto the kill ring, and
+give up the mark. BACKWARD is true for a kill that goes back from the
+cursor, which joins the one before it at its start."
+  (use-clipboard editor)
+  (kill-region (text-of editor) start end :backward backward)
+  (give-up-mark editor))
+
+(defun word-offset (editor step)
+  "Return the offset a word on from the cursor of EDITOR, STEP being 1 or
+-1, as GTK counts words, leaving the cursor where it was."
+  (let ((sbuf (sbuf-of editor))
+        (here (point-of editor)))
+    (emit editor "move-cursor" +words+ step 0)
+    (let ((there (gir:property sbuf "cursor-position")))
+      (place-point editor here)
+      there)))
+
+(define-editing :editor-kill-word "M-d" "Kill to the end of the word."
     (editor)
-  (emit editor "delete-from-cursor" +delete-word-ends+ 1))
+  (give-up-mark editor)
+  (let ((here (point-of editor))
+        (there (word-offset editor 1)))
+    (kill-offsets editor here there)))
 
 (define-editing :editor-backward-kill-word "M-BackSpace"
-  "Delete back to the start of the word." (editor)
-  (emit editor "delete-from-cursor" +delete-word-ends+ -1))
+  "Kill back to the start of the word." (editor)
+  (give-up-mark editor)
+  (let ((here (point-of editor))
+        (there (word-offset editor -1)))
+    (kill-offsets editor there here :backward t)))
 
 (define-editing :editor-kill-line "C-k"
   "Kill to the end of the line, or the line break when there is nothing
-left of it; what is killed is put on the clipboard." (editor)
+left of it; what is killed goes on the kill ring, and the clipboard."
+  (editor)
   (give-up-mark editor)
+  (use-clipboard editor)
   (unless (and *kill-line-hook* (funcall *kill-line-hook* view))
-    (emit editor "move-cursor" +paragraph-ends+ 1 1)
-    (unless (gir:property (sbuf-of editor) "has-selection")
-      (emit editor "move-cursor" +logical-positions+ 1 1))
-    (emit editor "cut-clipboard")))
+    (let ((here (point-of editor)))
+      (kill-offsets editor here (line-kill-end (text-of editor) here)))))
 
 (define-editing :editor-kill-region "C-w"
-  "Kill the region, which the mark and the cursor are the ends of; it is
-put on the clipboard." (editor)
+  "Kill the region, which the mark and the cursor are the ends of; it goes
+on the kill ring, and the clipboard." (editor)
   (if (and (rectangle-mark-p editor) *rectangle-kill*)
       (funcall *rectangle-kill* editor)
-      (progn (emit editor "cut-clipboard")
-             (give-up-mark editor))))
+      (multiple-value-bind (start end) (selection-offsets editor)
+        (if (and start (< start end))
+            (kill-offsets editor start end)
+            (give-up-mark editor)))))
 
 (define-editing :editor-copy-region "M-w"
-  "Copy the region to the clipboard." (editor)
+  "Copy the region to the kill ring, and the clipboard." (editor)
   (if (and (rectangle-mark-p editor) *rectangle-copy*)
       (funcall *rectangle-copy* editor)
-      (progn (emit editor "copy-clipboard")
-             (give-up-mark editor))))
+      (progn
+        (use-clipboard editor)
+        (multiple-value-bind (start end) (selection-offsets editor)
+          (when (and start (< start end))
+            (copy-region-as-kill (text-of editor) start end)))
+        (give-up-mark editor))))
 
-(define-editing :editor-yank "C-y" "Put what is on the clipboard at the
-cursor." (editor)
-  (emit editor "paste-clipboard"))
+(defun cancel-paste ()
+  "Forget a paste that was waiting for the text of the clipboard."
+  (when *pending-paste*
+    (remove-change-hook (first *pending-paste*) (second *pending-paste*))
+    (setf *pending-paste* nil)))
+
+(defun paste-from-program (editor)
+  "Have GTK put in what another program put on the clipboard, which it
+does when it can, and take that text onto the kill ring as it comes in,
+so that it can be yanked again, and M-y can replace it."
+  (cancel-paste)
+  (let* ((buffer (text-of editor))
+         (hook nil))
+    (setf hook
+          (add-change-hook
+           buffer
+           (lambda (buffer start deleted inserted origin)
+             (declare (ignore deleted))
+             (when (and (plusp (length inserted))
+                        (not (member origin '(:undo :program :reload))))
+               (cancel-paste)
+               (kill-receive inserted)
+               (note-yank buffer start (+ start (length inserted)))
+               (setf *clipboard-stale* nil)))))
+    (setf *pending-paste* (list buffer hook))
+    (emit editor "paste-clipboard")))
+
+(define-editing :editor-yank "C-y"
+  "Put the newest entry of the kill ring at the cursor. What another
+program put on the clipboard since is put in instead, and joins the ring."
+  (editor)
+  (use-clipboard editor)
+  (cond (*clipboard-stale* (paste-from-program editor))
+        ((null (yank (text-of editor) (point-of editor)))
+         (say (browser-view-frame view) "The kill ring is empty"))))
+
+(define-editing :editor-yank-pop "M-y"
+  "After a yank, replace the text it put in with the entry before it on
+the kill ring." (editor)
+  (multiple-value-bind (end reason)
+      (yank-pop (text-of editor) (point-of editor))
+    (unless end
+      (say (browser-view-frame view)
+           (if (eq reason :empty)
+               "The kill ring is empty"
+               "The last command was not a yank")))))
 
 (define-editing :editor-undo "C-/" "Undo the last change." (editor)
   (let ((place (buffer-undo (editor-buffer (editor-state editor)))))

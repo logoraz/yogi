@@ -84,7 +84,9 @@ sbcl
 | `C-n` `C-p` `C-f` `C-b` | move in text  |
 | `C-a` `C-e` `M-f` `M-b` | line, word    |
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |
-| `C-SPC` `C-/` | set mark, undo          |
+| `M-d` `M-BackSpace` | kill word forward, back |
+| `M-y` | after a yank, the entry before |
+| `C-SPC` `C-/` `C-?` | set mark, undo, redo |
 | `C-x C-x` | swap point and mark         |
 | `C-x SPC` | rectangle selection         |
 | `C-x r k` `d` `c` `o` `t` `y` | kill, delete, clear, open, string, yank rectangle |

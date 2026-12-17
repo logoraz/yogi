@@ -45,7 +45,7 @@
                 #:editor-of
                 #:give-up-mark
                 #:place-point
-                #:select-offsets
+                #:kill-offsets
                 #:selection-offsets)
   (:import-from :yogi/view/gtk/frame
                 #:frame-active
@@ -96,7 +96,7 @@ nothing is done while text is selected. Return true if anything was done."
 
 (defun kill-by (view function)
   "Kill what FUNCTION gives the start and end of at the cursor in the text
-of VIEW, when it is Lisp, to the clipboard. Return true if it did."
+of VIEW, when it is Lisp, onto the kill ring. Return true if it did."
   (let ((editor (lisp-editor view)))
     (when editor
       (let* ((state (editor-state editor))
@@ -104,9 +104,7 @@ of VIEW, when it is Lisp, to the clipboard. Return true if it did."
                               (buffer-string (editor-buffer state))
                               (editor-point state))))
         (when region
-          (give-up-mark editor)
-          (select-offsets editor (second region) (first region))
-          (emit editor "cut-clipboard")
+          (kill-offsets editor (first region) (second region))
           t)))))
 
 (defmacro define-structural (name keys documentation function

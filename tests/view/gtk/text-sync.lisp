@@ -15,6 +15,11 @@
                 #:editor-point
                 #:make-text-buffer
                 #:open-editor)
+  (:import-from :yogi/core/kill
+                #:kill-region
+                #:reset-kills
+                #:yank
+                #:yank-pop)
   (:import-from :yogi/view/gtk/buffer-view
                 #:iter-at
                 #:make-source-buffer)
@@ -102,3 +107,28 @@ taken back together."
     (buffer-undo buffer)
     (is (string= "abc" (buffer-string buffer)))
     (is (string= "abc" (text sbuf-two)))))
+
+(test a-kill-and-a-yank-reach-every-editor
+  "Text killed and yanked by the core is taken out of, and put in, the
+GtkSource buffers of every editor, and the cursors stay by their words."
+  (reset-kills)
+  (with-two-editors (buffer one two sbuf-one sbuf-two)
+    (gir:invoke (sbuf-one 'insert-at-cursor) "hello big world" -1)
+    (gir:invoke (sbuf-two 'place-cursor) (iter-at sbuf-two 0))
+    (kill-region buffer 5 9)
+    (is (string= "hello world" (text sbuf-one)))
+    (is (string= "hello world" (text sbuf-two)))
+    (is (= 11 (cursor sbuf-one)))
+    (is (= 0 (cursor sbuf-two)))
+    (yank buffer 5)
+    (is (string= "hello big world" (text sbuf-one)))
+    (is (string= "hello big world" (text sbuf-two)))
+    (is (= 15 (cursor sbuf-one)))
+    (is (= 0 (cursor sbuf-two)))
+    (kill-region buffer 0 5)
+    (yank buffer 10)
+    (is (string= " big worldhello" (text sbuf-two)))
+    (is (= 14 (yank-pop buffer 15)))
+    (is (string= " big world big" (text sbuf-two)))
+    (is (string= " big world big" (text sbuf-one)))
+    (reset-kills)))
