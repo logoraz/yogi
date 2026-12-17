@@ -23,6 +23,11 @@
                 #:step-back
                 #:step-forward
                 #:visit)
+  (:import-from :yogi/core/decoration
+                #:add-decoration
+                #:decorations-edit
+                #:make-decorations
+                #:map-range)
   (:import-from :yogi/core/text
                 #:load-text-store
                 #:make-rope-store
@@ -82,6 +87,11 @@
            #:the-scratch-buffer
            #:buffer-locals
            #:buffer-explicit-mode
+           #:buffer-decorations
+           #:buffer-version
+           #:buffer-edits-since
+           #:decorate-from-snapshot
+           #:*edit-log-size*
            #:*mode-hooks-function*
            #:neighbor-buffer
            #:*lisp-types*
@@ -188,7 +198,18 @@ was read or saved.")
 this buffer, by name, in a table made when the first is set, or NIL.")
    (explicit-mode :initform nil :accessor buffer-explicit-mode
                   :documentation "The mode that was chosen for the buffer,
-or NIL when its mode is told by what it holds."))
+or NIL when its mode is told by what it holds.")
+   (%decorations :initform nil :accessor buffer-%decorations
+                 :documentation "The decorations of the text, made when
+the first is asked for, or NIL.")
+   (version :initform 0 :accessor buffer-version
+            :documentation "How many changes the text has had, as a
+count that only goes up, and that work done on a copy is told it by.")
+   (edit-log :initform nil :accessor buffer-edit-log
+             :documentation "The last changes, newest first, each
+(VERSION START DELETED INSERTED), as many as *EDIT-LOG-SIZE* allows.")
+   (edit-log-count :initform 0 :accessor buffer-edit-log-count
+                   :documentation "How many changes the log has."))
   (:documentation "What a pane shows. It holds a text, with the markers in
 it, whatever the kind of the buffer, though only some kinds have one."))
 
@@ -309,6 +330,65 @@ beyond it. Return the position it is at."
   (let ((buffer (marker-buffer marker)))
     (setf (buffer-markers buffer) (delete marker (buffer-markers buffer))))
   nil)
+
+(defvar *edit-log-size* 1000
+  "How many of the last changes of a buffer are kept, for work that was
+done on the text as it was and has to be moved to what it is.")
+
+(defun buffer-decorations (buffer)
+  "Return the decorations of BUFFER, which move with its text."
+  (or (buffer-%decorations buffer)
+      (setf (buffer-%decorations buffer) (make-decorations))))
+
+(defun note-change (buffer start deleted inserted)
+  "Do what a change of the text of BUFFER means to what is kept for it,
+other than the markers: count it, put it in the log, and move the
+decorations. DELETED and INSERTED are how many characters."
+  (let ((version (incf (buffer-version buffer))))
+    (push (list version start deleted inserted) (buffer-edit-log buffer))
+    (when (> (incf (buffer-edit-log-count buffer)) (* 2 *edit-log-size*))
+      (setf (buffer-edit-log buffer)
+            (subseq (buffer-edit-log buffer) 0 *edit-log-size*)
+            (buffer-edit-log-count buffer) *edit-log-size*)))
+  (when (buffer-%decorations buffer)
+    (decorations-edit (buffer-%decorations buffer) start deleted inserted)))
+
+(defun buffer-edits-since (buffer version)
+  "Return the changes made to the text of BUFFER after it had VERSION, as
+(START DELETED INSERTED) with counts of characters, oldest first, or
+:UNKNOWN when the log does not go back so far."
+  (let ((log (buffer-edit-log buffer))
+        (edits '()))
+    (cond ((= version (buffer-version buffer)) '())
+          ((> version (buffer-version buffer)) :unknown)
+          (t
+           (dolist (entry log :unknown)
+             (when (<= (first entry) version)
+               (return :unknown))
+             (push (rest entry) edits)
+             (when (= (first entry) (1+ version))
+               (return edits)))))))
+
+(defun decorate-from-snapshot (buffer version ranges &key (data nil))
+  "Put in the decorations of BUFFER the RANGES, each (START END KIND DATA),
+that were found in its text as it was at VERSION, moved to where they are
+now. Those whose text has gone are left out. Return how many were put in,
+or :UNKNOWN, with none, when the changes since are not all known. DATA is
+used for those that have none."
+  (let ((edits (buffer-edits-since buffer version))
+        (count 0))
+    (if (eq edits :unknown)
+        :unknown
+        (progn
+          (loop :for (start end kind own) :in ranges
+                :do (multiple-value-bind (new-start new-end)
+                        (map-range start end edits)
+                      (when new-start
+                        (add-decoration (buffer-decorations buffer)
+                                        new-start new-end kind
+                                        :data (or own data))
+                        (incf count))))
+          count))))
 
 (defun shift-markers (buffer start deleted inserted)
   "Move the markers of BUFFER for a change that put INSERTED characters
@@ -473,6 +553,7 @@ and calls the change hooks with ORIGIN. Return the end of what was put in."
       (unless (and (= start end) (zerop (length inserted)))
         (store-replace store start end inserted)
         (shift-markers buffer start (- end start) (length inserted))
+        (note-change buffer start (- end start) (length inserted))
         (when record
           (record-change buffer (make-change start deleted inserted)))
         (call-change-hooks buffer start deleted inserted origin))
@@ -579,6 +660,7 @@ The hooks are told of the change, which has the origin :RELOAD."
          (inserted (store-string new head (- new-length tail))))
     (setf (buffer-%store buffer) new)
     (shift-markers buffer head (length deleted) (length inserted))
+    (note-change buffer head (length deleted) (length inserted))
     (forget-undo buffer)
     (unless (and (zerop (length deleted)) (zerop (length inserted)))
       (call-change-hooks buffer head deleted inserted :reload))

@@ -17,6 +17,7 @@
            #:store-line-count
            #:store-line-start
            #:store-offset-line
+           #:store-longest-line
            #:store-write
            #:store-rebase
            #:store-common-prefix
@@ -27,7 +28,8 @@
 
 A store holds text as characters, counted from zero, and answers four
 questions: how long it is, what is between two places, what happens when
-a range is put in place of another, and where the lines begin. The first
+a range is put in place of another, and where the lines begin, and how
+long the longest of them is. The first
 three are STORE-LENGTH, STORE-STRING and STORE-REPLACE, and a store of
 any kind needs only those and the line ones.
 
@@ -35,13 +37,13 @@ A STRING-STORE keeps one string and copies it on each change. It is the
 plain answer, to test the other by.
 
 A ROPE-STORE keeps the text as a rope: a tree, with chunks of text in its
-leaves, that holds in each node how many characters and lines are
-below it. A change makes new nodes along one path and shares all the
-others with the old tree, so an edit anywhere costs about as much as the
-depth of the tree, a place by character or by line is found by going down
-it, and STORE-SNAPSHOT is only a second name for the tree as it is, which
-later changes do not touch. The garbage collector frees what no snapshot
-holds.
+leaves, that holds in each node how many characters and lines are below
+it, and how long the longest line is. A change makes new nodes along one
+path and shares all the others with the old tree, so an edit anywhere
+costs about as much as the depth of the tree, a place by character or by
+line is found by going down it, and STORE-SNAPSHOT is only a second name
+for the tree as it is, which later changes do not touch. The garbage
+collector frees what no snapshot holds.
 
 A leaf of a rope may be lazy. LOAD-TEXT-STORE does not read a file that
 is large: it goes through it once, in pieces, to find where the leaves
@@ -68,6 +70,25 @@ leaves point into the new one."))
 
 ;;; The generics
 
+(defun line-stats (string)
+  "Return three numbers for STRING: how many characters come before its
+first line break, how many after its last, and how many are in its
+longest line, the parts at the ends being counted as lines. Without a line
+break they are all its length."
+  (let* ((length (length string))
+         (first (position #\Newline string)))
+    (if (null first)
+        (values length length length)
+        (let ((longest first)
+              (previous first))
+          (loop :for next := (position #\Newline string
+                                      :start (1+ previous))
+                :while next
+                :do (setf longest (max longest (- next previous 1))
+                          previous next))
+          (let ((tail (- length previous 1)))
+            (values first tail (max longest tail)))))))
+
 (defgeneric store-length (store)
   (:documentation "Return the number of characters STORE holds."))
 
@@ -90,6 +111,10 @@ line breaks, so an empty text has one."))
 (defgeneric store-line-start (store line)
   (:documentation "Return the offset at which LINE, counted from zero,
 begins, or NIL when STORE has no such line."))
+
+(defgeneric store-longest-line (store)
+  (:documentation "Return the number of characters in the longest line of
+STORE, not counting its line break."))
 
 (defgeneric store-offset-line (store offset)
   (:documentation "Return the line, counted from zero, that the place
@@ -178,6 +203,9 @@ each change."))
           (return nil))
         (setf offset (1+ break))))))
 
+(defmethod store-longest-line ((store string-store))
+  (nth-value 2 (line-stats (store-text store))))
+
 (defmethod store-offset-line ((store string-store) offset)
   (count #\Newline (store-text store) :end offset))
 
@@ -250,9 +278,14 @@ FILE-CHANGED when the file is not as it was."
   "The most children a branch has.")
 
 (defstruct (node (:constructor nil))
-  "A part of a rope: how many characters and line breaks are in it."
+  "A part of a rope: how many characters and line breaks are in it, how
+many characters come before the first line break and after the last, and
+how long its longest line is, the ends counted as lines."
   (chars 0 :type fixnum)
-  (lines 0 :type fixnum))
+  (lines 0 :type fixnum)
+  (head 0 :type fixnum)
+  (tail 0 :type fixnum)
+  (longest 0 :type fixnum))
 
 (defstruct (leaf (:include node) (:constructor %make-leaf))
   "A leaf holds text, or, when it is lazy, tells where in a file the text
@@ -272,14 +305,16 @@ something else holds it."
 (defun make-leaf (string)
   "Return a leaf that holds STRING."
   (let ((text (text string)))
-    (%make-leaf :chars (length text) :lines (count #\Newline text)
-                :text text)))
+    (multiple-value-bind (head tail longest) (line-stats text)
+      (%make-leaf :chars (length text) :lines (count #\Newline text)
+                  :head head :tail tail :longest longest :text text))))
 
-(defun make-lazy-leaf (source start bytes chars lines)
+(defun make-lazy-leaf (source start bytes chars lines head tail longest)
   "Return a leaf for the BYTES of SOURCE from START, that are CHARS
-characters, with LINES line breaks."
-  (%make-leaf :chars chars :lines lines :source source :start start
-              :bytes bytes))
+characters, with LINES line breaks, HEAD characters before the first,
+TAIL after the last, and LONGEST in the longest line."
+  (%make-leaf :chars chars :lines lines :head head :tail tail
+              :longest longest :source source :start start :bytes bytes))
 
 (defun leaf-string (leaf)
   "Return the text of LEAF, reading it when it is lazy."
@@ -303,11 +338,20 @@ characters, with LINES line breaks."
 (defun make-branch (children)
   "Return a branch of the vector CHILDREN, which are all as high as each
 other."
-  (let ((chars 0) (lines 0))
+  (let ((chars 0) (lines 0) (head 0) (tail 0) (longest 0))
     (loop :for child :across children
-          :do (incf chars (node-chars child))
+          :do (setf longest (max longest (node-longest child)
+                                 (+ tail (node-head child)))
+                    head (if (zerop lines)
+                             (+ chars (node-head child))
+                             head)
+                    tail (if (zerop (node-lines child))
+                             (+ tail (node-chars child))
+                             (node-tail child)))
+              (incf chars (node-chars child))
               (incf lines (node-lines child)))
-    (%make-branch :chars chars :lines lines
+    (%make-branch :chars chars :lines lines :head head :tail tail
+                  :longest longest
                   :height (1+ (node-height (svref children 0)))
                   :children children)))
 
@@ -528,6 +572,9 @@ text."
   (make-instance 'rope-store :root (rope-root store)
                              :lazy (rope-lazy-p store)))
 
+(defmethod store-longest-line ((store rope-store))
+  (if (rope-root store) (node-longest (rope-root store)) 0))
+
 (defmethod store-line-count ((store rope-store))
   (1+ (if (rope-root store) (node-lines (rope-root store)) 0)))
 
@@ -571,10 +618,12 @@ text."
                                         (incf before (node-chars child)))))
                    (setf node next))))))))
 
-(defstruct (piece (:constructor make-piece (chars lines bytes)))
+(defstruct (piece (:constructor make-piece (chars lines bytes head tail
+                                              longest)))
   "What STORE-WRITE says of a leaf it wrote: its characters, its line
-breaks, and the bytes it came to."
-  chars lines bytes)
+breaks, the bytes it came to, and what it has of its lines: HEAD, TAIL and
+LONGEST, as a node has."
+  chars lines bytes head tail longest)
 
 (defun map-leaves (function node)
   "Call FUNCTION with each leaf of NODE, in order."
@@ -591,7 +640,8 @@ breaks, and the bytes it came to."
                                  :external-format :utf-8)))
                     (write-sequence octets stream)
                     (push (make-piece (node-chars leaf) (node-lines leaf)
-                                      (length octets))
+                                      (length octets) (node-head leaf)
+                                      (node-tail leaf) (node-longest leaf))
                           pieces)))
                 (rope-root store))
     (nreverse pieces)))
@@ -603,7 +653,9 @@ breaks, and the bytes it came to."
           (leaves '()))
       (dolist (piece pieces)
         (push (make-lazy-leaf source start (piece-bytes piece)
-                              (piece-chars piece) (piece-lines piece))
+                              (piece-chars piece) (piece-lines piece)
+                              (piece-head piece) (piece-tail piece)
+                              (piece-longest piece))
               leaves)
         (incf start (piece-bytes piece)))
       (setf (rope-root store)
@@ -664,11 +716,14 @@ in pieces. Signal NOT-TEXT-FILE when it has a NUL, or is not UTF-8."
                                           '(:utf-8 :replacement nil))
                                 (sb-int:character-decoding-error ()
                                   (error 'not-text-file :path path)))))
-                  (vector-push-extend
-                   (make-lazy-leaf source (+ base position) (- cut position)
-                                   (length string)
-                                   (count #\Newline string))
-                   leaves))
+                  (multiple-value-bind (head tail longest)
+                      (line-stats string)
+                    (vector-push-extend
+                     (make-lazy-leaf source (+ base position)
+                                     (- cut position) (length string)
+                                     (count #\Newline string)
+                                     head tail longest)
+                     leaves)))
                 (setf position cut)))
     (coerce leaves 'simple-vector)))
 

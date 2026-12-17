@@ -1,6 +1,13 @@
 (defpackage :yogi/core/lisp
   (:use :cl)
   (:export #:scan
+           #:whitespace-p
+           #:terminating-p
+           #:line-end
+           #:atom-end
+           #:number-token-p
+           #:symbol-kind
+           #:skipped-form-end
            #:last-sexp
            #:toplevel-form
            #:eval-text

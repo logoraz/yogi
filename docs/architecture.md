@@ -33,6 +33,9 @@ load without GTK.
 | ---------- | -------------------------------------------------------- |
 | files      | paths, listings, file operations and search, text files  |
 | text       | the text store: a rope with lazy leaves, lines, files    |
+| decoration | ranges over a text that move with its changes            |
+| lisp-lexer | Lisp read a line at a time, from the state before it     |
+| highlight  | lexers, and the states of lines kept for a window        |
 | dired      | the directory buffer, sizes and times, thumbnails        |
 | process    | background jobs; commands run as root with doas          |
 | regex      | a small regex engine and globs; text search and replace  |
@@ -72,6 +75,7 @@ load without GTK.
 | echo          | the status line along the bottom                  |
 | buffer-view   | text and messages in a pane, the Buffers list     |
 | editor        | Emacs keys in a text buffer                       |
+| coloring      | colors the lines on show, from lexer and decorations |
 | lisp-mode     | Lisp colors, eval, completion and indent          |
 | rectangle-view | rectangle selection and the C-x r commands        |
 | lisp-edit-view | paredit keys and comment lines                    |
@@ -140,6 +144,18 @@ values for settings. A setting is the buffer's own value, else its mode's
 (or the mode's it is built on), else the one for all. Tab width, indent
 width, tabs or spaces, word wrap, line numbers and the fill column are
 settings of this kind, and the view reads them for each editor.
+
+A buffer keeps its decorations: ranges of a kind, with data and a gravity
+at each end, that move as the text changes. A buffer counts its changes
+and keeps the last ones, so that work done on a text as it was is moved to
+what it is. Colors of syntax are not decorations. A mode names a lexer,
+which reads a line from the state the line before left, and the
+highlighter of the buffer keeps the state at the start of each line, so
+that the lines on show are read alone, with those before them read at
+most once. An edit forgets the states after its line. Lines longer than
+`:max-colored-line` are left plain, and a text with a line longer than
+`:max-wrapped-line` is not wrapped. The coloring of the view colors the
+lines on show, with a margin, and again as the pane scrolls.
 
 ## Search
 

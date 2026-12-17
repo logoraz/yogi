@@ -23,6 +23,7 @@
                 #:store-length
                 #:store-line-count
                 #:store-line-start
+                #:store-longest-line
                 #:store-offset-line
                 #:store-rebase
                 #:store-replace
@@ -115,10 +116,36 @@ same text, and the rope stays whole."
         (store-replace string start end new)
         (when (zerop (mod i 100))
           (is (valid-p rope))
+          (is (= (store-longest-line string) (store-longest-line rope)))
           (is (string= (whole string) (whole rope))))))
     (is (valid-p rope))
     (is (string= (whole string) (whole rope)))
+    (is (= (store-longest-line string) (store-longest-line rope)))
     (is (= (store-line-count string) (store-line-count rope)))))
+
+(test the-longest-line-is-told
+  "The longest line is counted without its break, across leaves, and a
+line that is split between leaves is one line."
+  (flet ((both (text)
+           (list (store-longest-line (make-string-store text))
+                 (store-longest-line (make-rope-store text)))))
+    (is (equal '(0 0) (both "")))
+    (is (equal '(5 5) (both "hello")))
+    (is (equal '(0 0) (both (string #\Newline))))
+    (is (equal '(3 3) (both (format nil "ab~%abc~%a"))))
+    (is (equal '(9000 9000)
+               (both (concatenate 'string "x"
+                                  (string #\Newline)
+                                  (make-string 9000
+                                               :initial-element #\y)
+                                  (string #\Newline) "z"))))
+    (is (equal '(20000 20000)
+               (both (make-string 20000 :initial-element #\a)))))
+  (let ((rope (make-rope-store (make-string 10000 :initial-element #\a))))
+    (store-replace rope 5000 5000 (string #\Newline))
+    (is (= 5000 (store-longest-line rope)))
+    (store-replace rope 5000 5001 "")
+    (is (= 10000 (store-longest-line rope)))))
 
 (test typing-one-character-at-a-time-keeps-leaves-small
   "A run of typing and deleting in one place leaves a rope that is whole."
@@ -216,6 +243,8 @@ and the text is what the file holds, with letters that take more bytes."
         (is (string= (subseq text 5000 9000)
                      (store-string store 5000 9000)))
         (is (= (count #\Newline text) (1- (store-line-count store))))
+        (is (= (store-longest-line (make-string-store text))
+               (store-longest-line store)))
         (is (string= text (whole store)))))))
 
 (test an-edited-leaf-is-text
@@ -277,6 +306,8 @@ from the new one, with the edits in it, and the text is the same."
                         path (lambda (out) (store-write store out)))))
           (store-rebase store pieces path)
           (is (every #'identity (leaf-states store)))
+          (is (= (store-longest-line (make-string-store expected))
+                 (store-longest-line store)))
           (yogi/core/files:write-text-file path "overwritten later")
           (is (string= expected (whole store)))
           (is (valid-p store)))))))

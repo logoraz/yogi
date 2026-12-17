@@ -23,16 +23,15 @@
                 #:indentation
                 #:last-sexp
                 #:line-indents
-                #:scan
                 #:toplevel-form)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-buffer
                 #:browser-view-editors
                 #:browser-view-frame)
   (:import-from :yogi/view/gtk/buffer-view
-                #:*source-buffer-functions*
-                #:editor-state
-                #:iter-at)
+                #:editor-state)
+  (:import-from :yogi/view/gtk/coloring
+                #:define-palette)
   (:import-from :yogi/view/gtk/editor
                 #:place-point
                 #:selection-offsets)
@@ -77,50 +76,9 @@ theme.")
 it, as the scratch buffer and the config file have."
   (and (buffer-in-mode-p buffer :lisp) t))
 
-(defun make-tags (sbuf)
-  "Add a tag for each kind of token to SBUF, and return a list of the
-kind and its tag for each."
-  (let ((gtk (gir:require-namespace "Gtk" "4.0"))
-        (table (gir:invoke (sbuf 'get-tag-table))))
-    (loop :for (kind . color) :in *palette*
-          :collect (let ((tag (gir:invoke (gtk "TextTag" 'new) nil)))
-                     (setf (gir:property tag "foreground") color)
-                     (gir:invoke (table 'add) tag)
-                     (cons kind tag)))))
+;;; Colors
 
-(defun color-buffer (buffer sbuf tags)
-  "Color the Lisp of BUFFER in SBUF again, all of it, with TAGS, a list of
-the kind of a token and its tag."
-  (let ((text (buffer-string buffer)))
-    (gir:invoke (sbuf 'remove-all-tags)
-                (iter-at sbuf 0) (iter-at sbuf (length text)))
-    (loop :for (start end kind) :in (scan text)
-          :for tag := (cdr (assoc kind tags))
-          :when tag
-            :do (gir:invoke (sbuf 'apply-tag) tag
-                            (iter-at sbuf start) (iter-at sbuf end)))))
-
-(defun enter-lisp-mode (buffer sbuf)
-  "Give SBUF, the GtkSource buffer of BUFFER, the colors of Lisp when
-BUFFER is Lisp, and keep them as it changes: when the main loop is idle,
-once for any number of changes before then."
-  (when (lisp-buffer-p buffer)
-    (let ((tags (make-tags sbuf))
-          (pending nil))
-      (gir:invoke (sbuf 'set-highlight-syntax) nil)
-      (gtk:connect sbuf "changed"
-                   (lambda (changed)
-                     (declare (ignore changed))
-                     (unless pending
-                       (setf pending t)
-                       (glib:idle-add
-                        (lambda ()
-                          (setf pending nil)
-                          (color-buffer buffer sbuf tags)
-                          nil)))))
-      (color-buffer buffer sbuf tags))))
-
-(pushnew 'enter-lisp-mode *source-buffer-functions*)
+(define-palette :lisp *palette*)
 
 
 ;;; Evaluating

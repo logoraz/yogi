@@ -10,6 +10,9 @@
   (:import-from :yogi/tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
+  (:import-from :yogi/core/decoration
+                #:add-decoration
+                #:decorations-in)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
   (:import-from :yogi/core/history
@@ -21,7 +24,12 @@
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:add-change-hook
+                #:buffer-decorations
+                #:*edit-log-size*
                 #:buffer-delete
+                #:buffer-edits-since
+                #:buffer-version
+                #:decorate-from-snapshot
                 #:buffer-edits
                 #:buffer-insert
                 #:buffer-reload
@@ -562,3 +570,51 @@ there would change what redo does for the branch that is there."
     (buffer-reload buffer "two")
     (is (null (buffer-redo buffer)))
     (is (null (buffer-undo buffer)))))
+
+(defun buffer-with (text)
+  "Return a scratch buffer that holds TEXT."
+  (let ((buffer (make-scratch-buffer)))
+    (buffer-replace buffer 0 (buffer-size buffer) text)
+    buffer))
+
+(test decorations-follow-the-text-of-a-buffer
+  "Decorations move with every change, whether it is made, undone or a
+reload."
+  (let ((buffer (buffer-with "hello world")))
+    (add-decoration (buffer-decorations buffer) 6 11 :hit)
+    (buffer-insert buffer 0 ">> ")
+    (is (equal '((9 14 :hit nil))
+               (decorations-in (buffer-decorations buffer) 0 100)))
+    (buffer-undo buffer)
+    (is (equal '((6 11 :hit nil))
+               (decorations-in (buffer-decorations buffer) 0 100)))
+    (buffer-reload buffer "hello brave world")
+    (is (equal '((12 17 :hit nil))
+               (decorations-in (buffer-decorations buffer) 0 100)))
+    (buffer-delete buffer 0 17)
+    (is (null (decorations-in (buffer-decorations buffer) 0 100)))))
+
+(test the-version-and-the-log-tell-what-changed-since
+  "A snapshot's ranges are moved through the changes made after it, and
+are refused when the log no longer goes back so far."
+  (let* ((buffer (buffer-with "abcdefghij"))
+         (version (buffer-version buffer)))
+    (is (equal '() (buffer-edits-since buffer version)))
+    (buffer-insert buffer 0 "XX")
+    (buffer-delete buffer 5 7)
+    (is (= (+ version 2) (buffer-version buffer)))
+    (is (equal '((0 0 2) (5 2 0)) (buffer-edits-since buffer version)))
+    (is (= 2 (decorate-from-snapshot
+              buffer version '((6 8 :hit) (0 1 :other)))))
+    (is (equal '((2 3 :other nil) (6 8 :hit nil))
+               (remove-if-not (lambda (d) (member (third d) '(:hit :other)))
+                              (decorations-in (buffer-decorations buffer)
+                                              0 100)))))
+  (let* ((buffer (buffer-with "abc"))
+         (*edit-log-size* 3))
+    (dotimes (i 20)
+      (buffer-insert buffer 0 "x"))
+    (is (eq :unknown (buffer-edits-since buffer 0)))
+    (is (eq :unknown (decorate-from-snapshot buffer 0 '((0 1 :hit)))))
+    (is (= 3 (length (buffer-edits-since
+                      buffer (- (buffer-version buffer) 3)))))))

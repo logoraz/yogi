@@ -37,6 +37,7 @@
                 #:buffer-kind
                 #:buffer-modified-p
                 #:buffer-size
+                #:buffer-store
                 #:buffer-string
                 #:cancel-buffer-job
                 #:close-editor
@@ -64,6 +65,8 @@
                 #:save-buffer-text
                 #:unregister-buffer
                 #:watch-buffers)
+  (:import-from :yogi/core/text
+                #:store-longest-line)
   (:import-from :yogi/core/files
                 #:entry-directory-p
                 #:entry-path)
@@ -118,6 +121,8 @@
            #:*file-opened-functions*
            #:*saved-functions*
            #:*source-buffer-functions*
+           #:*editor-functions*
+           #:update-editor-wrap
            #:apply-editor-settings
            #:emit
            #:refresh-editor-settings
@@ -257,6 +262,11 @@ with WIDGET, a GtkSource view, or NIL."
 of it when the latter is made, to give it a mode, as the Lisp mode colors
 Lisp.")
 
+(defvar *editor-functions* '()
+  "Functions called with a text buffer, the GtkSource buffer of an editor
+of it, the GtkSource view and the scrolled window that holds it when an
+editor is made, as the Lisp mode does to color only what is on show.")
+
 (defvar *mirroring* nil
   "True while a change of the buffer is being put in a GtkSource buffer,
 which then says nothing of it, as the buffer knows already.")
@@ -389,6 +399,23 @@ signals of, with INTEGERS as its arguments."
 
 (defconstant +wrap-word+ 2 "The wrap mode of GtkTextView that wraps at words.")
 
+(defun wrap-mode-for (buffer)
+  "Return the wrap mode that BUFFER asks for, which is no wrapping when
+it has a line longer than :MAX-WRAPPED-LINE, as wrapping those is slow."
+  (if (and (buffer-setting buffer :word-wrap)
+           (<= (store-longest-line (buffer-store buffer))
+               (buffer-setting buffer :max-wrapped-line)))
+      +wrap-word+
+      +wrap-none+))
+
+(defun update-editor-wrap (editor buffer)
+  "Wrap or stop wrapping the lines of EDITOR, a GtkSource view of BUFFER,
+as BUFFER asks, when that is not what it does now. This is made for
+each change, so it takes what the rope knows of its longest line."
+  (let ((mode (wrap-mode-for buffer)))
+    (unless (eql mode (gir:property editor "wrap-mode"))
+      (setf (gir:property editor "wrap-mode") mode))))
+
 (defun apply-editor-settings (editor buffer)
   "Give EDITOR, a GtkSource view of BUFFER, the settings that BUFFER has:
 the width of a tab and of an indent, spaces or tabs, whether a line wraps
@@ -401,8 +428,7 @@ numbers and the line."
           (buffer-setting buffer :indent-width)
           (gir:property editor "insert-spaces-instead-of-tabs")
           (not (buffer-setting buffer :indent-with-tabs))
-          (gir:property editor "wrap-mode")
-          (if (buffer-setting buffer :word-wrap) +wrap-word+ +wrap-none+)
+          (gir:property editor "wrap-mode") (wrap-mode-for buffer)
           (gir:property editor "show-line-numbers")
           (and text-p (buffer-setting buffer :line-numbers) t)
           (gir:property editor "right-margin-position")
@@ -450,12 +476,15 @@ and the messages are only read."
                     buffer
                     (lambda (buffer &rest changes)
                       (declare (ignore changes))
+                      (update-editor-wrap editor buffer)
                       (unless (eq modified (buffer-modified-p buffer))
                         (setf modified (buffer-modified-p buffer))
                         (notify-buffers)
                         (refresh-echo view))))))
         (editor-on-close state
                          (lambda () (remove-change-hook buffer hook)))))
+    (dolist (function *editor-functions*)
+      (funcall function buffer sbuf editor scroller))
     (stack-add-named (browser-view-entry-stack view) scroller
                      (page-name buffer))
     editor))

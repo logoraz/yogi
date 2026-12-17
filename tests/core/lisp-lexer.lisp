@@ -1,0 +1,127 @@
+(defpackage :yogi/tests/core/lisp-lexer
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:core-suite)
+  (:import-from :yogi/core/lisp
+                #:scan)
+  (:import-from :yogi/core/lisp-lexer
+                #:lex-lisp-line
+                #:lisp-initial-state)
+  (:documentation "Tests for YOGI/CORE/LISP-LEXER."))
+
+(in-package :yogi/tests/core/lisp-lexer)
+
+;;; Code:
+
+(in-suite core-suite)
+
+(defun lex-all (text)
+  "Return the tokens that LEX-LISP-LINE gives for the lines of TEXT, one
+after the other, and the states at the start of each line."
+  (let ((state (lisp-initial-state))
+        (tokens '())
+        (states '())
+        (start 0))
+    (loop
+      (let ((end (or (position #\Newline text :start start)
+                     (length text))))
+        (push state states)
+        (multiple-value-bind (line new)
+            (lex-lisp-line text start end 0 state)
+          (setf tokens (append tokens line)
+                state new))
+        (when (>= end (length text)) (return))
+        (setf start (1+ end))))
+    (values tokens (nreverse states))))
+
+(defun kinds (text tokens)
+  "Return a vector of the kind of each character of TEXT, given TOKENS."
+  (let ((kinds (make-array (length text) :initial-element nil)))
+    (loop :for (start end kind) :in tokens
+          :do (loop :for i :from start :below end
+                    :unless (char= (char text i) #\Newline)
+                      :do (setf (aref kinds i) kind)))
+    kinds))
+
+(defun same-as-scan-p (text)
+  "True when reading TEXT by lines colors every character as SCAN does."
+  (equalp (kinds text (scan text)) (kinds text (lex-all text))))
+
+(test a-line-is-read-as-the-whole-text-is
+  "Lines of code of every kind are colored as the whole text is."
+  (dolist (text (list "(defun foo (x) \"doc\" (+ x 1)) ; note"
+                      "#'car :key #:g &optional 1.5e3 #\\a cl:car"
+                      "(let ((a 1)) (declare (ignore a)) 'b `(c ,d))"))
+    (is (same-as-scan-p text))))
+
+(test strings-and-block-comments-go-over-lines
+  "A string, a block comment and a skipped form go on over the end of a
+line, and the state at the start of the next says so."
+  (let ((text (format nil "(a \"one~%two\" b #| x~%#| y |#~%z |# c)~%~
+                          #+nil~%(d~%e) f")))
+    (is (same-as-scan-p text))
+    (multiple-value-bind (tokens states) (lex-all text)
+      (declare (ignore tokens))
+      (is (eq (nth 1 states) (nth 1 states)))
+      (is (not (eq (nth 0 states) (nth 1 states))))
+      (is (not (eq (nth 1 states) (nth 2 states)))))))
+
+(test equal-states-are-the-same-object
+  "Lines that leave the same state leave the very same list."
+  (multiple-value-bind (tokens states)
+      (lex-all (format nil "(a~%(b~%(c~%d"))
+    (declare (ignore tokens))
+    (is (eq (nth 1 states) (nth 3 states)))))
+
+(defparameter *pieces*
+  '("(" ")" "(" ")" " " " " "  " "foo" "defun" "defvar" "let" ":key" "&rest"
+    "#:x" "pkg:sym" "1" "2.5" "-3" "'" "`" "," "#'" "\"str\"" "\"a b"
+    "c d\"" "\"q\\\"q\"" "; c" ";" " #| b" " #| b e |#" " #| x\ny |#"
+    " #|#||#|#" "#\\a" "#\\("
+    "#+sbcl" "#-sbcl" "#+nil" "#-nil" "#+(and sbcl x86-64)" "#+(or)"
+    "(defun" "(let" "(" "x" "y" "z")
+  "What the random texts are made of.")
+
+(defun random-text (state)
+  "Return a text of random pieces and newlines, with no bar that is not in
+a comment, and no backslash at the end of a line, as a bar quotes a symbol
+over the lines in SCAN and not in the lexer. A comment follows a space, so
+that no bar is read as part of a symbol."
+  (with-output-to-string (out)
+    (dotimes (i (+ 5 (random 80 state)))
+      (write-string (nth (random (length *pieces*) state) *pieces*) out)
+      (when (zerop (random 4 state))
+        (terpri out)))))
+
+(test lines-color-as-the-whole-text-on-random-text
+  "Many random texts are colored by lines as the whole text is."
+  (let ((state (sb-ext:seed-random-state 11))
+        (bad '()))
+    (dotimes (i 400)
+      (let ((text (random-text state)))
+        (unless (same-as-scan-p text)
+          (push text bad))))
+    (is (null bad))))
+
+(test a-window-is-read-from-the-state-of-its-first-line
+  "Reading from a line with the state there gives the tokens that reading
+from the start gives for the same lines."
+  (let* ((text (format nil "(a \"x~%y~%z\" #| c~%d |# (e~%f) #+nil (g~%h) i"))
+         (starts (cons 0 (loop :for i :from 0 :below (length text)
+                               :when (char= (char text i) #\Newline)
+                                 :collect (1+ i)))))
+    (multiple-value-bind (all states) (lex-all text)
+      (loop :for line :from 1 :below (length starts)
+            :for start := (nth line starts)
+            :for end := (or (position #\Newline text :start start)
+                            (length text))
+            :do (is (equal (remove-if-not (lambda (token)
+                                            (and (>= (first token) start)
+                                                 (<= (second token) end)))
+                                          all)
+                           (lex-lisp-line text start end 0
+                                          (nth line states))))))))

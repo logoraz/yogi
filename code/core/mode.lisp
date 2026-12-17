@@ -24,6 +24,7 @@
            #:mode-parent
            #:mode-chain
            #:mode-keymaps
+           #:mode-lexer
            #:mode-derived-p
            #:add-mode-hook
            #:remove-mode-hook
@@ -93,6 +94,18 @@ a line in the margin when :SHOW-FILL-COLUMN is true.")
   :type 'boolean :kind :config
   :documentation "True to show a line at the fill column.")
 
+(define-setting :max-colored-line 10000
+  :type '(integer 100 1000000) :kind :config
+  :documentation "The longest line, in characters, that is colored. A
+longer one is left plain, so that a text of a few huge lines is as quick
+to open and to edit as any other.")
+
+(define-setting :max-wrapped-line 10000
+  :type '(integer 100 1000000) :kind :config
+  :documentation "The longest line, in characters, that a text may have and
+still be wrapped at the window when :WORD-WRAP is true. A text with a longer
+one is not wrapped, as wrapping a huge line makes everything slow.")
+
 
 ;;; Modes
 
@@ -111,6 +124,9 @@ the buffer is in this mode if no mode was chosen for it.")
    (keymap :initarg :keymap :accessor mode-keymap
            :documentation "The name of the keymap that works in the buffers
 of this mode, or NIL.")
+   (lexer :initarg :lexer :initform nil :accessor %mode-lexer
+          :documentation "The name of the lexer that reads the text of
+this mode for colors, as YOGI/CORE/HIGHLIGHT has them, or NIL.")
    (hooks :initform '() :accessor mode-hooks
           :documentation "The functions called after each change of a
 buffer in this mode.")
@@ -140,13 +156,14 @@ when there is none."
   (reverse (mapcar #'mode-name *modes*)))
 
 (defun define-mode (name &key (label (string-capitalize name)) parent match
-                           keymap)
+                           keymap lexer)
   "Define the mode NAME, a keyword, whose LABEL is the words that name it,
 built on the mode called PARENT, which must be there. MATCH is a function
 of a buffer that is true when the buffer is in this mode, and KEYMAP the
 name of a keymap, made if it is not there, whose keys work in its
-buffers. Defining a mode again changes what it was and keeps its hooks and
-settings. Return the mode."
+buffers, and LEXER the name of the lexer that colors them. Defining a
+mode again changes what it was and keeps its hooks and settings. Return
+the mode."
   (check-type name keyword)
   (when (and parent (null (find-mode parent)))
     (error "There is no mode ~S to build ~S on." parent name))
@@ -158,12 +175,13 @@ of the pane." label)))
            (setf (mode-label old) label
                  (%mode-parent old) parent
                  (mode-match old) match
-                 (mode-keymap old) keymap)
+                 (mode-keymap old) keymap
+                 (%mode-lexer old) lexer)
            old)
           (t
            (let ((mode (make-instance 'mode :name name :label label
                                             :parent parent :match match
-                                            :keymap keymap)))
+                                            :keymap keymap :lexer lexer)))
              (push mode *modes*)
              mode)))))
 
@@ -189,6 +207,13 @@ first."
   (loop :for each :in (mode-chain mode)
         :when (mode-keymap each)
           :collect (find-keymap (mode-keymap each))))
+
+(defun mode-lexer (mode)
+  "Return the name of the lexer that colors the text of MODE, which is the
+one of the nearest mode that has one, or NIL."
+  (loop :for each :in (mode-chain mode)
+        :when (%mode-lexer each)
+          :return (%mode-lexer each)))
 
 (defun add-mode-hook (mode function)
   "Have FUNCTION called after each change of a buffer in MODE, or in a
@@ -325,6 +350,7 @@ that it has the one of its mode, or the one for all."
   :match (lambda (buffer) (eq (buffer-kind buffer) :text)))
 
 (define-mode :lisp :label "Lisp" :parent :text :keymap :lisp
+  :lexer :lisp
   :match (lambda (buffer)
            (and (eq (buffer-kind buffer) :text)
                 (let ((path (text-buffer-path buffer)))

@@ -37,12 +37,15 @@
                  (:file "custom"  :depends-on ("files"))
                  (:file "history" :depends-on ("files"))
                  (:file "rect")
+                 (:file "decoration")
                  (:file "lisp"    :depends-on ("rect"))
+                 (:file "lisp-lexer" :depends-on ("lisp"))
                  (:file "regex"   :depends-on ("files"))
                  (:file "text"    :depends-on ("files"))
                  (:file "buffer"  :depends-on ("process" "files" "history"
-                                               "text"))
+                                               "decoration" "text"))
                  (:file "dired"   :depends-on ("files" "history" "buffer"))
+                 (:file "highlight" :depends-on ("lisp-lexer" "text" "buffer"))
                  (:file "kill"    :depends-on ("text" "buffer"))
                  (:file "mode"    :depends-on ("custom" "keymap" "buffer"))))))
 
@@ -106,9 +109,10 @@
                  (:file "editor"         :depends-on ("browser-view"
                                                       "location" "frame"
                                                       "buffer-view"))
+                 (:file "coloring"       :depends-on ("buffer-view"))
                  (:file "lisp-mode"      :depends-on ("browser-view" "frame"
                                                       "buffer-view" "config"
-                                                      "editor"))
+                                                      "editor" "coloring"))
                  (:file "lisp-edit-view" :depends-on ("browser-view" "frame"
                                                       "buffer-view" "editor"
                                                       "lisp-mode"))
@@ -154,12 +158,15 @@
                    (:file "buffer")
                    (:file "completion")
                    (:file "custom")
+                   (:file "decoration")
                    (:file "dired")
                    (:file "files")
+                   (:file "highlight")
                    (:file "history")
                    (:file "keymap")
                    (:file "kill")
                    (:file "lisp")
+                   (:file "lisp-lexer")
                    (:file "mode")
                    (:file "process")
                    (:file "rect")
@@ -170,7 +177,8 @@
       :components ((:file "palette")
                    (:file "theme")
                    (:module "gtk"
-                    :components ((:file "config")
+                    :components ((:file "coloring")
+                     (:file "config")
                      (:file "context-menu")
                      (:file "dired")
                      (:file "echo")

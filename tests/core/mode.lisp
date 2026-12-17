@@ -28,6 +28,7 @@
                 #:mode-chain
                 #:mode-derived-p
                 #:mode-keymaps
+                #:mode-lexer
                 #:mode-label
                 #:mode-name
                 #:mode-names
@@ -226,3 +227,10 @@ it was added."
              (mapcar #'yogi/core/keymap::keymap-name
                      (mode-keymaps :lisp-interaction))))
   (is (null (mode-keymaps :text))))
+
+(test the-lexer-of-a-mode-is-the-nearest-one
+  "A mode is colored by the lexer it names, or its parent's."
+  (is (eq :lisp (mode-lexer :lisp)))
+  (is (eq :lisp (mode-lexer :lisp-interaction)))
+  (is (null (mode-lexer :text)))
+  (is (null (mode-lexer :nonesuch))))

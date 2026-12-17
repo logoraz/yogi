@@ -156,7 +156,9 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 
 The settings of a text are `:tab-width` `:indent-width`
 `:indent-with-tabs` `:word-wrap` `:line-numbers` `:fill-column` and
-`:show-fill-column`. The commands `toggle-word-wrap` and
+`:show-fill-column`, `:max-colored-line` and `:max-wrapped-line`: a line
+longer than the first is left plain, and a text with a line longer than
+the second is not wrapped. The commands `toggle-word-wrap` and
 `toggle-line-numbers` turn one around for the text of the active pane.
 The modes are Text, Lisp, Lisp Interaction and Config, each built on the
 one before; their keymaps are `:lisp` for Lisp and what is built on it.
