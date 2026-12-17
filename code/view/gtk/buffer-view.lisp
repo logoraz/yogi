@@ -166,6 +166,9 @@ file at the point."))
               parent-scheme=\"Adwaita-dark\">
   <style name=\"selection\" background=\"#5e81ac66\"/>
   <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
+  <style name=\"bracket-match\" foreground=\"#d08770\" bold=\"true\"/>
+  <style name=\"bracket-mismatch\" foreground=\"#bf616a\" bold=\"true\"
+         underline=\"error\"/>
 </style-scheme>
 "))
     ("yogi-glass" . ,(format nil "~
@@ -174,6 +177,9 @@ file at the point."))
               parent-scheme=\"Adwaita-dark\">
   <style name=\"selection\" background=\"#5e81ac66\"/>
   <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
+  <style name=\"bracket-match\" foreground=\"#d08770\" bold=\"true\"/>
+  <style name=\"bracket-mismatch\" foreground=\"#bf616a\" bold=\"true\"
+         underline=\"error\"/>
   <style name=\"current-line\" background=\"#00000033\"/>
   <style name=\"current-line-number\" background=\"#00000033\"
          foreground=\"#9A9996\"/>
@@ -182,7 +188,8 @@ file at the point."))
 </style-scheme>
 ")))
   "The color schemes of the text, by their id: Adwaita dark with the
-selection in Nord blue, and the same with the gutter and the line of the
+selection in Nord blue and the bracket next to the point, and the one it
+pairs with, in orange, and the same with the gutter and the line of the
 point as a clear shade of black over the window, not a solid color, so
 that they are as see-through as the window is.")
 

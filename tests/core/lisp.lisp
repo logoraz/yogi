@@ -76,6 +76,19 @@ Tests for YOGI/CORE/LISP."))
                (:comment "#| a |#") (:namespace "cl:"))
              (kinds (format nil "'#:x #\\a #| a |# cl:car")))))
 
+(test scan-comments-the-form-a-feature-test-skips
+  "#+nil and #-sbcl skip the form after them, and #+sbcl does not."
+  (is (equal '((:comment "#+nil (a b (c))") (:keyword ":k"))
+             (kinds (format nil "#+nil (a b (c)) :k"))))
+  (is (equal '((:comment "#-sbcl \"s\"")) (kinds "#-sbcl \"s\"")))
+  (is (equal '((:comment "#+(and sbcl (not sbcl)) x"))
+             (kinds "#+(and sbcl (not sbcl)) x")))
+  (is (equal '((:feature-test "#+") (:keyword ":sbcl") (:keyword ":k"))
+             (kinds "#+sbcl :sbcl :k")))
+  (is (equal '((:comment "#+nil #+sbcl x"))
+             (kinds "#+nil #+sbcl x")))
+  (is (equal '((:comment "#+nil")) (kinds "#+nil"))))
+
 (test scan-reads-numbers-without-making-symbols
   "Numbers are told by their look, and no symbol is made of a token."
   (is (equal '((:number "42") (:number "-1.5e3") (:number "1/2")

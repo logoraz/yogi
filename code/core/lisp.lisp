@@ -168,13 +168,102 @@ AFTER-DEFINER is true for what the definer names."
           ((and head-p symbol (macro-function symbol)) :special)
           (t nil))))
 
+(defun form-end (text start)
+  "Return the end of the form of TEXT that starts at or after START,
+passing whitespace and comments, or the end of TEXT when there is none.
+A reader prefix, as a quote or #+ with its test, belongs to the form."
+  (let ((i start) (n (length text)))
+    (loop
+      (loop :while (and (< i n) (whitespace-p (char text i))) :do (incf i))
+      (cond
+        ((>= i n) (return n))
+        ((char= (char text i) #\;) (setf i (line-end text i)))
+        ((and (char= (char text i) #\#) (< (1+ i) n)
+              (char= (char text (1+ i)) #\|))
+         (setf i (block-comment-end text i)))
+        (t (return))))
+    (if (>= i n)
+        n
+        (let ((c (char text i)))
+          (cond
+            ((member c '(#\' #\` #\, #\@)) (form-end text (1+ i)))
+            ((char= c #\") (string-end text i))
+            ((char= c #\()
+             (let ((depth 0))
+               (loop :while (< i n)
+                     :do (let ((d (char text i)))
+                           (cond
+                             ((char= d #\() (incf depth) (incf i))
+                             ((char= d #\))
+                              (incf i)
+                              (when (zerop (decf depth)) (return)))
+                             ((char= d #\") (setf i (string-end text i)))
+                             ((char= d #\;) (setf i (line-end text i)))
+                             ((and (char= d #\#) (< (1+ i) n)
+                                   (char= (char text (1+ i)) #\|))
+                              (setf i (block-comment-end text i)))
+                             ((and (char= d #\#) (< (1+ i) n)
+                                   (char= (char text (1+ i)) #\\))
+                              (setf i (min n (max (+ i 3)
+                                                  (atom-end
+                                                   text
+                                                   (min n (+ i 3)))))))
+                             (t (incf i)))))
+               (min i n)))
+            ((and (char= c #\#) (< (1+ i) n)
+                  (member (char text (1+ i)) '(#\+ #\-)))
+             (form-end text (form-end text (+ i 2))))
+            ((and (char= c #\#) (< (1+ i) n)
+                  (member (char text (1+ i)) '(#\' #\( #\.)))
+             (form-end text (1+ i)))
+            ((and (char= c #\#) (< (1+ i) n)
+                  (char= (char text (1+ i)) #\\))
+             (min n (max (+ i 3) (atom-end text (min n (+ i 3))))))
+            (t (max (1+ i) (atom-end text i))))))))
+
+(defun feature-holds-p (expression)
+  "True when the feature EXPRESSION, as read in the keyword package,
+holds in this image: a keyword that is in *FEATURES*, or AND, OR and NOT
+of such. Return :UNKNOWN for what is not one of these."
+  (cond
+    ((keywordp expression) (and (member expression *features*) t))
+    ((and (consp expression) (keywordp (car expression))
+          (member (car expression) '(:and :or :not)))
+     (let ((args (mapcar #'feature-holds-p (cdr expression))))
+       (if (member :unknown args)
+           :unknown
+           (ecase (car expression)
+             (:and (every #'identity args))
+             (:or (and (some #'identity args) t))
+             (:not (if (= (length args) 1) (not (first args)) :unknown))))))
+    (t :unknown)))
+
+(defun skipped-form-end (text start)
+  "TEXT has #+ or #- at START. Return the end of the form that the reader
+skips because of the test, or NIL when it reads the form, or when what the
+test says cannot be told."
+  (let* ((test-start (+ start 2))
+         (test-end (form-end text test-start))
+         (expression
+           (handler-case
+               (let ((*package* (find-package :keyword))
+                     (*read-eval* nil))
+                 (read-from-string text t nil :start test-start
+                                              :end test-end))
+             (error () :unknown)))
+         (holds (feature-holds-p expression)))
+    (unless (eq holds :unknown)
+      (when (if (char= (char text (1+ start)) #\+) (not holds) holds)
+        (form-end text test-end)))))
+
 (defun scan (text)
   "Read TEXT into tokens, a list of (START END KIND) in order, where KIND
 is :COMMENT, :STRING, :CHARACTER, :NUMBER, :QUOTE, :READER, :KEYWORD,
 :UNINTERNED, :LAMBDA-KEYWORD, :SPECIAL, :DEFINER, :DEFINED,
 :PACKAGE-KEYWORD, :FEATURE-TEST or :NAMESPACE. Plain symbols and
 parentheses have none. A string or a comment that is not closed runs to
-the end of TEXT."
+the end of TEXT. The form that #+ or #- makes the reader skip is a
+comment, as the reader sees it in this image."
   (let ((i 0) (n (length text)) (tokens '())
         (head-p nil) (after-definer nil))
     (flet ((emit (start end kind) (push (list start end kind) tokens)))
@@ -203,6 +292,13 @@ the end of TEXT."
                      (let ((end (atom-end text (min n (+ i 3)))))
                        (emit i (max end (min n (+ i 3))) :character)
                        (setf i (max end (min n (+ i 3))) head-p nil)))
+                    ((and (char= c #\#) (< (1+ i) n)
+                          (member (char text (1+ i)) '(#\+ #\-))
+                          (let ((end (skipped-form-end text i)))
+                            (when end
+                              (emit i end :comment)
+                              (setf i end head-p nil)
+                              t))))
                     ((and (char= c #\#) (< (1+ i) n)
                           (member (char text (1+ i)) '(#\' #\+ #\-)))
                      (emit i (+ i 2)
