@@ -196,6 +196,6 @@ Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
 ↳ [LICENSE](LICENSE)
 
 <p align="center">
-  <img src="data/graphics/lisp-icon.png"
+  <img src="data/graphics/yogi.png"
        height="150" vspace="15" align="absmiddle" />
 </p>

@@ -118,7 +118,7 @@ Favorites."
   "Return the name of the file of the logo of yogi, a PNG, or NIL when
 it is not to be found next to the system."
   (let ((file (asdf:system-relative-pathname
-               :yogi "data/graphics/lisp-icon.png")))
+               :yogi "data/graphics/yogi.png")))
     (and (probe-file file)
          (namestring file))))
 
