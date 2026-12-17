@@ -53,8 +53,6 @@
                 #:neighbor-buffer
                 #:notify-buffers
                 #:messages-lines
-                #:not-text-file
-                #:read-text-file
                 #:register-buffer
                 #:run-buffer-job
                 #:search-buffer-hits
@@ -66,13 +64,13 @@
                 #:the-scratch-buffer
                 #:unregister-buffer
                 #:watch-buffers
-                #:watch-messages
-                #:write-text-file)
+                #:watch-messages)
   (:import-from :yogi/core/process
                 #:job-cancelled-p
                 #:job-wait)
   (:import-from :yogi/core/files
-                #:hit-name)
+                #:hit-name
+                #:write-text-file)
   (:documentation "Tests for YOGI/CORE/BUFFER."))
 
 (in-package :yogi/tests/core/buffer)
@@ -155,32 +153,6 @@ is not in the list gives the first, or the last going back."
     (dolist (text '("a" "b" "c"))
       (log-message buffer text))
     (is (equal '("b" "c") (messages-lines buffer)))))
-
-(test text-files-round-trip
-  "Text with non-ASCII letters is written and read back as it was, and
-the file keeps its mode."
-  (with-temp-tree (root '("a.txt"))
-    (let ((path (tree-path root "a.txt"))
-          (text (format nil "caf~C~%two" (code-char 233))))
-      (sb-posix:chmod path #o640)
-      (write-text-file path text)
-      (is (string= text (read-text-file path)))
-      (is (= #o640 (logand #o7777
-                           (sb-posix:stat-mode (sb-posix:stat path))))))))
-
-(test binary-files-are-not-text
-  "A file with a NUL, or bytes that are not UTF-8, is not read."
-  (with-temp-tree (root '("a.bin" "b.bin"))
-    (let ((one (tree-path root "a.bin"))
-          (two (tree-path root "b.bin")))
-      (with-open-file (out one :direction :output :if-exists :supersede
-                               :element-type '(unsigned-byte 8))
-        (write-sequence #(65 0 66) out))
-      (with-open-file (out two :direction :output :if-exists :supersede
-                               :element-type '(unsigned-byte 8))
-        (write-sequence #(255 254 253) out))
-      (signals not-text-file (read-text-file one))
-      (signals not-text-file (read-text-file two)))))
 
 (test labels-say-what-a-buffer-holds
   "A text is labelled by its path, with a * once it was changed."

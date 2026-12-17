@@ -43,7 +43,6 @@
                 #:editor-on-close
                 #:editor-point
                 #:end-change-group
-                #:mark-buffer-saved
                 #:open-editor
                 #:remove-change-hook
                 #:make-search-buffer
@@ -61,9 +60,9 @@
                 #:the-scratch-buffer
                 #:the-welcome-buffer
                 #:the-messages-buffer
+                #:save-buffer-text
                 #:unregister-buffer
-                #:watch-buffers
-                #:write-text-file)
+                #:watch-buffers)
   (:import-from :yogi/core/files
                 #:entry-directory-p
                 #:entry-path)
@@ -566,8 +565,7 @@ it, after a file is written, as the config file is read again.")
   "Write the text of BUFFER to its file, and say so in the pane VIEW."
   (handler-case
       (progn
-        (write-text-file (text-buffer-path buffer) (buffer-string buffer))
-        (mark-buffer-saved buffer)
+        (save-buffer-text buffer (text-buffer-path buffer))
         (notify-buffers)
         (refresh-echo view)
         (setf (label-text (browser-view-status-label view))

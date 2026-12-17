@@ -7,7 +7,12 @@
                 #:run-doas)
   (:import-from :yogi/core/completion
                 #:fuzzy-match)
-  (:export #:hidden-name-p
+  (:export #:not-text-file
+           #:not-text-file-path
+           #:read-text-file
+           #:write-text-file
+           #:call-with-replacement-file
+           #:hidden-name-p
            #:home-directory
            #:normalize-path
            #:parent-directory
@@ -687,3 +692,59 @@ the best first. Those that match as well stay in the order they came."
     (if (> (length all) limit)
         (subseq all 0 limit)
         all)))
+
+
+;;; Text files
+
+(define-condition not-text-file (error)
+  ((path :initarg :path :reader not-text-file-path))
+  (:report (lambda (condition stream)
+             (format stream "~A is not a text file"
+                     (not-text-file-path condition))))
+  (:documentation "Signaled when a file is not UTF-8 text."))
+
+(defun read-text-file (path)
+  "Return the text of the file at PATH, a native name string, as a
+string. Signal NOT-TEXT-FILE when it is not UTF-8, or has a NUL."
+  (handler-case
+      (with-open-file (in path :element-type '(unsigned-byte 8))
+        (let ((bytes (make-array (file-length in)
+                                 :element-type '(unsigned-byte 8))))
+          (read-sequence bytes in)
+          (when (find 0 bytes)
+            (error 'not-text-file :path path))
+          (sb-ext:octets-to-string
+           bytes :external-format '(:utf-8 :replacement nil))))
+    (sb-int:character-decoding-error ()
+      (error 'not-text-file :path path))))
+
+(defun call-with-replacement-file (path function)
+  "Call FUNCTION with a binary output stream of a file beside PATH, which
+takes the place of the file at PATH, with its mode, when FUNCTION
+returns. A failure leaves what was there. Return what FUNCTION returned."
+  (let ((temp (format nil "~A.yogi-~D" path (psx:getpid))))
+    (unwind-protect
+         (let ((value (with-open-file (out temp :direction :output
+                                                :if-exists :supersede
+                                                :element-type
+                                                '(unsigned-byte 8))
+                        (funcall function out))))
+           (let ((mode (ignore-errors (psx:stat-mode (psx:stat path)))))
+             (when mode
+               (psx:chmod temp (logand mode #o7777))))
+           (psx:rename temp path)
+           (setf temp nil)
+           value)
+      (when (and temp (probe-file temp))
+        (delete-file temp)))))
+
+(defun write-text-file (path text)
+  "Write TEXT, a string, to the file at PATH as UTF-8. It goes to a
+file beside it first, which then takes the place of the old one, so a
+failure leaves what was there."
+  (call-with-replacement-file
+   path
+   (lambda (out)
+     (write-sequence (sb-ext:string-to-octets text :external-format :utf-8)
+                     out)))
+  nil)

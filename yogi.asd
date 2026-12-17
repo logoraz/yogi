@@ -33,15 +33,17 @@
                  (:file "completion")
                  (:file "keymap")
                  (:file "process")
-                 (:file "files"   :depends-on ("completion" "process"))
-                 (:file "basket"  :depends-on ("files"))
-                 (:file "custom"  :depends-on ("files"))
-                 (:file "history" :depends-on ("files"))
-                 (:file "dired"   :depends-on ("files" "history"))
-                 (:file "buffer"  :depends-on ("process" "files" "dired"))
+                 (:file "files"      :depends-on ("completion" "process"))
+                 (:file "basket"     :depends-on ("files"))
+                 (:file "custom"     :depends-on ("files"))
+                 (:file "history"    :depends-on ("files"))
+                 (:file "dired"      :depends-on ("files" "history"))
                  (:file "rect")
-                 (:file "lisp"    :depends-on ("rect"))
-                 (:file "regex"   :depends-on ("files" "buffer"))))))
+                 (:file "lisp"       :depends-on ("rect"))
+                 (:file "regex"      :depends-on ("files"))
+                 (:file "text"       :depends-on ("files"))
+                 (:file "buffer"     :depends-on ("process" "files" "dired"
+                                                  "text"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."
@@ -158,7 +160,8 @@
                    (:file "lisp")
                    (:file "process")
                    (:file "rect")
-                   (:file "regex")))
+                   (:file "regex")
+                   (:file "text")))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "palette")

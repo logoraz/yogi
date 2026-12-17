@@ -11,16 +11,22 @@
                 #:job-status
                 #:start-job)
   (:import-from :yogi/core/files
+                #:call-with-replacement-file
                 #:merge-hits
                 #:search-files)
+  (:import-from :yogi/core/text
+                #:load-text-store
+                #:make-rope-store
+                #:store-common-prefix
+                #:store-common-suffix
+                #:store-length
+                #:store-rebase
+                #:store-replace
+                #:store-string
+                #:store-write)
   (:export #:buffer
            #:buffer-name
-           #:string-store
-           #:make-string-store
-           #:store-length
-           #:store-string
-           #:store-replace
-           #:initial-text
+           #:initial-store
            #:buffer-store
            #:buffer-size
            #:buffer-string
@@ -103,10 +109,8 @@
            #:unregister-buffer
            #:find-buffer
            #:find-text-buffer
-           #:not-text-file
-           #:not-text-file-path
-           #:read-text-file
-           #:write-text-file)
+           #:save-buffer-text
+           #:buffer-reload-file)
   (:documentation "What a pane shows, as plain data with no GTK in sight.
 
 A buffer has a name and a kind. A DIRECTORY-BUFFER holds a browser, the
@@ -206,54 +210,16 @@ list of them shows may change. Return the job."
 
 ;;; Text
 
-(defgeneric store-length (store)
-  (:documentation "Return the number of characters STORE holds."))
-
-(defgeneric store-string (store start end)
-  (:documentation "Return the characters of STORE from START up to END,
-as a string."))
-
-(defgeneric store-replace (store start end string)
-  (:documentation "Put STRING in place of the characters of STORE from
-START up to END. This is the one way the text of a store changes, so a
-store of another kind needs only these three."))
-
-(defclass string-store ()
-  ((text :initarg :text :accessor store-text :type simple-string
-         :documentation "All of the text, as one string."))
-  (:default-initargs :text "")
-  (:documentation "A store that holds its text as one string. Each
-change copies it, so it is for texts that are not large, until a store
-that is made for them takes its place."))
-
-(defun make-string-store (&optional (text ""))
-  "Return a string store that holds TEXT."
-  (make-instance 'string-store :text (coerce text 'simple-string)))
-
-(defmethod store-length ((store string-store))
-  (length (store-text store)))
-
-(defmethod store-string ((store string-store) start end)
-  (subseq (store-text store) start end))
-
-(defmethod store-replace ((store string-store) start end string)
-  (let ((text (store-text store)))
-    (setf (store-text store)
-          (concatenate 'simple-string (subseq text 0 start) string
-                       (subseq text end)))))
-
-(defgeneric initial-text (buffer)
-  (:documentation "Return the text BUFFER starts with, which is read the
-first time the text is asked for.")
+(defgeneric initial-store (buffer)
+  (:documentation "Return the store of the text BUFFER starts with, which
+is made the first time the text is asked for.")
   (:method ((buffer buffer))
-    ""))
+    (make-rope-store "")))
 
 (defun buffer-store (buffer)
-  "Return the store of the text of BUFFER, reading the text the first
-time."
+  "Return the store of the text of BUFFER, making it the first time."
   (or (buffer-%store buffer)
-      (setf (buffer-%store buffer)
-            (make-string-store (initial-text buffer)))))
+      (setf (buffer-%store buffer) (initial-store buffer))))
 
 (defun buffer-size (buffer)
   "Return the number of characters in the text of BUFFER."
@@ -503,24 +469,48 @@ not modified, and is again when it is changed from here."
   (setf (buffer-saved-group buffer) (car (buffer-undo-groups buffer))
         (buffer-modified-p buffer) nil))
 
-(defun buffer-reload (buffer text)
-  "Make the text of BUFFER TEXT, as when its file was changed, by
-changing only what differs, so that the markers stay where they are. The
-changes are not kept for undo, and the text is not modified after it."
-  (let* ((old (buffer-string buffer))
-         (head (or (mismatch old text) (length old)))
-         (room (min (- (length old) head) (- (length text) head)))
-         (tail (loop :for i :from 0 :below room
-                     :while (char= (char old (- (length old) i 1))
-                                   (char text (- (length text) i 1)))
-                     :finally (return i))))
-    (buffer-replace buffer head (- (length old) tail)
-                    (subseq text head (- (length text) tail))
-                    :origin :reload :record nil)
+(defun swap-store (buffer new)
+  "Make the text of BUFFER what the store NEW holds, as when its file was
+changed, by changing only what differs, so that the markers stay where
+they are, and nothing is left to undo. The text is not modified after it.
+The hooks are told of the change, which has the origin :RELOAD."
+  (let* ((old (buffer-store buffer))
+         (old-length (store-length old))
+         (new-length (store-length new))
+         (head (store-common-prefix old new))
+         (tail (store-common-suffix
+                old new (min (- old-length head) (- new-length head))))
+         (deleted (store-string old head (- old-length tail)))
+         (inserted (store-string new head (- new-length tail))))
+    (setf (buffer-%store buffer) new)
+    (shift-markers buffer head (length deleted) (length inserted))
     (setf (buffer-undo-groups buffer) '()
           (buffer-saved-group buffer) nil
           (buffer-modified-p buffer) nil)
+    (unless (and (zerop (length deleted)) (zerop (length inserted)))
+      (dolist (hook (buffer-hooks buffer))
+        (funcall hook buffer head deleted inserted :reload)))
     buffer))
+
+(defun buffer-reload (buffer text)
+  "Make the text of BUFFER TEXT, a string, as SWAP-STORE does."
+  (swap-store buffer (make-rope-store text)))
+
+(defun buffer-reload-file (buffer path)
+  "Make the text of BUFFER what the file at PATH holds now, as SWAP-STORE
+does. The file is not read in whole when it is large."
+  (swap-store buffer (load-text-store path)))
+
+(defun save-buffer-text (buffer path)
+  "Write the text of BUFFER to the file at PATH, which takes the place of
+what was there only when it is written. A text that reads from a file
+reads from this one after, since the other may not be what it was. Say
+that the text is saved."
+  (let* ((store (buffer-store buffer))
+         (pieces (call-with-replacement-file
+                  path (lambda (stream) (store-write store stream)))))
+    (store-rebase store pieces path)
+    (mark-buffer-saved buffer)))
 
 
 ;;; Editors
@@ -625,11 +615,11 @@ history of the listing."))
          :documentation "The file the text is read from and saved to."))
   (:documentation "The text of a file, which is edited."))
 
-(defmethod initial-text ((buffer text-buffer))
+(defmethod initial-store ((buffer text-buffer))
   (let ((path (text-buffer-path buffer)))
     (if (and path (probe-file path))
-        (read-text-file path)
-        "")))
+        (load-text-store path)
+        (make-rope-store ""))))
 
 (defmethod buffer-kind ((buffer text-buffer))
   :text)
@@ -664,10 +654,10 @@ a file of Lisp, and Text for any other."
            "Lisp")
           (t "Text"))))
 
-(defmethod initial-text ((buffer scratch-buffer))
+(defmethod initial-store ((buffer scratch-buffer))
   (if (text-buffer-path buffer)
       (call-next-method)
-      *scratch-text*))
+      (make-rope-store *scratch-text*)))
 
 (defmethod buffer-label ((buffer scratch-buffer))
   (if (text-buffer-path buffer)
@@ -932,47 +922,3 @@ lines, the last first, so a line is put in at the start."
                                   (%messages-lines buffer)))))
         (buffer-delete buffer kept (buffer-size buffer))))
     lines))
-
-
-;;; Files
-
-(define-condition not-text-file (error)
-  ((path :initarg :path :reader not-text-file-path))
-  (:report (lambda (condition stream)
-             (format stream "~A is not a text file"
-                     (not-text-file-path condition))))
-  (:documentation "Signaled when a file is not UTF-8 text."))
-
-(defun read-text-file (path)
-  "Return the text of the file at PATH, a native name string, as a
-string. Signal NOT-TEXT-FILE when it is not UTF-8, or has a NUL."
-  (handler-case
-      (with-open-file (in path :element-type '(unsigned-byte 8))
-        (let ((bytes (make-array (file-length in)
-                                 :element-type '(unsigned-byte 8))))
-          (read-sequence bytes in)
-          (when (find 0 bytes)
-            (error 'not-text-file :path path))
-          (sb-ext:octets-to-string
-           bytes :external-format '(:utf-8 :replacement nil))))
-    (sb-int:character-decoding-error ()
-      (error 'not-text-file :path path))))
-
-(defun write-text-file (path text)
-  "Write TEXT, a string, to the file at PATH as UTF-8. It goes to a
-file beside it first, which then takes the place of the old one, so a
-failure leaves what was there."
-  (let ((temp (format nil "~A.yogi-~D" path (psx:getpid))))
-    (unwind-protect
-         (progn
-           (with-open-file (out temp :direction :output
-                                     :if-exists :supersede
-                                     :external-format :utf-8)
-             (write-string text out))
-           (let ((mode (ignore-errors (psx:stat-mode (psx:stat path)))))
-             (when mode
-               (psx:chmod temp (logand mode #o7777))))
-           (psx:rename temp path)
-           (setf temp nil))
-      (when (and temp (probe-file temp))
-        (delete-file temp)))))

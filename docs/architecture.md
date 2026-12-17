@@ -31,7 +31,8 @@ load without GTK.
 
 | File       | Holds                                                    |
 | ---------- | -------------------------------------------------------- |
-| files      | paths, directory listings, file operations, file search  |
+| files      | paths, listings, file operations and search, text files  |
+| text       | the text store: a rope with lazy leaves, lines, files    |
 | dired      | the browser and its history, sizes and times, thumbnails |
 | process    | background jobs; commands run as root with doas          |
 | regex      | a small regex engine and globs; text search and replace  |

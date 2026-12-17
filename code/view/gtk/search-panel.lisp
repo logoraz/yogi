@@ -36,9 +36,8 @@
   (:import-from :yogi/core/dired
                 #:browser-location)
   (:import-from :yogi/core/buffer
-                #:buffer-reload
+                #:buffer-reload-file
                 #:find-text-buffer
-                #:read-text-file
                 #:text-buffer-modified-p)
   (:import-from :yogi/core/regex
                 #:file-hit-count
@@ -662,7 +661,7 @@ the file holds now. Only what differs is changed, so the cursors stay by
 their words."
   (let ((buffer (find-text-buffer path)))
     (when buffer
-      (buffer-reload buffer (read-text-file path)))))
+      (buffer-reload-file buffer path))))
 
 (defun modified-path-p (path)
   "True when the file at PATH is open in a buffer with changes that are

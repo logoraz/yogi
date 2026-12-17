@@ -1,10 +1,9 @@
 (defpackage :yogi/core/regex
   (:use :cl)
-  (:import-from :yogi/core/buffer
+  (:import-from :yogi/core/files
                 #:not-text-file
                 #:read-text-file
-                #:write-text-file)
-  (:import-from :yogi/core/files
+                #:write-text-file
                 #:entry-kind
                 #:entry-link-p
                 #:entry-name

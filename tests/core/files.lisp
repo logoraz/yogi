@@ -11,6 +11,9 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/files
+                #:not-text-file
+                #:read-text-file
+                #:write-text-file
                 #:complete-path
                 #:entry-directory-p
                 #:entry-hidden-p
@@ -489,3 +492,29 @@ were handed over, and the number looked at."
                                 (setf hits (merge-hits hits batch 3))))
       (is (= 3 (length hits)))
       (is (apply #'>= (mapcar #'hit-score hits))))))
+
+(test text-files-round-trip
+  "Text with non-ASCII letters is written and read back as it was, and
+the file keeps its mode."
+  (with-temp-tree (root '("a.txt"))
+    (let ((path (tree-path root "a.txt"))
+          (text (format nil "caf~C~%two" (code-char 233))))
+      (sb-posix:chmod path #o640)
+      (write-text-file path text)
+      (is (string= text (read-text-file path)))
+      (is (= #o640 (logand #o7777
+                           (sb-posix:stat-mode (sb-posix:stat path))))))))
+
+(test binary-files-are-not-text
+  "A file with a NUL, or bytes that are not UTF-8, is not read."
+  (with-temp-tree (root '("a.bin" "b.bin"))
+    (let ((one (tree-path root "a.bin"))
+          (two (tree-path root "b.bin")))
+      (with-open-file (out one :direction :output :if-exists :supersede
+                               :element-type '(unsigned-byte 8))
+        (write-sequence #(65 0 66) out))
+      (with-open-file (out two :direction :output :if-exists :supersede
+                               :element-type '(unsigned-byte 8))
+        (write-sequence #(255 254 253) out))
+      (signals not-text-file (read-text-file one))
+      (signals not-text-file (read-text-file two)))))
