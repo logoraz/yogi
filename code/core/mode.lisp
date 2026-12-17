@@ -85,10 +85,21 @@ the word that does not fit, false to let it run on.")
   :type 'boolean :kind :config
   :documentation "True to number the lines in the margin of a text.")
 
-(define-setting :fill-column 79
+(define-setting :fill-column 80
   :type '(integer 10 1000) :kind :config
   :documentation "The column that a line is filled to, which is shown by
 a line in the margin when :SHOW-FILL-COLUMN is true.")
+
+(define-setting :auto-fill nil
+  :type 'boolean :kind :config
+  :documentation "True to break a line at the fill column as it is typed,
+which is hard wrapping, in comments and docstrings for Lisp.")
+
+(define-setting :fill-style :text
+  :type '(member :text :markdown :lisp) :kind :config
+  :documentation "What a paragraph is, when a line is broken or M-q fills
+it: of plain text, of Markdown, or of Lisp, which fills comments and
+docstrings.")
 
 (define-setting :show-fill-column nil
   :type 'boolean :kind :config
@@ -359,7 +370,26 @@ that it has the one of its mode, or the one for all."
                                :test #'equalp)
                        t)))))
 
+(defvar *markdown-types* '("md" "markdown" "mkd")
+  "The file types, without the dot, of Markdown.")
+
+(define-mode :markdown :label "Markdown" :parent :text :lexer :markdown
+  :match (lambda (buffer)
+           (and (eq (buffer-kind buffer) :text)
+                (let ((path (text-buffer-path buffer)))
+                  (and path
+                       (member (pathname-type path) *markdown-types*
+                               :test #'equalp)
+                       t)))))
+
 (define-mode :lisp-interaction :label "Lisp Interaction" :parent :lisp
   :match (lambda (buffer)
            (and (typep buffer 'scratch-buffer)
                 (null (text-buffer-path buffer)))))
+
+
+;;; What the modes set
+
+(setf (mode-setting :text :auto-fill) t
+      (mode-setting :lisp :fill-style) :lisp
+      (mode-setting :markdown :fill-style) :markdown)

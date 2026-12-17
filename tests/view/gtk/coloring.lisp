@@ -35,10 +35,10 @@ YOGI/VIEW/GTK/COLORING. They need no window."))
 
 ;;; Code:
 
-(defun lisp-text (text)
-  "Return a buffer for a Lisp file that has TEXT, and the GtkSource buffer
-of an editor of it."
-  (let* ((buffer (make-text-buffer "/nonexistent/locutus.lisp")))
+(defun lisp-text (text &optional (file "/nonexistent/locutus.lisp"))
+  "Return a buffer for the file that has TEXT, a Lisp file if none is
+given, and the GtkSource buffer of an editor of it."
+  (let* ((buffer (make-text-buffer file)))
     (buffer-insert buffer 0 text)
     (values buffer (make-source-buffer buffer (open-editor buffer)))))
 
@@ -103,3 +103,21 @@ colored."
         (is (color-lines coloring 0 0))
         (is (has-tag-p sbuf 1 tag))
         (is (not (has-tag-p sbuf 9 tag)))))))
+
+(test markdown-is-colored-with-weights-and-slants
+  "A heading is bold, emphasis is italic, and a line is colored by the
+state a fence before it left."
+  (multiple-value-bind (buffer sbuf)
+      (lisp-text (format nil "# Title~%*it*~%```~%# code~%```")
+                 "/nonexistent/locutus.md")
+    (declare (ignore buffer))
+    (let* ((coloring (coloring-of sbuf))
+           (heading (cdr (assoc :heading (coloring-tags coloring))))
+           (emphasis (cdr (assoc :emphasis (coloring-tags coloring)))))
+      (is (= 700 (gir:property heading "weight")))
+      (is (= 2 (gir:property emphasis "style")))
+      (is (color-lines coloring 0 4))
+      (is (tagged-p coloring sbuf 2 :heading))
+      (is (tagged-p coloring sbuf 9 :emphasis))
+      (is (tagged-p coloring sbuf 21 :code))
+      (is (not (tagged-p coloring sbuf 21 :heading))))))

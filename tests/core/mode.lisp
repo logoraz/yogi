@@ -145,7 +145,7 @@ the one for all, and each can be taken away."
       (is (= 60 (buffer-setting other :fill-column)))
       (reset-mode-setting :lisp :fill-column)
       (is (= 60 (buffer-setting buffer :fill-column)))
-      (is (= 79 (setting :fill-column))))))
+      (is (= 80 (setting :fill-column))))))
 
 (test the-settings-of-one-buffer-are-its-own
   "A value given to one buffer is not seen in another."
@@ -234,3 +234,20 @@ it was added."
   (is (eq :lisp (mode-lexer :lisp-interaction)))
   (is (null (mode-lexer :text)))
   (is (null (mode-lexer :nonesuch))))
+
+(test hard-wrapping-is-on-in-the-modes-of-text
+  "Auto fill is on for text, Lisp and Markdown, each with the style of its
+paragraphs, and the column is 80."
+  (let ((markdown (make-text-buffer "/nonexistent/locutus.md"))
+        (lisp (make-text-buffer "/nonexistent/locutus.lisp"))
+        (plain (make-text-buffer "/nonexistent/locutus.txt")))
+    (is (buffer-in-mode-p markdown :markdown))
+    (is (not (buffer-in-mode-p lisp :markdown)))
+    (is (eq :markdown (mode-lexer (buffer-mode markdown))))
+    (dolist (buffer (list markdown lisp plain))
+      (is (buffer-setting buffer :auto-fill))
+      (is (= 80 (buffer-setting buffer :fill-column))))
+    (is (eq :markdown (buffer-setting markdown :fill-style)))
+    (is (eq :lisp (buffer-setting lisp :fill-style)))
+    (is (eq :text (buffer-setting plain :fill-style)))
+    (is (not (buffer-setting markdown :word-wrap)))))

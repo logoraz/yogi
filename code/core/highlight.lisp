@@ -7,6 +7,9 @@
   (:import-from :yogi/core/lisp-lexer
                 #:lex-lisp-line
                 #:lisp-initial-state)
+  (:import-from :yogi/core/markdown-lexer
+                #:lex-markdown-line
+                #:markdown-initial-state)
   (:import-from :yogi/core/text
                 #:store-length
                 #:store-line-count
@@ -210,3 +213,4 @@ not told yet, and the first value is NIL and the second too."
       (values tokens t))))
 
 (define-lexer :lisp #'lisp-initial-state #'lex-lisp-line)
+(define-lexer :markdown #'markdown-initial-state #'lex-markdown-line)

@@ -4,7 +4,11 @@
                 #:connect)
   (:import-from :yogi/core/buffer
                 #:add-change-hook
+                #:buffer-insert
                 #:buffer-kind
+                #:buffer-replace
+                #:buffer-size
+                #:buffer-string
                 #:buffer-redo
                 #:buffer-undo
                 #:clear-mark
@@ -12,7 +16,11 @@
                 #:editor-mark-kind
                 #:editor-point
                 #:remove-change-hook
-                #:set-mark)
+                #:set-mark
+                #:with-change-group)
+  (:import-from :yogi/core/fill
+                #:fill-break
+                #:fill-paragraph-region)
   (:import-from :yogi/core/kill
                 #:*kill-send-function*
                 #:copy-region-as-kill
@@ -426,9 +434,12 @@ when there is none."
 
 (defun editor-key (view keyval state)
   "Do what the key with the key value KEYVAL does in the text of VIEW, if
-it does anything: what the keymaps of its mode have for it, the nearest
+it does anything: what the :AUTO-FILL keymap has for it when the text
+breaks its lines, what the keymaps of its mode have for it, the nearest
 mode first, else what the :EDITOR keymap has. Return true if it did."
-  (or (some (lambda (keymap) (run-key keymap keyval state view))
+  (or (and (buffer-setting (browser-view-buffer view) :auto-fill)
+           (run-key :auto-fill keyval state view))
+      (some (lambda (keymap) (run-key keymap keyval state view))
             (mode-keymaps (buffer-mode (browser-view-buffer view))))
       (run-key :editor keyval state view)))
 
@@ -452,6 +463,106 @@ now, in WORDS, such as \"Word wrap\". Return true when VIEW has a text."
 (define-command :toggle-line-numbers (view)
   "Show the numbers of the lines of this text, or hide them."
   (or (toggle-buffer-setting view :line-numbers "Line numbers") :pass))
+
+
+;;; Hard wrapping
+
+(defparameter *fill-window* 20000
+  "How many characters on each side of the cursor are looked at to fill,
+in a text with more than twice that, so that a huge text is not copied for
+each space typed.")
+
+(defun fill-text (buffer point)
+  "Return the text of BUFFER to fill at POINT, which is all of it, or a
+part of it of whole lines about POINT when it is large, and the offset
+of that part in the text."
+  (if (<= (buffer-size buffer) (* 2 *fill-window*))
+      (values (buffer-string buffer) 0)
+      (let* ((from (max 0 (- point *fill-window*)))
+             (to (min (buffer-size buffer) (+ point *fill-window*)))
+             (text (buffer-string buffer from to))
+             (skip (if (zerop from) 0
+                       (let ((newline (position #\Newline text)))
+                         (if newline (1+ newline) 0)))))
+        (values (subseq text skip) (+ from skip)))))
+
+(defun word-count-before (text end)
+  "Return how many characters of TEXT before END are not blank."
+  (count-if-not (lambda (c) (member c '(#\Space #\Tab #\Newline)))
+                text :end end))
+
+(defun place-after-words (new count)
+  "Return the offset in NEW after COUNT characters that are not blank."
+  (let ((seen 0))
+    (dotimes (i (length new) (length new))
+      (when (= seen count) (return i))
+      (unless (member (char new i) '(#\Space #\Tab #\Newline))
+        (incf seen)))))
+
+(define-editing :fill-paragraph "M-q" "Fill the paragraph at the cursor:
+set its lines to the fill column, as Emacs does. In Lisp it is a comment or
+a docstring, and in Markdown a paragraph, a list item or a quote."
+    (editor)
+  (let* ((state (editor-state editor))
+         (buffer (editor-buffer state))
+         (point (editor-point state)))
+    (multiple-value-bind (text offset) (fill-text buffer point)
+      (multiple-value-bind (start end new)
+          (fill-paragraph-region (buffer-setting buffer :fill-style) text
+                                 (- point offset)
+                                 (buffer-setting buffer :fill-column))
+        (cond
+          (start
+           (let ((count (if (<= start (- point offset) end)
+                            (word-count-before (subseq text start end)
+                                               (- point offset start))
+                            nil)))
+             (with-change-group (buffer)
+               (buffer-replace buffer (+ offset start) (+ offset end) new))
+             (place-point editor
+                          (if count
+                              (+ offset start (place-after-words new count))
+                              (min point (buffer-size buffer))))))
+          (t (say (browser-view-frame view)
+                  "Nothing to fill here")))))))
+
+(defun break-line-for-space (editor)
+  "Break the line of EDITOR at the cursor when a space typed there would go
+past the fill column, and then type the space, and return true. NIL when
+the line is not to be broken, so that the space is typed as it is."
+  (let* ((state (editor-state editor))
+         (buffer (editor-buffer state))
+         (point (editor-point state)))
+    (when (and (null (selection-offsets editor))
+               (> (buffer-setting buffer :fill-column)
+                  0))
+      (multiple-value-bind (text offset) (fill-text buffer point)
+        (multiple-value-bind (start end prefix)
+            (fill-break (buffer-setting buffer :fill-style) text
+                        (- point offset)
+                        (buffer-setting buffer :fill-column))
+          (when start
+            (with-change-group (buffer)
+              (buffer-replace buffer (+ offset start) (+ offset end)
+                              (concatenate 'string (string #\Newline)
+                                           prefix))
+              (buffer-insert buffer (editor-point state) " "))
+            t))))))
+
+(define-command :auto-fill-space (view)
+  "Type a space, but first break the line if it is past the fill column."
+  (let ((editor (editor-of view)))
+    (if (and editor (eq (buffer-kind (browser-view-buffer view)) :text)
+             (break-line-for-space editor))
+        t
+        :pass)))
+
+(bind-key :auto-fill "SPC" :auto-fill-space)
+
+(define-command :toggle-auto-fill (view)
+  "Break the lines of this text at the fill column as they are typed, or
+stop doing it."
+  (or (toggle-buffer-setting view :auto-fill "Auto fill") :pass))
 
 (defun connect-editor-keys (source window)
   "Make the keys of this file work in WINDOW for the view that SOURCE

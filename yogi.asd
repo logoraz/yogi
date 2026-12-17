@@ -40,12 +40,15 @@
                  (:file "decoration")
                  (:file "lisp"    :depends-on ("rect"))
                  (:file "lisp-lexer" :depends-on ("lisp"))
+                 (:file "fill"    :depends-on ("lisp"))
                  (:file "regex"   :depends-on ("files"))
                  (:file "text"    :depends-on ("files"))
                  (:file "buffer"  :depends-on ("process" "files" "history"
                                                "decoration" "text"))
                  (:file "dired"   :depends-on ("files" "history" "buffer"))
-                 (:file "highlight" :depends-on ("lisp-lexer" "text" "buffer"))
+                 (:file "markdown-lexer")
+                 (:file "highlight" :depends-on ("lisp-lexer" "markdown-lexer"
+                                                 "text" "buffer"))
                  (:file "kill"    :depends-on ("text" "buffer"))
                  (:file "mode"    :depends-on ("custom" "keymap" "buffer"))))))
 
@@ -160,6 +163,7 @@
                    (:file "custom")
                    (:file "decoration")
                    (:file "dired")
+                   (:file "fill")
                    (:file "files")
                    (:file "highlight")
                    (:file "history")
@@ -167,6 +171,7 @@
                    (:file "kill")
                    (:file "lisp")
                    (:file "lisp-lexer")
+                   (:file "markdown-lexer")
                    (:file "mode")
                    (:file "process")
                    (:file "rect")

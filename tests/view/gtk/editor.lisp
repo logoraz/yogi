@@ -71,3 +71,22 @@ and are not bound to a key, so that the palette lists them."
   (is (notany (lambda (name)
                 (search "EDITOR-" (symbol-name name)))
               (palette-commands))))
+
+(test hard-wrapping-has-its-keys-and-its-toggle
+  "M-q fills in the text, the space is the key of the :AUTO-FILL keymap,
+which the palette does not list, and the toggle is for the palette."
+  (is (eq :fill-paragraph (lookup-key :editor (list "M-q"))))
+  (is (eq :auto-fill-space (lookup-key :auto-fill (list "SPC"))))
+  (is (member :toggle-auto-fill (palette-commands)))
+  (is (not (member :auto-fill-space (palette-commands))))
+  (is (eq :view (command-context :toggle-auto-fill))))
+
+(test the-point-follows-the-words-through-a-fill
+  "The place after a number of words that are not blank is found again in
+the filled text, and a large text is looked at in a part about the point."
+  (let ((count (yogi/view/gtk/editor::word-count-before
+                (format nil "aa  b~%cc d") 8)))
+    (is (= 5 count))
+    (is (= 7 (yogi/view/gtk/editor::place-after-words
+              (format nil "aa b~%cc d") count))))
+  (is (= 0 (yogi/view/gtk/editor::place-after-words "abc" 0))))

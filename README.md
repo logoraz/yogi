@@ -86,6 +86,7 @@ sbcl
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |
 | `M-d` `M-BackSpace` | kill word forward, back |
 | `M-y` | after a yank, the entry before |
+| `M-q` | fill the paragraph at the cursor to the fill column |
 | `C-SPC` `C-/` `C-?` | set mark, undo, redo |
 | `C-x C-x` | swap point and mark         |
 | `C-x SPC` | rectangle selection         |
@@ -155,17 +156,25 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 ```
 
 The settings of a text are `:tab-width` `:indent-width`
-`:indent-with-tabs` `:word-wrap` `:line-numbers` `:fill-column` and
-`:show-fill-column`, `:max-colored-line` and `:max-wrapped-line`: a line
-longer than the first is left plain, and a text with a line longer than
-the second is not wrapped. The commands `toggle-word-wrap` and
+`:indent-with-tabs` `:word-wrap` `:line-numbers` `:fill-column` (80),
+`:auto-fill` `:fill-style` `:show-fill-column`, `:max-colored-line` and
+`:max-wrapped-line`: a line longer than the first of these two is left
+plain, and a text with a line longer than the second is not wrapped.
+`:word-wrap` wraps lines at the window and changes only what is shown.
+`:auto-fill` is hard wrapping: a space typed past the fill column breaks the
+line, in Lisp only in comments and docstrings, and `M-q` fills a paragraph
+in the same way. It is on for Text and every mode built on it, and
+`:fill-style` is `:text`, `:markdown` or `:lisp`, which says what a
+paragraph is. The commands `toggle-word-wrap`, `toggle-auto-fill` and
 `toggle-line-numbers` turn one around for the text of the active pane.
-The modes are Text, Lisp, Lisp Interaction and Config, each built on the
-one before; their keymaps are `:lisp` for Lisp and what is built on it.
+The modes are Text, Markdown, Lisp, Lisp Interaction and Config; Lisp and
+Markdown are built on Text, and the rest on Lisp. Their keymaps are `:lisp`
+for Lisp and what is built on it. A Markdown file is colored by headings,
+emphasis, code, fences, links and list marks.
 
 Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
 `:history` `:basket` `:search` `:search-list` `:search-panel`
-`:search-panel-list` `:lisp`. Roles: `:accent`
+`:search-panel-list` `:lisp` `:auto-fill`. Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.
 

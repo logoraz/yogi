@@ -35,7 +35,9 @@ load without GTK.
 | text       | the text store: a rope with lazy leaves, lines, files    |
 | decoration | ranges over a text that move with its changes            |
 | lisp-lexer | Lisp read a line at a time, from the state before it     |
+| markdown-lexer | Markdown read a line at a time                       |
 | highlight  | lexers, and the states of lines kept for a window        |
+| fill       | filling paragraphs and breaking lines at a column        |
 | dired      | the directory buffer, sizes and times, thumbnails        |
 | process    | background jobs; commands run as root with doas          |
 | regex      | a small regex engine and globs; text search and replace  |
@@ -135,15 +137,15 @@ desktop. A yank puts in the newest entry, or first takes onto the ring
 what another program put on the clipboard since, so the two never differ.
 M-y after a yank replaces the text with the entry before it.
 
-A text is in a mode, as in Emacs: Text, Lisp, Lisp Interaction for the
-scratch buffer, and Config for the config file, each built on the one
-before. The last mode defined whose test a buffer passes is its mode,
+A text is in a mode, as in Emacs: Text, Markdown and Lisp built on it, Lisp
+Interaction for the scratch buffer, and Config for the config file, built
+on Lisp. The last mode defined whose test a buffer passes is its mode,
 unless one was chosen. A mode has a keymap, which is tried before the
 keys of every text, hooks that run after each change of its buffers, and
 values for settings. A setting is the buffer's own value, else its mode's
 (or the mode's it is built on), else the one for all. Tab width, indent
-width, tabs or spaces, word wrap, line numbers and the fill column are
-settings of this kind, and the view reads them for each editor.
+width, tabs or spaces, word wrap, line numbers, auto fill and the fill
+column are settings of this kind, and the view reads them for each editor.
 
 A buffer keeps its decorations: ranges of a kind, with data and a gravity
 at each end, that move as the text changes. A buffer counts its changes
@@ -156,6 +158,14 @@ most once. An edit forgets the states after its line. Lines longer than
 `:max-colored-line` are left plain, and a text with a line longer than
 `:max-wrapped-line` is not wrapped. The coloring of the view colors the
 lines on show, with a margin, and again as the pane scrolls.
+
+Hard wrapping is the setting `:auto-fill`, and soft wrapping `:word-wrap`.
+The `fill` file works on a string and says what to replace: a paragraph at
+the cursor for `M-q`, or the blanks to break at when a space is typed past
+the fill column. What a paragraph is, and where a line may be broken,
+depends on `:fill-style`: Lisp breaks only whole line comments and the
+docstrings of definitions, and Markdown never breaks code, headings or
+tables, and keeps the marks of lists and quotes.
 
 ## Search
 

@@ -596,6 +596,10 @@ pane.")
 as well as those of the :EDITOR keymap. The context is the view of the
 pane.")
 
+(define-keymap :auto-fill
+  "Keys that break a line at the fill column before they type, in a text
+that does it. The context is the view of the pane.")
+
 (define-keymap :search
   "Keys in the line a search for files is typed in. The context is the
 view of the pane.")

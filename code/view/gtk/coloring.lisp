@@ -71,7 +71,8 @@ the color.")
 
 (defun define-palette (lexer colors)
   "Give the tokens of the lexer called LEXER, a keyword, COLORS, a list of
-the kind of a token and its color, as a name that GTK knows."
+the kind of a token and its color, as a name that GTK knows, or a list of
+that and :BOLD or :ITALIC."
   (setf (gethash lexer *palettes*) colors))
 
 (defun define-decoration-face (kind color)
@@ -102,12 +103,25 @@ and the last, or NIL. STALE is true when the text was changed since."
 
 ;;; Coloring lines
 
-(defun make-tag (sbuf color)
-  "Add to SBUF a tag that makes text COLOR, and return it."
+(defconstant +bold+ 700
+  "The weight of Pango for bold text.")
+
+(defconstant +italic+ 2
+  "The style of Pango for italic text.")
+
+(defun make-tag (sbuf spec)
+  "Add to SBUF a tag for SPEC, and return it. SPEC is a color, or a list
+of a color and the words :BOLD and :ITALIC, for what the text is as well."
   (let ((gtk (gir:require-namespace "Gtk" "4.0"))
-        (table (gir:invoke (sbuf 'get-tag-table))))
+        (table (gir:invoke (sbuf 'get-tag-table)))
+        (color (if (consp spec) (first spec) spec))
+        (words (and (consp spec) (rest spec))))
     (let ((tag (gir:invoke (gtk "TextTag" 'new) nil)))
       (setf (gir:property tag "foreground") color)
+      (when (member :bold words)
+        (setf (gir:property tag "weight") +bold+))
+      (when (member :italic words)
+        (setf (gir:property tag "style") +italic+))
       (gir:invoke (table 'add) tag)
       tag)))
 
@@ -287,3 +301,8 @@ so that only what is on show is colored, and color when it scrolls."
 
 (pushnew 'enter-coloring *source-buffer-functions*)
 (pushnew 'attach-coloring *editor-functions*)
+
+(define-palette :markdown
+  '((:heading "#e8b068" :bold) (:strong "#f8d078" :bold)
+    (:emphasis "#e0a8e8" :italic) (:code . "#b0c870") (:fence . "#707070")
+    (:markup . "#80a8c8") (:link . "#b8d0f8") (:url . "#707070")))
