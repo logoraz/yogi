@@ -36,7 +36,7 @@ load without GTK.
 | process    | background jobs; commands run as root with doas          |
 | regex      | a small regex engine and globs; text search and replace  |
 | completion | fuzzy matching and scoring                               |
-| buffer     | what a pane shows, and the work it has going             |
+| buffer     | what a pane shows: its text, markers, undo and work      |
 | history    | visited places, kept as a tree                           |
 | keymap     | keys, commands and named keymaps                         |
 | custom     | every setting, state or config                           |
@@ -107,6 +107,17 @@ A pane shows a buffer, and a buffer has a kind:
 
 The Buffers view in the rail lists the open buffers and replaces the
 tabs that were planned for the top of the window.
+
+A buffer holds its text and the markers in it. The text changes only
+through `buffer-replace`, which moves the markers, keeps the change for
+undo and calls the change hooks, so that whatever shows the text is told,
+whoever made the change. An editor is what shows a buffer, with a cursor
+and a mark of its own, both markers of the buffer, so any number of
+editors can show one buffer. Each editor has a GtkSource buffer that
+copies the text: typing in it goes to the buffer first, from its
+`insert-text` and `delete-range` signals, and a change from anywhere else
+is put in it by a change hook. Undo is the buffer's, so the GtkSource
+buffers keep none.
 
 ## Search
 

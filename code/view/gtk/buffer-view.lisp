@@ -30,8 +30,22 @@
                 #:widget-vexpand-p)
   (:import-from :yogi/core/buffer
                 #:*buffers*
+                #:add-change-hook
+                #:begin-change-group
+                #:buffer-delete
+                #:buffer-insert
                 #:buffer-kind
+                #:buffer-modified-p
+                #:buffer-size
+                #:buffer-string
                 #:cancel-buffer-job
+                #:close-editor
+                #:editor-on-close
+                #:editor-point
+                #:end-change-group
+                #:mark-buffer-saved
+                #:open-editor
+                #:remove-change-hook
                 #:make-search-buffer
                 #:buffer-label
                 #:buffer-name
@@ -40,20 +54,15 @@
                 #:neighbor-buffer
                 #:notify-buffers
                 #:make-text-buffer
-                #:messages-lines
-                #:not-text-file
-                #:read-text-file
                 #:register-buffer
                 #:text-buffer-modified-p
                 #:text-buffer-path
                 #:scratch-buffer
                 #:the-scratch-buffer
                 #:the-welcome-buffer
-                #:*scratch-text*
                 #:the-messages-buffer
                 #:unregister-buffer
                 #:watch-buffers
-                #:watch-messages
                 #:write-text-file)
   (:import-from :yogi/core/files
                 #:entry-directory-p
@@ -108,7 +117,10 @@
            #:*saved-functions*
            #:*source-buffer-functions*
            #:emit
-           #:source-buffer
+           #:editor-state
+           #:iter-at
+           #:make-source-buffer
+           #:sbuf-of
            #:show-buffer
            #:show-group
            #:buffer-group
@@ -121,9 +133,12 @@
 text of a file, which is edited in a GtkSourceView with the language of
 the file, or the messages, which is the log of what yogi said.
 
-A buffer may be shown in more than one pane: the text lives in one
-GtkSource buffer for each yogi buffer, and each pane has a view of its
-own on it, since a widget can only be in one place.
+A buffer may be shown in more than one pane. The text is the buffer's,
+and each pane has an editor of its own on it, with a cursor and a mark
+that are markers of the buffer, and a GtkSource buffer that copies the
+text: a change made in one is put in the others, by the buffer. Typing
+goes to the buffer first, from the signals of the GtkSource buffer, so
+the buffer is the only place the text is kept.
 
 C-x C-f opens a file, C-x C-s or C-x s saves it and C-x k closes the
 buffer, which asks first when there is unsaved text. C-x d goes back to
@@ -144,9 +159,6 @@ file at the point."))
       (let ((namespace (gir:require-namespace "GtkSource" "5")))
         (gir:invoke (namespace "init"))
         (setf *source* namespace))))
-
-(defvar *source-buffers* (make-hash-table :test #'eq)
-  "The GtkSource buffer that holds the text of each yogi buffer.")
 
 (defparameter *schemes*
   `(("yogi-dark" . ,(format nil "~
@@ -211,72 +223,128 @@ after it."
                              "yogi-dark")))
         (gir:invoke (manager 'get-scheme) "Adwaita-dark"))))
 
-(defun file-text (path)
-  "Return the text of the file at PATH, or an empty text when there is
-no such file yet, as when one is to be made."
-  (if (probe-file path)
-      (read-text-file path)
-      ""))
+;;; Copying the text
+
+(defvar *editor-states* (make-hash-table :test #'eq :weakness :key)
+  "The editor of the core that goes with each widget that edits a text.")
+
+(defun editor-state (widget)
+  "Return the editor of the core, with the cursor and the mark, that goes
+with WIDGET, a GtkSource view, or NIL."
+  (gethash widget *editor-states*))
+
+(defun sbuf-of (widget)
+  "Return the GtkSource buffer that WIDGET shows."
+  (gir:property widget "buffer"))
+
+(defun iter-at (sbuf offset)
+  "Return the iterator of SBUF at the character OFFSET."
+  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
 
 (defvar *source-buffer-functions* '()
-  "Functions called with a text buffer and its GtkSource buffer when the
-latter is made, to give it a mode, as the Lisp mode colors Lisp.")
+  "Functions called with a text buffer and the GtkSource buffer of an editor
+of it when the latter is made, to give it a mode, as the Lisp mode colors
+Lisp.")
 
-(defun make-source-buffer (buffer)
-  "Return a GtkSource buffer holding the text of the text BUFFER, with the
-language of its file."
+(defvar *mirroring* nil
+  "True while a change of the buffer is being put in a GtkSource buffer,
+which then says nothing of it, as the buffer knows already.")
+
+(defvar *text-iter* nil
+  "The class of GtkTextIter, once it has been looked up.")
+
+(defun iter-offset (pointer)
+  "Return the offset of the GtkTextIter that POINTER points to, as a
+signal gives it."
+  (let ((class (or *text-iter*
+                   (setf *text-iter*
+                         (gir:nget (gir:require-namespace "Gtk" "4.0")
+                                   "TextIter")))))
+    (gir:invoke ((gir::build-struct-ptr class pointer) 'get-offset))))
+
+(defun inserted-text (text length)
+  "Return what a signal of an insert gives for TEXT, of which only LENGTH
+bytes are put in, or all of it when LENGTH is -1."
+  (if (< length 0)
+      text
+      (let ((octets (sb-ext:string-to-octets text :external-format :utf-8)))
+        (if (< length (length octets))
+            (sb-ext:octets-to-string octets :end length
+                                            :external-format :utf-8)
+            text))))
+
+(defun put-change (sbuf start deleted inserted)
+  "Put a change of the text in SBUF: INSERTED in place of the DELETED
+text that began at START."
+  (let ((*mirroring* t))
+    (when (plusp (length deleted))
+      (gir:invoke (sbuf 'delete) (iter-at sbuf start)
+                  (iter-at sbuf (+ start (length deleted)))))
+    (when (plusp (length inserted))
+      (gir:invoke (sbuf 'insert) (iter-at sbuf start) inserted -1))))
+
+(defun make-source-buffer (buffer editor)
+  "Return a GtkSource buffer that copies the text of BUFFER for EDITOR,
+with the language of its file, and keeps it so: a change of the text is
+put in it, and what is typed in it is put in the text first. The text
+keeps what is to be undone, so the GtkSource buffer does not."
   (let* ((source (source))
          (sbuf (gir:invoke (source "Buffer" 'new) nil))
+         (text-p (eq (buffer-kind buffer) :text))
          (manager (gir:invoke (source "LanguageManager" 'get-default)))
-         (language (and (text-buffer-path buffer)
+         (language (and text-p
+                        (text-buffer-path buffer)
                         (gir:invoke (manager 'guess-language)
                                     (text-buffer-path buffer) nil)))
          (scheme (style-scheme)))
-    (setf (gir:property sbuf "text")
-          (if (text-buffer-path buffer)
-              (file-text (text-buffer-path buffer))
-              *scratch-text*))
-    (when (and (null language) (null (text-buffer-path buffer)))
+    (setf (gir:property sbuf "enable-undo") nil)
+    (let ((*mirroring* t))
+      (setf (gir:property sbuf "text") (buffer-string buffer)))
+    (when (and text-p (null language) (null (text-buffer-path buffer)))
       (setf language (gir:invoke (manager 'get-language) "commonlisp")))
     (when language
       (gir:invoke (sbuf 'set-language) language))
     (when scheme
       (gir:invoke (sbuf 'set-style-scheme) scheme))
-    (unless (text-buffer-path buffer)
-      (gir:invoke (sbuf 'place-cursor)
-                  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset)
-                                           (length *scratch-text*)))))
-    (gir:invoke (sbuf 'set-modified) nil)
+    (connect sbuf "insert-text"
+                 (lambda (sbuf location text length)
+                   (declare (ignore sbuf))
+                   (unless *mirroring*
+                     (buffer-insert buffer (iter-offset location)
+                                    (inserted-text text length)
+                                    :origin editor))))
+    (connect sbuf "delete-range"
+                 (lambda (sbuf start end)
+                   (declare (ignore sbuf))
+                   (unless *mirroring*
+                     (buffer-delete buffer (iter-offset start)
+                                    (iter-offset end) :origin editor))))
+    (connect sbuf "begin-user-action"
+                 (lambda (sbuf)
+                   (declare (ignore sbuf))
+                   (unless *mirroring* (begin-change-group buffer))))
+    (connect sbuf "end-user-action"
+                 (lambda (sbuf)
+                   (declare (ignore sbuf))
+                   (unless *mirroring* (end-change-group buffer))))
+    (connect sbuf "notify::cursor-position"
+                 (lambda (&rest arguments)
+                   (declare (ignore arguments))
+                   (unless *mirroring*
+                     (setf (editor-point editor)
+                           (gir:property sbuf "cursor-position")))))
+    (let ((hook (add-change-hook
+                 buffer
+                 (lambda (buffer start deleted inserted origin)
+                   (declare (ignore buffer))
+                   (unless (eq origin editor)
+                     (put-change sbuf start deleted inserted))))))
+      (editor-on-close editor
+                       (lambda () (remove-change-hook buffer hook))))
+    (setf (editor-point editor) (gir:property sbuf "cursor-position"))
     (dolist (function *source-buffer-functions*)
       (funcall function buffer sbuf))
     sbuf))
-
-(defun messages-text (buffer)
-  "Return the lines of the messages BUFFER as one text, the last first."
-  (format nil "~{~A~^~%~}" (reverse (messages-lines buffer))))
-
-(defun make-messages-source (buffer)
-  "Return a GtkSource buffer that shows the messages BUFFER, and is made
-again whenever a line is said."
-  (let ((sbuf (gir:invoke ((source) "Buffer" 'new) nil))
-        (scheme (style-scheme)))
-    (setf (gir:property sbuf "text") (messages-text buffer))
-    (when scheme
-      (gir:invoke (sbuf 'set-style-scheme) scheme))
-    (watch-messages buffer
-                    (lambda (line)
-                      (declare (ignore line))
-                      (setf (gir:property sbuf "text")
-                            (messages-text buffer))))
-    sbuf))
-
-(defun source-buffer (buffer)
-  "Return the GtkSource buffer of BUFFER, which is made the first time."
-  (or (gethash buffer *source-buffers*)
-      (setf (gethash buffer *source-buffers*)
-            (ecase (buffer-kind buffer)
-              (:text (make-source-buffer buffer))
-              (:messages (make-messages-source buffer))))))
 
 (defun page-name (buffer)
   "Return the name of the page of BUFFER in the stack of a pane."
@@ -310,10 +378,12 @@ signals of, with INTEGERS as its arguments."
   "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
 which is in a scrolled window in the stack of the pane. A text is edited,
 and the messages are only read."
-  (let* ((sbuf (source-buffer buffer))
+  (let* ((state (open-editor buffer))
+         (sbuf (make-source-buffer buffer state))
          (editor (gir:invoke ((source) "View" 'new-with-buffer) sbuf))
          (scroller (make-scrolled-window))
          (text-p (eq (buffer-kind buffer) :text)))
+    (setf (gethash editor *editor-states*) state)
     (setf (gir:property editor "monospace") t
           (gir:property editor "editable") text-p
           (gir:property editor "show-line-numbers") text-p
@@ -332,12 +402,17 @@ and the messages are only read."
     (unless (and text-p (null (text-buffer-path buffer)))
       (emit editor "move-cursor" 8 -1 0))
     (when text-p
-      (connect sbuf "modified-changed"
-               (lambda (sbuf)
-                 (setf (text-buffer-modified-p buffer)
-                       (and (gir:invoke (sbuf 'get-modified)) t))
-                 (notify-buffers)
-                 (refresh-echo view))))
+      (let* ((modified (buffer-modified-p buffer))
+             (hook (add-change-hook
+                    buffer
+                    (lambda (buffer &rest changes)
+                      (declare (ignore changes))
+                      (unless (eq modified (buffer-modified-p buffer))
+                        (setf modified (buffer-modified-p buffer))
+                        (notify-buffers)
+                        (refresh-echo view))))))
+        (editor-on-close state
+                         (lambda () (remove-change-hook buffer hook)))))
     (stack-add-named (browser-view-entry-stack view) scroller
                      (page-name buffer))
     editor))
@@ -433,7 +508,11 @@ nothing. The focus stays in the active pane."
   (let ((editor (gethash buffer (browser-view-editors view))))
     (when editor
       (stack-remove (browser-view-entry-stack view) (widget-parent editor))
-      (remhash buffer (browser-view-editors view)))))
+      (remhash buffer (browser-view-editors view))
+      (let ((state (editor-state editor)))
+        (when state
+          (remhash editor *editor-states*)
+          (close-editor state))))))
 
 
 ;;; Files
@@ -449,7 +528,7 @@ leave the pane as it was. Return true when it was opened."
   (handler-case
       (let ((buffer (or (find-text-buffer path)
                         (let ((new (make-text-buffer path)))
-                          (source-buffer new)
+                          (buffer-size new)
                           (register-buffer new)))))
         (show-buffer view buffer)
         (dolist (function *file-opened-functions*)
@@ -487,9 +566,10 @@ it, after a file is written, as the config file is read again.")
   "Write the text of BUFFER to its file, and say so in the pane VIEW."
   (handler-case
       (progn
-        (write-text-file (text-buffer-path buffer)
-                         (gir:property (source-buffer buffer) "text"))
-        (gir:invoke ((source-buffer buffer) 'set-modified) nil)
+        (write-text-file (text-buffer-path buffer) (buffer-string buffer))
+        (mark-buffer-saved buffer)
+        (notify-buffers)
+        (refresh-echo view)
         (setf (label-text (browser-view-status-label view))
               (format nil "Wrote ~A" (text-buffer-path buffer)))
         (dolist (function *saved-functions*)
@@ -506,7 +586,6 @@ its directory, and the text is let go."
       (show-home view))
     (forget-editor view buffer))
   (cancel-buffer-job buffer)
-  (remhash buffer *source-buffers*)
   (unregister-buffer buffer))
 
 (defun listed-buffers ()

@@ -15,6 +15,45 @@
                 #:search-files)
   (:export #:buffer
            #:buffer-name
+           #:string-store
+           #:make-string-store
+           #:store-length
+           #:store-string
+           #:store-replace
+           #:initial-text
+           #:buffer-store
+           #:buffer-size
+           #:buffer-string
+           #:buffer-modified-p
+           #:marker
+           #:make-marker
+           #:marker-buffer
+           #:marker-gravity
+           #:marker-position
+           #:set-marker
+           #:delete-marker
+           #:add-change-hook
+           #:remove-change-hook
+           #:begin-change-group
+           #:end-change-group
+           #:with-change-group
+           #:buffer-replace
+           #:buffer-insert
+           #:buffer-delete
+           #:buffer-edits
+           #:buffer-undo
+           #:mark-buffer-saved
+           #:buffer-reload
+           #:editor
+           #:open-editor
+           #:close-editor
+           #:editor-buffer
+           #:editor-point
+           #:editor-mark
+           #:editor-mark-kind
+           #:editor-on-close
+           #:set-mark
+           #:clear-mark
            #:buffer-kind
            #:buffer-label
            #:directory-buffer
@@ -78,6 +117,16 @@ used as the minibuffer is in Emacs. A SEARCH-BUFFER holds what a search
 for files found. A buffer can be shown in any number
 of panes; the open ones are in *BUFFERS*, in the order they were opened.
 
+A buffer holds its text, behind STORE-LENGTH, STORE-STRING and
+STORE-REPLACE, and the markers in it. A marker is a place in the text
+that moves with it, to the left or the right of what is put in at it. The
+text changes only through BUFFER-REPLACE, which moves the markers, keeps
+the change for undo, and calls the change hooks, so that whatever shows
+the text is told, whoever made the change. An EDITOR is what shows a
+buffer: it has a cursor and a mark of its own, as markers, so any number
+of them can show one buffer. The changes of a group, such as the edits of
+one command, are taken back by BUFFER-UNDO as one.
+
 A buffer may have work going on in the background, a JOB (see
 YOGI/CORE/PROCESS), such as a search. Starting another cancels the one that
 was running. What the work finds is put in the buffer on the main thread,
@@ -95,8 +144,29 @@ so that saving cannot spoil it."))
          :documentation "The name the buffer goes by, which is unique.")
    (job :initform nil :accessor buffer-job
         :documentation "The work going on in the background for the
-buffer, or the last that did, or NIL."))
-  (:documentation "What a pane shows."))
+buffer, or the last that did, or NIL.")
+   (store :initform nil :accessor buffer-%store
+          :documentation "What holds the text, made when the text is
+first asked for.")
+   (markers :initform '() :accessor buffer-markers
+            :documentation "The markers in the text.")
+   (hooks :initform '() :accessor buffer-hooks
+          :documentation "The functions called after each change.")
+   (undo-groups :initform '() :accessor buffer-undo-groups
+                :documentation "The groups of changes that can be taken
+back, the last first.")
+   (saved-group :initform nil :accessor buffer-saved-group
+                :documentation "The group of changes that was the last
+when the text was read or saved.")
+   (open-group :initform '() :accessor buffer-open-group
+               :documentation "The changes of the group being made.")
+   (group-depth :initform 0 :accessor buffer-group-depth
+                :documentation "How many groups are begun and not ended.")
+   (modified-p :initform nil :accessor buffer-modified-p
+               :documentation "True when the text has changed since it
+was read or saved."))
+  (:documentation "What a pane shows. It holds a text, with the markers in
+it, whatever the kind of the buffer, though only some kinds have one."))
 
 (defun buffer-status (buffer)
   "Return what the work of BUFFER is up to: :IDLE when it has had none,
@@ -134,6 +204,399 @@ list of them shows may change. Return the job."
                                  (funcall on-error condition))
                                (notify-buffers)))))
 
+;;; Text
+
+(defgeneric store-length (store)
+  (:documentation "Return the number of characters STORE holds."))
+
+(defgeneric store-string (store start end)
+  (:documentation "Return the characters of STORE from START up to END,
+as a string."))
+
+(defgeneric store-replace (store start end string)
+  (:documentation "Put STRING in place of the characters of STORE from
+START up to END. This is the one way the text of a store changes, so a
+store of another kind needs only these three."))
+
+(defclass string-store ()
+  ((text :initarg :text :accessor store-text :type simple-string
+         :documentation "All of the text, as one string."))
+  (:default-initargs :text "")
+  (:documentation "A store that holds its text as one string. Each
+change copies it, so it is for texts that are not large, until a store
+that is made for them takes its place."))
+
+(defun make-string-store (&optional (text ""))
+  "Return a string store that holds TEXT."
+  (make-instance 'string-store :text (coerce text 'simple-string)))
+
+(defmethod store-length ((store string-store))
+  (length (store-text store)))
+
+(defmethod store-string ((store string-store) start end)
+  (subseq (store-text store) start end))
+
+(defmethod store-replace ((store string-store) start end string)
+  (let ((text (store-text store)))
+    (setf (store-text store)
+          (concatenate 'simple-string (subseq text 0 start) string
+                       (subseq text end)))))
+
+(defgeneric initial-text (buffer)
+  (:documentation "Return the text BUFFER starts with, which is read the
+first time the text is asked for.")
+  (:method ((buffer buffer))
+    ""))
+
+(defun buffer-store (buffer)
+  "Return the store of the text of BUFFER, reading the text the first
+time."
+  (or (buffer-%store buffer)
+      (setf (buffer-%store buffer)
+            (make-string-store (initial-text buffer)))))
+
+(defun buffer-size (buffer)
+  "Return the number of characters in the text of BUFFER."
+  (store-length (buffer-store buffer)))
+
+(defun buffer-string (buffer &optional (start 0) end)
+  "Return the text of BUFFER from START up to END, which is the end of
+the text when not given."
+  (store-string (buffer-store buffer) start (or end (buffer-size buffer))))
+
+(defun text-buffer-modified-p (buffer)
+  "True when the text of BUFFER has changed since it was read or saved."
+  (buffer-modified-p buffer))
+
+(defun (setf text-buffer-modified-p) (value buffer)
+  "Say that the text of BUFFER has, or has not, changed since it was
+read or saved."
+  (setf (buffer-modified-p buffer) value))
+
+
+;;; Markers
+
+(defclass marker ()
+  ((buffer :initarg :buffer :reader marker-buffer
+           :documentation "The buffer the marker is a place in.")
+   (position :initarg :position :accessor %marker-position)
+   (gravity :initarg :gravity :reader marker-gravity
+            :documentation "Which way the marker goes when text is put
+in at it: :LEFT stays before the text, :RIGHT goes after it."))
+  (:documentation "A place in the text of a buffer that moves as the text
+is changed, so that it stays by the same words."))
+
+(defun marker-position (marker)
+  "Return the offset of MARKER in its buffer."
+  (%marker-position marker))
+
+(defun make-marker (buffer position &key (gravity :left))
+  "Return a marker at POSITION in BUFFER, which keeps track of it. When
+text is put in at the marker, it stays before that text for GRAVITY
+:LEFT and goes after it for :RIGHT."
+  (let ((marker (make-instance 'marker
+                               :buffer buffer
+                               :position (clamp position 0
+                                                (buffer-size buffer))
+                               :gravity gravity)))
+    (push marker (buffer-markers buffer))
+    marker))
+
+(defun clamp (number low high)
+  "Return NUMBER, or LOW or HIGH when it is beyond them."
+  (max low (min high number)))
+
+(defun set-marker (marker position)
+  "Move MARKER to POSITION, or to an end of the text when that is
+beyond it. Return the position it is at."
+  (setf (%marker-position marker)
+        (clamp position 0 (buffer-size (marker-buffer marker)))))
+
+(defun delete-marker (marker)
+  "Let go of MARKER: it no longer moves with the text."
+  (let ((buffer (marker-buffer marker)))
+    (setf (buffer-markers buffer) (delete marker (buffer-markers buffer))))
+  nil)
+
+(defun shift-markers (buffer start deleted inserted)
+  "Move the markers of BUFFER for a change that put INSERTED characters
+in place of the DELETED that began at START. It is done as the text is,
+first the deleting and then the inserting, so that a marker in what was
+deleted comes together at START, and one there goes after what is put in
+when it has gravity :RIGHT."
+  (dolist (marker (buffer-markers buffer))
+    (let ((at (%marker-position marker)))
+      (when (> at start)
+        (setf at (if (> at (+ start deleted))
+                     (- at deleted)
+                     start)))
+      (when (and (plusp inserted)
+                 (or (> at start)
+                     (and (= at start) (eq (marker-gravity marker)
+                                           :right))))
+        (incf at inserted))
+      (setf (%marker-position marker) at))))
+
+
+;;; Changes
+
+(defstruct (change (:constructor make-change (start deleted inserted)))
+  "One change of a text: the INSERTED text that is in place of the
+DELETED that was at START."
+  (start 0 :type fixnum)
+  (deleted "" :type string)
+  (inserted "" :type string))
+
+(defparameter *merged-length* 20
+  "How long a run of typing or deleting may grow while it is one change
+for undo.")
+
+(defun add-change-hook (buffer function)
+  "Have FUNCTION called after each change of the text of BUFFER, with the
+buffer, the start of the change, the text that was deleted, the text that
+was put in, and the origin that was given for the change: the editor it
+was made in, when a window did it, or :UNDO, :RELOAD or :PROGRAM. A
+window that shows the text puts a change in its own view unless the
+origin is its editor. Return FUNCTION."
+  (setf (buffer-hooks buffer) (append (buffer-hooks buffer)
+                                      (list function)))
+  function)
+
+(defun remove-change-hook (buffer function)
+  "Stop calling FUNCTION after the changes of BUFFER."
+  (setf (buffer-hooks buffer) (remove function (buffer-hooks buffer)))
+  nil)
+
+(defun merged-change (old new)
+  "Return the change that OLD and NEW make together when they are one run
+of typing, or of deleting, or NIL when they are not."
+  (let ((old-in (change-inserted old)) (new-in (change-inserted new))
+        (old-out (change-deleted old)) (new-out (change-deleted new)))
+    (cond
+      ((and (zerop (length old-out)) (zerop (length new-out))
+            (plusp (length old-in)) (plusp (length new-in))
+            (= (change-start new)
+               (+ (change-start old) (length old-in)))
+            (not (find #\Newline old-in))
+            (< (+ (length old-in) (length new-in)) *merged-length*))
+       (make-change (change-start old) ""
+                    (concatenate 'string old-in new-in)))
+      ((and (zerop (length old-in)) (zerop (length new-in))
+            (plusp (length old-out)) (plusp (length new-out))
+            (< (+ (length old-out) (length new-out)) *merged-length*))
+       (cond ((= (change-start new) (change-start old))
+              (make-change (change-start old)
+                           (concatenate 'string old-out new-out) ""))
+             ((= (+ (change-start new) (length new-out))
+                 (change-start old))
+              (make-change (change-start new)
+                           (concatenate 'string new-out old-out) ""))))
+      (t nil))))
+
+(defun update-modified (buffer)
+  "Say that BUFFER is modified unless its undo is back where it was when
+the text was last read or saved."
+  (setf (buffer-modified-p buffer)
+        (not (eq (car (buffer-undo-groups buffer))
+                 (buffer-saved-group buffer)))))
+
+(defun record-change (buffer change)
+  "Keep CHANGE of BUFFER for undo: in the group that is open, or as a
+group of its own, which joins the one before it when they are one run of
+typing or of deleting."
+  (cond
+    ((plusp (buffer-group-depth buffer))
+     (push change (buffer-open-group buffer)))
+    (t
+     (let* ((top (car (buffer-undo-groups buffer)))
+            (merged (and top (null (rest top))
+                         (merged-change (first top) change))))
+       (if merged
+           (setf (car (buffer-undo-groups buffer)) (list merged))
+           (push (list change) (buffer-undo-groups buffer))))
+     (update-modified buffer))))
+
+(defun begin-change-group (buffer)
+  "Start a group of changes of BUFFER that undo takes back as one."
+  (incf (buffer-group-depth buffer))
+  buffer)
+
+(defun end-change-group (buffer)
+  "End the group that BEGIN-CHANGE-GROUP started."
+  (when (and (plusp (buffer-group-depth buffer))
+             (zerop (decf (buffer-group-depth buffer))))
+    (when (buffer-open-group buffer)
+      (push (buffer-open-group buffer) (buffer-undo-groups buffer))
+      (setf (buffer-open-group buffer) '())
+      (update-modified buffer)))
+  buffer)
+
+(defmacro with-change-group ((buffer) &body body)
+  "Do BODY, with the changes it makes to the text of BUFFER one group,
+which undo takes back as one."
+  (let ((object (gensym "BUFFER")))
+    `(let ((,object ,buffer))
+       (begin-change-group ,object)
+       (unwind-protect (progn ,@body)
+         (end-change-group ,object)))))
+
+(defun buffer-replace (buffer start end string
+                       &key (origin :program) (record t))
+  "Put STRING in place of the text of BUFFER from START up to END. This
+moves the markers, keeps the change for undo unless RECORD is false,
+and calls the change hooks with ORIGIN. Return the end of what was put in."
+  (let* ((store (buffer-store buffer))
+         (size (store-length store)))
+    (unless (<= 0 start end size)
+      (error "The range ~D to ~D is not in the text of ~A, which has ~D."
+             start end (buffer-name buffer) size))
+    (let ((deleted (store-string store start end))
+          (inserted (coerce string 'simple-string)))
+      (unless (and (= start end) (zerop (length inserted)))
+        (store-replace store start end inserted)
+        (shift-markers buffer start (- end start) (length inserted))
+        (when record
+          (record-change buffer (make-change start deleted inserted)))
+        (dolist (hook (buffer-hooks buffer))
+          (funcall hook buffer start deleted inserted origin)))
+      (+ start (length inserted)))))
+
+(defun buffer-insert (buffer position string &key (origin :program))
+  "Put STRING in the text of BUFFER at POSITION. Return the end of it."
+  (buffer-replace buffer position position string :origin origin))
+
+(defun buffer-delete (buffer start end &key (origin :program))
+  "Take the text of BUFFER from START up to END away."
+  (buffer-replace buffer start end "" :origin origin)
+  start)
+
+(defun buffer-edits (buffer edits &key (origin :program))
+  "Do EDITS, each (OFFSET DELETE INSERT), in the text of BUFFER as one
+change: the last first so that none moves the next, and the ones at one
+offset in the order they are in."
+  (with-change-group (buffer)
+    (dolist (edit (stable-sort (reverse edits) #'> :key #'first))
+      (destructuring-bind (offset delete insert) edit
+        (buffer-replace buffer offset (+ offset delete) insert
+                        :origin origin))))
+  nil)
+
+(defun buffer-undo (buffer)
+  "Take back the last group of changes of BUFFER. Return the place the
+text is changed at, or NIL when there is nothing to take back."
+  (let ((group (pop (buffer-undo-groups buffer)))
+        (place nil))
+    (dolist (change group)
+      (let ((start (change-start change)))
+        (buffer-replace buffer start
+                        (+ start (length (change-inserted change)))
+                        (change-deleted change)
+                        :origin :undo :record nil)
+        (setf place (+ start (length (change-deleted change))))))
+    (when group
+      (update-modified buffer))
+    place))
+
+(defun mark-buffer-saved (buffer)
+  "Say that the text of BUFFER was written to its file, so that it is
+not modified, and is again when it is changed from here."
+  (setf (buffer-saved-group buffer) (car (buffer-undo-groups buffer))
+        (buffer-modified-p buffer) nil))
+
+(defun buffer-reload (buffer text)
+  "Make the text of BUFFER TEXT, as when its file was changed, by
+changing only what differs, so that the markers stay where they are. The
+changes are not kept for undo, and the text is not modified after it."
+  (let* ((old (buffer-string buffer))
+         (head (or (mismatch old text) (length old)))
+         (room (min (- (length old) head) (- (length text) head)))
+         (tail (loop :for i :from 0 :below room
+                     :while (char= (char old (- (length old) i 1))
+                                   (char text (- (length text) i 1)))
+                     :finally (return i))))
+    (buffer-replace buffer head (- (length old) tail)
+                    (subseq text head (- (length text) tail))
+                    :origin :reload :record nil)
+    (setf (buffer-undo-groups buffer) '()
+          (buffer-saved-group buffer) nil
+          (buffer-modified-p buffer) nil)
+    buffer))
+
+
+;;; Editors
+
+(defclass editor ()
+  ((buffer :initarg :buffer :reader editor-buffer
+           :documentation "The buffer the editor shows.")
+   (point :reader editor-point-marker
+          :documentation "The marker of the cursor, which goes after
+what is put in at it.")
+   (mark :initform nil :accessor editor-mark-marker
+         :documentation "The marker of the mark, or NIL when none is
+set.")
+   (mark-kind :initform nil :reader editor-mark-kind
+              :documentation "NIL when no mark is set, :REGION when
+moving extends the region, and :RECTANGLE when the region is a
+rectangle.")
+   (cleanups :initform '() :accessor editor-cleanups))
+  (:documentation "What shows a buffer, with a cursor and a mark of its
+own, so that a buffer can be shown in any number of places. They are
+markers of the buffer, which moves them as it changes, whoever changes
+it."))
+
+(defun open-editor (buffer)
+  "Return an editor of BUFFER, with its cursor at the start."
+  (let ((editor (make-instance 'editor :buffer buffer)))
+    (setf (slot-value editor 'point)
+          (make-marker buffer 0 :gravity :right))
+    editor))
+
+(defun editor-on-close (editor function)
+  "Have FUNCTION called, with no arguments, when EDITOR is closed."
+  (push function (editor-cleanups editor)))
+
+(defun close-editor (editor)
+  "Let go of EDITOR: its markers stop moving, and what it was to do when
+closed is done."
+  (dolist (function (editor-cleanups editor))
+    (funcall function))
+  (setf (editor-cleanups editor) '())
+  (clear-mark editor)
+  (delete-marker (editor-point-marker editor))
+  nil)
+
+(defun editor-point (editor)
+  "Return the offset of the cursor of EDITOR."
+  (marker-position (editor-point-marker editor)))
+
+(defun (setf editor-point) (position editor)
+  "Move the cursor of EDITOR to POSITION."
+  (set-marker (editor-point-marker editor) position))
+
+(defun editor-mark (editor)
+  "Return the offset of the mark of EDITOR, or NIL when none is set."
+  (and (editor-mark-marker editor)
+       (marker-position (editor-mark-marker editor))))
+
+(defun set-mark (editor &key (position (editor-point editor))
+                          (kind :region))
+  "Set the mark of EDITOR at POSITION, which is its cursor unless given.
+KIND is :REGION or :RECTANGLE."
+  (if (editor-mark-marker editor)
+      (set-marker (editor-mark-marker editor) position)
+      (setf (editor-mark-marker editor)
+            (make-marker (editor-buffer editor) position :gravity :left)))
+  (setf (slot-value editor 'mark-kind) kind)
+  position)
+
+(defun clear-mark (editor)
+  "Give up the mark of EDITOR."
+  (when (editor-mark-marker editor)
+    (delete-marker (editor-mark-marker editor))
+    (setf (editor-mark-marker editor) nil))
+  (setf (slot-value editor 'mark-kind) nil))
+
+
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
 :MESSAGES, :SEARCH, :WELCOME or :SPECIAL."))
@@ -159,11 +622,14 @@ history of the listing."))
 
 (defclass text-buffer (buffer)
   ((path :initarg :path :accessor text-buffer-path
-         :documentation "The file the text is read from and saved to.")
-   (modified-p :initform nil :accessor text-buffer-modified-p
-               :documentation "True when the text has changed since it
-was read or saved."))
+         :documentation "The file the text is read from and saved to."))
   (:documentation "The text of a file, which is edited."))
+
+(defmethod initial-text ((buffer text-buffer))
+  (let ((path (text-buffer-path buffer)))
+    (if (and path (probe-file path))
+        (read-text-file path)
+        "")))
 
 (defmethod buffer-kind ((buffer text-buffer))
   :text)
@@ -197,6 +663,11 @@ a file of Lisp, and Text for any other."
                              :test #'equalp))
            "Lisp")
           (t "Text"))))
+
+(defmethod initial-text ((buffer scratch-buffer))
+  (if (text-buffer-path buffer)
+      (call-next-method)
+      *scratch-text*))
 
 (defmethod buffer-label ((buffer scratch-buffer))
   (if (text-buffer-path buffer)
@@ -439,22 +910,27 @@ the messages BUFFER."
 
 (defun log-message (buffer text)
   "Say TEXT in the messages BUFFER, a line for each line of TEXT, and
-tell those who watch it. Return the lines."
+tell those who watch it. Return the lines. The text of the buffer is the
+lines, the last first, so a line is put in at the start."
   (let ((lines (loop :with start := 0
                      :for end := (position #\Newline text :start start)
                      :collect (subseq text start end)
                      :while end
                      :do (setf start (1+ end)))))
     (dolist (line lines)
+      (buffer-insert buffer 0
+                     (if (%messages-lines buffer)
+                         (format nil "~A~%" line)
+                         line))
       (push line (%messages-lines buffer))
       (dolist (watcher (reverse (messages-watchers buffer)))
         (funcall watcher line)))
-    (let ((extra (- (length (%messages-lines buffer))
-                    (messages-limit buffer))))
-      (when (plusp extra)
-        (setf (%messages-lines buffer)
-              (subseq (%messages-lines buffer) 0
-                      (messages-limit buffer)))))
+    (when (> (length (%messages-lines buffer)) (messages-limit buffer))
+      (setf (%messages-lines buffer)
+            (subseq (%messages-lines buffer) 0 (messages-limit buffer)))
+      (let ((kept (length (format nil "~{~A~^~%~}"
+                                  (%messages-lines buffer)))))
+        (buffer-delete buffer kept (buffer-size buffer))))
     lines))
 
 

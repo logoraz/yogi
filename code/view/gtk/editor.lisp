@@ -1,13 +1,21 @@
 (defpackage :yogi/view/gtk/editor
   (:use :cl)
   (:import-from :yogi/core/buffer
-                #:buffer-kind)
+                #:buffer-kind
+                #:buffer-undo
+                #:clear-mark
+                #:editor-buffer
+                #:editor-mark-kind
+                #:set-mark)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
                 #:run-key)
   (:import-from :yogi/view/gtk/buffer-view
-                #:emit)
+                #:editor-state
+                #:emit
+                #:iter-at
+                #:sbuf-of)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-buffer
                 #:browser-view-editors
@@ -15,26 +23,22 @@
                 #:browser-view-prompt
                 #:resolve-view)
   (:import-from :yogi/view/gtk/frame
-                #:frame-prefix)
+                #:frame-prefix
+                #:say)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys
                 #:typing-p)
   (:export #:connect-editor-keys
            #:editor-of
-           #:editor-buffer
-           #:*marks*
            #:*mark-listeners*
            #:*rectangle-kill*
            #:*rectangle-copy*
            #:*delete-char-hook*
            #:*kill-line-hook*
            #:give-up-mark
-           #:iter-at
-           #:buffer-string
-           #:cursor-offset
-           #:place-cursor
-           #:selection-offsets
-           #:do-edits)
+           #:place-point
+           #:select-offsets
+           #:selection-offsets)
   (:documentation "Emacs keys for moving about and editing in the text of
 a pane, which is the text of a file, the scratch buffer or the messages.
 They are the keys of the :EDITOR keymap, and each does what GtkTextView
@@ -47,7 +51,10 @@ and M-> to the ends of the buffer. C-d, M-d and M-BackSpace delete a
 character and a word, C-k kills to the end of the line, C-w kills the
 region and M-w copies it, C-y yanks, and C-/ undoes. C-SPC sets the
 mark: moves extend the region until C-g, or a kill, gives it up. The
-kills use the clipboard of the desktop as the kill ring."))
+kills use the clipboard of the desktop as the kill ring.
+
+The cursor and the mark are markers of the buffer, which moves them as
+the text changes, so they stay by their words. Undo is the buffer's."))
 
 (in-package :yogi/view/gtk/editor)
 
@@ -74,11 +81,6 @@ kills use the clipboard of the desktop as the kill ring."))
 (defconstant +delete-word-ends+ 1
   "GtkDeleteType: to the end of a word.")
 
-(defvar *marks* (make-hash-table :test #'eq :weakness :key)
-  "The editors that have a mark set. The value is T when moving extends
-the region, and the offset of the mark when the region is a rectangle,
-which is not a selection.")
-
 (defvar *mark-listeners* '()
   "Functions of an editor, called when its mark is given up.")
 
@@ -98,28 +100,28 @@ the killing.")
 
 (defun rectangle-mark-p (editor)
   "True when the region of EDITOR is a rectangle."
-  (integerp (gethash editor *marks*)))
+  (eq (editor-mark-kind (editor-state editor)) :rectangle))
 
 (defun mark-set-p (editor)
-  "True when the mark of EDITOR is set, so that moving extends the
-region."
-  (gethash editor *marks*))
+  "True when the mark of EDITOR is set."
+  (editor-mark-kind (editor-state editor)))
 
 (defun move (editor step count)
   "Move the cursor of EDITOR by STEP, a GtkMovementStep, COUNT times,
 which is backwards when it is negative. Extend the region when the mark
 is set."
   (emit editor "move-cursor" step count
-        (if (eq (gethash editor *marks*) t) 1 0)))
+        (if (eq (editor-mark-kind (editor-state editor)) :region) 1 0)))
 
 (defun give-up-mark (editor)
   "Take the mark of EDITOR away, and the region with it."
-  (let ((mark (gethash editor *marks*)))
-    (when mark
-      (remhash editor *marks*)
+  (let* ((state (editor-state editor))
+         (kind (editor-mark-kind state)))
+    (when kind
+      (clear-mark state)
       (dolist (listener *mark-listeners*)
         (funcall listener editor))
-      (when (eq mark t)
+      (when (eq kind :region)
         (emit editor "select-all" 0)))))
 
 (defun editor-of (view)
@@ -190,7 +192,7 @@ left of it; what is killed is put on the clipboard." (editor)
   (give-up-mark editor)
   (unless (and *kill-line-hook* (funcall *kill-line-hook* view))
     (emit editor "move-cursor" +paragraph-ends+ 1 1)
-    (unless (gir:property (editor-buffer editor) "has-selection")
+    (unless (gir:property (sbuf-of editor) "has-selection")
       (emit editor "move-cursor" +logical-positions+ 1 1))
     (emit editor "cut-clipboard")))
 
@@ -214,13 +216,16 @@ cursor." (editor)
   (emit editor "paste-clipboard"))
 
 (define-editing :editor-undo "C-/" "Undo the last change." (editor)
-  (gir:invoke ((editor-buffer editor) 'undo)))
+  (let ((place (buffer-undo (editor-buffer (editor-state editor)))))
+    (if place
+        (place-point editor place)
+        (say (browser-view-frame view) "No further undo information"))))
 
 (define-editing :editor-set-mark "C-SPC"
   "Set the mark at the cursor: moving extends the region until the mark
 is given up, with C-g." (editor)
   (give-up-mark editor)
-  (setf (gethash editor *marks*) t))
+  (set-mark (editor-state editor)))
 
 (define-command :editor-quit (view)
   "Give up the mark, if there is one."
@@ -231,48 +236,27 @@ is given up, with C-g." (editor)
 
 (bind-key :editor "C-g" :editor-quit)
 
-(defun editor-buffer (editor)
-  "Return the GtkTextBuffer that EDITOR shows."
-  (gir:property editor "buffer"))
+(defun place-point (editor offset)
+  "Put the cursor of EDITOR at the character OFFSET, with nothing
+selected."
+  (let ((sbuf (sbuf-of editor)))
+    (gir:invoke (sbuf 'place-cursor) (iter-at sbuf offset))))
 
-(defun iter-at (sbuf offset)
-  "Return the iterator of SBUF at the character OFFSET."
-  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
+(defun select-offsets (editor insert bound)
+  "Select the text of EDITOR between the characters INSERT and BOUND,
+with the cursor at INSERT."
+  (let ((sbuf (sbuf-of editor)))
+    (gir:invoke (sbuf 'select-range) (iter-at sbuf insert)
+                (iter-at sbuf bound))))
 
-(defun buffer-string (sbuf)
-  "Return the text of SBUF."
-  (gir:property sbuf "text"))
-
-(defun cursor-offset (sbuf)
-  "Return the offset of the cursor in SBUF."
-  (gir:property sbuf "cursor-position"))
-
-(defun place-cursor (sbuf offset)
-  "Put the cursor of SBUF at the character OFFSET."
-  (gir:invoke (sbuf 'place-cursor) (iter-at sbuf offset)))
-
-(defun selection-offsets (sbuf)
-  "Return the start and the end offset of the selection of SBUF, or NIL
+(defun selection-offsets (editor)
+  "Return the start and the end offset of the selection of EDITOR, or NIL
 when there is none."
   (let ((bounds (multiple-value-list
-                 (gir:invoke (sbuf 'get-selection-bounds)))))
+                 (gir:invoke ((sbuf-of editor) 'get-selection-bounds)))))
     (when (first bounds)
       (values (gir:invoke ((second bounds) 'get-offset))
               (gir:invoke ((third bounds) 'get-offset))))))
-
-(defun do-edits (sbuf edits)
-  "Do EDITS, each (OFFSET DELETE INSERT), in SBUF as one change, the last
-first so that none moves the next, and the ones at one offset in the
-order they are in."
-  (gir:invoke (sbuf 'begin-user-action))
-  (dolist (edit (stable-sort (reverse edits) #'> :key #'first))
-    (destructuring-bind (offset delete insert) edit
-      (when (plusp delete)
-        (gir:invoke (sbuf 'delete) (iter-at sbuf offset)
-                    (iter-at sbuf (+ offset delete))))
-      (when (plusp (length insert))
-        (gir:invoke (sbuf 'insert) (iter-at sbuf offset) insert -1))))
-  (gir:invoke (sbuf 'end-user-action)))
 
 (defun editor-key (view keyval state)
   "Do what the key with the key value KEYVAL does in the text of VIEW,

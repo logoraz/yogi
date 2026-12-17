@@ -2,7 +2,13 @@
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:*lisp-types*
+                #:buffer-edits
+                #:buffer-insert
                 #:buffer-kind
+                #:buffer-string
+                #:editor-buffer
+                #:editor-point
+                #:with-change-group
                 #:log-message
                 #:text-buffer-path
                 #:the-messages-buffer)
@@ -25,7 +31,11 @@
                 #:browser-view-frame)
   (:import-from :yogi/view/gtk/buffer-view
                 #:*source-buffer-functions*
-                #:source-buffer)
+                #:editor-state
+                #:iter-at)
+  (:import-from :yogi/view/gtk/editor
+                #:place-point
+                #:selection-offsets)
   (:import-from :yogi/view/gtk/config
                 #:config-buffer-p)
   (:import-from :yogi/view/gtk/frame
@@ -84,18 +94,10 @@ kind and its tag for each."
                      (gir:invoke (table 'add) tag)
                      (cons kind tag)))))
 
-(defun iter-at (sbuf offset)
-  "Return the iterator of SBUF at the character OFFSET."
-  (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
-
-(defun buffer-string (sbuf)
-  "Return the text of SBUF."
-  (gir:property sbuf "text"))
-
-(defun color-buffer (sbuf tags)
-  "Color the Lisp in SBUF again, all of it, with TAGS, a list of the kind
-of a token and its tag."
-  (let ((text (buffer-string sbuf)))
+(defun color-buffer (buffer sbuf tags)
+  "Color the Lisp of BUFFER in SBUF again, all of it, with TAGS, a list of
+the kind of a token and its tag."
+  (let ((text (buffer-string buffer)))
     (gir:invoke (sbuf 'remove-all-tags)
                 (iter-at sbuf 0) (iter-at sbuf (length text)))
     (loop :for (start end kind) :in (scan text)
@@ -120,26 +122,24 @@ once for any number of changes before then."
                        (glib:idle-add
                         (lambda ()
                           (setf pending nil)
-                          (color-buffer sbuf tags)
+                          (color-buffer buffer sbuf tags)
                           nil)))))
-      (color-buffer sbuf tags))))
+      (color-buffer buffer sbuf tags))))
 
 (pushnew 'enter-lisp-mode *source-buffer-functions*)
 
 
 ;;; Evaluating
 
-(defun source-of (view)
-  "Return the GtkSource buffer of the text that VIEW shows, when it is
-Lisp, and the yogi buffer with it, or NIL."
+(defun lisp-editor (view)
+  "Return the editor of the core for the text that VIEW shows, when it is
+Lisp, and the widget that edits it, or NIL."
   (let ((buffer (browser-view-buffer view)))
-    (when (and buffer (lisp-buffer-p buffer)
-               (gethash buffer (browser-view-editors view)))
-      (values (source-buffer buffer) buffer))))
-
-(defun cursor-offset (sbuf)
-  "Return the offset of the cursor in SBUF."
-  (gir:property sbuf "cursor-position"))
+    (when buffer
+      (let ((widget (and (lisp-buffer-p buffer)
+                         (gethash buffer (browser-view-editors view)))))
+        (when widget
+          (values (editor-state widget) widget))))))
 
 (defun report (frame text)
   "Say TEXT on the status line of FRAME, and keep it in the messages."
@@ -154,11 +154,11 @@ YOGI-USER when it shows the config file, else the one that is."
         (find-package :yogi-user)
         *eval-package*)))
 
-(defun evaluate (frame sbuf start end)
-  "Evaluate the text of SBUF from START to END, say what came of it, and
+(defun evaluate (frame buffer start end)
+  "Evaluate the text of BUFFER from START to END, say what came of it, and
 return the text of that. The config file is evaluated in YOGI-USER, the
 package it is read in, and the rest where EVAL-TEXT does."
-  (let ((text (subseq (buffer-string sbuf) start end))
+  (let ((text (buffer-string buffer start end))
         (*eval-package* (eval-package frame)))
     (multiple-value-bind (result errorp) (eval-text text)
       (report frame (format nil "~:[=> ~;Error: ~]~A" errorp result))
@@ -166,41 +166,46 @@ package it is read in, and the rest where EVAL-TEXT does."
 
 (define-command :eval-last-sexp (frame)
   "Evaluate the form before the cursor, and say what it gave."
-  (let ((sbuf (source-of (frame-active frame))))
-    (if sbuf
-        (multiple-value-bind (start end)
-            (last-sexp (buffer-string sbuf) (cursor-offset sbuf))
-          (if start
-              (evaluate frame sbuf start end)
-              (say frame "No form before the cursor")))
+  (let ((state (lisp-editor (frame-active frame))))
+    (if state
+        (let ((buffer (editor-buffer state)))
+          (multiple-value-bind (start end)
+              (last-sexp (buffer-string buffer) (editor-point state))
+            (if start
+                (evaluate frame buffer start end)
+                (say frame "No form before the cursor"))))
         (say frame "Not Lisp"))))
 
 (define-command :eval-defun (view)
   "Evaluate the top level form the cursor is in, and say what it gave."
-  (let ((sbuf (source-of view)))
-    (if sbuf
-        (multiple-value-bind (start end)
-            (toplevel-form (buffer-string sbuf) (cursor-offset sbuf))
-          (if start
-              (progn (evaluate (browser-view-frame view) sbuf start end)
-                     t)
-              (progn (say (browser-view-frame view) "No form here") t)))
+  (let ((state (lisp-editor view)))
+    (if state
+        (let ((buffer (editor-buffer state)))
+          (multiple-value-bind (start end)
+              (toplevel-form (buffer-string buffer) (editor-point state))
+            (if start
+                (progn (evaluate (browser-view-frame view) buffer start
+                                 end)
+                       t)
+                (progn (say (browser-view-frame view) "No form here")
+                       t))))
         :pass)))
 
 (define-command :eval-print-last-sexp (view)
   "In the scratch buffer, evaluate the form before the cursor and print
 the value after it, on a line of its own, as Lisp Interaction mode does.
 Elsewhere it does nothing, and the key is a new line, as it is."
-  (let ((sbuf (source-of view)))
-    (if (and sbuf (null (text-buffer-path (browser-view-buffer view))))
-        (multiple-value-bind (start end)
-            (last-sexp (buffer-string sbuf) (cursor-offset sbuf))
-          (when start
-            (let ((result (evaluate (browser-view-frame view) sbuf
-                                    start end)))
-              (gir:invoke (sbuf 'insert-at-cursor)
-                          (format nil "~%~A~%" result) -1)))
-          t)
+  (let ((state (lisp-editor view)))
+    (if (and state (null (text-buffer-path (browser-view-buffer view))))
+        (let ((buffer (editor-buffer state)))
+          (multiple-value-bind (start end)
+              (last-sexp (buffer-string buffer) (editor-point state))
+            (when start
+              (let ((result (evaluate (browser-view-frame view) buffer
+                                      start end)))
+                (buffer-insert buffer (editor-point state)
+                               (format nil "~%~A~%" result))))
+            t))
         :pass)))
 
 (bind-key :frame "C-x C-e" :eval-last-sexp)
@@ -223,20 +228,20 @@ Elsewhere it does nothing, and the key is a new line, as it is."
 (define-command :complete-symbol (view)
   "Complete the symbol before the cursor from the image: as far as the
 names agree, and when they do not, say which there are."
-  (let ((sbuf (source-of view)))
-    (if (null sbuf)
+  (let ((state (lisp-editor view)))
+    (if (null state)
         :pass
         (let* ((frame (browser-view-frame view))
-               (end (cursor-offset sbuf))
-               (start (symbol-start (buffer-string sbuf) end))
-               (prefix (subseq (buffer-string sbuf) start end))
+               (buffer (editor-buffer state))
+               (end (editor-point state))
+               (start (symbol-start (buffer-string buffer) end))
+               (prefix (buffer-string buffer start end))
                (names (complete-symbol prefix))
                (common (common-prefix names)))
           (cond ((null names) (say frame "No completions"))
                 ((> (length common) (length prefix))
-                 (gir:invoke (sbuf 'delete) (iter-at sbuf start)
-                             (iter-at sbuf end))
-                 (gir:invoke (sbuf 'insert-at-cursor) common -1)
+                 (buffer-edits buffer
+                               (list (list start (- end start) common)))
                  (when (null (rest names))
                    (say frame "Sole completion")))
                 ((null (rest names)) (say frame "Sole completion"))
@@ -251,41 +256,28 @@ names agree, and when they do not, say which there are."
 
 ;;; Indenting
 
-(defun set-indent (sbuf start old new)
-  "Give the line of SBUF that starts at the offset START, whose blanks are
-OLD characters long, an indent of NEW columns."
-  (gir:invoke (sbuf 'delete) (iter-at sbuf start)
-              (iter-at sbuf (+ start old)))
-  (gir:invoke (sbuf 'insert) (iter-at sbuf start)
-              (make-string new :initial-element #\Space) -1))
-
-(defun apply-indents (sbuf indents)
-  "Do INDENTS, a list of (START OLD NEW) as LINE-INDENTS gives, in SBUF as
-one change, last line first so that the offsets stay right."
+(defun apply-indents (buffer indents)
+  "Do INDENTS, a list of (START OLD NEW) as LINE-INDENTS gives, in BUFFER
+as one change: the blanks of each line, OLD characters, are put in place
+of by NEW blanks."
   (when indents
-    (gir:invoke (sbuf 'begin-user-action))
-    (loop :for (start old new) :in (reverse indents)
-          :do (set-indent sbuf start old new))
-    (gir:invoke (sbuf 'end-user-action))))
-
-(defun selection-offsets (sbuf)
-  "Return the start and end offsets of the selection of SBUF, or NIL."
-  (let ((bounds (multiple-value-list
-                 (gir:invoke (sbuf 'get-selection-bounds)))))
-    (when (first bounds)
-      (values (gir:invoke ((second bounds) 'get-offset))
-              (gir:invoke ((third bounds) 'get-offset))))))
+    (buffer-edits buffer
+                  (loop :for (start old new) :in indents
+                        :collect (list start old
+                                       (make-string
+                                        new :initial-element #\Space))))))
 
 (define-command :indent-line (view)
   "In Lisp, indent the line the cursor is in, or the lines of the region,
 by the rules of Emacs, and move the cursor after the indent when it was
 in it. In text that is not Lisp the key is left alone."
-  (let ((sbuf (source-of view)))
-    (if (null sbuf)
+  (multiple-value-bind (state editor) (lisp-editor view)
+    (if (null state)
         :pass
-        (let* ((text (buffer-string sbuf))
-               (cursor (cursor-offset sbuf)))
-          (multiple-value-bind (from to) (selection-offsets sbuf)
+        (let* ((buffer (editor-buffer state))
+               (text (buffer-string buffer))
+               (cursor (editor-point state)))
+          (multiple-value-bind (from to) (selection-offsets editor)
             (let* ((from (or from cursor))
                    (to (if (and to (> to from)
                                 (char= #\Newline (char text (1- to))))
@@ -295,31 +287,29 @@ in it. In text that is not Lisp the key is left alone."
                    (line (let ((p (position #\Newline text :end cursor
                                                           :from-end t)))
                            (if p (1+ p) 0))))
-              (apply-indents sbuf indents)
-              (let ((own (and (null (selection-offsets sbuf))
+              (apply-indents buffer indents)
+              (let ((own (and (null (selection-offsets editor))
                               (find line indents :key #'first))))
-                (when own
-                  (when (<= cursor (+ line (second own)))
-                    (let ((at (iter-at sbuf (+ line (third own)))))
-                      (gir:invoke (sbuf 'place-cursor) at))))))
+                (when (and own (<= cursor (+ line (second own))))
+                  (place-point editor (+ line (third own))))))
             t)))))
 
 (define-command :newline-and-indent (view)
   "In Lisp, start a new line at the indent that Emacs gives it. In text
 that is not Lisp the key is a new line, as it is."
-  (let ((sbuf (source-of view)))
-    (if (null sbuf)
+  (let ((state (lisp-editor view)))
+    (if (null state)
         :pass
-        (progn
-          (gir:invoke (sbuf 'begin-user-action))
-          (gir:invoke (sbuf 'insert-at-cursor) (string #\Newline) -1)
-          (let* ((at (cursor-offset sbuf))
-                 (column (indentation (buffer-string sbuf) at)))
-            (when (and column (plusp column))
-              (gir:invoke (sbuf 'insert-at-cursor)
-                          (make-string column :initial-element #\Space)
-                          -1)))
-          (gir:invoke (sbuf 'end-user-action))
+        (let ((buffer (editor-buffer state)))
+          (with-change-group (buffer)
+            (buffer-insert buffer (editor-point state)
+                           (string #\Newline))
+            (let ((column (indentation (buffer-string buffer)
+                                       (editor-point state))))
+              (when (and column (plusp column))
+                (buffer-insert buffer (editor-point state)
+                               (make-string column
+                                            :initial-element #\Space)))))
           t))))
 
 (bind-key :editor "Tab" :indent-line)

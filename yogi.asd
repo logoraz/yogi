@@ -33,15 +33,15 @@
                  (:file "completion")
                  (:file "keymap")
                  (:file "process")
-                 (:file "files"     :depends-on ("completion" "process"))
-                 (:file "basket"    :depends-on ("files"))
-                 (:file "custom"    :depends-on ("files"))
-                 (:file "history"   :depends-on ("files"))
-                 (:file "dired"     :depends-on ("files" "history"))
-                 (:file "buffer"    :depends-on ("process" "files" "dired"))
+                 (:file "files"   :depends-on ("completion" "process"))
+                 (:file "basket"  :depends-on ("files"))
+                 (:file "custom"  :depends-on ("files"))
+                 (:file "history" :depends-on ("files"))
+                 (:file "dired"   :depends-on ("files" "history"))
+                 (:file "buffer"  :depends-on ("process" "files" "dired"))
                  (:file "rect")
-                 (:file "lisp"      :depends-on ("rect"))
-                 (:file "regex"     :depends-on ("files" "buffer"))))))
+                 (:file "lisp"    :depends-on ("rect"))
+                 (:file "regex"   :depends-on ("files" "buffer"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."
@@ -52,7 +52,7 @@
   ((:module "view"
     :pathname "code/view"
     :components ((:file "palette")
-                 (:file "theme"  :depends-on ("palette"))))))
+                 (:file "theme"   :depends-on ("palette"))))))
 
 (defsystem "yogi/view/gtk"
   :description "The GTK4 and libadwaita window."
@@ -68,66 +68,70 @@
     :pathname "code/view/gtk"
     :components ((:file "browser-view")
                  (:file "icons")
-                 (:file "listing"       :depends-on ("browser-view"))
-                 (:file "echo"          :depends-on ("browser-view" "listing"))
-                 (:file "location"      :depends-on ("browser-view"))
-                 (:file "basket-view"   :depends-on ("browser-view"
-                                                     "location"))
-                 (:file "frame"         :depends-on ("browser-view"
-                                                     "location"))
-                 (:file "about"         :depends-on ("frame"))
-                 (:file "history-view"  :depends-on ("browser-view" "listing"
-                                                     "location"))
-                 (:file "minibuffer"    :depends-on ("browser-view"
-                                                     "location"))
-                 (:file "dired"         :depends-on ("browser-view" "listing"
-                                                     "location" "minibuffer"))
-                 (:file "context-menu"  :depends-on ("browser-view" "listing"
-                                                     "dired"))
-                 (:file "rail"          :depends-on ("context-menu"))
-                 (:file "search-view"   :depends-on ("browser-view"
-                                                     "location"))
-                 (:file "settings-menu" :depends-on ("context-menu"))
-                 (:file "shelf-view"    :depends-on ("browser-view" "location"
-                                                     "frame"))
+                 (:file "listing"        :depends-on ("browser-view"))
+                 (:file "echo"           :depends-on ("browser-view"
+                                                      "listing"))
+                 (:file "location"       :depends-on ("browser-view"))
+                 (:file "basket-view"    :depends-on ("browser-view"
+                                                      "location"))
+                 (:file "frame"          :depends-on ("browser-view"
+                                                      "location"))
+                 (:file "about"          :depends-on ("frame"))
+                 (:file "history-view"   :depends-on ("browser-view" "listing"
+                                                      "location"))
+                 (:file "minibuffer"     :depends-on ("browser-view"
+                                                      "location"))
+                 (:file "dired"          :depends-on ("browser-view" "listing"
+                                                      "location" "minibuffer"))
+                 (:file "context-menu"   :depends-on ("browser-view" "listing"
+                                                      "dired"))
+                 (:file "rail"           :depends-on ("context-menu"))
+                 (:file "search-view"    :depends-on ("browser-view"
+                                                      "location"))
+                 (:file "settings-menu"  :depends-on ("context-menu"))
+                 (:file "shelf-view"     :depends-on ("browser-view"
+                                                      "location" "frame"))
                  (:file "style")
-                 (:file "welcome-view"  :depends-on ("browser-view"))
-                 (:file "buffer-view"   :depends-on ("browser-view" "listing"
-                                                     "location" "frame"
-                                                     "minibuffer"
-                                                     "search-view" "style"
-                                                     "welcome-view"))
-                 (:file "config"        :depends-on ("browser-view" "frame"
-                                                     "style" "buffer-view"))
-                 (:file "editor"        :depends-on ("browser-view" "location"
-                                                     "frame" "buffer-view"))
-                 (:file "lisp-mode"     :depends-on ("browser-view" "frame"
-                                                     "buffer-view" "config"))
-                 (:file "lisp-edit-view":depends-on ("browser-view" "frame"
-                                                     "buffer-view" "editor"
-                                                     "lisp-mode"))
-                 (:file "project-view"  :depends-on ("browser-view" "icons"
-                                                     "location" "frame"
-                                                     "minibuffer"
-                                                     "buffer-view"))
-                 (:file "rectangle-view":depends-on ("browser-view" "frame"
-                                                     "minibuffer" "editor"))
-                 (:file "search-panel"  :depends-on ("browser-view" "icons"
-                                                     "location" "frame"
-                                                     "minibuffer"
-                                                     "search-view"
-                                                     "buffer-view"
-                                                     "project-view"))
-                 (:file "window"        :depends-on ("browser-view" "icons"
-                                                     "listing" "echo"
-                                                     "location" "basket-view"
-                                                     "frame" "history-view"
-                                                     "minibuffer" "dired"
-                                                     "rail" "settings-menu"
-                                                     "shelf-view" "style"
-                                                     "buffer-view" "editor"
-                                                     "project-view"
-                                                     "search-panel"))))))
+                 (:file "welcome-view"   :depends-on ("browser-view"))
+                 (:file "buffer-view"    :depends-on ("browser-view" "listing"
+                                                      "location" "frame"
+                                                      "minibuffer"
+                                                      "search-view" "style"
+                                                      "welcome-view"))
+                 (:file "config"         :depends-on ("browser-view" "frame"
+                                                      "style" "buffer-view"))
+                 (:file "editor"         :depends-on ("browser-view"
+                                                      "location" "frame"
+                                                      "buffer-view"))
+                 (:file "lisp-mode"      :depends-on ("browser-view" "frame"
+                                                      "buffer-view" "config"
+                                                      "editor"))
+                 (:file "lisp-edit-view" :depends-on ("browser-view" "frame"
+                                                      "buffer-view" "editor"
+                                                      "lisp-mode"))
+                 (:file "project-view"   :depends-on ("browser-view" "icons"
+                                                      "location" "frame"
+                                                      "minibuffer"
+                                                      "buffer-view"))
+                 (:file "rectangle-view" :depends-on ("browser-view" "frame"
+                                                      "minibuffer"
+                                                      "buffer-view" "editor"))
+                 (:file "search-panel"   :depends-on ("browser-view" "icons"
+                                                      "location" "frame"
+                                                      "minibuffer"
+                                                      "search-view"
+                                                      "buffer-view"
+                                                      "project-view"))
+                 (:file "window"         :depends-on ("browser-view" "icons"
+                                                      "listing" "echo"
+                                                      "location" "basket-view"
+                                                      "frame" "history-view"
+                                                      "minibuffer" "dired"
+                                                      "rail" "settings-menu"
+                                                      "shelf-view" "style"
+                                                      "buffer-view" "editor"
+                                                      "project-view"
+                                                      "search-panel"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -172,7 +176,8 @@
                      (:file "location")
                      (:file "rail")
                      (:file "search-panel")
-                     (:file "style")))))
+                     (:file "style")
+                     (:file "text-sync")))))
      (:file "yogi" :depends-on ("suite" "harness")))))
   :perform (test-op (o c)
                     (unwind-protect

@@ -1,5 +1,14 @@
 (defpackage :yogi/view/gtk/rectangle-view
   (:use :cl)
+  (:import-from :yogi/core/buffer
+                #:buffer-edits
+                #:buffer-size
+                #:buffer-string
+                #:editor-buffer
+                #:editor-mark
+                #:editor-mark-kind
+                #:editor-point
+                #:set-mark)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
@@ -14,18 +23,18 @@
                 #:yank-edits)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-frame)
+  (:import-from :yogi/view/gtk/buffer-view
+                #:editor-state
+                #:iter-at
+                #:sbuf-of)
   (:import-from :yogi/view/gtk/editor
                 #:*mark-listeners*
-                #:*marks*
                 #:*rectangle-copy*
                 #:*rectangle-kill*
-                #:buffer-string
-                #:cursor-offset
-                #:do-edits
-                #:editor-buffer
                 #:editor-of
                 #:give-up-mark
-                #:iter-at)
+                #:place-point
+                #:select-offsets)
   (:import-from :yogi/view/gtk/frame
                 #:frame-active
                 #:say)
@@ -69,32 +78,30 @@ it is asked for."
 
 (defun corners (editor)
   "Return the two corners of the region of EDITOR, the offsets of its mark
-and its cursor, or NIL when it has none. A region that is not a
-rectangle has the mark where the selection ends that is not the cursor."
-  (let* ((sbuf (editor-buffer editor))
-         (mark (gethash editor *marks*))
-         (cursor (cursor-offset sbuf)))
-    (cond ((integerp mark) (values mark cursor))
-          (mark
-           (let ((bounds (multiple-value-list
-                          (gir:invoke (sbuf 'get-selection-bounds)))))
-             (when (first bounds)
-               (let ((start (gir:invoke ((second bounds) 'get-offset)))
-                     (end (gir:invoke ((third bounds) 'get-offset))))
-                 (values (if (= cursor start) end start) cursor))))))))
+and its cursor, or NIL when it has no mark."
+  (let* ((state (editor-state editor))
+         (mark (editor-mark state)))
+    (when mark
+      (values mark (editor-point state)))))
+
+(defun text-of (editor)
+  "Return the buffer that EDITOR shows."
+  (editor-buffer (editor-state editor)))
 
 (defun paint (editor)
   "Shade the rectangle of EDITOR, and nothing else, or nothing when its
 region is not a rectangle."
-  (let* ((sbuf (editor-buffer editor))
+  (let* ((state (editor-state editor))
+         (sbuf (sbuf-of editor))
          (tag (rectangle-tag sbuf))
-         (text (buffer-string sbuf))
-         (mark (gethash editor *marks*)))
+         (buffer (editor-buffer state))
+         (text (buffer-string buffer)))
     (gir:invoke (sbuf 'remove-tag) tag (iter-at sbuf 0)
-                (iter-at sbuf (length text)))
-    (when (integerp mark)
+                (iter-at sbuf (buffer-size buffer)))
+    (when (eq (editor-mark-kind state) :rectangle)
       (loop :for (start end)
-              :in (rectangle-spans text mark (cursor-offset sbuf))
+              :in (rectangle-spans text (editor-mark state)
+                                   (editor-point state))
             :when (< start end)
               :do (gir:invoke (sbuf 'apply-tag) tag (iter-at sbuf start)
                               (iter-at sbuf end))))))
@@ -103,14 +110,15 @@ region is not a rectangle."
   "Shade the rectangle of EDITOR again whenever its cursor moves."
   (unless (gethash editor *watched*)
     (setf (gethash editor *watched*) t)
-    (gtk:connect (editor-buffer editor) "notify::cursor-position"
+    (gtk:connect (sbuf-of editor) "notify::cursor-position"
                  (lambda (&rest arguments)
                    (declare (ignore arguments))
-                   (when (integerp (gethash editor *marks*))
+                   (when (eq (editor-mark-kind (editor-state editor))
+                             :rectangle)
                      (paint editor))))))
 
 (pushnew (lambda (editor)
-           (when (gethash (editor-buffer editor) *tags*)
+           (when (gethash (sbuf-of editor) *tags*)
              (paint editor)))
          *mark-listeners*)
 
@@ -124,7 +132,7 @@ there is no text or no region. Return true."
         (multiple-value-bind (mark point) (corners editor)
           (if (null mark)
               (say (browser-view-frame view) "No region")
-              (let* ((text (buffer-string (editor-buffer editor)))
+              (let* ((text (buffer-string (text-of editor)))
                      (spans (rectangle-spans text mark point)))
                 (funcall function editor text spans
                          (rectangle-width text mark point))
@@ -143,18 +151,18 @@ there is no text or no region. Return true."
   "Kill the rectangle of EDITOR: take it out, and keep it."
   (multiple-value-bind (mark point) (corners editor)
     (when mark
-      (let* ((sbuf (editor-buffer editor))
-             (text (buffer-string sbuf))
+      (let* ((buffer (text-of editor))
+             (text (buffer-string buffer))
              (spans (rectangle-spans text mark point)))
         (copy-rectangle editor text spans)
-        (do-edits sbuf (delete-edits spans))
+        (buffer-edits buffer (delete-edits spans))
         (give-up-mark editor)))))
 
 (defun copy-rectangle-region (editor)
   "Keep the rectangle of EDITOR as the last killed, and leave it."
   (multiple-value-bind (mark point) (corners editor)
     (when mark
-      (let ((text (buffer-string (editor-buffer editor))))
+      (let ((text (buffer-string (text-of editor))))
         (copy-rectangle editor text (rectangle-spans text mark point))
         (give-up-mark editor)))))
 
@@ -166,8 +174,7 @@ there is no text or no region. Return true."
   (let ((editor (editor-of (frame-active frame))))
     (if editor
         (progn (give-up-mark editor)
-               (setf (gethash editor *marks*)
-                     (cursor-offset (editor-buffer editor)))
+               (set-mark (editor-state editor) :kind :rectangle)
                (watch editor)
                (paint editor))
         (say frame "No text here"))
@@ -181,14 +188,13 @@ there is no text or no region. Return true."
         (multiple-value-bind (mark point) (corners editor)
           (if (null mark)
               (say frame "No mark set")
-              (let ((sbuf (editor-buffer editor)))
-                (if (integerp (gethash editor *marks*))
-                    (progn
-                      (setf (gethash editor *marks*) point)
-                      (gir:invoke (sbuf 'place-cursor)
-                                  (iter-at sbuf mark)))
-                    (gir:invoke (sbuf 'select-range) (iter-at sbuf mark)
-                                (iter-at sbuf point)))))))
+              (let* ((state (editor-state editor))
+                     (kind (editor-mark-kind state)))
+                (set-mark state :position point :kind kind)
+                (if (eq kind :rectangle)
+                    (progn (place-point editor mark)
+                           (paint editor))
+                    (select-offsets editor mark point))))))
     t))
 
 (define-command :kill-rectangle (frame)
@@ -197,7 +203,7 @@ there is no text or no region. Return true."
     (lambda (editor text spans width)
       (declare (ignore width))
       (copy-rectangle editor text spans)
-      (do-edits (editor-buffer editor) (delete-edits spans)))))
+      (buffer-edits (text-of editor) (delete-edits spans)))))
 
 (define-command :copy-rectangle (frame)
   "Keep the rectangle as the last killed, and leave the text as it is."
@@ -211,14 +217,14 @@ there is no text or no region. Return true."
   (with-rectangle (frame-active frame)
     (lambda (editor text spans width)
       (declare (ignore text width))
-      (do-edits (editor-buffer editor) (delete-edits spans)))))
+      (buffer-edits (text-of editor) (delete-edits spans)))))
 
 (define-command :clear-rectangle (frame)
   "Put blanks where the rectangle is."
   (with-rectangle (frame-active frame)
     (lambda (editor text spans width)
       (declare (ignore text width))
-      (do-edits (editor-buffer editor) (clear-edits spans)))))
+      (buffer-edits (text-of editor) (clear-edits spans)))))
 
 (define-command :open-rectangle (frame)
   "Put blanks as wide as the rectangle at its left edge, which moves what
@@ -226,7 +232,7 @@ was there to the right."
   (with-rectangle (frame-active frame)
     (lambda (editor text spans width)
       (declare (ignore text))
-      (do-edits (editor-buffer editor) (open-edits spans width)))))
+      (buffer-edits (text-of editor) (open-edits spans width)))))
 
 (define-command :string-rectangle (frame)
   "Ask for a string, and put it in place of the rectangle on each line."
@@ -235,12 +241,12 @@ was there to the right."
     (cond ((null editor) (say frame "No text here"))
           ((not (corners editor)) (say frame "No region"))
           (t (multiple-value-bind (mark point) (corners editor)
-               (let* ((text (buffer-string (editor-buffer editor)))
+               (let* ((text (buffer-string (text-of editor)))
                       (spans (rectangle-spans text mark point)))
                  (ask-text view "String rectangle:"
                            (lambda (string)
-                             (do-edits (editor-buffer editor)
-                               (string-edits spans string))
+                             (buffer-edits (text-of editor)
+                                           (string-edits spans string))
                              (give-up-mark editor)))))))
     t))
 
@@ -250,10 +256,12 @@ cursor."
   (let ((editor (editor-of (frame-active frame))))
     (cond ((null editor) (say frame "No text here"))
           ((null *killed-rectangle*) (say frame "No rectangle killed"))
-          (t (let* ((sbuf (editor-buffer editor))
-                    (text (buffer-string sbuf)))
-               (do-edits sbuf (yank-edits text (cursor-offset sbuf)
-                                          *killed-rectangle*)))))
+          (t (let* ((buffer (text-of editor))
+                    (state (editor-state editor)))
+               (buffer-edits buffer
+                             (yank-edits (buffer-string buffer)
+                                         (editor-point state)
+                                         *killed-rectangle*)))))
     t))
 
 (bind-key :frame "C-x SPC" :rectangle-mark)

@@ -36,6 +36,7 @@
   (:import-from :yogi/core/dired
                 #:browser-location)
   (:import-from :yogi/core/buffer
+                #:buffer-reload
                 #:find-text-buffer
                 #:read-text-file
                 #:text-buffer-modified-p)
@@ -84,7 +85,7 @@
   (:import-from :yogi/view/gtk/buffer-view
                 #:emit
                 #:open-text-file
-                #:source-buffer)
+                #:sbuf-of)
   (:import-from :yogi/view/gtk/frame
                 #:frame-active
                 #:frame-focusers
@@ -607,8 +608,8 @@ what is found as it comes."
 file at PATH, where LINE counts from one, in the text that the pane VIEW
 shows, and scroll it into sight."
   (let* ((buffer (find-text-buffer path))
-         (sbuf (and buffer (source-buffer buffer)))
-         (editor (and buffer (gethash buffer (browser-view-editors view)))))
+         (editor (and buffer (gethash buffer (browser-view-editors view))))
+         (sbuf (and editor (sbuf-of editor))))
     (when (and sbuf editor)
       (let ((from (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)
                                            (1- line) start)))
@@ -657,20 +658,11 @@ file is edited when it is text and else opened with its program."
 
 (defun reload-text (path)
   "Make the open buffer of the file at PATH, if there is one, hold what
-the file holds now, with the cursor where it was, as far as the new text
-goes."
-  (let* ((buffer (find-text-buffer path))
-         (sbuf (and buffer (source-buffer buffer))))
-    (when sbuf
-      (let ((offset (gir:property sbuf "cursor-position")))
-        (setf (gir:property sbuf "text") (read-text-file path))
-        (gir:invoke (sbuf 'set-modified) nil)
-        (gir:invoke (sbuf 'place-cursor)
-                    (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset)
-                                             (min offset
-                                                  (gir:invoke
-                                                   (sbuf
-                                                    'get-char-count))))))))))
+the file holds now. Only what differs is changed, so the cursors stay by
+their words."
+  (let ((buffer (find-text-buffer path)))
+    (when buffer
+      (buffer-reload buffer (read-text-file path)))))
 
 (defun modified-path-p (path)
   "True when the file at PATH is open in a buffer with changes that are

@@ -1,5 +1,10 @@
 (defpackage :yogi/view/gtk/lisp-edit-view
   (:use :cl)
+  (:import-from :yogi/core/buffer
+                #:buffer-edits
+                #:buffer-string
+                #:editor-buffer
+                #:editor-point)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
@@ -32,18 +37,15 @@
                 #:browser-view-buffer
                 #:browser-view-frame)
   (:import-from :yogi/view/gtk/buffer-view
+                #:editor-state
                 #:emit)
   (:import-from :yogi/view/gtk/editor
                 #:*delete-char-hook*
                 #:*kill-line-hook*
-                #:buffer-string
-                #:cursor-offset
-                #:do-edits
-                #:editor-buffer
                 #:editor-of
                 #:give-up-mark
-                #:iter-at
-                #:place-cursor
+                #:place-point
+                #:select-offsets
                 #:selection-offsets)
   (:import-from :yogi/view/gtk/frame
                 #:frame-active
@@ -81,14 +83,15 @@ Lisp: the edits, and then where the cursor goes. With SELECTED false
 nothing is done while text is selected. Return true if anything was done."
   (let ((editor (lisp-editor view)))
     (when editor
-      (let* ((sbuf (editor-buffer editor))
-             (answer (and (or selected (not (selection-offsets sbuf)))
-                          (funcall function (buffer-string sbuf)
-                                   (cursor-offset sbuf)))))
+      (let* ((state (editor-state editor))
+             (buffer (editor-buffer state))
+             (answer (and (or selected (not (selection-offsets editor)))
+                          (funcall function (buffer-string buffer)
+                                   (editor-point state)))))
         (when answer
           (destructuring-bind (edits cursor) answer
-            (when edits (do-edits sbuf edits))
-            (place-cursor sbuf cursor))
+            (when edits (buffer-edits buffer edits))
+            (place-point editor cursor))
           t)))))
 
 (defun kill-by (view function)
@@ -96,13 +99,13 @@ nothing is done while text is selected. Return true if anything was done."
 of VIEW, when it is Lisp, to the clipboard. Return true if it did."
   (let ((editor (lisp-editor view)))
     (when editor
-      (let* ((sbuf (editor-buffer editor))
-             (region (funcall function (buffer-string sbuf)
-                              (cursor-offset sbuf))))
+      (let* ((state (editor-state editor))
+             (region (funcall function
+                              (buffer-string (editor-buffer state))
+                              (editor-point state))))
         (when region
           (give-up-mark editor)
-          (gir:invoke (sbuf 'select-range) (iter-at sbuf (second region))
-                      (iter-at sbuf (first region)))
+          (select-offsets editor (second region) (first region))
           (emit editor "cut-clipboard")
           t)))))
 
@@ -217,20 +220,21 @@ true, or :PASS when VIEW is not Lisp."
   (let ((editor (lisp-editor view)))
     (if (null editor)
         :pass
-        (let ((sbuf (editor-buffer editor)))
-          (multiple-value-bind (from to) (selection-offsets sbuf)
-            (let* ((cursor (cursor-offset sbuf))
-                   (edits (funcall function (buffer-string sbuf)
+        (let* ((state (editor-state editor))
+               (buffer (editor-buffer state)))
+          (multiple-value-bind (from to) (selection-offsets editor)
+            (let* ((cursor (editor-point state))
+                   (edits (funcall function (buffer-string buffer)
                                    (or from cursor)
                                    (or to cursor))))
               (when edits
-                (do-edits sbuf edits))
+                (buffer-edits buffer edits))
               (give-up-mark editor)
-              (place-cursor sbuf
-                            (or (and region-end-p (after-block-end edits))
-                                (shifted-offset
-                                 (if (and region-end-p to) to cursor)
-                                 edits)))))
+              (place-point editor
+                           (or (and region-end-p (after-block-end edits))
+                               (shifted-offset
+                                (if (and region-end-p to) to cursor)
+                                edits)))))
           t))))
 
 (define-command :lisp-comment-line (view)
