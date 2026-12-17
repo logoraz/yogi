@@ -12,6 +12,17 @@
                 #:call-with-replacement-file
                 #:merge-hits
                 #:search-files)
+  (:import-from :yogi/core/history
+                #:history-current
+                #:history-root
+                #:make-history
+                #:node-active
+                #:node-children
+                #:node-parent
+                #:node-value
+                #:step-back
+                #:step-forward
+                #:visit)
   (:import-from :yogi/core/text
                 #:load-text-store
                 #:make-rope-store
@@ -46,6 +57,8 @@
            #:buffer-delete
            #:buffer-edits
            #:buffer-undo
+           #:buffer-redo
+           #:buffer-undo-history
            #:mark-buffer-saved
            #:buffer-reload
            #:editor
@@ -151,12 +164,16 @@ first asked for.")
             :documentation "The markers in the text.")
    (hooks :initform '() :accessor buffer-hooks
           :documentation "The functions called after each change.")
-   (undo-groups :initform '() :accessor buffer-undo-groups
-                :documentation "The groups of changes that can be taken
-back, the last first.")
-   (saved-group :initform nil :accessor buffer-saved-group
-                :documentation "The group of changes that was the last
-when the text was read or saved.")
+   (undo :initform (make-history nil :test #'eq)
+         :accessor buffer-undo-history
+         :documentation "The tree of the changes made to the text. Each
+place holds a group of changes, in the order they were made, which undo
+takes back and redo makes again; the root holds none, and is the text as
+it was read. Going back and making another change adds a branch, so
+what was taken back is not lost.")
+   (saved-place :initform nil :accessor buffer-saved-place
+                :documentation "The place of the undo tree that the text
+was at when it was read or saved.")
    (open-group :initform '() :accessor buffer-open-group
                :documentation "The changes of the group being made.")
    (group-depth :initform 0 :accessor buffer-group-depth
@@ -166,6 +183,12 @@ when the text was read or saved.")
 was read or saved."))
   (:documentation "What a pane shows. It holds a text, with the markers in
 it, whatever the kind of the buffer, though only some kinds have one."))
+
+(defmethod initialize-instance :after ((buffer buffer) &key)
+  "The text of a new buffer is as it was read, which is the root of its
+undo tree."
+  (setf (buffer-saved-place buffer)
+        (history-root (buffer-undo-history buffer))))
 
 (defun buffer-status (buffer)
   "Return what the work of BUFFER is up to: :IDLE when it has had none,
@@ -358,24 +381,37 @@ of typing, or of deleting, or NIL when they are not."
   "Say that BUFFER is modified unless its undo is back where it was when
 the text was last read or saved."
   (setf (buffer-modified-p buffer)
-        (not (eq (car (buffer-undo-groups buffer))
-                 (buffer-saved-group buffer)))))
+        (not (eq (history-current (buffer-undo-history buffer))
+                 (buffer-saved-place buffer)))))
+
+(defun add-group (buffer group)
+  "Make GROUP, a list of changes in the order they were made, a place of
+the undo tree of BUFFER that follows the current one."
+  (let ((history (buffer-undo-history buffer)))
+    (visit history group)
+    (update-modified buffer)))
 
 (defun record-change (buffer change)
   "Keep CHANGE of BUFFER for undo: in the group that is open, or as a
-group of its own, which joins the one before it when they are one run of
-typing or of deleting."
+place of its own in the undo tree, which joins the one it follows when
+they are one run of typing or of deleting. A place that has others after
+it, or that is where the text was saved, is never added to."
   (cond
     ((plusp (buffer-group-depth buffer))
      (push change (buffer-open-group buffer)))
     (t
-     (let* ((top (car (buffer-undo-groups buffer)))
-            (merged (and top (null (rest top))
-                         (merged-change (first top) change))))
+     (let* ((history (buffer-undo-history buffer))
+            (here (history-current history))
+            (group (node-value here))
+            (merged (and group
+                         (null (rest group))
+                         (null (node-children here))
+                         (not (eq here (buffer-saved-place buffer)))
+                         (merged-change (first group) change))))
        (if merged
-           (setf (car (buffer-undo-groups buffer)) (list merged))
-           (push (list change) (buffer-undo-groups buffer))))
-     (update-modified buffer))))
+           (setf (node-value here) (list merged))
+           (add-group buffer (list change)))
+       (update-modified buffer)))))
 
 (defun begin-change-group (buffer)
   "Start a group of changes of BUFFER that undo takes back as one."
@@ -387,9 +423,8 @@ typing or of deleting."
   (when (and (plusp (buffer-group-depth buffer))
              (zerop (decf (buffer-group-depth buffer))))
     (when (buffer-open-group buffer)
-      (push (buffer-open-group buffer) (buffer-undo-groups buffer))
-      (setf (buffer-open-group buffer) '())
-      (update-modified buffer)))
+      (add-group buffer (reverse (buffer-open-group buffer)))
+      (setf (buffer-open-group buffer) '())))
   buffer)
 
 (defmacro with-change-group ((buffer) &body body)
@@ -442,27 +477,71 @@ offset in the order they are in."
                         :origin origin))))
   nil)
 
-(defun buffer-undo (buffer)
-  "Take back the last group of changes of BUFFER. Return the place the
-text is changed at, or NIL when there is nothing to take back."
-  (let ((group (pop (buffer-undo-groups buffer)))
-        (place nil))
-    (dolist (change group)
+(defun take-back (buffer group)
+  "Undo the changes of GROUP in the text of BUFFER, the last first.
+Return the place of the earliest of them."
+  (let ((place nil))
+    (dolist (change (reverse group))
       (let ((start (change-start change)))
         (buffer-replace buffer start
                         (+ start (length (change-inserted change)))
                         (change-deleted change)
                         :origin :undo :record nil)
         (setf place (+ start (length (change-deleted change))))))
-    (when group
-      (update-modified buffer))
     place))
+
+(defun make-again (buffer group)
+  "Do the changes of GROUP again in the text of BUFFER, the first first.
+Return the end of the last of them."
+  (let ((place nil))
+    (dolist (change group)
+      (let ((start (change-start change)))
+        (buffer-replace buffer start
+                        (+ start (length (change-deleted change)))
+                        (change-inserted change)
+                        :origin :undo :record nil)
+        (setf place (+ start (length (change-inserted change))))))
+    place))
+
+(defun buffer-undo (buffer)
+  "Take back the changes of the place of the undo tree of BUFFER that the
+text is at, and go to the place before it. Return the place in the text
+the earliest of them was at, or NIL when there is nothing to take back."
+  (let* ((history (buffer-undo-history buffer))
+         (here (history-current history)))
+    (when (node-parent here)
+      (let ((place (take-back buffer (node-value here))))
+        (step-back history)
+        (update-modified buffer)
+        place))))
+
+(defun buffer-redo (buffer)
+  "Make again the changes that were taken back last, those of the place
+that going forward from the current one leads to: the newest branch,
+unless another was gone to. Return the place in the text the last of them
+ends at, or NIL when there is nothing to make again."
+  (let* ((history (buffer-undo-history buffer))
+         (next (node-active (history-current history))))
+    (when next
+      (let ((place (make-again buffer (node-value next))))
+        (step-forward history)
+        (update-modified buffer)
+        place))))
 
 (defun mark-buffer-saved (buffer)
   "Say that the text of BUFFER was written to its file, so that it is
 not modified, and is again when it is changed from here."
-  (setf (buffer-saved-group buffer) (car (buffer-undo-groups buffer))
+  (setf (buffer-saved-place buffer)
+        (history-current (buffer-undo-history buffer))
         (buffer-modified-p buffer) nil))
+
+(defun forget-undo (buffer)
+  "Leave nothing to undo or redo in BUFFER, whose text is then as it was
+read, so it is not modified."
+  (let ((history (make-history nil :test #'eq)))
+    (setf (buffer-undo-history buffer) history
+          (buffer-saved-place buffer) (history-root history)
+          (buffer-modified-p buffer) nil)))
 
 (defun swap-store (buffer new)
   "Make the text of BUFFER what the store NEW holds, as when its file was
@@ -479,9 +558,7 @@ The hooks are told of the change, which has the origin :RELOAD."
          (inserted (store-string new head (- new-length tail))))
     (setf (buffer-%store buffer) new)
     (shift-markers buffer head (length deleted) (length inserted))
-    (setf (buffer-undo-groups buffer) '()
-          (buffer-saved-group buffer) nil
-          (buffer-modified-p buffer) nil)
+    (forget-undo buffer)
     (unless (and (zerop (length deleted)) (zerop (length inserted)))
       (dolist (hook (buffer-hooks buffer))
         (funcall hook buffer head deleted inserted :reload)))

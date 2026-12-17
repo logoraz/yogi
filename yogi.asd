@@ -16,7 +16,6 @@
   :entry-point "yogi:main"
   :long-description "TBD...")
 
-
 ;;; Subsystems
 
 (defsystem "yogi/core"
@@ -33,16 +32,17 @@
                  (:file "completion")
                  (:file "keymap")
                  (:file "process")
-                 (:file "files"      :depends-on ("completion" "process"))
-                 (:file "basket"     :depends-on ("files"))
-                 (:file "custom"     :depends-on ("files"))
-                 (:file "history"    :depends-on ("files"))
+                 (:file "files"   :depends-on ("completion" "process"))
+                 (:file "basket"  :depends-on ("files"))
+                 (:file "custom"  :depends-on ("files"))
+                 (:file "history" :depends-on ("files"))
                  (:file "rect")
-                 (:file "lisp"       :depends-on ("rect"))
-                 (:file "regex"      :depends-on ("files"))
-                 (:file "text"       :depends-on ("files"))
-                 (:file "buffer"     :depends-on ("process" "files" "text"))
-                 (:file "dired"      :depends-on ("files" "history" "buffer"))))))
+                 (:file "lisp"    :depends-on ("rect"))
+                 (:file "regex"   :depends-on ("files"))
+                 (:file "text"    :depends-on ("files"))
+                 (:file "buffer"  :depends-on ("process" "files" "history"
+                                               "text"))
+                 (:file "dired"   :depends-on ("files" "history" "buffer"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."

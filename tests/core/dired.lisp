@@ -21,7 +21,7 @@
                 #:history-current
                 #:history-outline
                 #:make-history
-                #:node-path)
+                #:node-value)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
                 #:buffer-label
@@ -219,7 +219,7 @@ each on its own, and take names that differ when they are registered."
 (defun places (browser)
   "Return the paths of the places in the history of BROWSER, as an outline
 of (DEPTH . PATH) pairs."
-  (mapcar (lambda (pair) (cons (car pair) (node-path (cdr pair))))
+  (mapcar (lambda (pair) (cons (car pair) (node-value (cdr pair))))
           (history-outline (directory-history browser))))
 
 (test navigate-keeps-branches
@@ -287,10 +287,10 @@ of (DEPTH . PATH) pairs."
       (signals unreadable-directory
         (make-directory-buffer :location (tree-path root "missing")
                       :history history))
-      (is (string= root (node-path (history-current history))))
+      (is (string= root (node-value (history-current history))))
       (is (equal (list (cons 0 root))
                  (mapcar (lambda (pair)
-                           (cons (car pair) (node-path (cdr pair))))
+                           (cons (car pair) (node-value (cdr pair))))
                          (history-outline history)))))))
 
 (defun entry-named (browser name)

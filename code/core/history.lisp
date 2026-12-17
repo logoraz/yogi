@@ -9,9 +9,10 @@
            #:history-current
            #:history-outline
            #:history-size
+           #:history-test
            #:prune-history
            #:node
-           #:node-path
+           #:node-value
            #:node-parent
            #:node-children
            #:node-active
@@ -24,45 +25,58 @@
            #:history-file
            #:save-history
            #:load-history)
-  (:documentation "The places a user has been, kept as a tree.
+  (:documentation "A tree of values, as places a user has been, or changes
+made to a text.
 
 Going somewhere from a place adds a child to it. Going back and then
 somewhere else does not throw the way forward away, as a list would; it
 adds a branch, and the old way stays in the tree. Back and forward walk
 the branch that is active, and JUMP-TO makes any place the current one.
 
+What a place holds is a value of any sort. A history says when two values
+are the same with a test of its own, given when it is made, which
+decides whether going where one already is adds a place. The places of
+the file manager are paths, compared as strings.
+
 A history is saved as one s-expression in the data directory, so it can
-be read, and mended, by hand."))
+be read, and mended, by hand. The values are written by a printer and
+read back by a reader, which are for strings if not given."))
 
 (in-package :yogi/core/history)
 
 ;;; Code:
 
-(defstruct (node (:constructor make-node (path parent)) (:copier nil)
+(defstruct (node (:constructor make-node (value parent)) (:copier nil)
                  (:predicate nil))
-  "One place in a history. PARENT is the place it was reached from, and
-is NIL at the root. CHILDREN holds the places reached from here, oldest
-first, and ACTIVE is the one of them that going forward leads to."
-  (path "/" :type string :read-only t)
+  "One place in a history. VALUE is what the place holds. PARENT is the
+place it was reached from, and is NIL at the root. CHILDREN holds the
+places reached from here, oldest first, and ACTIVE is the one of them
+that going forward leads to."
+  (value nil)
   (parent nil :read-only t)
   (children '() :type list)
   (active nil))
 
 (defmethod print-object ((node node) stream)
-  "Print NODE as its path alone, since its links run in circles."
+  "Print NODE as its value alone, cut short, since its links run in
+circles."
   (print-unreadable-object (node stream :type t)
-    (write-string (node-path node) stream)))
+    (let ((*print-length* 4)
+          (*print-level* 2))
+      (prin1 (node-value node) stream))))
 
 (defstruct (history (:constructor %make-history) (:copier nil))
   "A tree of places. ROOT is the first place and CURRENT the one the user
-is at now."
+is at now. TEST says when two values are the same."
   (root nil :read-only t)
-  (current nil))
+  (current nil)
+  (test #'equal :read-only t))
 
-(defun make-history (path)
-  "Return a history that holds the one place PATH."
-  (let ((root (make-node path nil)))
-    (%make-history :root root :current root)))
+(defun make-history (value &key (test #'equal))
+  "Return a history that holds the one place VALUE. TEST, a function of
+two values, says when they are the same; it is EQUAL if not given."
+  (let ((root (make-node value nil)))
+    (%make-history :root root :current root :test test)))
 
 (defun can-step-back-p (history)
   "True when the current place of HISTORY was reached from another."
@@ -72,16 +86,17 @@ is at now."
   "True when a way forward from the current place of HISTORY is kept."
   (and (node-active (history-current history)) t))
 
-(defun visit (history path)
-  "Go to PATH from the current place of HISTORY. If a place with that
-path is already a child of the current one, it is the one reached, so
+(defun visit (history value)
+  "Go to VALUE from the current place of HISTORY. If a place with that
+value is already a child of the current one, it is the one reached, so
 going the same way twice adds nothing. Going where one already is adds
 nothing either. Return HISTORY."
-  (let ((here (history-current history)))
-    (unless (string= path (node-path here))
-      (let ((next (or (find path (node-children here)
-                            :key #'node-path :test #'string=)
-                      (let ((child (make-node path here)))
+  (let ((here (history-current history))
+        (test (history-test history)))
+    (unless (funcall test value (node-value here))
+      (let ((next (or (find value (node-children here)
+                            :key #'node-value :test test)
+                      (let ((child (make-node value here)))
                         (setf (node-children here)
                               (append (node-children here) (list child)))
                         child))))
@@ -198,10 +213,11 @@ comes before it in HISTORY-OUTLINE. Return HISTORY."
   (terpri stream)
   (loop :repeat column :do (write-char #\space stream)))
 
-(defun write-node (node stream column)
+(defun write-node (node stream column printer)
   "Write NODE and what was reached from it to STREAM as a property list,
-the first character of which is at COLUMN."
-  (format stream "(:path ~S" (node-path node))
+the first character of which is at COLUMN. PRINTER turns a value into
+what is written."
+  (format stream "(:value ~S" (funcall printer (node-value node)))
   (let ((active (position (node-active node) (node-children node))))
     (when active
       (format stream " :active ~D" active)))
@@ -214,7 +230,7 @@ the first character of which is at COLUMN."
           :for child :in (node-children node)
           :do (unless first
                 (indent stream (+ column 2)))
-              (write-node child stream (+ column 2)))
+              (write-node child stream (+ column 2) printer))
     (write-char #\) stream))
   (write-char #\) stream))
 
@@ -228,9 +244,11 @@ which child to take at each place on the way down from the root."
           :do (push (position node (node-children parent)) route))
     route))
 
-(defun save-history (history file)
-  "Write HISTORY to FILE, making the directory if need be. The old file
-stays whole until the new one is complete. Return HISTORY."
+(defun save-history (history file &key (printer #'identity))
+  "Write HISTORY to FILE, making the directory if need be, with each value
+turned by PRINTER into something that can be read back, which a string
+already is. The old file stays whole until the new one is complete.
+Return HISTORY."
   (let ((part (concatenate 'string file ".part")))
     (ensure-directories-exist (sb-ext:parse-native-namestring file))
     (with-open-file (out (sb-ext:parse-native-namestring part)
@@ -240,46 +258,57 @@ stays whole until the new one is complete. Return HISTORY."
         ;; Standard syntax prints base strings as arrays, which no one
         ;; wants to read or mend by hand.
         (setf *print-readably* nil)
-        (format out "(:yogi-history~% :version 1")
+        (format out "(:yogi-history~% :version 2")
         (format out "~% :current ~:S" (current-route history))
         (format out "~% :tree")
         (indent out 1)
-        (write-node (history-root history) out 1)
+        (write-node (history-root history) out 1 printer)
         (format out ")~%")))
     (psx:rename part file))
   history)
 
-(defun read-node (plist parent)
+(defun read-path (data)
+  "Return DATA, which must be a string, as the value of a place."
+  (check-type data string)
+  data)
+
+(defun read-node (plist parent key reader)
   "Return the node that the property list PLIST describes, with what was
-reached from it, under PARENT. Signal an error if PLIST is not one."
-  (let* ((path (getf plist :path))
-         (node (make-node (progn (check-type path string) path) parent))
+reached from it, under PARENT. The value is under KEY, and READER turns
+what was read into the value. Signal an error if PLIST is not one."
+  (let* ((node (make-node (funcall reader (getf plist key)) parent))
          (active (getf plist :active)))
     (setf (node-children node)
-          (mapcar (lambda (child) (read-node child node))
+          (mapcar (lambda (child) (read-node child node key reader))
                   (getf plist :children)))
     (when active
       (setf (node-active node) (nth active (node-children node))))
     node))
 
-(defun read-history (data)
-  "Return the history that DATA, as read from a file, describes. Signal
-an error if it describes none."
-  (unless (and (consp data)
-               (eq (first data) :yogi-history)
-               (eql (getf (rest data) :version) 1))
-    (error "Not a history."))
-  (let* ((root (read-node (getf (rest data) :tree) nil))
-         (current (reduce (lambda (node index)
-                            (or (nth index (node-children node))
-                                (error "No such place.")))
-                          (getf (rest data) :current)
-                          :initial-value root)))
-    (%make-history :root root :current current)))
+(defun read-history (data reader test)
+  "Return the history that DATA, as read from a file, describes, with
+values that READER makes and TEST compares. Signal an error if it
+describes none. A file of the first version holds paths, under :PATH."
+  (let ((version (and (consp data)
+                      (eq (first data) :yogi-history)
+                      (getf (rest data) :version))))
+    (unless (member version '(1 2))
+      (error "Not a history."))
+    (let* ((key (if (eql version 1) :path :value))
+           (root (read-node (getf (rest data) :tree) nil key reader))
+           (current (reduce (lambda (node index)
+                              (or (nth index (node-children node))
+                                  (error "No such place.")))
+                            (getf (rest data) :current)
+                            :initial-value root)))
+      (%make-history :root root :current current :test test))))
 
-(defun load-history (file)
+(defun load-history (file &key (reader #'read-path) (test #'equal))
   "Return the history saved in FILE, or NIL when there is no such file or
-it holds no history, so a bad file never keeps yogi from starting."
+it holds no history, so a bad file never keeps yogi from starting.
+READER turns what was written for a value back into it, and signals an
+error when it cannot; it is for paths if not given. TEST is the test of
+the history."
   (handler-case
       (with-open-file (in (sb-ext:parse-native-namestring file)
                           :external-format :utf-8 :if-does-not-exist nil)
@@ -287,5 +316,6 @@ it holds no history, so a bad file never keeps yogi from starting."
           (read-history
            (with-standard-io-syntax
              (let ((*read-eval* nil))
-               (read in))))))
+               (read in)))
+           reader test)))
     (error () nil)))

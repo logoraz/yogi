@@ -69,7 +69,7 @@
                 #:history-outline
                 #:node-children
                 #:node-parent
-                #:node-path)
+                #:node-value)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:command-context
@@ -188,10 +188,10 @@ BRANCH-P, which is when it starts a lane. The row of the current place,
 CURRENT-P, is bold. With POSITIONS, a list of indexes, the path is in
 full, with the letters at those indexes underlined."
   (let ((label (make-label :str (format nil "~:[~;└ ~]~A" branch-p
-                                        (place-text (node-path node))))))
+                                        (place-text (node-value node))))))
     (when positions
       (setf (label-markup label)
-            (match-markup (node-path node) positions)))
+            (match-markup (node-value node) positions)))
     (setf (label-xalign label) 0.0
           (widget-margin-start label) (+ 8 (* 16 lane))
           (widget-margin-end label) 8
@@ -342,10 +342,10 @@ each once. Return the places as a vector, in the order of the rows."
         (let ((found (fuzzy-filter
                       query
                       (remove-duplicates (mapcar #'cdr outline)
-                                         :key #'node-path
+                                         :key #'node-value
                                          :test #'string=
                                          :from-end t)
-                      :key #'node-path)))
+                      :key #'node-value)))
           (dolist (match found)
             (destructuring-bind (node score positions) match
               (declare (ignore score))
@@ -614,7 +614,7 @@ when it lists commands, run the command of the row, for what it is for."
                    (navigate (browser-view-directory view)
                              (item-path place)))))
       (:history
-       (act-load view (node-path place)
+       (act-load view (node-value place)
                  (lambda ()
                    (go-to-place (browser-view-directory view) place)))))))
 

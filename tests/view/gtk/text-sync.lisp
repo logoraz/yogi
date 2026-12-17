@@ -9,6 +9,7 @@
   (:import-from :yogi/core/buffer
                 #:buffer-modified-p
                 #:buffer-string
+                #:buffer-redo
                 #:buffer-undo
                 #:buffer-insert
                 #:editor-point
@@ -83,7 +84,11 @@ editors, and so is undo, which the GtkSource buffers do not keep."
     (is (string= "world" (text sbuf-two)))
     (buffer-undo buffer)
     (is (string= "" (text sbuf-two)))
-    (is (not (buffer-modified-p buffer)))))
+    (is (not (buffer-modified-p buffer)))
+    (buffer-redo buffer)
+    (is (string= "world" (text sbuf-one)))
+    (is (string= "world" (text sbuf-two)))
+    (is (buffer-modified-p buffer))))
 
 (test a-user-action-is-one-change-for-undo
   "Changes made between the beginning and the end of a user action are

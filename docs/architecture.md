@@ -38,7 +38,7 @@ load without GTK.
 | regex      | a small regex engine and globs; text search and replace  |
 | completion | fuzzy matching and scoring                               |
 | buffer     | what a pane shows: its text, markers, undo and work      |
-| history    | visited places, kept as a tree                           |
+| history    | a tree of values: visited places, changes for undo       |
 | keymap     | keys, commands and named keymaps                         |
 | custom     | every setting, state or config                           |
 | lisp       | Lisp scan, eval, completion; paredit, comments as edits  |
@@ -119,7 +119,9 @@ editors can show one buffer. Each editor has a GtkSource buffer that
 copies the text: typing in it goes to the buffer first, from its
 `insert-text` and `delete-range` signals, and a change from anywhere else
 is put in it by a change hook. Undo is the buffer's, so the GtkSource
-buffers keep none.
+buffers keep none. It is a tree of change groups: undo steps back, redo
+steps forward on the newest branch, and a change after an undo adds a
+branch, so nothing taken back is lost.
 
 ## Search
 

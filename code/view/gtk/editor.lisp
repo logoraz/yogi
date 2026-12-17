@@ -2,6 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
+                #:buffer-redo
                 #:buffer-undo
                 #:clear-mark
                 #:editor-buffer
@@ -49,9 +50,10 @@ C-f and C-b move by a character, M-f and M-b by a word, C-n and C-p by a
 line, C-a and C-e to the ends of the line, C-v and M-v by a page, and M-<
 and M-> to the ends of the buffer. C-d, M-d and M-BackSpace delete a
 character and a word, C-k kills to the end of the line, C-w kills the
-region and M-w copies it, C-y yanks, and C-/ undoes. C-SPC sets the
-mark: moves extend the region until C-g, or a kill, gives it up. The
-kills use the clipboard of the desktop as the kill ring.
+region and M-w copies it, C-y yanks, C-/ undoes and C-? does again what
+was undone. C-SPC sets the mark: moves extend the region until C-g, or a
+kill, gives it up. The kills use the clipboard of the desktop as the
+kill ring.
 
 The cursor and the mark are markers of the buffer, which moves them as
 the text changes, so they stay by their words. Undo is the buffer's."))
@@ -220,6 +222,13 @@ cursor." (editor)
     (if place
         (place-point editor place)
         (say (browser-view-frame view) "No further undo information"))))
+
+(define-editing :editor-redo "C-?" "Make again the change that undo took
+back." (editor)
+  (let ((place (buffer-redo (editor-buffer (editor-state editor)))))
+    (if place
+        (place-point editor place)
+        (say (browser-view-frame view) "Nothing to redo"))))
 
 (define-editing :editor-set-mark "C-SPC"
   "Set the mark at the cursor: moving extends the region until the mark

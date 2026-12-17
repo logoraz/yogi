@@ -27,7 +27,7 @@
                 #:make-history
                 #:node-active
                 #:node-parent
-                #:node-path
+                #:node-value
                 #:step-forward
                 #:visit)
   (:export #:directory-buffer
@@ -219,7 +219,7 @@ the root. Return DIR."
 (defun go-to-place (dir place)
   "Go to PLACE, a place in the history of DIR, from any branch.
 Nothing changes when it cannot be read. Return DIR."
-  (load-location dir (node-path place))
+  (load-location dir (node-value place))
   (jump-to (directory-history dir) place)
   dir)
 

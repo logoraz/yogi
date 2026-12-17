@@ -12,7 +12,7 @@
   (:import-from :yogi/core/history
                 #:history-outline
                 #:make-history
-                #:node-path
+                #:node-value
                 #:step-back
                 #:visit)
   (:import-from :yogi/core/basket
@@ -68,7 +68,7 @@ after going back is set in."
            (lanes (history-lanes outline)))
       (is (equal '(("/a" . 0) ("/b" . 0) ("/c" . 0) ("/d" . 1))
                  (mapcar (lambda (item)
-                           (cons (node-path (cdr item))
+                           (cons (node-value (cdr item))
                                  (gethash (cdr item) lanes)))
                          outline))))))
 

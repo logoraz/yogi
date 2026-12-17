@@ -12,6 +12,12 @@
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
+  (:import-from :yogi/core/history
+                #:history-current
+                #:history-root
+                #:jump-to
+                #:node-children
+                #:step-back)
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:add-change-hook
@@ -22,7 +28,9 @@
                 #:buffer-replace
                 #:buffer-size
                 #:buffer-string
+                #:buffer-redo
                 #:buffer-undo
+                #:buffer-undo-history
                 #:clear-mark
                 #:close-editor
                 #:editor-mark
@@ -460,3 +468,106 @@ oldest are taken from the end when there are too many."
     (log-message buffer "four")
     (is (string= (format nil "four~%three~%two") (buffer-string buffer)))
     (is (equal '("two" "three" "four") (messages-lines buffer)))))
+
+(test redo-makes-again-what-undo-took-back
+  "Redo does again, in the order they were made, the changes that undo
+took back, and the text is modified or not as it was at each place."
+  (let ((buffer (scratch "abc")))
+    (with-change-group (buffer)
+      (buffer-insert buffer 0 "1")
+      (buffer-insert buffer 1 "2"))
+    (buffer-insert buffer 5 "!")
+    (is (string= "12abc!" (buffer-string buffer)))
+    (buffer-undo buffer)
+    (buffer-undo buffer)
+    (is (string= "abc" (buffer-string buffer)))
+    (is (not (text-buffer-modified-p buffer)))
+    (is (= 2 (buffer-redo buffer)))
+    (is (string= "12abc" (buffer-string buffer)))
+    (is (text-buffer-modified-p buffer))
+    (is (= 6 (buffer-redo buffer)))
+    (is (string= "12abc!" (buffer-string buffer)))
+    (is (null (buffer-redo buffer)))))
+
+(test a-change-after-undo-adds-a-branch
+  "Undo, then a new change, keeps what was taken back as another branch:
+redo follows the newest, and the tree holds both."
+  (let ((buffer (scratch "abc")))
+    (buffer-insert buffer 3 "X")
+    (buffer-undo buffer)
+    (buffer-insert buffer 3 "Y")
+    (is (string= "abcY" (buffer-string buffer)))
+    (let ((root (history-root (buffer-undo-history buffer))))
+      (is (= 2 (length (node-children root)))))
+    (buffer-undo buffer)
+    (is (string= "abc" (buffer-string buffer)))
+    (buffer-redo buffer)
+    (is (string= "abcY" (buffer-string buffer)))
+    (is (null (buffer-redo buffer)))))
+
+(test an-older-branch-can-be-gone-back-to
+  "With the history of the undo, the branch that was left can be made the
+way forward again."
+  (let ((buffer (scratch "abc")))
+    (buffer-insert buffer 3 "X")
+    (buffer-undo buffer)
+    (buffer-insert buffer 3 "Y")
+    (buffer-undo buffer)
+    (let* ((history (buffer-undo-history buffer))
+           (older (first (node-children (history-root history)))))
+      (jump-to history older)
+      (step-back history)
+      (is (string= "abc" (buffer-string buffer)))
+      (buffer-redo buffer)
+      (is (string= "abcX" (buffer-string buffer))))))
+
+(test typing-is-not-merged-into-a-place-that-was-saved
+  "Typing on after a save is a change of its own, so the saved place is
+still what undo goes back to, and the text is modified in between."
+  (let ((buffer (scratch "")))
+    (buffer-insert buffer 0 "a")
+    (mark-buffer-saved buffer)
+    (buffer-insert buffer 1 "b")
+    (is (text-buffer-modified-p buffer))
+    (is (string= "ab" (buffer-string buffer)))
+    (buffer-undo buffer)
+    (is (string= "a" (buffer-string buffer)))
+    (is (not (text-buffer-modified-p buffer)))))
+
+(test typing-is-not-merged-into-a-place-with-others-after-it
+  "A place that has another after it is never added to, as typing on
+there would change what redo does for the branch that is there."
+  (let ((buffer (scratch "")))
+    (buffer-insert buffer 0 "a")
+    (buffer-insert buffer 0 "x")
+    (buffer-undo buffer)
+    (buffer-insert buffer 1 "b")
+    (is (string= "ab" (buffer-string buffer)))
+    (buffer-undo buffer)
+    (let* ((history (buffer-undo-history buffer))
+           (place (history-current history))
+           (older (first (node-children place))))
+      (is (= 2 (length (node-children place))))
+      (jump-to history older)
+      (step-back history)
+      (buffer-redo buffer)
+      (is (string= "xa" (buffer-string buffer))))))
+
+(test redo-reaches-the-saved-place-and-the-text-is-not-modified
+  "Redo to where the text was saved says it is not modified."
+  (let ((buffer (scratch "one")))
+    (buffer-insert buffer 3 "!")
+    (mark-buffer-saved buffer)
+    (buffer-undo buffer)
+    (is (text-buffer-modified-p buffer))
+    (buffer-redo buffer)
+    (is (not (text-buffer-modified-p buffer)))))
+
+(test reload-leaves-nothing-to-redo
+  "A text read again has no undo tree to go back or forward in."
+  (let ((buffer (scratch "one")))
+    (buffer-insert buffer 3 "!")
+    (buffer-undo buffer)
+    (buffer-reload buffer "two")
+    (is (null (buffer-redo buffer)))
+    (is (null (buffer-undo buffer)))))

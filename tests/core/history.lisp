@@ -17,10 +17,12 @@
                 #:history-outline
                 #:history-root
                 #:history-size
+                #:history-test
                 #:jump-to
                 #:load-history
                 #:make-history
-                #:node-path
+                #:node-active
+                #:node-value
                 #:prune-history
                 #:save-history
                 #:step-back
@@ -39,17 +41,17 @@
 
 (defun here (history)
   "Return the path of the current place of HISTORY."
-  (node-path (history-current history)))
+  (node-value (history-current history)))
 
 (defun outline (history)
   "Return the outline of HISTORY as (DEPTH . PATH) pairs."
-  (mapcar (lambda (pair) (cons (car pair) (node-path (cdr pair))))
+  (mapcar (lambda (pair) (cons (car pair) (node-value (cdr pair))))
           (history-outline history)))
 
 (defun find-node (history path)
   "Return the place of HISTORY with PATH."
   (cdr (find path (history-outline history)
-             :key (lambda (pair) (node-path (cdr pair)))
+             :key (lambda (pair) (node-value (cdr pair)))
              :test #'string=)))
 
 (test new-history
@@ -94,7 +96,7 @@
     (is (not (can-step-forward-p history)))
     (is (equal '((0 . "/a") (1 . "/b") (1 . "/c")) (outline history)))
     (step-back history)
-    (is (string= "/c" (node-path
+    (is (string= "/c" (node-value
                        (history-current (step-forward history)))))))
 
 (test jump-to
@@ -182,12 +184,12 @@
       (save-history history file)
       (is (equal (format nil "~{~A~%~}"
                          '("(:yogi-history"
-                           " :version 1"
+                           " :version 2"
                            " :current (0)"
                            " :tree"
-                           " (:path \"/a\" :active 0"
+                           " (:value \"/a\" :active 0"
                            "  :children"
-                           "  ((:path \"/a/b\"))))"))
+                           "  ((:value \"/a/b\"))))"))
                  (file-text file))))))
 
 (test save-leaves-no-part-file
@@ -251,7 +253,7 @@
     (is (= 3 (history-size history)))
     (is (string= "/e" (here history)))
     (is (equal '("/a" "/d" "/e")
-               (mapcar (lambda (item) (node-path (cdr item)))
+               (mapcar (lambda (item) (node-value (cdr item)))
                        (history-outline history))))))
 
 (test prune-keeps-the-way-forward
@@ -279,3 +281,42 @@
     (is (string= "/a" (here history)))
     (is (= 2 (history-size history)))
     (is (can-step-forward-p history))))
+
+(test a-history-holds-any-value-and-compares-with-its-test
+  "A history of values that are not paths takes its own test for what is
+the same place, so with EQ two equal lists are two places."
+  (let ((history (make-history (list 1) :test #'eq))
+        (again (list 2)))
+    (visit history again)
+    (visit history again)
+    (visit history (list 2))
+    (is (= 3 (history-size history)))
+    (is (eq #'eq (history-test history)))
+    (is (eq again (node-value (node-active (history-root history)))))
+    (let ((equal-history (make-history (list 1))))
+      (visit equal-history (list 2))
+      (visit equal-history (list 2))
+      (is (= 2 (history-size equal-history))))))
+
+(test a-saved-history-of-other-values-is-printed-and-read-back
+  "Values are written by a printer and made again by a reader."
+  (with-temp-tree (root '())
+    (let ((history (make-history 1))
+          (file (tree-path root "numbers.sexp")))
+      (visit history 2)
+      (visit history 3)
+      (save-history history file :printer #'1+)
+      (let ((loaded (load-history file :reader #'1- :test #'eql)))
+        (is (equal '(1 2 3)
+                   (mapcar (lambda (pair) (node-value (cdr pair)))
+                           (history-outline loaded))))
+        (is (eq #'eql (history-test loaded)))
+        (is (eql 3 (node-value (history-current loaded))))))))
+
+(test a-file-of-the-first-version-is-still-read
+  "A history written before values were any, with :PATH, loads."
+  (with-temp-tree (root '(("old" . "(:yogi-history :version 1 :current (0)
+ :tree (:path \"/a\" :active 0 :children ((:path \"/a/b\"))))")))
+    (let ((history (load-history (tree-path root "old"))))
+      (is (string= "/a/b" (here history)))
+      (is (can-step-back-p history)))))
