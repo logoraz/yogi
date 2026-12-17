@@ -33,9 +33,10 @@ A configurable GTK4 File Manager in Common Lisp.
 
 ## How it works
 
-Yogi is split in two. `code/base` holds everything that is not drawing:
-paths, directory listings, history, file operations, keymaps. `code/view`
-draws it with GTK4 and libadwaita through cl-gtk4. See
+Yogi is split in three. `code/core` holds everything that is not
+drawing: paths, directory listings, history, file operations, keymaps.
+`code/view` holds what any window needs, and `code/view/gtk` draws it
+with GTK4 and libadwaita through cl-gtk4. See
 [docs/architecture.md](docs/architecture.md).
 
 ## Dependencies

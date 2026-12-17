@@ -5,43 +5,43 @@
                 #:connect
                 #:make-application
                 #:window-present)
-  (:import-from :yogi/base/browser
+  (:import-from :yogi/core/dired
                 #:make-browser)
-  (:import-from :yogi/base/basket
+  (:import-from :yogi/core/basket
                 #:default-baskets)
-  (:import-from :yogi/base/buffer
+  (:import-from :yogi/core/buffer
                 #:log-message
                 #:the-messages-buffer
                 #:the-scratch-buffer)
-  (:import-from :yogi/base/files
+  (:import-from :yogi/core/files
                 #:unreadable-directory)
-  (:import-from :yogi/base/history
+  (:import-from :yogi/core/history
                 #:history-file
                 #:load-history
                 #:prune-history
                 #:save-history)
-  (:import-from :yogi/base/jobs
+  (:import-from :yogi/core/process
                 #:*dispatcher*)
-  (:import-from :yogi/base/keymap
+  (:import-from :yogi/core/keymap
                 #:command-usage
                 #:restore-command-usage)
-  (:import-from :yogi/base/settings
+  (:import-from :yogi/core/custom
                 #:define-setting
                 #:load-state
                 #:save-state
                 #:setting)
-  (:import-from :yogi/base/paths
+  (:import-from :yogi/core/files
                 #:home-directory)
-  (:import-from :yogi/view/config
+  (:import-from :yogi/view/gtk/config
                 #:config-summary
                 #:load-config)
-  (:import-from :yogi/view/frame
+  (:import-from :yogi/view/gtk/frame
                 #:frame-history
                 #:remember-view-modes
                 #:say)
-  (:import-from :yogi/view/project-view
+  (:import-from :yogi/view/gtk/project-view
                 #:restore-project-root)
-  (:import-from :yogi/view/window
+  (:import-from :yogi/view/gtk/window
                 #:make-browser-window)
   (:export #:main)
   (:documentation "Entry point for yogi."))

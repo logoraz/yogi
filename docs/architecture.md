@@ -1,52 +1,58 @@
 # Architecture
 
 Yogi is a Common Lisp system, `yogi`, defined in `yogi.asd`. It is split
-into a part that knows nothing of GTK and a part that draws.
+into a part that knows nothing of GTK, a part that any window needs, and
+a part that draws with GTK.
 
 ## Layout
 
 ```
 code/
   yogi.lisp        entry point, YOGI:MAIN
-  base/            no GTK; plain data and logic
-  view/            GTK4 and libadwaita
+  core/            no GTK; plain data and logic
+  view/            what any window needs, with no GTK
+    gtk/           GTK4 and libadwaita
 tests/
-  base/            mirrors code/base
+  core/            mirrors code/core
   view/            mirrors code/view
+    gtk/           mirrors code/view/gtk
   harness/         test helpers
 data/              version and graphics
 ```
 
-Every file is its own package, named `yogi/base/<file>` or
-`yogi/view/<file>`.
+Every file is its own package, named `yogi/core/<file>`,
+`yogi/view/<file>` or `yogi/view/gtk/<file>`.
 
-## Base
+`yogi.asd` defines `yogi`, `yogi/core`, `yogi/view`, `yogi/view/gtk` and
+`yogi/tests`. Dependencies run one way, so `yogi/core` and `yogi/view`
+load without GTK.
 
-| File          | Holds                                        |
-|---------------|----------------------------------------------|
-| paths         | paths as native strings                      |
-| files         | what a directory holds, in listing order     |
-| format        | sizes and times as text                      |
-| history       | visited places, kept as a tree               |
-| browser       | the current place and its history            |
-| basket        | favorites, bookmarks and drives              |
-| operations    | copy, move, trash, delete                    |
-| doas          | running commands as root, with a password    |
-| thumbnails    | cached pictures, made in worker threads      |
-| settings      | every setting, state or config               |
-| keymap        | keys, commands and named keymaps             |
-| lisp          | Lisp scan, eval and completion in the image  |
-| rectangle     | rectangles of text, as spans and edits       |
-| lisp-edit     | paredit and comments, as edits               |
-| fuzzy         | fuzzy matching and scoring                   |
-| jobs          | background work, results handed to one thread|
-| search        | file search by name, near directories first  |
-| regex         | a small regex engine and globs               |
-| grep          | text search and replace in files             |
-| project       | project roots by markers, tree rows of a root |
-| buffer        | what a pane shows, and the work it has going |
+## Core
+
+| File       | Holds                                                    |
+| ---------- | -------------------------------------------------------- |
+| files      | paths, directory listings, file operations, file search  |
+| dired      | the browser and its history, sizes and times, thumbnails |
+| process    | background jobs; commands run as root with doas          |
+| regex      | a small regex engine and globs; text search and replace  |
+| completion | fuzzy matching and scoring                               |
+| buffer     | what a pane shows, and the work it has going             |
+| history    | visited places, kept as a tree                           |
+| keymap     | keys, commands and named keymaps                         |
+| custom     | every setting, state or config                           |
+| lisp       | Lisp scan, eval, completion; paredit, comments as edits  |
+| rect       | rectangles of text, as spans and edits                   |
+| basket     | favorites, bookmarks, drives; project roots, tree rows   |
+| about      | the version of yogi and the Lisp that runs it            |
 
 ## View
+
+| File    | Holds                                         |
+| ------- | --------------------------------------------- |
+| palette | Nord colors                                   |
+| theme   | themes: colors by role, inheriting, extra CSS |
+
+## View GTK
 
 | File          | Holds                                             |
 | ------------- | ------------------------------------------------- |
@@ -57,8 +63,6 @@ Every file is its own package, named `yogi/base/<file>` or
 | dired         | mark and file operation keys                      |
 | location      | breadcrumbs, address entry, completion            |
 | history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
-| palette       | Nord colors                                       |
-| theme         | themes: colors by role, inheriting, extra CSS     |
 | config        | `config.lisp` of the user, in `yogi-user`         |
 | basket-view   | the favorites sidebar                             |
 | rail          | the view buttons beside the sidebar               |
@@ -108,12 +112,12 @@ tabs that were planned for the top of the window.
 
 The Search view of the sidebar looks in file contents, as text or regex,
 under the project or a directory, and can replace. It runs as a job in
-`base/grep`. Matches are handed over in batches, never one widget call per
+`core/regex`. Matches are handed over in batches, never one widget call per
 file from the thread.
 
 ## Doas
 
-`base/doas` holds a password while doas is on. File operations run their
+`core/process` holds a password while doas is on. File operations run their
 programs through it, on a terminal of their own, as doas reads its
 password there. Only the operations of dired use it.
 
@@ -127,3 +131,27 @@ so a buffer is only touched from that thread, and a cancelled job hands
 over nothing more. Directories are listed this way
 too: the window lists on a thread, then lets the browser move with the
 listing at hand.
+
+## Planned for 0.2.0
+
+The plan is in `docs/todo/refactor.md`. `code/view/gtk` becomes 14 files,
+grouped as Emacs groups them, with one package per file. Each splits into
+the state in `view` and the widgets in `view/gtk`.
+
+| New file    | Emacs          | Takes from today                     |
+| ----------- | -------------- | ------------------------------------ |
+| `window`    | `window.c`     | `window`, `frame`, `browser-view`    |
+| `echo`      | `minibuf.c`    | `echo`, `minibuffer`                 |
+| `faces`     | `faces.c`      | `palette`, `theme`, `style`, `icons` |
+| `menu`      | `menu.c`       | `context-menu`, `settings-menu`      |
+| `dired`     | `dired.el`     | `dired`, `listing`                   |
+| `location`  | none           | `location`, `history-view`           |
+| `basket`    | `bookmark.el`  | `basket-view`, `shelf-view`          |
+|             |                | `project-view`, `rail`               |
+| `search`    | `grep.el`      | `search-view`, `search-panel`        |
+| `buffer`    | `buffer.c`     | `buffer-view`, `welcome-view`        |
+| `editor`    | `simple.el`    | `editor`                             |
+| `lisp-mode` | `lisp-mode.el` | `lisp-mode`, `lisp-edit-view`        |
+| `rect`      | `rect.el`      | `rectangle-view`                     |
+| `startup`   | `startup.el`   | `config`                             |
+| `about`     | `version.el`   | `about`                              |

@@ -169,7 +169,7 @@ theme at once. Return the name, as a keyword."
 
 (defun use-theme (name)
   "Have the window use the theme NAME, a keyword or a symbol. A window
-that is open shows it once it is told to (see YOGI/VIEW/STYLE:APPLY-THEME).
+that is open shows it once it is told to (see YOGI/VIEW/GTK/STYLE:APPLY-THEME).
 Signal a THEME-ERROR when there is no such theme. Return NAME."
   (let ((name (if (keywordp name)
                   name

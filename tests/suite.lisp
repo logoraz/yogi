@@ -3,7 +3,7 @@
   (:import-from :fiveam
                 #:def-suite)
   (:export #:suite
-           #:base-suite
+           #:core-suite
            #:view-suite)
   (:documentation "The test suites of yogi, one root and a child for each
 part of the code."))
@@ -16,7 +16,7 @@ part of the code."))
 (def-suite suite
   :description "All the tests of yogi.")
 
-(def-suite base-suite
+(def-suite core-suite
   :description "Files, directories and the browser, with no GTK."
   :in suite)
 

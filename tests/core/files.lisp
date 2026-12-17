@@ -1,0 +1,491 @@
+(defpackage :yogi/tests/core/files
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:signals
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:core-suite)
+  (:import-from :yogi/tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
+  (:import-from :yogi/core/files
+                #:complete-path
+                #:entry-directory-p
+                #:entry-hidden-p
+                #:entry-kind
+                #:entry-link-p
+                #:entry-name
+                #:entry-path
+                #:entry-size
+                #:list-directory
+                #:unreadable-directory
+                #:unreadable-directory-path
+                #:eject-command
+                #:in-trash-p
+                #:perform
+                #:trash-directory
+                #:cache-directory
+                #:state-directory
+                #:config-directory
+                #:data-directory
+                #:home-directory
+                #:join-path
+                #:normalize-path
+                #:parent-directory
+                #:path-segments
+                #:resolve-path
+                #:hit-directory-p
+                #:hit-name
+                #:hit-path
+                #:hit-score
+                #:merge-hits
+                #:search-files)
+  (:import-from :yogi/tests/harness/env
+                #:with-environment)
+  (:documentation "Tests for paths, listings, file operations and file search.
+
+Tests for YOGI/CORE/FILES.
+
+Tests for YOGI/CORE/FILES.
+
+Tests for YOGI/CORE/FILES.
+
+Tests for YOGI/CORE/FILES."))
+
+(in-package :yogi/tests/core/files)
+
+;;; Files
+
+(in-suite core-suite)
+
+
+;;; Code:
+
+(defparameter *spec*
+  '("b.txt" ("A.txt" . "four") ".hidden" ("zdir" "inner.txt")
+    ("Adir") "c.txt")
+  "A directory with two directories, three files and a hidden file.")
+
+(defun names (entries)
+  "Return the names of ENTRIES."
+  (mapcar #'entry-name entries))
+
+(test list-directory-order
+  "Directories come first, then names without regard to case."
+  (with-temp-tree (root *spec*)
+    (is (equal '("Adir" "zdir" "A.txt" "b.txt" "c.txt")
+               (names (list-directory root))))))
+
+(test list-directory-hidden
+  "Names that start with a dot show only on request."
+  (with-temp-tree (root *spec*)
+    (is (not (member ".hidden" (names (list-directory root))
+                     :test #'string=)))
+    (let ((all (list-directory root :show-hidden t)))
+      (is (member ".hidden" (names all) :test #'string=))
+      (is (entry-hidden-p (find ".hidden" all :key #'entry-name
+                                              :test #'string=))))))
+
+(test entry-fields
+  "An entry knows its path, kind and size."
+  (with-temp-tree (root *spec*)
+    (let ((file (find "A.txt" (list-directory root) :key #'entry-name
+                                                    :test #'string=))
+          (dir (find "zdir" (list-directory root) :key #'entry-name
+                                                  :test #'string=)))
+      (is (string= (tree-path root "A.txt") (entry-path file)))
+      (is (eq :file (entry-kind file)))
+      (is (= 4 (entry-size file)))
+      (is (not (entry-link-p file)))
+      (is (entry-directory-p dir)))))
+
+(test links
+  "A link to a directory is a directory; a broken link is :other."
+  (with-temp-tree (root *spec*)
+    (sb-posix:symlink (tree-path root "zdir") (tree-path root "to-zdir"))
+    (sb-posix:symlink (tree-path root "nowhere") (tree-path root "broken"))
+    (let* ((entries (list-directory root))
+           (link (find "to-zdir" entries :key #'entry-name
+                                         :test #'string=))
+           (broken (find "broken" entries :key #'entry-name
+                                          :test #'string=)))
+      (is (entry-directory-p link))
+      (is (entry-link-p link))
+      (is (eq :other (entry-kind broken))))))
+
+(test unreadable
+  "A missing directory, or a file, signals UNREADABLE-DIRECTORY."
+  (with-temp-tree (root *spec*)
+    (let ((missing (tree-path root "missing")))
+      (signals unreadable-directory (list-directory missing))
+      (handler-case (list-directory missing)
+        (unreadable-directory (condition)
+          (is (string= missing (unreadable-directory-path condition))))))
+    (signals unreadable-directory
+      (list-directory (tree-path root "b.txt")))))
+
+(defparameter *completion-spec*
+  '("alfile" ("alpha") ("alpine") ("beta" ("gamma")) (".hid"))
+  "Three directories and a file, one directory in one of them, and a
+hidden directory.")
+
+(test complete-path
+  "Tab grows the text to what the matching directories share."
+  (with-temp-tree (root *completion-spec*)
+    (multiple-value-bind (text matches) (complete-path "al" root)
+      (is (string= "alp" text))
+      (is (equal '("alpha" "alpine") matches)))
+    (is (string= "beta/" (complete-path "b" root)))
+    (is (string= "beta/gamma/" (complete-path "beta/" root)))
+    (is (string= "beta/gamma/" (complete-path "beta/g" root)))))
+
+(test complete-path-no-change
+  "Nothing is added when nothing matches, or when files only match."
+  (with-temp-tree (root *completion-spec*)
+    (multiple-value-bind (text matches) (complete-path "x" root)
+      (is (string= "x" text))
+      (is (null matches)))
+    (is (string= "alfile" (complete-path "alfile" root)))
+    (is (string= "" (complete-path "" root)))
+    (is (string= "/no/such/dir/x" (complete-path "/no/such/dir/x" root)))))
+
+(test complete-path-absolute-and-hidden
+  "An absolute text ignores the base, and dot names need a dot."
+  (with-temp-tree (root *completion-spec*)
+    (is (string= (format nil "~A/beta/" root)
+                 (complete-path (format nil "~A/be" root) "/")))
+    (is (string= ".hid/" (complete-path "." root)))
+    (is (not (search ".hid" (complete-path "" root))))))
+
+;;; Operations
+
+(in-suite core-suite)
+
+
+;;; Code:
+
+(defparameter *operations-spec*
+  '(("src" ("a.txt" . "alpha") ("b.txt" . "beta")
+     ("dir" ("deep.txt" . "deep")))
+    ("dst" ("b.txt" . "old"))
+    ("data"))
+  "A directory of things to work on, one to put them in that already holds
+a b.txt, and one for the trash.")
+
+(defun text (path)
+  "Return the text of the file PATH."
+  (with-open-file (in path)
+    (let ((text (make-string (file-length in))))
+      (subseq text 0 (read-sequence text in)))))
+
+(defun exists-p (path)
+  "True when something is at PATH."
+  (and (probe-file path) t))
+
+(test copy
+  "Copying keeps the source, takes directories whole and writes over
+nothing."
+  (with-temp-tree (root *operations-spec*)
+    (let ((a (tree-path root "src" "a.txt"))
+          (b (tree-path root "src" "b.txt"))
+          (dir (tree-path root "src" "dir"))
+          (dst (tree-path root "dst")))
+      (multiple-value-bind (done failed) (perform :copy (list a b dir) dst)
+        (is (equal (list a dir) done))
+        (is (equal (list (cons b "Already exists in the destination"))
+                   failed)))
+      (is (exists-p a))
+      (is (string= "alpha" (text (tree-path dst "a.txt"))))
+      (is (string= "old" (text (tree-path dst "b.txt"))))
+      (is (string= "deep" (text (tree-path dst "dir" "deep.txt")))))))
+
+(test rename
+  "Renaming gives a file a new name and writes over nothing."
+  (with-temp-tree (root *operations-spec*)
+    (let ((a (tree-path root "src" "a.txt"))
+          (b (tree-path root "src" "b.txt"))
+          (c (tree-path root "src" "c.txt")))
+      (multiple-value-bind (done failed) (perform :rename (list a) c)
+        (is (equal (list a) done))
+        (is (null failed)))
+      (is (not (exists-p a)))
+      (is (string= "alpha" (text c)))
+      (multiple-value-bind (done failed) (perform :rename (list c) b)
+        (is (null done))
+        (is (equal (list (cons c "Already exists in the destination"))
+                   failed)))
+      (is (string= "beta" (text b))))))
+
+(test move
+  "Moving takes the source away."
+  (with-temp-tree (root *operations-spec*)
+    (let ((a (tree-path root "src" "a.txt"))
+          (dir (tree-path root "src" "dir"))
+          (dst (tree-path root "dst")))
+      (multiple-value-bind (done failed) (perform :move (list a dir) dst)
+        (is (equal (list a dir) done))
+        (is (null failed)))
+      (is (not (exists-p a)))
+      (is (not (exists-p dir)))
+      (is (string= "alpha" (text (tree-path dst "a.txt"))))
+      (is (string= "deep" (text (tree-path dst "dir" "deep.txt")))))))
+
+(test transfer-problems
+  "A missing file and a directory into itself are reported, not done."
+  (with-temp-tree (root *operations-spec*)
+    (let ((src (tree-path root "src"))
+          (dir (tree-path root "src" "dir"))
+          (missing (tree-path root "src" "missing")))
+      (multiple-value-bind (done failed)
+          (perform :copy (list missing src) dir)
+        (is (null done))
+        (is (equal (list (cons missing "No such file or directory")
+                         (cons src "Cannot be put inside itself"))
+                   failed)))
+      (is (not (exists-p (tree-path dir "src")))))))
+
+(test unknown-operation
+  "An operation nobody defined fails for each file and does nothing."
+  (with-temp-tree (root *operations-spec*)
+    (let ((a (tree-path root "src" "a.txt")))
+      (multiple-value-bind (done failed)
+          (perform :frobnicate (list a) (tree-path root "dst"))
+        (is (null done))
+        (is (equal (list a) (mapcar #'car failed)))))))
+
+(test trash
+  "A file in the trash is kept with a note of where it came from, under a
+new name if that one is taken."
+  (with-temp-tree (root *operations-spec*)
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((a (tree-path root "src" "a.txt"))
+            (b (tree-path root "src" "b.txt"))
+            (other (tree-path root "dst" "b.txt"))
+            (dir (tree-path root "src" "dir"))
+            (trash (trash-directory)))
+        (is (string= (tree-path root "data" "Trash") trash))
+        (multiple-value-bind (done failed)
+            (perform :trash (list a b other dir (tree-path root "nope")))
+          (is (equal (list a b other dir) done))
+          (is (equal (list (tree-path root "nope")) (mapcar #'car failed))))
+        (is (not (exists-p a)))
+        (is (string= "alpha" (text (tree-path trash "files" "a.txt"))))
+        (is (string= "beta" (text (tree-path trash "files" "b.txt"))))
+        (is (string= "old" (text (tree-path trash "files" "b.txt 2"))))
+        (is (string= "deep"
+                     (text (tree-path trash "files" "dir" "deep.txt"))))
+        (let ((note (text (tree-path trash "info" "a.txt.trashinfo"))))
+          (is (eql 0 (search "[Trash Info]" note)))
+          (is (search (format nil "Path=~A~%" a) note))
+          (is (search "DeletionDate=20" note)))))))
+
+(test delete
+  "Delete takes files and directories for good, and from the trash the
+note too."
+  (with-temp-tree (root *operations-spec*)
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((a (tree-path root "src" "a.txt"))
+            (dir (tree-path root "src" "dir"))
+            (nope (tree-path root "nope"))
+            (trash (trash-directory)))
+        (multiple-value-bind (done failed) (perform :delete (list dir nope))
+          (is (equal (list dir) done))
+          (is (equal (list nope) (mapcar #'car failed))))
+        (is (not (exists-p dir)))
+        (is (exists-p a))
+        (perform :trash (list a))
+        (is (exists-p (tree-path trash "info" "a.txt.trashinfo")))
+        (is (equal (list (tree-path trash "files" "a.txt"))
+                   (perform :delete
+                            (list (tree-path trash "files" "a.txt")))))
+        (is (not (exists-p (tree-path trash "files" "a.txt"))))
+        (is (not (exists-p (tree-path trash "info" "a.txt.trashinfo"))))))))
+
+(test eject-command
+  "Ejecting a drive is udiskie unmounting its mount point."
+  (is (equal '("udiskie-umount" "/run/media/locutus/My Disk")
+             (eject-command "/run/media/locutus/My Disk"))))
+
+(test in-trash
+  "The trash is told from other places, and from its look-alikes."
+  (with-environment ("XDG_DATA_HOME" "/x/data")
+    (is (in-trash-p "/x/data/Trash/files"))
+    (is (in-trash-p "/x/data/Trash/files/dir/deep"))
+    (is (not (in-trash-p "/x/data/Trash/info")))
+    (is (not (in-trash-p "/x/data/Trash/files2")))))
+
+(test trash-note-encoding
+  "The note writes odd characters in the path as %XX."
+  (with-temp-tree (root '(("data") ("a b" . "x")))
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (perform :trash (list (tree-path root "a b")))
+      (let ((note (text (tree-path (trash-directory)
+                                   "info" "a b.trashinfo"))))
+        (is (search (format nil "Path=~A/a%20b~%" root) note))))))
+
+;;; Paths
+
+(in-suite core-suite)
+
+
+;;; Code:
+
+(test normalize-path
+  "Resolves . and .. and trailing slashes without touching the disk."
+  (is (string= "/a/c" (normalize-path "/a/b/../c/./")))
+  (is (string= "/" (normalize-path "/")))
+  (is (string= "/" (normalize-path "/..")))
+  (is (string= "/a/b" (normalize-path "//a///b"))))
+
+(test normalize-path-home
+  "A leading ~ is the home directory."
+  (let ((home (home-directory)))
+    (is (string= home (normalize-path "~")))
+    (is (string= (join-path home "x") (normalize-path "~/x")))))
+
+(test parent-and-join
+  "The parent of the root is the root, and joining avoids a double slash."
+  (is (string= "/a" (parent-directory "/a/b")))
+  (is (string= "/" (parent-directory "/a")))
+  (is (string= "/" (parent-directory "/")))
+  (is (string= "/a" (join-path "/" "a")))
+  (is (string= "/a/b" (join-path "/a" "b"))))
+
+(test path-segments
+  "A path is split into the places on the way to it."
+  (is (equal '(("/" . "/") ("a" . "/a") ("b" . "/a/b"))
+             (path-segments "/a/b")))
+  (is (equal '(("/" . "/")) (path-segments "/")))
+  (is (equal '(("/" . "/") ("a" . "/a")) (path-segments "/a/x/.."))))
+
+(test resolve-path
+  "Absolute text stands as it is; other text is taken from the base."
+  (is (string= "/a/b" (resolve-path "/a/b/" "/x")))
+  (is (string= "/x/a/b" (resolve-path "a/b" "/x")))
+  (is (string= "/x" (resolve-path "" "/x")))
+  (is (string= "/a" (resolve-path "../a" "/x")))
+  (is (string= (home-directory)
+               (resolve-path "~" "/x"))))
+
+(test xdg-directories
+  "Each directory is under its XDG variable, else under the home."
+  (with-environment ("XDG_DATA_HOME" "/tmp/xdg-data/")
+    (is (string= "/tmp/xdg-data/yogi" (data-directory))))
+  (with-environment ("XDG_CONFIG_HOME" "/tmp/xdg-config")
+    (is (string= "/tmp/xdg-config/yogi" (config-directory))))
+  (with-environment ("XDG_CACHE_HOME" "/tmp/xdg-cache")
+    (is (string= "/tmp/xdg-cache/yogi" (cache-directory))))
+  (with-environment ("XDG_STATE_HOME" "/tmp/xdg-state")
+    (is (string= "/tmp/xdg-state/yogi" (state-directory))))
+  (with-environment ("XDG_STATE_HOME" nil)
+    (is (string= (join-path (home-directory) ".local/state/yogi")
+                 (state-directory))))
+  (with-environment ("XDG_DATA_HOME" nil)
+    (is (string= (join-path (home-directory) ".local/share/yogi")
+                 (data-directory))))
+  (with-environment ("XDG_CONFIG_HOME" "")
+    (is (string= (join-path (home-directory) ".config/yogi")
+                 (config-directory))))
+  (with-environment ("XDG_CACHE_HOME" nil)
+    (is (string= (join-path (home-directory) ".cache/yogi")
+                 (cache-directory)))))
+
+;;; Search
+
+(in-suite core-suite)
+
+
+;;; Code:
+
+(defparameter *tree*
+  '("top.txt"
+    (".hidden" . ("secret.txt"))
+    ("docs" . ("notes.txt" ("deep" . ("notes-deep.txt"))))
+    ("src" . ("main.lisp" "notes.lisp")))
+  "The files the tests look through.")
+
+(defun found (root query &rest keys)
+  "Return the names of the hits for QUERY under ROOT, in the order they
+were handed over, and the number looked at."
+  (let ((names '()))
+    (let ((looked (apply #'search-files root query
+                         :on-batch (lambda (hits)
+                                     (dolist (hit hits)
+                                       (push (hit-name hit) names)))
+                         keys)))
+      (values (nreverse names) looked))))
+
+(test search-finds-by-path
+  "A query matches the path from the root, in directories too."
+  (with-temp-tree (root *tree*)
+    (is (equal '("docs/notes.txt" "src/notes.lisp"
+                 "docs/deep/notes-deep.txt")
+               (sort (found root "notes") #'<
+                     :key (lambda (name) (length name)))))
+    (is (member "src" (found root "src") :test #'string=))
+    (is (member "src/main.lisp" (found root "srcmain")
+                :test #'string=))))
+
+(test search-goes-near-first
+  "Entries near the root are handed over before the far ones."
+  (with-temp-tree (root *tree*)
+    (let ((names (found root "notes")))
+      (is (< (position "docs/notes.txt" names :test #'string=)
+             (position "docs/deep/notes-deep.txt" names
+                       :test #'string=))))))
+
+(test search-leaves-out-hidden
+  "Hidden entries are looked through only when asked."
+  (with-temp-tree (root *tree*)
+    (is (null (found root "secret")))
+    (is (equal '(".hidden/secret.txt")
+               (found root "secret" :show-hidden t)))))
+
+(test empty-query-finds-nothing
+  "Nothing is looked at when nothing is asked."
+  (with-temp-tree (root *tree*)
+    (multiple-value-bind (names looked) (found root "")
+      (is (null names))
+      (is (zerop looked)))))
+
+(test search-batches
+  "Hits come in batches as the search goes, and none are lost."
+  (with-temp-tree (root *tree*)
+    (let ((batches '()))
+      (search-files root "t" :batch-size 2
+                             :on-batch (lambda (hits)
+                                         (push (length hits) batches)))
+      (is (< 1 (length batches)))
+      (is (= (length (found root "t")) (reduce #'+ batches))))))
+
+(test search-stops-when-cancelled
+  "A search that is told to stop hands over nothing more."
+  (with-temp-tree (root *tree*)
+    (let ((names '()))
+      (search-files root "t" :cancelled-p (constantly t)
+                             :on-batch (lambda (hits)
+                                         (push hits names)))
+      (is (null names)))))
+
+(test search-marks-directories
+  "A hit says whether it is a directory, and has its path."
+  (with-temp-tree (root *tree*)
+    (let ((hits '()))
+      (search-files root "docs"
+                    :on-batch (lambda (batch)
+                                (setf hits (append hits batch))))
+      (let ((hit (find "docs" hits :key #'hit-name :test #'string=)))
+        (is (hit-directory-p hit))
+        (is (string= (tree-path root "docs") (hit-path hit)))))))
+
+(test merge-keeps-the-best
+  "Hits are merged best first, and only the best are kept."
+  (with-temp-tree (root *tree*)
+    (let ((hits '()))
+      (search-files root "t"
+                    :on-batch (lambda (batch)
+                                (setf hits (merge-hits hits batch 3))))
+      (is (= 3 (length hits)))
+      (is (apply #'>= (mapcar #'hit-score hits))))))

@@ -18,7 +18,7 @@
 (test start-location
   "The first argument is where to start, else the home directory."
   (is (string= "/tmp" (yogi::start-location '("/tmp"))))
-  (is (string= (yogi/base/paths:home-directory)
+  (is (string= (yogi/core/files:home-directory)
                (yogi::start-location '()))))
 
 (test jobs-hand-over-in-order
