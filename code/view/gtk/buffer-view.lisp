@@ -41,6 +41,7 @@
                 #:cancel-buffer-job
                 #:close-editor
                 #:editor-on-close
+                #:editor-buffer
                 #:editor-point
                 #:end-change-group
                 #:open-editor
@@ -69,6 +70,8 @@
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
+  (:import-from :yogi/core/mode
+                #:buffer-setting)
   (:import-from :yogi/core/files
                 #:cache-directory)
   (:import-from :yogi/core/dired
@@ -115,7 +118,9 @@
            #:*file-opened-functions*
            #:*saved-functions*
            #:*source-buffer-functions*
+           #:apply-editor-settings
            #:emit
+           #:refresh-editor-settings
            #:editor-state
            #:iter-at
            #:make-source-buffer
@@ -380,6 +385,40 @@ signals of, with INTEGERS as its arguments."
                                                 :int (third integers)
                                                 :void)))))
 
+(defconstant +wrap-none+ 0 "The wrap mode of GtkTextView that does not wrap.")
+
+(defconstant +wrap-word+ 2 "The wrap mode of GtkTextView that wraps at words.")
+
+(defun apply-editor-settings (editor buffer)
+  "Give EDITOR, a GtkSource view of BUFFER, the settings that BUFFER has:
+the width of a tab and of an indent, spaces or tabs, whether a line wraps
+at the window, whether lines are numbered, and the fill column, which is
+shown as a line in the margin when it is asked for. Only a text has line
+numbers and the line."
+  (let ((text-p (eq (buffer-kind buffer) :text)))
+    (setf (gir:property editor "tab-width") (buffer-setting buffer :tab-width)
+          (gir:property editor "indent-width")
+          (buffer-setting buffer :indent-width)
+          (gir:property editor "insert-spaces-instead-of-tabs")
+          (not (buffer-setting buffer :indent-with-tabs))
+          (gir:property editor "wrap-mode")
+          (if (buffer-setting buffer :word-wrap) +wrap-word+ +wrap-none+)
+          (gir:property editor "show-line-numbers")
+          (and text-p (buffer-setting buffer :line-numbers) t)
+          (gir:property editor "right-margin-position")
+          (buffer-setting buffer :fill-column)
+          (gir:property editor "show-right-margin")
+          (and text-p (buffer-setting buffer :show-fill-column) t))))
+
+(defun refresh-editor-settings ()
+  "Apply the settings again to every editor there is, after a setting was
+changed, as when the config file was read."
+  (let ((editors '()))
+    (maphash (lambda (widget state) (push (cons widget state) editors))
+             *editor-states*)
+    (loop :for (widget . state) :in editors
+          :do (apply-editor-settings widget (editor-buffer state)))))
+
 (defun make-editor (view buffer)
   "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
 which is in a scrolled window in the stack of the pane. A text is edited,
@@ -392,16 +431,14 @@ and the messages are only read."
     (setf (gethash editor *editor-states*) state)
     (setf (gir:property editor "monospace") t
           (gir:property editor "editable") text-p
-          (gir:property editor "show-line-numbers") text-p
           (gir:property editor "highlight-current-line") text-p
           (gir:property editor "auto-indent") t
-          (gir:property editor "insert-spaces-instead-of-tabs") t
-          (gir:property editor "indent-width") 2
           (gir:property editor "left-margin") 8
           (gir:property editor "top-margin") 4
           (widget-hexpand-p scroller) t
           (widget-vexpand-p scroller) t
           (scrolled-window-child scroller) editor)
+    (apply-editor-settings editor buffer)
     (widget-add-css-class editor "yogi-editor")
     ;; Setting the text leaves the cursor at its end; a file is opened
     ;; at its start, and the scratch buffer is left ready for commands.

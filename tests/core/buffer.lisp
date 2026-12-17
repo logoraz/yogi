@@ -46,7 +46,6 @@
                 #:with-change-group
                 #:delete-marker
                 #:buffer-kind
-                #:buffer-mode
                 #:buffer-label
                 #:buffer-name
                 #:buffer-busy-p
@@ -107,14 +106,6 @@ to one, and no search for a file finds it."
       (is (eq scratch (the-scratch-buffer)))
       (is (null (find-text-buffer "/tmp/a.lisp")))
       (is (typep (make-scratch-buffer) 'yogi/core/buffer:scratch-buffer)))))
-
-(test buffer-mode-is-told-by-the-file
-  "The scratch buffer is Lisp Interaction, a Lisp file is Lisp, and any
-other text is Text."
-  (let ((*buffers* '()))
-    (is (string= "Lisp Interaction" (buffer-mode (the-scratch-buffer))))
-    (is (string= "Lisp" (buffer-mode (make-text-buffer "/tmp/a.lisp"))))
-    (is (string= "Text" (buffer-mode (make-text-buffer "/tmp/a.txt"))))))
 
 (test neighbor-buffer-goes-round
   "The next and the previous buffer wrap at the ends, and a buffer that

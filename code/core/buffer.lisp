@@ -80,7 +80,9 @@
            #:scratch-buffer
            #:make-scratch-buffer
            #:the-scratch-buffer
-           #:buffer-mode
+           #:buffer-locals
+           #:buffer-explicit-mode
+           #:*mode-hooks-function*
            #:neighbor-buffer
            #:*lisp-types*
            #:*scratch-text*
@@ -180,7 +182,13 @@ was at when it was read or saved.")
                 :documentation "How many groups are begun and not ended.")
    (modified-p :initform nil :accessor buffer-modified-p
                :documentation "True when the text has changed since it
-was read or saved."))
+was read or saved.")
+   (locals :initform nil :accessor buffer-locals
+           :documentation "The settings that have a value of their own in
+this buffer, by name, in a table made when the first is set, or NIL.")
+   (explicit-mode :initform nil :accessor buffer-explicit-mode
+                  :documentation "The mode that was chosen for the buffer,
+or NIL when its mode is told by what it holds."))
   (:documentation "What a pane shows. It holds a text, with the markers in
 it, whatever the kind of the buffer, though only some kinds have one."))
 
@@ -346,6 +354,20 @@ origin is its editor. Return FUNCTION."
                                       (list function)))
   function)
 
+(defvar *mode-hooks-function* nil
+  "NIL, or a function of a buffer that returns the functions that the mode
+of the buffer has asked to be called after its changes. The modes set it.")
+
+(defun call-change-hooks (buffer start deleted inserted origin)
+  "Call the change hooks of BUFFER, the ones it was given and then the
+ones of its mode, for a change that began at START, took out DELETED, put
+in INSERTED, and was made by ORIGIN."
+  (dolist (hook (buffer-hooks buffer))
+    (funcall hook buffer start deleted inserted origin))
+  (when *mode-hooks-function*
+    (dolist (hook (funcall *mode-hooks-function* buffer))
+      (funcall hook buffer start deleted inserted origin))))
+
 (defun remove-change-hook (buffer function)
   "Stop calling FUNCTION after the changes of BUFFER."
   (setf (buffer-hooks buffer) (remove function (buffer-hooks buffer)))
@@ -453,8 +475,7 @@ and calls the change hooks with ORIGIN. Return the end of what was put in."
         (shift-markers buffer start (- end start) (length inserted))
         (when record
           (record-change buffer (make-change start deleted inserted)))
-        (dolist (hook (buffer-hooks buffer))
-          (funcall hook buffer start deleted inserted origin)))
+        (call-change-hooks buffer start deleted inserted origin))
       (+ start (length inserted)))))
 
 (defun buffer-insert (buffer position string &key (origin :program))
@@ -560,8 +581,7 @@ The hooks are told of the change, which has the origin :RELOAD."
     (shift-markers buffer head (length deleted) (length inserted))
     (forget-undo buffer)
     (unless (and (zerop (length deleted)) (zerop (length inserted)))
-      (dolist (hook (buffer-hooks buffer))
-        (funcall hook buffer head deleted inserted :reload)))
+      (call-change-hooks buffer head deleted inserted :reload))
     buffer))
 
 (defun buffer-reload (buffer text)
@@ -701,18 +721,6 @@ any text is."))
 
 (defparameter *lisp-types* '("lisp" "asd" "cl" "lsp" "ros")
   "The types of the files that are Lisp.")
-
-(defun buffer-mode (buffer)
-  "Return the name of the mode of the text BUFFER, as Emacs shows it:
-Lisp Interaction for the scratch buffer while it is in no file, Lisp for
-a file of Lisp, and Text for any other."
-  (let ((path (text-buffer-path buffer)))
-    (cond ((and (null path) (typep buffer 'scratch-buffer))
-           "Lisp Interaction")
-          ((and path (member (pathname-type path) *lisp-types*
-                             :test #'equalp))
-           "Lisp")
-          (t "Text"))))
 
 (defmethod initial-store ((buffer scratch-buffer))
   (if (text-buffer-path buffer)

@@ -32,16 +32,35 @@
     ("C-d" :editor-delete-char) ("C-k" :editor-kill-line)
     ("C-w" :editor-kill-region) ("M-w" :editor-copy-region)
     ("C-y" :editor-yank) ("C-/" :editor-undo)
-    ("C-SPC" :editor-set-mark) ("C-g" :editor-quit)
-    ("C-M-x" :eval-defun) ("C-j" :eval-print-last-sexp)
-    ("C-M-i" :complete-symbol))
+    ("C-SPC" :editor-set-mark) ("C-g" :editor-quit))
   "The Emacs keys of the editor, and the commands they are bound to.")
+
+(defparameter *lisp-keys*
+  '(("C-M-x" :eval-defun) ("C-j" :eval-print-last-sexp)
+    ("C-M-i" :complete-symbol) ("Tab" :indent-line)
+    ("Return" :newline-and-indent) ("(" :lisp-open-paren))
+  "The keys that work in a text of Lisp only, and their commands.")
 
 (test emacs-keys-are-bound
   "Each of the Emacs keys runs its command, which is for a view."
   (loop :for (keys command) :in *keys*
         :do (is (eq command (lookup-key :editor (list keys))))
             (is (eq :view (command-context command)))))
+
+(test lisp-keys-are-the-keys-of-the-lisp-mode
+  "The keys of Lisp are in the keymap of the Lisp mode, not in the
+:EDITOR keymap, which every text has."
+  (loop :for (keys command) :in *lisp-keys*
+        :do (is (eq command (lookup-key :lisp (list keys))))
+            (is (null (lookup-key :editor (list keys))))
+            (is (eq :view (command-context command)))))
+
+(test word-wrap-and-line-numbers-are-for-the-palette
+  "The commands that turn the settings of a text around are for a view,
+and are not bound to a key, so that the palette lists them."
+  (loop :for command :in '(:toggle-word-wrap :toggle-line-numbers)
+        :do (is (eq :view (command-context command)))
+            (is (member command (palette-commands)))))
 
 (test eval-last-sexp-is-a-frame-key
   "C-x C-e evaluates, and is for the frame, as the C-x keys are."

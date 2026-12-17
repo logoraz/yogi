@@ -7,6 +7,12 @@
                 #:unbind-key)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi/core/mode
+                #:add-mode-hook
+                #:buffer-setting
+                #:define-mode
+                #:mode-setting
+                #:set-buffer-mode)
   (:import-from :yogi/view/theme
                 #:define-theme
                 #:use-theme)
@@ -16,14 +22,21 @@ defines there stays apart from yogi.
 
 DEFINE-KEY binds keys, DEFINE-COMMAND makes a command that the keys and
 the palette can run, SETTING reads or, with SETF, changes a setting,
-and DEFINE-THEME and USE-THEME choose the colors."))
+and DEFINE-THEME and USE-THEME choose the colors. MODE-SETTING sets a
+setting for the texts of a mode, as (setf (mode-setting :text :word-wrap)
+t), BUFFER-SETTING for one text, DEFINE-MODE makes a mode, ADD-MODE-HOOK
+adds a function to call after each change of the texts of one, and
+SET-BUFFER-MODE chooses the mode of a text."))
 
 (defpackage :yogi/view/gtk/config
   (:use :cl)
   (:import-from :yogi/core/buffer
+                #:buffer-kind
                 #:log-message
                 #:text-buffer-path
                 #:the-messages-buffer)
+  (:import-from :yogi/core/mode
+                #:define-mode)
   (:import-from :yogi/core/keymap
                 #:define-command
                 #:run-command)
@@ -32,7 +45,8 @@ and DEFINE-THEME and USE-THEME choose the colors."))
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-frame)
   (:import-from :yogi/view/gtk/buffer-view
-                #:*saved-functions*)
+                #:*saved-functions*
+                #:refresh-editor-settings)
   (:import-from :yogi/view/gtk/frame
                 #:say)
   (:import-from :yogi/view/gtk/style
@@ -108,6 +122,7 @@ no file to read."
 FRAME, after PREFIX."
   (multiple-value-bind (loaded problems) (load-config)
     (apply-theme)
+    (refresh-editor-settings)
     (say frame (format nil "~A~A" prefix
                        (or (config-summary loaded problems)
                            (format nil "No config file at ~A"
@@ -124,6 +139,10 @@ FRAME, after PREFIX."
   "True when the text BUFFER is the config file."
   (let ((path (text-buffer-path buffer)))
     (and path (string= path (config-file)))))
+
+(define-mode :config :label "Config" :parent :lisp
+  :match (lambda (buffer)
+           (and (eq (buffer-kind buffer) :text) (config-buffer-p buffer))))
 
 (pushnew (lambda (view buffer)
            (when (config-buffer-p buffer)

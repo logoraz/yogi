@@ -1,10 +1,8 @@
 (defpackage :yogi/view/gtk/lisp-mode
   (:use :cl)
   (:import-from :yogi/core/buffer
-                #:*lisp-types*
                 #:buffer-edits
                 #:buffer-insert
-                #:buffer-kind
                 #:buffer-string
                 #:editor-buffer
                 #:editor-point
@@ -15,6 +13,8 @@
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
+  (:import-from :yogi/core/mode
+                #:buffer-in-mode-p)
   (:import-from :yogi/core/lisp
                 #:common-prefix
                 #:complete-symbol
@@ -36,8 +36,6 @@
   (:import-from :yogi/view/gtk/editor
                 #:place-point
                 #:selection-offsets)
-  (:import-from :yogi/view/gtk/config
-                #:config-buffer-p)
   (:import-from :yogi/view/gtk/frame
                 #:frame-active
                 #:say)
@@ -75,13 +73,9 @@ in."))
 theme.")
 
 (defun lisp-buffer-p (buffer)
-  "True when the text BUFFER is Lisp: the scratch buffer, or a file of a
-type of Lisp."
-  (and (eq (buffer-kind buffer) :text)
-       (let ((path (text-buffer-path buffer)))
-         (or (null path)
-             (member (pathname-type path) *lisp-types*
-                     :test #'equalp)))))
+  "True when the text BUFFER is Lisp: its mode is Lisp, or one built on
+it, as the scratch buffer and the config file have."
+  (and (buffer-in-mode-p buffer :lisp) t))
 
 (defun make-tags (sbuf)
   "Add a tag for each kind of token to SBUF, and return a list of the
@@ -149,7 +143,7 @@ Lisp, and the widget that edits it, or NIL."
   "Return the package to evaluate in for the pane of FRAME that is active:
 YOGI-USER when it shows the config file, else the one that is."
   (let ((buffer (browser-view-buffer (frame-active frame))))
-    (if (and (eq (buffer-kind buffer) :text) (config-buffer-p buffer))
+    (if (buffer-in-mode-p buffer :config)
         (find-package :yogi-user)
         *eval-package*)))
 
@@ -208,8 +202,8 @@ Elsewhere it does nothing, and the key is a new line, as it is."
         :pass)))
 
 (bind-key :frame "C-x C-e" :eval-last-sexp)
-(bind-key :editor "C-M-x" :eval-defun)
-(bind-key :editor "C-j" :eval-print-last-sexp)
+(bind-key :lisp "C-M-x" :eval-defun)
+(bind-key :lisp "C-j" :eval-print-last-sexp)
 
 
 ;;; Completing
@@ -250,7 +244,7 @@ names agree, and when they do not, say which there are."
                                 (> (length names) 12)))))
           t))))
 
-(bind-key :editor "C-M-i" :complete-symbol)
+(bind-key :lisp "C-M-i" :complete-symbol)
 
 
 ;;; Indenting
@@ -323,5 +317,5 @@ that is not Lisp the key is a new line, as it is."
                                             :initial-element #\Space)))))
           t))))
 
-(bind-key :editor "Tab" :indent-line)
-(bind-key :editor "Return" :newline-and-indent)
+(bind-key :lisp "Tab" :indent-line)
+(bind-key :lisp "Return" :newline-and-indent)

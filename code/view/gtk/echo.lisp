@@ -17,9 +17,11 @@
                 #:widget-visible-p)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
-                #:buffer-mode
                 #:buffer-name
                 #:text-buffer-modified-p)
+  (:import-from :yogi/core/mode
+                #:buffer-mode
+                #:mode-label)
   (:import-from :yogi/core/dired
                 #:directory-entries
                 #:directory-location
@@ -210,7 +212,7 @@ no entries, no size and no hidden files."
   (lambda (view)
     (let ((buffer (browser-view-buffer view)))
       (and (eq (buffer-kind buffer) :text)
-           (buffer-mode buffer))))
+           (mode-label (buffer-mode buffer)))))
   :tooltip "The mode of the text")
 
 (define-segment :view-mode :right 100

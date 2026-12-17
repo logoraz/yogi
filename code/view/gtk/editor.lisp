@@ -26,7 +26,12 @@
                 #:bind-key
                 #:define-command
                 #:run-key)
+  (:import-from :yogi/core/mode
+                #:buffer-mode
+                #:buffer-setting
+                #:mode-keymaps)
   (:import-from :yogi/view/gtk/buffer-view
+                #:refresh-editor-settings
                 #:editor-state
                 #:emit
                 #:iter-at
@@ -420,10 +425,33 @@ when there is none."
               (gir:invoke ((third bounds) 'get-offset))))))
 
 (defun editor-key (view keyval state)
-  "Do what the key with the key value KEYVAL does in the text of VIEW,
-as the :EDITOR keymap has it, if it does anything. Return true if it
-did."
-  (run-key :editor keyval state view))
+  "Do what the key with the key value KEYVAL does in the text of VIEW, if
+it does anything: what the keymaps of its mode have for it, the nearest
+mode first, else what the :EDITOR keymap has. Return true if it did."
+  (or (some (lambda (keymap) (run-key keymap keyval state view))
+            (mode-keymaps (buffer-mode (browser-view-buffer view))))
+      (run-key :editor keyval state view)))
+
+(defun toggle-buffer-setting (view name words)
+  "Turn the setting NAME, which is true or false, around for the text of
+VIEW alone, show it in every pane that has the text, and say what it is
+now, in WORDS, such as \"Word wrap\". Return true when VIEW has a text."
+  (let ((buffer (browser-view-buffer view)))
+    (when (eq (buffer-kind buffer) :text)
+      (setf (buffer-setting buffer name) (not (buffer-setting buffer name)))
+      (refresh-editor-settings)
+      (say (browser-view-frame view)
+           (format nil "~A is ~:[off~;on~] in this text" words
+                   (buffer-setting buffer name)))
+      t)))
+
+(define-command :toggle-word-wrap (view)
+  "Wrap the lines of this text at the window, or stop wrapping them."
+  (or (toggle-buffer-setting view :word-wrap "Word wrap") :pass))
+
+(define-command :toggle-line-numbers (view)
+  "Show the numbers of the lines of this text, or hide them."
+  (or (toggle-buffer-setting view :line-numbers "Line numbers") :pass))
 
 (defun connect-editor-keys (source window)
   "Make the keys of this file work in WINDOW for the view that SOURCE

@@ -591,6 +591,11 @@ focus in the sidebar. The context is the view of the active pane.")
 nothing unless the text has the focus. The context is the view of the
 pane.")
 
+(define-keymap :lisp
+  "Keys for editing Lisp by its structure, which work in a text in Lisp,
+as well as those of the :EDITOR keymap. The context is the view of the
+pane.")
+
 (define-keymap :search
   "Keys in the line a search for files is typed in. The context is the
 view of the pane.")

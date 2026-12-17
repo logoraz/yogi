@@ -5,6 +5,7 @@
                 #:state-directory)
   (:export #:define-setting
            #:setting
+           #:check-setting
            #:reset-setting
            #:reset-settings
            #:setting-names
@@ -81,14 +82,20 @@ set. Signal an error when there is no such setting."
           value
           (definition-default definition)))))
 
-(defun (setf setting) (value name)
-  "Set the setting NAME to VALUE. Signal an error when there is no such
-setting, or VALUE is not of its type."
+(defun check-setting (name value)
+  "Return VALUE when it is a value the setting NAME can have. Signal an
+error when there is no such setting, or VALUE is not of its type."
   (let ((definition (find-definition name)))
     (unless (typep value (definition-type definition))
       (error "~S is not a value of the setting ~S, which is of type ~S."
              value name (definition-type definition)))
-    (setf (gethash name *values*) value)))
+    value))
+
+(defun (setf setting) (value name)
+  "Set the setting NAME to VALUE. Signal an error when there is no such
+setting, or VALUE is not of its type."
+  (check-setting name value)
+  (setf (gethash name *values*) value))
 
 (defun setting-default (name)
   "Return the default of the setting NAME."

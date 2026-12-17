@@ -116,7 +116,7 @@ is selected unless SELECTED is true."
   `(progn
      (define-command ,name (view) ,documentation
        (if (act view #',function ,selected) t :pass))
-     (bind-key :editor ,keys ,name)))
+     (bind-key :lisp ,keys ,name)))
 
 (define-structural :lisp-open-paren "(" "Insert a pair of parentheses."
   open-paren :selected nil)
@@ -137,7 +137,7 @@ is selected unless SELECTED is true."
   "Kill the form after the cursor."
   (if (kill-by view #'kill-sexp-region) t :pass))
 
-(bind-key :editor "C-M-k" :lisp-kill-sexp)
+(bind-key :lisp "C-M-k" :lisp-kill-sexp)
 
 (define-structural :lisp-slurp-forward "C-)"
   "Move the parenthesis that closes the list past the form after it."
@@ -251,6 +251,6 @@ comment, or to the end of the region when they are taken away."
   (comment-text (frame-active frame) #'comment-edits nil)
   t)
 
-(bind-key :editor "C-;" :lisp-comment-line)
-(bind-key :editor "M-;" :lisp-comment-block)
+(bind-key :lisp "C-;" :lisp-comment-line)
+(bind-key :lisp "M-;" :lisp-comment-block)
 (bind-key :frame "C-x C-;" :lisp-comment-line-frame)

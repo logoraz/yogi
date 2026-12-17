@@ -17,6 +17,12 @@
   (:import-from :yogi/core/keymap
                 #:lookup-key
                 #:parse-keys)
+  (:import-from :yogi/core/buffer
+                #:make-text-buffer)
+  (:import-from :yogi/core/mode
+                #:buffer-in-mode-p
+                #:buffer-mode
+                #:mode-label)
   (:import-from :yogi/view/gtk/config
                 #:config-file
                 #:config-summary
@@ -104,3 +110,14 @@ error is returned, not signalled."
     (multiple-value-bind (loaded problems) (load-config)
       (is (eq t loaded))
       (is (= 1 (length problems))))))
+
+(test the-config-file-is-in-the-config-mode
+  "The config file is in the Config mode, which is built on Lisp, and
+another Lisp file is in the Lisp mode."
+  (with-config ("")
+    (let ((config (make-text-buffer (config-file))))
+      (is (string= "Config" (mode-label (buffer-mode config))))
+      (is (buffer-in-mode-p config :lisp))
+      (is (buffer-in-mode-p config :config))
+      (is (not (buffer-in-mode-p (make-text-buffer "/tmp/a.lisp")
+                                 :config))))))

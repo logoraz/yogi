@@ -39,6 +39,7 @@ load without GTK.
 | completion | fuzzy matching and scoring                               |
 | buffer     | what a pane shows: its text, markers, undo and work      |
 | kill       | the kill ring: kills, yanks, and the clipboard's copy    |
+| mode       | modes, and settings of a mode and of a buffer            |
 | history    | a tree of values: visited places, changes for undo       |
 | keymap     | keys, commands and named keymaps                         |
 | custom     | every setting, state or config                           |
@@ -129,6 +130,16 @@ A kill puts the text on the ring, and the ring on the clipboard of the
 desktop. A yank puts in the newest entry, or first takes onto the ring
 what another program put on the clipboard since, so the two never differ.
 M-y after a yank replaces the text with the entry before it.
+
+A text is in a mode, as in Emacs: Text, Lisp, Lisp Interaction for the
+scratch buffer, and Config for the config file, each built on the one
+before. The last mode defined whose test a buffer passes is its mode,
+unless one was chosen. A mode has a keymap, which is tried before the
+keys of every text, hooks that run after each change of its buffers, and
+values for settings. A setting is the buffer's own value, else its mode's
+(or the mode's it is built on), else the one for all. Tab width, indent
+width, tabs or spaces, word wrap, line numbers and the fill column are
+settings of this kind, and the view reads them for each editor.
 
 ## Search
 

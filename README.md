@@ -146,11 +146,24 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 
 ;; Settings of the kind :config
 (setf (setting :history-limit) 200)
+
+;; Settings of a text: for all, for a mode, for one buffer. A mode has
+;; a value over all, and a buffer over its mode.
+(setf (setting :tab-width) 4)
+(setf (mode-setting :text :word-wrap) t)
+(setf (mode-setting :lisp :word-wrap) nil)
 ```
+
+The settings of a text are `:tab-width` `:indent-width`
+`:indent-with-tabs` `:word-wrap` `:line-numbers` `:fill-column` and
+`:show-fill-column`. The commands `toggle-word-wrap` and
+`toggle-line-numbers` turn one around for the text of the active pane.
+The modes are Text, Lisp, Lisp Interaction and Config, each built on the
+one before; their keymaps are `:lisp` for Lisp and what is built on it.
 
 Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
 `:history` `:basket` `:search` `:search-list` `:search-panel`
-`:search-panel-list`. Roles: `:accent`
+`:search-panel-list` `:lisp`. Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.
 
