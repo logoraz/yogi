@@ -1,8 +1,6 @@
 (defpackage :yogi/core/buffer
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
-  (:import-from :yogi/core/dired
-                #:browser-location)
   (:import-from :yogi/core/process
                 #:job-cancel
                 #:job-cancelled-p
@@ -62,9 +60,6 @@
            #:clear-mark
            #:buffer-kind
            #:buffer-label
-           #:directory-buffer
-           #:make-directory-buffer
-           #:directory-buffer-browser
            #:text-buffer
            #:make-text-buffer
            #:text-buffer-path
@@ -113,12 +108,12 @@
            #:buffer-reload-file)
   (:documentation "What a pane shows, as plain data with no GTK in sight.
 
-A buffer has a name and a kind. A DIRECTORY-BUFFER holds a browser, the
-listing that yogi began with. A TEXT-BUFFER stands for a file that is
-edited, and a MESSAGES-BUFFER keeps what yogi has said. A SPECIAL-BUFFER
-is one that no pane shows, such as the places of the sidebar, which is
-used as the minibuffer is in Emacs. A SEARCH-BUFFER holds what a search
-for files found. A buffer can be shown in any number
+A buffer has a name and a kind. A directory buffer, a listing, is
+defined with the browsing, in the dired file. A TEXT-BUFFER stands for a
+file that is edited, and a MESSAGES-BUFFER keeps what yogi has said. A
+SPECIAL-BUFFER is one that no pane shows, such as the places of the
+sidebar, which is used as the minibuffer is in Emacs. A SEARCH-BUFFER
+holds what a search for files found. A buffer can be shown in any number
 of panes; the open ones are in *BUFFERS*, in the order they were opened.
 
 A buffer holds its text, behind STORE-LENGTH, STORE-STRING and
@@ -598,18 +593,6 @@ list of buffers: the place of a directory, the path of a file, with a
   (:method ((buffer buffer))
     (buffer-name buffer)))
 
-(defclass directory-buffer (buffer)
-  ((browser :initarg :browser :reader directory-buffer-browser
-            :documentation "The browser that holds the place and the
-history of the listing."))
-  (:documentation "A listing of a directory, as it is moved about."))
-
-(defmethod buffer-kind ((buffer directory-buffer))
-  :directory)
-
-(defmethod buffer-label ((buffer directory-buffer))
-  (browser-location (directory-buffer-browser buffer)))
-
 (defclass text-buffer (buffer)
   ((path :initarg :path :accessor text-buffer-path
          :documentation "The file the text is read from and saved to."))
@@ -837,10 +820,6 @@ step back. NIL when there are none."
                   (text-buffer-path buffer)
                   (string= (text-buffer-path buffer) path)))
            *buffers*))
-
-(defun make-directory-buffer (name browser)
-  "Return a directory buffer called NAME that shows BROWSER."
-  (make-instance 'directory-buffer :name name :browser browser))
 
 (defun file-namestring-of (path)
   "Return the last part of PATH, a native name string."

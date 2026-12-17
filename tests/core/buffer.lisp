@@ -10,6 +10,8 @@
   (:import-from :yogi/tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:add-change-hook
@@ -44,7 +46,6 @@
                 #:find-buffer
                 #:find-text-buffer
                 #:log-message
-                #:make-directory-buffer
                 #:make-messages-buffer
                 #:make-scratch-buffer
                 #:make-search-buffer
@@ -81,7 +82,7 @@
 
 (test kinds
   "Each sort of buffer says what it is."
-  (is (eq :directory (buffer-kind (make-directory-buffer "d" nil))))
+  (is (eq :directory (buffer-kind (make-directory-buffer :location "/"))))
   (is (eq :text (buffer-kind (make-text-buffer "/tmp/a.lisp"))))
   (is (eq :messages (buffer-kind (make-messages-buffer))))
   (is (eq :special (buffer-kind (make-special-buffer "favorites")))))

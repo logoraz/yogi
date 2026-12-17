@@ -75,7 +75,7 @@ or take the comments away."))
   "Return the widget that edits the text of VIEW when that is Lisp, or
 NIL."
   (let ((buffer (browser-view-buffer view)))
-    (and buffer (lisp-buffer-p buffer) (editor-of view))))
+    (and (lisp-buffer-p buffer) (editor-of view))))
 
 (defun act (view function &optional (selected t))
   "Do what FUNCTION asks for at the cursor in the text of VIEW, when it is

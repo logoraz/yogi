@@ -22,22 +22,30 @@
                 #:history-outline
                 #:make-history
                 #:node-path)
+  (:import-from :yogi/core/buffer
+                #:buffer-kind
+                #:buffer-label
+                #:buffer-name
+                #:find-buffer
+                #:register-buffer
+                #:unregister-buffer)
   (:import-from :yogi/core/dired
-                #:browser-entries
-                #:browser-location
+                #:directory-buffer
+                #:directory-entries
+                #:directory-location
                 #:can-go-back-p
                 #:can-go-forward-p
                 #:can-go-up-p
                 #:go-back
-                #:browser-history
-                #:browser-marks
+                #:directory-history
+                #:directory-marks
                 #:call-with-listing
                 #:entry-marked-p
                 #:go-forward
                 #:go-to-place
                 #:go-up
                 #:invert-marks
-                #:make-browser
+                #:make-directory-buffer
                 #:mark-entry
                 #:marked-entries
                 #:navigate
@@ -81,43 +89,76 @@ another, and a file.")
 
 (defun names (browser)
   "Return the names of the entries of BROWSER."
-  (mapcar #'entry-name (browser-entries browser)))
+  (mapcar #'entry-name (directory-entries browser)))
 
-(test make-browser
-  "A browser starts where it is told, with nothing to go back to."
+(test a-directory-buffer-starts-at-its-place
+  "A directory buffer starts where it is told, with nothing to go back to."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root)))
-      (is (string= root (browser-location browser)))
+    (let ((browser (make-directory-buffer :location root)))
+      (is (string= root (directory-location browser)))
       (is (equal '("one" "two" "top.txt") (names browser)))
       (is (not (can-go-back-p browser)))
       (is (not (can-go-forward-p browser)))
       (is (can-go-up-p browser)))))
 
+(test a-directory-buffer-is-a-buffer
+  "A directory buffer is a buffer of the kind :DIRECTORY, labelled with
+its place, and the label follows it as it moves."
+  (with-temp-tree (root *spec*)
+    (let ((buffer (make-directory-buffer :location root)))
+      (is (typep buffer 'directory-buffer))
+      (is (eq :directory (buffer-kind buffer)))
+      (is (string= root (buffer-label buffer)))
+      (navigate buffer (tree-path root "one"))
+      (is (string= (tree-path root "one") (buffer-label buffer))))))
+
+(test directory-buffers-keep-places-marks-and-history-apart
+  "Two directory buffers, even at one place, move, mark and remember
+each on its own, and take names that differ when they are registered."
+  (with-temp-tree (root *spec*)
+    (let ((one (make-directory-buffer :location root))
+          (two (make-directory-buffer :location root)))
+      (unwind-protect
+           (progn
+             (register-buffer one)
+             (register-buffer two)
+             (is (string/= (buffer-name one) (buffer-name two)))
+             (is (eq one (find-buffer (buffer-name one))))
+             (navigate one (tree-path root "one"))
+             (mark-entry two (first (directory-entries two)))
+             (is (string= root (directory-location two)))
+             (is (not (can-go-back-p two)))
+             (is (can-go-back-p one))
+             (is (null (directory-marks one)))
+             (is (= 1 (length (directory-marks two)))))
+        (unregister-buffer one)
+        (unregister-buffer two)))))
+
 (test navigate-back-forward
   "Back and forward walk the history in both directions."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (one (tree-path root "one"))
           (two (tree-path root "two")))
       (navigate browser one)
       (is (equal '("a.txt") (names browser)))
       (navigate browser two)
-      (is (string= two (browser-location browser)))
+      (is (string= two (directory-location browser)))
       (go-back browser)
-      (is (string= one (browser-location browser)))
+      (is (string= one (directory-location browser)))
       (is (can-go-forward-p browser))
       (go-back browser)
-      (is (string= root (browser-location browser)))
+      (is (string= root (directory-location browser)))
       (is (not (can-go-back-p browser)))
       (go-forward browser)
       (go-forward browser)
-      (is (string= two (browser-location browser)))
+      (is (string= two (directory-location browser)))
       (is (not (can-go-forward-p browser))))))
 
 (test navigate-forgets-forward
   "A new move drops the places that going back had left."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root)))
+    (let ((browser (make-directory-buffer :location root)))
       (navigate browser (tree-path root "one"))
       (go-back browser)
       (navigate browser (tree-path root "two"))
@@ -126,37 +167,38 @@ another, and a file.")
 (test navigate-same-place
   "Going where the browser already is adds nothing to the history."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root)))
+    (let ((browser (make-directory-buffer :location root)))
       (navigate browser (format nil "~A/" root))
       (is (not (can-go-back-p browser))))))
 
 (test go-up
   "Up goes to the parent, and stops at the root."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location (tree-path root "two" "deep"))))
+    (let ((browser (make-directory-buffer
+                    :location (tree-path root "two" "deep"))))
       (go-up browser)
-      (is (string= (tree-path root "two") (browser-location browser)))
+      (is (string= (tree-path root "two") (directory-location browser)))
       (is (can-go-back-p browser))))
-  (let ((browser (make-browser :location "/")))
+  (let ((browser (make-directory-buffer :location "/")))
     (is (not (can-go-up-p browser)))
     (go-up browser)
-    (is (string= "/" (browser-location browser)))
+    (is (string= "/" (directory-location browser)))
     (is (not (can-go-back-p browser)))))
 
 (test failed-move-changes-nothing
   "A directory that cannot be read leaves the browser where it was."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root)))
+    (let ((browser (make-directory-buffer :location root)))
       (signals unreadable-directory
         (navigate browser (tree-path root "missing")))
-      (is (string= root (browser-location browser)))
+      (is (string= root (directory-location browser)))
       (is (equal '("one" "two" "top.txt") (names browser)))
       (is (not (can-go-back-p browser))))))
 
 (test toggle-hidden
   "Toggling shows the dot files, and toggling again hides them."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location (tree-path root "one"))))
+    (let ((browser (make-directory-buffer :location (tree-path root "one"))))
       (is (equal '("a.txt") (names browser)))
       (toggle-hidden browser)
       (is (equal '(".dot" "a.txt") (sort (names browser) #'string<)))
@@ -166,7 +208,7 @@ another, and a file.")
 (test refresh
   "Refresh sees what changed on disk."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location (tree-path root "one"))))
+    (let ((browser (make-directory-buffer :location (tree-path root "one"))))
       (with-open-file (out (tree-path root "one" "new.txt")
                            :direction :output)
         (write-string "x" out))
@@ -178,12 +220,12 @@ another, and a file.")
   "Return the paths of the places in the history of BROWSER, as an outline
 of (DEPTH . PATH) pairs."
   (mapcar (lambda (pair) (cons (car pair) (node-path (cdr pair))))
-          (history-outline (browser-history browser))))
+          (history-outline (directory-history browser))))
 
 (test navigate-keeps-branches
   "A move after going back starts a branch, and the old way stays."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (one (tree-path root "one"))
           (two (tree-path root "two")))
       (navigate browser one)
@@ -192,30 +234,31 @@ of (DEPTH . PATH) pairs."
       (is (equal (list (cons 0 root) (cons 1 one) (cons 1 two))
                  (places browser)))
       (go-to-place browser
-                   (cdr (second (history-outline (browser-history browser)))))
-      (is (string= one (browser-location browser)))
+                   (cdr (second
+                         (history-outline (directory-history browser)))))
+      (is (string= one (directory-location browser)))
       (is (equal '("a.txt") (names browser)))
       (go-back browser)
       (go-forward browser)
-      (is (string= one (browser-location browser))))))
+      (is (string= one (directory-location browser))))))
 
 (test go-to-place-unreadable
   "A place that cannot be read is not gone to."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (one (tree-path root "one")))
       (navigate browser one)
       (go-back browser)
       (uiop:delete-directory-tree (uiop:ensure-directory-pathname one)
                                   :validate t)
       (signals unreadable-directory (go-forward browser))
-      (is (string= root (browser-location browser)))
+      (is (string= root (directory-location browser)))
       (is (can-go-forward-p browser)))))
 
 (test go-back-passes-over-unreadable
   "Back skips a place that is gone and lands on the one before it."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (one (tree-path root "one"))
           (two (tree-path root "two")))
       (navigate browser one)
@@ -223,7 +266,7 @@ of (DEPTH . PATH) pairs."
       (uiop:delete-directory-tree (uiop:ensure-directory-pathname one)
                                   :validate t)
       (go-back browser)
-      (is (string= root (browser-location browser)))
+      (is (string= root (directory-location browser)))
       (is (not (can-go-back-p browser))))))
 
 (test make-browser-carries-on-history
@@ -231,18 +274,18 @@ of (DEPTH . PATH) pairs."
   (with-temp-tree (root *spec*)
     (let* ((one (tree-path root "one"))
            (history (make-history one))
-           (browser (make-browser :location root :history history)))
-      (is (eq history (browser-history browser)))
+           (browser (make-directory-buffer :location root :history history)))
+      (is (eq history (directory-history browser)))
       (is (equal (list (cons 0 one) (cons 1 root)) (places browser)))
       (go-back browser)
-      (is (string= one (browser-location browser))))))
+      (is (string= one (directory-location browser))))))
 
 (test make-browser-unreadable-keeps-history
   "A start that cannot be read leaves the given history alone."
   (with-temp-tree (root *spec*)
     (let ((history (make-history root)))
       (signals unreadable-directory
-        (make-browser :location (tree-path root "missing")
+        (make-directory-buffer :location (tree-path root "missing")
                       :history history))
       (is (string= root (node-path (history-current history))))
       (is (equal (list (cons 0 root))
@@ -252,7 +295,7 @@ of (DEPTH . PATH) pairs."
 
 (defun entry-named (browser name)
   "Return the entry of BROWSER called NAME."
-  (find name (browser-entries browser) :key #'entry-name :test #'string=))
+  (find name (directory-entries browser) :key #'entry-name :test #'string=))
 
 (defun marked-names (browser)
   "Return the names of the marked entries of BROWSER."
@@ -261,7 +304,7 @@ of (DEPTH . PATH) pairs."
 (test marks
   "Marks are set, taken off, toggled and inverted."
   (with-temp-tree (root *spec*)
-    (let* ((browser (make-browser :location root))
+    (let* ((browser (make-directory-buffer :location root))
            (one (entry-named browser "one"))
            (top (entry-named browser "top.txt")))
       (is (null (marked-entries browser)))
@@ -278,13 +321,13 @@ of (DEPTH . PATH) pairs."
       (invert-marks browser)
       (is (equal '("two" "top.txt") (marked-names browser)))
       (unmark-all browser)
-      (is (null (browser-marks browser))))))
+      (is (null (directory-marks browser))))))
 
 (test marks-follow-the-place
   "Marks are dropped when the place changes, and kept on a reload for
 the entries that are still there."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root)))
+    (let ((browser (make-directory-buffer :location root)))
       (mark-entry browser (entry-named browser "one"))
       (mark-entry browser (entry-named browser "top.txt"))
       (refresh browser)
@@ -293,7 +336,7 @@ the entries that are still there."
       (refresh browser)
       (is (equal '("one") (marked-names browser)))
       (navigate browser (tree-path root "two"))
-      (is (null (browser-marks browser)))
+      (is (null (directory-marks browser)))
       (go-back browser)
       (is (null (marked-entries browser))))))
 
@@ -310,24 +353,24 @@ program.")
 (test open-entry
   "A directory is entered; anything else goes to OPEN-FILE."
   (with-temp-tree (root *spec*)
-    (let* ((browser (make-browser :location root))
-           (dir (find "one" (browser-entries browser)
+    (let* ((browser (make-directory-buffer :location root))
+           (dir (find "one" (directory-entries browser)
                       :key #'entry-name :test #'string=))
            (file (make-recording-entry :name "top.txt"
                                        :path (tree-path root "top.txt")))
            (*opened* '()))
       (open-entry browser file)
       (is (equal '("top.txt") *opened*))
-      (is (string= root (browser-location browser)))
+      (is (string= root (directory-location browser)))
       (open-entry browser dir)
       (is (equal '("top.txt") *opened*))
-      (is (string= (tree-path root "one") (browser-location browser))))))
+      (is (string= (tree-path root "one") (directory-location browser))))))
 
 (test listing-made-ahead-is-used
   "A listing made ahead of time is what the browser takes, once it goes
 to that place, and another place is listed as always."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (fake (list (make-entry :name "made-up"
                                   :path (tree-path root "one" "made-up")))))
       (call-with-listing (tree-path root "one") nil fake
@@ -340,7 +383,7 @@ to that place, and another place is listed as always."
 (test listing-made-ahead-must-agree-on-hidden
   "A listing made without the hidden entries is not used to show them."
   (with-temp-tree (root *spec*)
-    (let ((browser (make-browser :location root))
+    (let ((browser (make-directory-buffer :location root))
           (fake (list (make-entry :name "made-up"
                                   :path (tree-path root "one" "made-up")))))
       (call-with-listing (tree-path root "one") nil fake

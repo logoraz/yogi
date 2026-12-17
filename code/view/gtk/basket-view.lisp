@@ -54,7 +54,7 @@
                 #:shelf-member-p
                 #:shelf-remove)
   (:import-from :yogi/core/dired
-                #:browser-location
+                #:directory-location
                 #:navigate)
   (:import-from :yogi/core/files
                 #:eject
@@ -74,7 +74,7 @@
                 #:browser-view-basket-rows
                 #:browser-view-baskets
                 #:browser-view-bookmark-button
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-status-label
                 #:focus-entries
                 #:focus-zone
@@ -107,7 +107,7 @@ keymap has it."))
   "Put the location of the browser of VIEW among the bookmarks, or take
 it off if it is there. Say nothing when there is no basket for them."
   (let ((shelf (bookmarks view))
-        (location (browser-location (browser-view-browser view))))
+        (location (directory-location (browser-view-directory view))))
     (when shelf
       (act view (lambda ()
                   (if (shelf-member-p shelf location)
@@ -132,10 +132,10 @@ it off if it is there. Say nothing when there is no basket for them."
 (defun finish-eject (view item problem)
   "Say how it went with ejecting ITEM, which PROBLEM tells, in VIEW, and
 show the places again. When VIEW was in the drive, it goes home."
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (act view (lambda ()
                 (when (and (null problem)
-                           (inside-p (browser-location browser)
+                           (inside-p (directory-location browser)
                                      (item-path item)))
                   (navigate browser (home-directory)))))
     (setf (label-text (browser-view-status-label view))
@@ -212,7 +212,8 @@ drive."
         (shelf (bookmarks view)))
     (when (and button shelf)
       (let ((starred (shelf-member-p
-                      shelf (browser-location (browser-view-browser view)))))
+                      shelf (directory-location
+                             (browser-view-directory view)))))
         (setf (button-icon-name button)
               (if starred "starred-symbolic" "non-starred-symbolic")
               (widget-tooltip-text button)
@@ -225,7 +226,7 @@ drive."
 place the browser is at marked, and the star of the address bar filled
 if that is a bookmark. A basket with nothing in it is left out."
   (let* ((list-box (browser-view-basket-list view))
-         (location (browser-location (browser-view-browser view)))
+         (location (directory-location (browser-view-directory view)))
          (rows '())
          (marked nil))
     (show-star view)
@@ -271,7 +272,7 @@ the view SOURCE stands for then."
                  (when (cdr entry)
                    (act-load view (item-path (cdr entry))
                              (lambda ()
-                               (navigate (browser-view-browser view)
+                               (navigate (browser-view-directory view)
                                          (item-path (cdr entry)))))))))
     scroller))
 
@@ -355,7 +356,7 @@ pane."
     (if (cdr entry)
         (progn (act-load view (item-path (cdr entry))
                          (lambda ()
-                           (navigate (browser-view-browser view)
+                           (navigate (browser-view-directory view)
                                      (item-path (cdr entry)))))
                (focus-entries view)
                (focus-zone view :pane))

@@ -127,7 +127,7 @@ is set."
 (defun editor-of (view)
   "Return the widget that edits the text VIEW shows."
   (let ((buffer (browser-view-buffer view)))
-    (and buffer (gethash buffer (browser-view-editors view)))))
+    (gethash buffer (browser-view-editors view))))
 
 (defmacro define-motion (name keys documentation step count)
   "Define the command NAME, for a view, that moves the cursor by STEP,

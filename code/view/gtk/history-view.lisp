@@ -59,7 +59,7 @@
                 #:item-name
                 #:item-path)
   (:import-from :yogi/core/dired
-                #:browser-history
+                #:directory-history
                 #:go-to-place
                 #:navigate)
   (:import-from :yogi/core/completion
@@ -89,7 +89,7 @@
                 #:act
                 #:act-load
                 #:browser-view-baskets
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-frame
                 #:browser-view-history-popup
                 #:browser-view-location-entry
@@ -522,7 +522,7 @@ history are shown."
     (unless (and (eq mode (popup-mode popup))
                  (equal query (popup-query popup)))
       (let* ((view (popup-view popup))
-             (history (browser-history (browser-view-browser view))))
+             (history (directory-history (browser-view-directory view))))
         (setf (widget-margin-bottom (popup-list-box popup)) 0
               (popup-mode popup) mode
               (popup-query popup) query
@@ -553,7 +553,7 @@ the bar: the history, with the current place chosen, or the commands, if
 the text starts with >. From then on, what is typed in the address bar
 picks what is shown."
   (let* ((view (popup-view popup))
-         (history (browser-history (browser-view-browser view))))
+         (history (directory-history (browser-view-directory view))))
     (setf (scrolled-window-min-content-width (popup-scroller popup))
           (max 200 (- (widget-allocated-width (browser-view-pill view))
                       16))
@@ -611,11 +611,12 @@ when it lists commands, run the command of the row, for what it is for."
        (run-command :stop-typing view)
        (act-load view (item-path place)
                  (lambda ()
-                   (navigate (browser-view-browser view) (item-path place)))))
+                   (navigate (browser-view-directory view)
+                             (item-path place)))))
       (:history
        (act-load view (node-path place)
                  (lambda ()
-                   (go-to-place (browser-view-browser view) place)))))))
+                   (go-to-place (browser-view-directory view) place)))))))
 
 (define-command :show-history (view)
   "Show the history under the address bar, to choose a place from."

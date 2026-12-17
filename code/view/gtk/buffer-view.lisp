@@ -72,23 +72,23 @@
   (:import-from :yogi/core/files
                 #:cache-directory)
   (:import-from :yogi/core/dired
-                #:browser-location
+                #:directory-location
                 #:open-entry)
   (:import-from :yogi/view/gtk/style
                 #:window-translucent-p)
   (:import-from :yogi/view/gtk/browser-view
                 #:act
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-buffer
                 #:browser-view-editors
                 #:browser-view-frame
                 #:browser-view-groups
                 #:browser-view-entry-stack
-                #:browser-view-home
                 #:browser-view-mode
                 #:browser-view-status-label
                 #:focus-entries
                 #:refresh-echo
+                #:show-browser
                 #:show-home)
   (:import-from :yogi/view/gtk/location
                 #:fit-bar)
@@ -429,10 +429,9 @@ the pane has none yet."
 
 (defun buffer-group (buffer)
   "Return the group of BUFFER, the name of the view of the rail that goes
-with it: Favorites for a directory, which NIL is, Search for a search,
-and Project for any text, the messages and the welcome page."
-  (cond ((null buffer) "favorites")
-        ((eq (buffer-kind buffer) :directory) "favorites")
+with it: Favorites for a directory, Search for a search, and Project for
+any text, the messages and the welcome page."
+  (cond ((eq (buffer-kind buffer) :directory) "favorites")
         ((eq (buffer-kind buffer) :search) "search")
         (t "project")))
 
@@ -449,16 +448,22 @@ the project for a text. It does not show or hide the sidebar."
 
 (defun show-buffer (view buffer &key (focus t))
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
-directory buffer, the directory of the pane. The focus goes to it, and
-the rail follows it, unless FOCUS is false, which is for a look at it. The
-pane remembers BUFFER as the last of its group."
+directory buffer, its listing, which becomes the directory the pane
+browses. The focus goes to it, and the rail follows it, unless FOCUS is
+false, which is for a look at it. The pane remembers BUFFER as the last
+of its group."
   (setf (gethash (buffer-group buffer) (browser-view-groups view)) buffer)
-  (let ((stack (browser-view-entry-stack view)))
+  (let ((stack (browser-view-entry-stack view))
+        (changed (and (eq (buffer-kind buffer) :directory)
+                      (not (eq buffer (browser-view-directory view))))))
     (cond ((eq (buffer-kind buffer) :directory)
-           (setf (browser-view-buffer view) nil
+           (setf (browser-view-directory view) buffer
+                 (browser-view-buffer view) buffer
                  (stack-visible-child-name stack)
                  (string-downcase
-                  (symbol-name (browser-view-mode view)))))
+                  (symbol-name (browser-view-mode view))))
+           (when changed
+             (show-browser view)))
           (t
            (ensure-editor view buffer)
            (setf (browser-view-buffer view) buffer
@@ -481,7 +486,7 @@ group that has none gives NIL."
                          (member last *buffers*)
                          (eq (buffer-kind last) :welcome)))
            last)
-          ((string= group "favorites") (browser-view-home view))
+          ((string= group "favorites") (browser-view-directory view))
           ((string= group "project") (the-welcome-buffer)))))
 
 (defun show-group (frame group)
@@ -500,7 +505,7 @@ nothing. The focus stays in the active pane."
     (focus-entries (frame-active frame))))
 
 (defmethod show-home ((view yogi/view/gtk/browser-view:browser-view))
-  (show-buffer view (browser-view-home view)))
+  (show-buffer view (browser-view-directory view)))
 
 (defun forget-editor (view buffer)
   "Take the widget that shows BUFFER out of the pane VIEW."
@@ -550,8 +555,8 @@ for where to put it."
      (write-buffer-file view buffer))
     (t
      (ask-path view "Write file:"
-               (format nil "~A/" (browser-location
-                                  (browser-view-browser view)))
+               (format nil "~A/" (directory-location
+                                  (browser-view-directory view)))
                (lambda (path)
                  (setf (text-buffer-path buffer) path)
                  (write-buffer-file view buffer)
@@ -611,15 +616,16 @@ and under it what it holds."
     box))
 
 (defun go-to-buffer (frame buffer)
-  "Show BUFFER in FRAME: a directory buffer in the pane it belongs to,
-which becomes the active one, any other in the active pane."
-  (if (eq (buffer-kind buffer) :directory)
-      (let ((view (find buffer (frame-views frame)
-                        :key #'browser-view-home)))
-        (when view
-          (select-view frame view)
-          (show-home view)))
-      (show-buffer (frame-active frame) buffer)))
+  "Show BUFFER in FRAME: a directory buffer in the pane that browses it,
+which becomes the active one, or else in the active pane; any other
+buffer in the active pane."
+  (let ((view (and (eq (buffer-kind buffer) :directory)
+                   (find buffer (frame-views frame)
+                         :key #'browser-view-directory))))
+    (cond (view
+           (select-view frame view)
+           (show-home view))
+          (t (show-buffer (frame-active frame) buffer)))))
 
 (defun peek-buffer (frame buffer)
   "Show BUFFER in the active pane of FRAME to look at it: the focus stays
@@ -627,7 +633,7 @@ where it is, and so does the rail. A directory is the one of its pane,
 which is shown only when that pane is the active one."
   (let ((view (frame-active frame)))
     (when (or (not (eq (buffer-kind buffer) :directory))
-              (eq buffer (browser-view-home view)))
+              (eq buffer (browser-view-directory view)))
       (show-buffer view buffer :focus nil))))
 
 (defun make-buffers-page (frame)
@@ -697,22 +703,22 @@ the keys of a prefix that are waited on, which end in -."
     (cond ((null entry) :pass)
           ((entry-directory-p entry)
            (act view (lambda ()
-                       (open-entry (browser-view-browser view) entry))))
+                       (open-entry (browser-view-directory view) entry))))
           (t (open-text-file view (entry-path entry))))))
 
 (define-command :find-file (frame)
   "Ask for a file, and edit it as text."
   (let ((view (frame-active frame)))
     (ask-path view "Find file:"
-              (format nil "~A/" (browser-location
-                                 (browser-view-browser view)))
+              (format nil "~A/" (directory-location
+                                 (browser-view-directory view)))
               (lambda (path) (open-text-file view path)))))
 
 (define-command :save-buffer (frame)
   "Save the text in the active pane to its file."
   (let* ((view (frame-active frame))
          (buffer (browser-view-buffer view)))
-    (if (and buffer (eq (buffer-kind buffer) :text))
+    (if (eq (buffer-kind buffer) :text)
         (save-text-buffer view buffer)
         (say frame "Nothing to save"))))
 
@@ -721,7 +727,8 @@ the keys of a prefix that are waited on, which end in -."
 not been saved. A directory has nothing to close."
   (let* ((view (frame-active frame))
          (buffer (browser-view-buffer view)))
-    (cond ((null buffer) (say frame "Nothing to close"))
+    (cond ((eq (buffer-kind buffer) :directory)
+           (say frame "Nothing to close"))
           ((member (buffer-kind buffer) '(:messages :welcome))
            (show-home view))
           ((and (eq (buffer-kind buffer) :text)
@@ -737,7 +744,7 @@ not been saved. A directory has nothing to close."
   "Search for files by name under the directory of the active pane, and
 show what is found, as it is found, in that pane."
   (let* ((view (frame-active frame))
-         (root (browser-location (browser-view-browser view)))
+         (root (directory-location (browser-view-directory view)))
          (buffer (register-buffer (make-search-buffer root))))
     (show-buffer view buffer)))
 

@@ -48,8 +48,9 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:act
                 #:act-load
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-buffer
+                #:browser-view-listing-p
                 #:browser-view-editors
                 #:browser-view-entry-stack
                 #:refresh-echo
@@ -137,7 +138,7 @@ markup for plain text."
 (defun open-hit (view hit)
   "Open HIT in the pane VIEW: go into a directory, and open a file with
 its program."
-  (let* ((browser (browser-view-browser view))
+  (let* ((browser (browser-view-directory view))
          (path (hit-path hit))
          (entry (yogi/core/files:make-entry
                  :name (hit-name hit)
@@ -217,8 +218,7 @@ changes."
   "Return the line to type in of the search that the pane VIEW shows,
 or NIL when it shows none."
   (let ((buffer (browser-view-buffer view)))
-    (and buffer
-         (gethash buffer (browser-view-editors view)))))
+    (gethash buffer (browser-view-editors view))))
 
 
 ;;; Commands
@@ -243,9 +243,9 @@ or NIL when it shows none."
 (define-command :search-close (view)
   "Leave the search, and show the directory of the pane again. The
 search stays among the buffers until it is closed."
-  (if (browser-view-buffer view)
-      (show-home view)
-      :pass))
+  (if (browser-view-listing-p view)
+      :pass
+      (show-home view)))
 
 (bind-key :search "Down" :search-results)
 (bind-key :search "C-n" :search-results)

@@ -21,10 +21,10 @@
                 #:buffer-name
                 #:text-buffer-modified-p)
   (:import-from :yogi/core/dired
-                #:browser-entries
-                #:browser-location
-                #:browser-marks
-                #:browser-show-hidden-p
+                #:directory-entries
+                #:directory-location
+                #:directory-marks
+                #:directory-show-hidden-p
                 #:toggle-hidden)
   (:import-from :yogi/core/process
                 #:disable-doas
@@ -38,7 +38,7 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:act
                 #:toggle-hidden-listing
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-buffer
                 #:browser-view-listing-p
                 #:browser-view-mode
@@ -135,8 +135,8 @@ nothing or an error stops it, which never reaches the window."
   "Return how many entries BROWSER lists, and how many of them are
 marked."
   (format nil "~D item~:P~@[, ~D marked~]"
-          (length (browser-entries browser))
-          (and (browser-marks browser) (length (browser-marks browser)))))
+          (length (directory-entries browser))
+          (and (directory-marks browser) (length (directory-marks browser)))))
 
 (defvar *free-space* (make-hash-table :test #'equal)
   "What FREE-TEXT knows: the time free space was asked for, and the
@@ -155,7 +155,7 @@ answer is more than a few seconds old, since the echo area asks often."
 (defun free-text (view)
   "Return how much space is free where the browser of VIEW is."
   (let ((bytes (cached-free-space
-                (browser-location (browser-view-browser view)))))
+                (directory-location (browser-view-directory view)))))
     (and bytes (format nil "~A free" (human-size bytes)))))
 
 (defun selection-text (view)
@@ -197,19 +197,19 @@ no entries, no size and no hidden files."
 (define-segment :buffer :right 35
   (lambda (view)
     (let ((buffer (browser-view-buffer view)))
-      (when buffer
-        (ecase (buffer-kind buffer)
-          (:text (format nil "~A~:[~;*~]" (buffer-name buffer)
-                         (text-buffer-modified-p buffer)))
-          (:search "Search")
-          (:welcome "Welcome")
-          (:messages "Messages")))))
+      (ecase (buffer-kind buffer)
+        (:directory nil)
+        (:text (format nil "~A~:[~;*~]" (buffer-name buffer)
+                       (text-buffer-modified-p buffer)))
+        (:search "Search")
+        (:welcome "Welcome")
+        (:messages "Messages"))))
   :tooltip "What the pane shows")
 
 (define-segment :mode :right 110
   (lambda (view)
     (let ((buffer (browser-view-buffer view)))
-      (and buffer (eq (buffer-kind buffer) :text)
+      (and (eq (buffer-kind buffer) :text)
            (buffer-mode buffer))))
   :tooltip "The mode of the text")
 
@@ -223,7 +223,7 @@ no entries, no size and no hidden files."
 (define-segment :hidden :right 30
   (listing-only
    (lambda (view)
-     (and (browser-show-hidden-p (browser-view-browser view))
+     (and (directory-show-hidden-p (browser-view-directory view))
           "Hidden files shown")))
   :click (lambda (view)
            (toggle-hidden-listing view))
@@ -234,7 +234,7 @@ no entries, no size and no hidden files."
 
 (define-segment :items :right 10
   (listing-only
-   (lambda (view) (items-text (browser-view-browser view))))
+   (lambda (view) (items-text (browser-view-directory view))))
   :tooltip "Entries in this folder")
 
 (define-segment :free :right 20 (listing-only #'free-text)

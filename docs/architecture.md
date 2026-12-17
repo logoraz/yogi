@@ -33,7 +33,7 @@ load without GTK.
 | ---------- | -------------------------------------------------------- |
 | files      | paths, listings, file operations and search, text files  |
 | text       | the text store: a rope with lazy leaves, lines, files    |
-| dired      | the browser and its history, sizes and times, thumbnails |
+| dired      | the directory buffer, sizes and times, thumbnails        |
 | process    | background jobs; commands run as root with doas          |
 | regex      | a small regex engine and globs; text search and replace  |
 | completion | fuzzy matching and scoring                               |
@@ -88,14 +88,15 @@ load without GTK.
 
 A key press goes to a keymap, which names a command. Commands are
 defined with `define-command` and take a view, frame or popup as their
-context. A command asks the browser to move, and the view redraws from
-what the browser holds. The view keeps no copy of a place, a history or
-a setting.
+context. A command asks the directory buffer to move, and the view
+redraws from what it holds. The view keeps no copy of a place, a history
+or a setting.
 
 ## Panes
 
-A frame holds one pane or two. Each pane has its own browser, history
-and marks. One pane is active; keys, sidebar and header act on it.
+A frame holds one pane or two. Each pane shows a buffer, and browses a
+directory buffer, which has its own place, history and marks. One pane
+is active; keys, sidebar and header act on it.
 
 ## Buffers
 
@@ -140,9 +141,9 @@ directory or searching. A buffer has one job at a time; starting another
 cancels the one before. What a job finds is handed to the main thread
 through one dispatcher, which queues them for a timer on the main thread,
 so a buffer is only touched from that thread, and a cancelled job hands
-over nothing more. Directories are listed this way
-too: the window lists on a thread, then lets the browser move with the
-listing at hand.
+over nothing more. Directories are listed this way too: the window lists
+on a thread, then lets the directory buffer move with the listing at
+hand.
 
 ## Planned for 0.2.0
 

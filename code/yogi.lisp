@@ -6,7 +6,7 @@
                 #:make-application
                 #:window-present)
   (:import-from :yogi/core/dired
-                #:make-browser)
+                #:make-directory-buffer)
   (:import-from :yogi/core/basket
                 #:default-baskets)
   (:import-from :yogi/core/buffer
@@ -107,7 +107,7 @@ and return when its window is closed. The places visited, and how the
 window was left, are kept from one run to the next. Exit with a message,
 not a backtrace, when that directory cannot be read."
   (let ((browser (handler-case
-                     (make-browser :location (start-location args)
+                     (make-directory-buffer :location (start-location args)
                                    :history (load-history (history-file)))
                    (unreadable-directory (condition)
                      (format *error-output* "yogi: ~A~%" condition)

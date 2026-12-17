@@ -37,13 +37,12 @@
                  (:file "basket"     :depends-on ("files"))
                  (:file "custom"     :depends-on ("files"))
                  (:file "history"    :depends-on ("files"))
-                 (:file "dired"      :depends-on ("files" "history"))
                  (:file "rect")
                  (:file "lisp"       :depends-on ("rect"))
                  (:file "regex"      :depends-on ("files"))
                  (:file "text"       :depends-on ("files"))
-                 (:file "buffer"     :depends-on ("process" "files" "dired"
-                                                  "text"))))))
+                 (:file "buffer"     :depends-on ("process" "files" "text"))
+                 (:file "dired"      :depends-on ("files" "history" "buffer"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."

@@ -21,7 +21,7 @@
                 #:widget-margin-top
                 #:widget-visible-p)
   (:import-from :yogi/core/dired
-                #:browser-location)
+                #:directory-location)
   (:import-from :yogi/core/files
                 #:complete-path)
   (:import-from :yogi/core/keymap
@@ -30,7 +30,7 @@
                 #:modifier-key-p
                 #:run-key)
   (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-browser
+                #:browser-view-directory
                 #:focus-entries
                 #:refresh-echo
                 #:browser-view-minibuffer
@@ -205,7 +205,7 @@ completed."
       (return-from complete-prompt nil))
     (multiple-value-bind (text matches)
         (complete-path (editable-text entry)
-                       (browser-location (browser-view-browser view)))
+                       (directory-location (browser-view-directory view)))
       (setf (editable-text entry) text
             (editable-position entry) -1
             (label-text (browser-view-prompt-label view))

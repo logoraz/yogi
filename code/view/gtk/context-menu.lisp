@@ -25,7 +25,7 @@
                 #:widget-translate-coordinates
                 #:widget-unparent)
   (:import-from :yogi/core/dired
-                #:browser-location
+                #:directory-location
                 #:entry-marked-p
                 #:mark-entry
                 #:marked-entries
@@ -36,7 +36,7 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:act
                 #:act-open
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-pane
                 #:show-context-menu
                 #:show-status)
@@ -71,7 +71,7 @@ marked ones when ENTRY is one of them, else ENTRY alone."
   "Return what the context menu of ENTRY in VIEW offers, as a list of
 (LABEL . FUNCTION), a function with no arguments, in order. A label of
 NIL is a line between two groups."
-  (let* ((browser (browser-view-browser view))
+  (let* ((browser (browser-view-directory view))
          (targets (context-targets browser entry))
          (marked (entry-marked-p browser entry)))
     (flet ((mark ()
@@ -93,7 +93,7 @@ NIL is a line between two groups."
              (cons "Move to..."
                    (lambda () (ask-transfer view :move "Move" targets)))
              (cons nil nil))
-       (unless (in-trash-p (browser-location browser))
+       (unless (in-trash-p (directory-location browser))
          (list (cons "Move to Trash"
                      (lambda () (ask-trash view targets)))))
        (list (cons "Delete..."

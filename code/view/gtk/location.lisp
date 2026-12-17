@@ -39,7 +39,7 @@
                 #:path-segments
                 #:resolve-path)
   (:import-from :yogi/core/dired
-                #:browser-location
+                #:directory-location
                 #:navigate)
   (:import-from :yogi/core/keymap
                 #:bind-key
@@ -51,7 +51,7 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:act
                 #:act-load
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-crumbs
                 #:focus-entries
                 #:browser-view-listing-p
@@ -215,7 +215,7 @@ has the focus."
 defaults to the location with a slash after it, and put the cursor at
 its end."
   (let ((entry (browser-view-location-entry view))
-        (location (browser-location (browser-view-browser view))))
+        (location (directory-location (browser-view-directory view))))
     (setf (editable-text entry)
           (or text (if (string= location "/")
                        location
@@ -239,14 +239,14 @@ list."
 
 (defun make-crumb (view name path)
   "Return a flat button labelled NAME that goes to the directory PATH."
-  (let ((button (make-button :label name))
-        (browser (browser-view-browser view)))
+  (let ((button (make-button :label name)))
     (widget-add-css-class button "flat")
     (connect button "clicked"
              (lambda (button)
                (declare (ignore button))
                (act-load view path
-                         (lambda () (navigate browser path)))))
+                         (lambda ()
+                           (navigate (browser-view-directory view) path)))))
     button))
 
 (defun make-separator ()
@@ -265,8 +265,8 @@ shows."
           :while child
           :do (box-remove box child))
     (loop :for (segment . more) :on (path-segments
-                                     (browser-location
-                                      (browser-view-browser view)))
+                                     (directory-location
+                                      (browser-view-directory view)))
           :for index :from 0
           :for button := (make-crumb view (car segment) (cdr segment))
           :do (when (> index 1)
@@ -294,7 +294,7 @@ the directories that match on the status line."
   (let ((entry (browser-view-location-entry view)))
     (multiple-value-bind (text matches)
         (complete-path (editable-text entry)
-                       (browser-location (browser-view-browser view)))
+                       (directory-location (browser-view-directory view)))
       (setf (editable-text entry) text
             (editable-position entry) -1
             (label-text (browser-view-status-label view))
@@ -305,7 +305,7 @@ the directories that match on the status line."
   "Go to the place typed in the location bar of VIEW, and change the
 bar back to buttons if that worked. A command is not a place, and is
 left to the list of commands."
-  (let* ((browser (browser-view-browser view))
+  (let* ((browser (browser-view-directory view))
          (text (string-trim " " (editable-text
                                  (browser-view-location-entry view)))))
     (cond
@@ -314,7 +314,7 @@ left to the list of commands."
       ((string= text "")
        (stop-typing view))
       (t
-       (let ((path (resolve-path text (browser-location browser))))
+       (let ((path (resolve-path text (directory-location browser))))
          (act-load view path
                    (lambda () (navigate browser path))
                    :on-success (lambda () (stop-typing view))))))))
@@ -359,7 +359,7 @@ In the entry Tab completes, Enter goes there and Escape gives up."
   "Complete the text in the location entry as far as it goes, and list
 the directories that match. When nothing has been typed yet, or there is
 nothing more to complete, show the history, to choose a place from."
-  (let* ((location (browser-location (browser-view-browser view)))
+  (let* ((location (directory-location (browser-view-directory view)))
          (start (if (string= location "/")
                     location
                     (concatenate 'string location "/")))

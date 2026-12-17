@@ -34,7 +34,7 @@
                 #:widget-vexpand-p
                 #:widget-visible-p)
   (:import-from :yogi/core/dired
-                #:browser-location)
+                #:directory-location)
   (:import-from :yogi/core/buffer
                 #:buffer-reload-file
                 #:find-text-buffer
@@ -78,7 +78,7 @@
                 #:define-setting
                 #:setting)
   (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-editors
                 #:focus-entries)
   (:import-from :yogi/view/gtk/buffer-view
@@ -225,7 +225,7 @@ row of a file."
   "Return the directory a search is of when none is given: the root of
 the project, or the directory of the active pane."
   (or *project-root*
-      (browser-location (browser-view-browser (frame-active frame)))))
+      (directory-location (browser-view-directory (frame-active frame)))))
 
 (defun scope-root (panel)
   "Return the directory that PANEL searches: the one typed in the details,
@@ -811,8 +811,8 @@ are noted in PANEL."
                  "Search the directory the pane is in"
                  (lambda ()
                    (setf (editable-text (panel-scope panel))
-                         (browser-location
-                          (browser-view-browser
+                         (directory-location
+                          (browser-view-directory
                            (frame-active (panel-frame panel)))))))))
       (setf (widget-margin-start scope-row) 8
             (widget-margin-end scope-row) 8)
@@ -1064,7 +1064,7 @@ not in those of the whole project."
     (cond ((null panel) (say frame "There is no sidebar"))
           (t
            (setf (editable-text (panel-scope panel))
-                 (browser-location (browser-view-browser
+                 (directory-location (browser-view-directory
                                     (frame-active frame))))
            (setf (widget-visible-p (panel-details panel)) t)
            (focus-query panel)))))

@@ -135,11 +135,10 @@ once for any number of changes before then."
   "Return the editor of the core for the text that VIEW shows, when it is
 Lisp, and the widget that edits it, or NIL."
   (let ((buffer (browser-view-buffer view)))
-    (when buffer
-      (let ((widget (and (lisp-buffer-p buffer)
-                         (gethash buffer (browser-view-editors view)))))
-        (when widget
-          (values (editor-state widget) widget))))))
+    (let ((widget (and (lisp-buffer-p buffer)
+                       (gethash buffer (browser-view-editors view)))))
+      (when widget
+        (values (editor-state widget) widget)))))
 
 (defun report (frame text)
   "Say TEXT on the status line of FRAME, and keep it in the messages."
@@ -150,7 +149,7 @@ Lisp, and the widget that edits it, or NIL."
   "Return the package to evaluate in for the pane of FRAME that is active:
 YOGI-USER when it shows the config file, else the one that is."
   (let ((buffer (browser-view-buffer (frame-active frame))))
-    (if (and buffer (config-buffer-p buffer))
+    (if (and (eq (buffer-kind buffer) :text) (config-buffer-p buffer))
         (find-package :yogi-user)
         *eval-package*)))
 

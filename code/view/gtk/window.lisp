@@ -47,7 +47,7 @@
                 #:window-title
                 #:window-titlebar)
   (:import-from :yogi/core/dired
-                #:browser-show-hidden-p
+                #:directory-show-hidden-p
                 #:can-go-back-p
                 #:can-go-forward-p
                 #:can-go-up-p
@@ -74,10 +74,9 @@
                 #:browser-view-active-p
                 #:browser-view-back-button
                 #:browser-view-baskets
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-buffer
                 #:browser-view-bar
-                #:browser-view-home
                 #:browser-view-entry-stack
                 #:browser-view-forward-button
                 #:browser-view-grid-view
@@ -140,7 +139,6 @@
                 #:connect-minibuffer-keys
                 #:make-minibuffer)
   (:import-from :yogi/core/buffer
-                #:make-directory-buffer
                 #:notify-buffers
                 #:register-buffer)
   (:import-from :yogi/view/gtk/buffer-view
@@ -188,15 +186,16 @@ setting."))
 
 (defun make-tool-button (view icon tooltip function)
   "Return a button with the icon named ICON and a TOOLTIP that calls
-FUNCTION on the browser of VIEW when it is clicked, then shows the
+FUNCTION on the directory of VIEW when it is clicked, then shows the
 result."
-  (let ((button (make-button :icon-name icon))
-        (browser (browser-view-browser view)))
+  (let ((button (make-button :icon-name icon)))
     (setf (widget-tooltip-text button) tooltip)
     (connect button "clicked"
              (lambda (button)
                (declare (ignore button))
-               (act view (lambda () (funcall function browser)))))
+               (act view (lambda ()
+                           (funcall function
+                                    (browser-view-directory view))))))
     button))
 
 (defmethod show-status ((view browser-view))
@@ -204,7 +203,7 @@ result."
   (refresh-echo view))
 
 (defmethod show-browser ((view browser-view))
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (notify-buffers)
     (show-entries view)
     (show-status view)
@@ -287,8 +286,8 @@ it and, at its end, the button of the controls."
   "Return a view of BROWSER, with its widgets made: the bar for the
 header and the pane for the window. BASKETS are what the sidebar lists,
 and MODE, :LIST or :GRID, how the entries are shown to begin with."
-  (let ((view (make-browser-view :browser browser :baskets baskets
-                                 :mode mode)))
+  (let ((view (make-browser-view :directory browser :buffer browser
+                                 :baskets baskets :mode mode)))
     (setf (browser-view-back-button view)
           (make-tool-button view "go-previous-symbolic" "Back" #'go-back)
           (browser-view-forward-button view)
@@ -299,9 +298,8 @@ and MODE, :LIST or :GRID, how the entries are shown to begin with."
           (browser-view-grid-view view) (make-entry-grid view)
           (browser-view-status-label view) (make-label :str ""))
     (setf (browser-view-bar view) (make-bar view)
-          (browser-view-pane view) (make-main-area view)
-          (browser-view-home view)
-          (register-buffer (make-directory-buffer "dired" browser)))
+          (browser-view-pane view) (make-main-area view))
+    (register-buffer browser)
     (watch-status view)
     view))
 
@@ -446,13 +444,13 @@ context menu. TOGGLE and RESET are the functions that show or hide the
 sidebar and that put the layout back to its default, or NIL when the
 window has no sidebar."
   (let* ((view (frame-active frame))
-         (browser (browser-view-browser view)))
+         (browser (browser-view-directory view)))
     (append
      (list (cons (if (eq (browser-view-mode view) :grid)
                      "Show as list"
                      "Show as grid")
                  (lambda () (toggle-view-mode view)))
-           (cons (if (browser-show-hidden-p browser)
+           (cons (if (directory-show-hidden-p browser)
                      "Hide hidden files"
                      "Show hidden files")
                  (lambda ()

@@ -4,8 +4,8 @@
   (:import-from :gtk
                 #:label-text)
   (:import-from :yogi/core/dired
-                #:browser-location
-                #:browser-marks
+                #:directory-location
+                #:directory-marks
                 #:can-go-up-p
                 #:go-up
                 #:invert-marks
@@ -39,7 +39,7 @@
                 #:act
                 #:act-load
                 #:act-open
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-listing-p
                 #:shelf-list-focused-p
                 #:browser-view-peer
@@ -99,7 +99,7 @@ done.")
 (defun targets (view)
   "Return the entries that a command in VIEW is for: the marked ones, or
 else the one at the point, or none."
-  (or (marked-entries (browser-view-browser view))
+  (or (marked-entries (browser-view-directory view))
       (let ((entry (entry-at-point view)))
         (and entry (list entry)))))
 
@@ -133,8 +133,8 @@ DONE and could not be done to FAILED, a list of (PATH . REASON)."
 directory of the other pane, or when there is none the one shown, with a
 slash after it."
   (let* ((peer (browser-view-peer view))
-         (location (browser-location
-                    (browser-view-browser (or peer view)))))
+         (location (directory-location
+                    (browser-view-directory (or peer view)))))
     (if (string= location "/")
         location
         (concatenate 'string location "/"))))
@@ -142,13 +142,13 @@ slash after it."
 (defun finish-operation (view operation done failed)
   "Show the result of OPERATION, which is over, in VIEW: the directory
 listed again, the marks off what was done and a line about it."
-  (let ((browser (browser-view-browser view))
+  (let ((browser (browser-view-directory view))
         (peer (browser-view-peer view)))
-    (setf (browser-marks browser)
-          (set-difference (browser-marks browser) done :test #'string=))
+    (setf (directory-marks browser)
+          (set-difference (directory-marks browser) done :test #'string=))
     (act view (lambda () (refresh browser)))
     (when peer
-      (act peer (lambda () (refresh (browser-view-browser peer)))))
+      (act peer (lambda () (refresh (browser-view-directory peer)))))
     (setf (label-text (browser-view-status-label view))
           (result-text (third (assoc operation *verbs*)) done failed))))
 
@@ -173,14 +173,14 @@ alive for a long copy, and show the result in VIEW when it is done."
   "Ask where to take ENTRIES, which are the target entries of VIEW unless
 given, and OPERATION, :COPY or :MOVE, them there. VERB, such as Copy,
 starts the question."
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (when entries
       (ask-path view (format nil "~A ~A to:" verb (describe-entries entries))
                 (destination-hint view)
                 (lambda (text)
                   (let ((destination (resolve-path
                                       (string-trim " " text)
-                                      (browser-location browser))))
+                                      (directory-location browser))))
                     (if (directory-p destination)
                         (start-operation view operation entries destination)
                         (setf (label-text (browser-view-status-label view))
@@ -205,8 +205,8 @@ slash is in the same directory."
                         (start-operation
                          view :rename (list entry)
                          (resolve-path name
-                                       (browser-location
-                                        (browser-view-browser view)))))))))))
+                                       (directory-location
+                                        (browser-view-directory view)))))))))))
 
 (defun ask-delete (view &optional (entries (targets view)))
   "Ask whether to delete ENTRIES, which are the target entries of VIEW
@@ -228,7 +228,7 @@ typed in full, since there is no taking it back."
 unless given, in the trash, and do it if the answer is y. In the trash
 itself, ask to delete them instead."
   (cond ((null entries) nil)
-        ((in-trash-p (browser-location (browser-view-browser view)))
+        ((in-trash-p (directory-location (browser-view-directory view)))
          (ask-delete view entries))
         (t
          (ask-yes-or-no view
@@ -242,7 +242,7 @@ itself, ask to delete them instead."
 go down a line."
   (let ((entry (entry-at-point view)))
     (when entry
-      (funcall function (browser-view-browser view) entry)
+      (funcall function (browser-view-directory view) entry)
       (move-point view 1)
       (refresh-marks view)
       (show-status view))))
@@ -250,7 +250,7 @@ go down a line."
 (defun change-marks (view function)
   "Call FUNCTION with the browser of VIEW, which changes the marks, and
 show what it did."
-  (funcall function (browser-view-browser view))
+  (funcall function (browser-view-directory view))
   (refresh-marks view)
   (show-status view))
 
@@ -284,14 +284,14 @@ show what it did."
 
 (define-command :refresh (view)
   "List the directory again."
-  (act-load view (browser-location (browser-view-browser view))
-            (lambda () (refresh (browser-view-browser view)))))
+  (act-load view (directory-location (browser-view-directory view))
+            (lambda () (refresh (browser-view-directory view)))))
 
 (define-command :go-up (view)
   "Go to the directory above this one."
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (if (can-go-up-p browser)
-        (act-load view (parent-directory (browser-location browser))
+        (act-load view (parent-directory (directory-location browser))
                   (lambda () (go-up browser)))
         (act view (lambda () (go-up browser))))))
 

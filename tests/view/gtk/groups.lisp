@@ -6,8 +6,9 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
   (:import-from :yogi/core/buffer
-                #:make-directory-buffer
                 #:make-messages-buffer
                 #:make-search-buffer
                 #:make-text-buffer
@@ -29,11 +30,9 @@ YOGI/VIEW/GTK/BUFFER-VIEW."))
 
 (test buffers-belong-to-the-group-of-their-kind
   "A directory is Favorites, a text, the messages and the welcome page
-are Project, a search is Search, and a pane with no buffer shows its
-directory, so it is Favorites."
-  (is (string= "favorites" (buffer-group nil)))
+are Project, and a search is Search."
   (is (string= "favorites"
-               (buffer-group (make-directory-buffer "d" nil))))
+               (buffer-group (make-directory-buffer :location "/"))))
   (is (string= "project"
                (buffer-group (make-text-buffer "/tmp/a.lisp"))))
   (is (string= "project" (buffer-group (make-messages-buffer))))

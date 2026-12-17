@@ -9,8 +9,8 @@
   (:import-from :yogi/tests/harness/tree
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
-                #:browser-entries
-                #:make-browser
+                #:directory-entries
+                #:make-directory-buffer
                 #:mark-entry)
   (:import-from :yogi/core/files
                 #:free-space)
@@ -47,12 +47,14 @@
 (test items-text
   "The echo area counts the entries, and agrees with one."
   (with-temp-tree (root '("a" "b"))
-    (is (string= "2 items" (items-text (make-browser :location root)))))
+    (is (string= "2 items"
+                 (items-text (make-directory-buffer :location root)))))
   (with-temp-tree (root '("a"))
-    (is (string= "1 item" (items-text (make-browser :location root)))))
+    (is (string= "1 item"
+                 (items-text (make-directory-buffer :location root)))))
   (with-temp-tree (root '("a" "b" "c"))
-    (let ((browser (make-browser :location root)))
+    (let ((browser (make-directory-buffer :location root)))
       (is (string= "3 items" (items-text browser)))
-      (mark-entry browser (first (browser-entries browser)))
-      (mark-entry browser (second (browser-entries browser)))
+      (mark-entry browser (first (directory-entries browser)))
+      (mark-entry browser (second (directory-entries browser)))
       (is (string= "3 items, 2 marked" (items-text browser))))))

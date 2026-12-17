@@ -4,8 +4,8 @@
                 #:label-text
                 #:widget-grab-focus)
   (:import-from :yogi/core/dired
-                #:browser-location
-                #:browser-show-hidden-p
+                #:directory-location
+                #:directory-show-hidden-p
                 #:call-with-listing
                 #:open-entry
                 #:toggle-hidden)
@@ -24,7 +24,7 @@
                 #:define-setting)
   (:export #:browser-view
            #:make-browser-view
-           #:browser-view-browser
+           #:browser-view-directory
            #:browser-view-list-view
            #:browser-view-grid-view
            #:browser-view-entry-stack
@@ -55,7 +55,6 @@
            #:browser-view-zone-function
            #:browser-view-frame
            #:browser-view-buffer
-           #:browser-view-home
            #:browser-view-editors
            #:browser-view-groups
            #:*shelf-typing*
@@ -96,7 +95,7 @@ a :LIST of rows, or as a :GRID of thumbnails. It is how the pane was left.")
 It is how that pane was last left.")
 
 (defstruct (browser-view (:copier nil))
-  "The widgets of one window, and the browser they show. ENTRIES holds
+  "The widgets of one window, and the directory they show. ENTRIES holds
 the entries on screen by their place in the list, and BY-NAME the same
 entries by name, which is how a row finds its entry. BASKETS are the
 sources of the places in the sidebar, BASKET-LIST the list that shows
@@ -123,11 +122,12 @@ and ZONE-FUNCTION is what the frame of the view sets, to be told which
 part of the window has the focus, and ECHO-FUNCTION what it sets to have
 the echo area say it again.
 
-A pane shows a buffer: BUFFER, or NIL while it shows HOME, the directory
-buffer that came with it. EDITORS holds the widget that shows each other
-buffer in this pane, by buffer, since a widget can only be in one pane
-while a buffer can be in many."
-  (browser nil :read-only t)
+A pane shows a buffer: BUFFER, which is always one. DIRECTORY is the
+directory buffer the pane browses, and the one BUFFER is while the pane
+shows a listing; it is where the pane goes back to from a text. EDITORS
+holds the widget that shows each other buffer in this pane, by buffer,
+since a widget can only be in one pane while a buffer can be in many."
+  (directory nil)
   (list-view nil)
   (grid-view nil)
   (entry-stack nil)
@@ -159,7 +159,6 @@ while a buffer can be in many."
   (frame nil)
   (echo-function nil)
   (buffer nil)
-  (home nil)
   (editors (make-hash-table :test #'eq) :type hash-table)
   (groups (make-hash-table :test #'equal) :type hash-table)
   (peer nil)
@@ -181,13 +180,11 @@ directory in VIEW are not for it."
 (defun browser-view-listing-p (view)
   "True when the pane VIEW shows a directory, and not a text or the
 messages."
-  (let ((buffer (browser-view-buffer view)))
-    (or (null buffer) (eq (buffer-kind buffer) :directory))))
+  (eq (buffer-kind (browser-view-buffer view)) :directory))
 
 (defun browser-view-editing-p (view)
   "True when the pane VIEW shows the text of a file, which is typed in."
-  (let ((buffer (browser-view-buffer view)))
-    (and buffer (eq (buffer-kind buffer) :text))))
+  (eq (buffer-kind (browser-view-buffer view)) :text))
 
 (defun focus-entries (view)
   "Give the focus to what VIEW shows: the entries, in the list or in the
@@ -271,55 +268,48 @@ list the directory in the background first, as a job of the directory
 buffer of VIEW, so the window keeps answering while a slow disk or a
 network share is read. FUNCTION is called on the main thread, with what
 was listed at hand, once that is done. SHOW-HIDDEN says whether hidden
-entries are listed, and is the way the browser has it unless given.
+entries are listed, and is the way the directory has it unless given.
 ON-SUCCESS, a function with no arguments, is called when FUNCTION went
 well. Going to another place meanwhile cancels this one. When the
 directory cannot be read, say so on the status line and leave the window
 as it was. Return true when the listing was started."
-  (let* ((browser (browser-view-browser view))
-         (home (browser-view-home view))
+  (let* ((home (browser-view-directory view))
          (location (normalize-path path))
          (hidden (if (eq show-hidden :keep)
-                     (browser-show-hidden-p browser)
+                     (directory-show-hidden-p home)
                      show-hidden)))
-    (cond
-      ((null home)
-       (when (act view function)
-         (when on-success (funcall on-success))
-         t))
-      (t
-       (let ((job (run-buffer-job
-                   home
-                   (lambda (job)
-                     (declare (ignore job))
-                     (list-directory location :show-hidden hidden))
-                   :name "listing"
-                   :on-done (lambda (entries)
-                              (when (act view
-                                         (lambda ()
-                                           (call-with-listing
-                                            location hidden entries
-                                            function)))
-                                (when on-success (funcall on-success))))
-                   :on-error (lambda (condition)
-                               (setf (label-text
-                                      (browser-view-status-label view))
-                                     (princ-to-string condition))))))
-         (glib:timeout-add *loading-delay*
-                           (lambda ()
-                             (when (and (eq (buffer-job home) job)
-                                        (buffer-busy-p home))
-                               (setf (label-text
-                                      (browser-view-status-label view))
-                                     (format nil "Listing ~A..."
-                                             location)))
-                             nil))
-         t)))))
+    (let ((job (run-buffer-job
+                home
+                (lambda (job)
+                  (declare (ignore job))
+                  (list-directory location :show-hidden hidden))
+                :name "listing"
+                :on-done (lambda (entries)
+                           (when (act view
+                                      (lambda ()
+                                        (call-with-listing
+                                         location hidden entries
+                                         function)))
+                             (when on-success (funcall on-success))))
+                :on-error (lambda (condition)
+                            (setf (label-text
+                                   (browser-view-status-label view))
+                                  (princ-to-string condition))))))
+      (glib:timeout-add *loading-delay*
+                        (lambda ()
+                          (when (and (eq (buffer-job home) job)
+                                     (buffer-busy-p home))
+                            (setf (label-text
+                                   (browser-view-status-label view))
+                                  (format nil "Listing ~A..."
+                                          location)))
+                          nil))
+      t)))
 
 (defun act-open (view entry)
   "Open ENTRY in VIEW: a directory is listed in the background, as
 ACT-LOAD does, and anything else is opened with its program."
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (if (entry-directory-p entry)
         (act-load view (entry-path entry)
                   (lambda () (open-entry browser entry)))
@@ -329,7 +319,7 @@ ACT-LOAD does, and anything else is opened with its program."
   "List the hidden entries of the directory of VIEW if they were left
 out, and leave them out if they were listed, listing in the background
 as ACT-LOAD does."
-  (let ((browser (browser-view-browser view)))
-    (act-load view (browser-location browser)
+  (let ((browser (browser-view-directory view)))
+    (act-load view (directory-location browser)
               (lambda () (toggle-hidden browser))
-              :show-hidden (not (browser-show-hidden-p browser)))))
+              :show-hidden (not (directory-show-hidden-p browser)))))

@@ -65,14 +65,14 @@
                 #:format-mtime
                 #:human-size)
   (:import-from :yogi/core/dired
-                #:browser-entries
-                #:browser-location
+                #:directory-entries
+                #:directory-location
                 #:entry-marked-p
                 #:open-entry)
   (:import-from :yogi/view/gtk/browser-view
                 #:act
                 #:act-open
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-bound
                 #:browser-view-by-name
                 #:browser-view-entries
@@ -311,7 +311,7 @@ or last if that is further than the list goes."
 (defun refresh-marks (view)
   "Show which entries are marked in the rows that are on screen of VIEW,
 without making the list again, so nothing moves."
-  (let ((browser (browser-view-browser view)))
+  (let ((browser (browser-view-directory view)))
     (maphash (lambda (name row)
                (let ((entry (gethash name (browser-view-by-name view))))
                  (when entry
@@ -366,9 +366,9 @@ it shows a grid. Return the new mode."
   "Show the entries of the browser of VIEW in its list, and remember them
 by place and by name for the rows. When it is the same directory as the
 last time, the selected row stays where it was."
-  (let* ((browser (browser-view-browser view))
-         (entries (browser-entries browser))
-         (location (browser-location browser))
+  (let* ((browser (browser-view-directory view))
+         (entries (directory-entries browser))
+         (location (directory-location browser))
          (by-name (make-hash-table :test #'equal))
          (old (and (equal location (browser-view-list-location view))
                    (point view))))
@@ -411,8 +411,7 @@ VIEW. MAKE-CHILD makes an empty one, with no arguments; FILL-CHILD shows
 an entry in it, and takes the widget and the entry. A row is made once,
 filled when it comes on screen, and remembered by the name of its entry
 while it shows it."
-  (let ((factory (make-signal-list-item-factory))
-        (browser (browser-view-browser view)))
+  (let ((factory (make-signal-list-item-factory)))
     (connect factory "setup"
              (lambda (factory item)
                (declare (ignore factory))
@@ -431,7 +430,9 @@ while it shows it."
                    (let ((child (gobj:coerce (list-item-child item)
                                              'gtk:box)))
                      (funcall fill-child child entry)
-                     (show-mark child (entry-marked-p browser entry))
+                     (show-mark child
+                                (entry-marked-p
+                                 (browser-view-directory view) entry))
                      (setf (gethash (entry-name entry)
                                     (browser-view-bound view))
                            child))))))

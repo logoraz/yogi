@@ -46,7 +46,7 @@
                 #:define-command
                 #:run-command)
   (:import-from :yogi/core/dired
-                #:browser-location)
+                #:directory-location)
   (:import-from :yogi/core/files
                 #:join-path
                 #:parent-directory
@@ -67,7 +67,7 @@
                 #:tree-row-path
                 #:tree-rows)
   (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-buffer
                 #:browser-view-listing-p
                 #:*shelf-typing*)
@@ -565,8 +565,8 @@ FRAME and return NIL."
 (defun start-text (frame)
   "Return where to start when asking for a directory in FRAME: the
 location of the active pane, with a slash after it."
-  (let ((location (browser-location
-                   (browser-view-browser (frame-active frame)))))
+  (let ((location (directory-location
+                   (browser-view-directory (frame-active frame)))))
     (if (string= location "/")
         location
         (concatenate 'string location "/"))))

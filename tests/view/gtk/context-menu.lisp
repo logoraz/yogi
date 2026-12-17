@@ -12,8 +12,8 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
-                #:browser-entries
-                #:make-browser
+                #:directory-entries
+                #:make-directory-buffer
                 #:mark-entry)
   (:import-from :yogi/core/files
                 #:entry-name)
@@ -40,8 +40,8 @@ no display."))
   "A marked entry stands for all that are marked, an unmarked one for
 itself."
   (with-temp-tree (root '(("a.txt" . "a") ("b.txt" . "b") ("c.txt" . "c")))
-    (let* ((browser (make-browser :location root))
-           (entries (browser-entries browser)))
+    (let* ((browser (make-directory-buffer :location root))
+           (entries (directory-entries browser)))
       (mark-entry browser (first entries))
       (mark-entry browser (second entries))
       (is (equal '("a.txt" "b.txt")
@@ -56,19 +56,19 @@ itself."
   (with-temp-tree (root '(("a.txt" . "a")
                           ("data" ("Trash" ("files" ("b.txt" . "b"))))))
     (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
-      (let* ((browser (make-browser :location root))
-             (view (make-browser-view :browser browser))
-             (entry (find "a.txt" (browser-entries browser)
+      (let* ((browser (make-directory-buffer :location root))
+             (view (make-browser-view :directory browser :buffer browser))
+             (entry (find "a.txt" (directory-entries browser)
                           :key #'entry-name :test #'string=)))
         (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Move to Trash" "Delete...")
                    (labels-of view entry)))
         (mark-entry browser entry)
         (is (equal "Unmark" (second (labels-of view entry)))))
-      (let* ((browser (make-browser
+      (let* ((browser (make-directory-buffer
                        :location (tree-path root "data/Trash/files")))
-             (view (make-browser-view :browser browser))
-             (entry (first (browser-entries browser))))
+             (view (make-browser-view :directory browser :buffer browser))
+             (entry (first (directory-entries browser))))
         (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Delete...")
                    (labels-of view entry)))))))

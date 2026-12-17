@@ -31,10 +31,10 @@
                 #:widget-vexpand-p
                 #:widget-width)
   (:import-from :yogi/core/dired
-                #:browser-history
-                #:browser-location
-                #:browser-show-hidden-p
-                #:make-browser)
+                #:directory-history
+                #:directory-location
+                #:directory-show-hidden-p
+                #:make-directory-buffer)
   (:import-from :yogi/core/buffer
                 #:unregister-buffer)
   (:import-from :yogi/core/keymap
@@ -49,9 +49,8 @@
                 #:browser-view-active-p
                 #:browser-view-bar
                 #:browser-view-editing-p
-                #:browser-view-home
                 #:browser-view-echo-function
-                #:browser-view-browser
+                #:browser-view-directory
                 #:browser-view-mode
                 #:focus-entries
                 #:browser-view-basket-list
@@ -171,7 +170,7 @@ only the left setting changes."
 (defun frame-history (frame)
   "Return the history of the first pane of FRAME, which is the one to
 keep from one run to the next."
-  (browser-history (browser-view-browser (first (frame-views frame)))))
+  (directory-history (browser-view-directory (first (frame-views frame)))))
 
 (defun set-zone (frame zone)
   "Say that ZONE, :PANE, :SHELF or :BAR, has the focus in the window of
@@ -288,13 +287,13 @@ The active pane stays the one the keys are for."
   (unless (rest (frame-views frame))
     (let* ((old (frame-active frame))
            (holder (frame-holder frame))
-           (browser (browser-view-browser old)))
+           (browser (browser-view-directory old)))
       (handler-case
           (let* ((new (funcall (frame-maker frame)
-                               (make-browser
-                                :location (browser-location browser)
+                               (make-directory-buffer
+                                :location (directory-location browser)
                                 :show-hidden-p
-                                (browser-show-hidden-p browser))
+                                (directory-show-hidden-p browser))
                                (setting :right-view-mode)))
                  (paned (make-paned :orientation +orientation-horizontal+)))
             (setf (browser-view-basket-list new)
@@ -334,8 +333,7 @@ the whole window and becomes the active one."
       (box-remove holder paned)
       (box-append holder (browser-view-pane survivor))
       (stack-remove (frame-header frame) (browser-view-bar view))
-      (when (browser-view-home view)
-        (unregister-buffer (browser-view-home view)))
+      (unregister-buffer (browser-view-directory view))
       (setf (frame-paned frame) nil
             (frame-views frame) (list survivor)
             (browser-view-peer survivor) nil
