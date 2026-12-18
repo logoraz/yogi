@@ -23,9 +23,10 @@
                 #:coloring-faces
                 #:coloring-tags
                 #:coloring-of
-                #:define-decoration-face
                 #:color-lines)
-  (:import-from :yogi/view/gtk/lisp-mode)
+  (:import-from :yogi/view/coloring
+                #:define-decoration-face)
+  (:import-from :yogi/view/lisp-mode)
   (:documentation "Tests for the coloring of lines in
 YOGI/VIEW/GTK/COLORING. They need no window."))
 

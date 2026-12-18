@@ -139,16 +139,25 @@
                 #:pane-directory
                 #:pane-frame
                 #:resolve-view)
+  (:import-from :yogi/view/basket
+                #:bookmarks
+                #:perform-action
+                #:toggle-bookmark)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-bookmark-button
                 #:browser-view-status-label)
   (:import-from :yogi/view/frame
+                #:rail-focus
+                #:rail-focus-hits
+                #:rail-reveal
+                #:rail-show
                 #:frame-active
                 #:frame-rail
                 #:frame-toggle
                 #:pane-selected
                 #:set-zone)
   (:import-from :yogi/view/gtk/frame
+                #:window-frame
                 #:frame-focusers
                 #:frame-lists
                 #:frame-shelf)
@@ -171,7 +180,6 @@
            #:fill-page
            #:reveal-group
            #:selected-item
-           #:perform-action
            #:do-action
            #:make-item-widget
            #:add-item-buttons
@@ -252,11 +260,6 @@ starts a search."
   "Return the page that the rail of FRAME calls NAME, or NIL."
   (find name (frame-pages frame) :key #'page-name :test #'string=))
 
-(defgeneric perform-action (kind frame &rest arguments)
-  (:documentation "Do what an action of the kind KIND means, for the
-window FRAME. An item says what it means by ITEM-ACTION, a list of its
-kind and ARGUMENTS."))
-
 (defgeneric make-item-widget (item page owner row)
   (:documentation "Return the widget that draws ITEM, which is ROW of
 PAGE and of the basket OWNER. Define a method to give a sort of item its
@@ -276,28 +279,6 @@ what is special to the sort of basket. The default does nothing.")
 
 
 ;;; Actions
-
-(defmethod perform-action ((kind (eql :visit)) frame &rest arguments)
-  (let ((view (frame-active frame))
-        (path (first arguments)))
-    (act-load view path
-              (lambda ()
-                (navigate (pane-directory view) path)))))
-
-(defmethod perform-action ((kind (eql :open)) frame &rest arguments)
-  (open-text-file (frame-active frame) (first arguments)))
-
-(defmethod perform-action ((kind (eql :buffer)) frame &rest arguments)
-  (go-to-buffer frame (first arguments)))
-
-(defmethod perform-action ((kind (eql :peek)) frame &rest arguments)
-  (peek-buffer frame (first arguments)))
-
-(defmethod perform-action ((kind (eql :command)) frame &rest arguments)
-  (run-command (first arguments) frame))
-
-(defmethod perform-action ((kind (eql :call)) frame &rest arguments)
-  (funcall (first arguments) frame))
 
 (defun selected-index (page)
   "Return the index of the chosen row of PAGE, or NIL."
@@ -1315,22 +1296,6 @@ SOURCE stands for, while a list of the sidebar has the focus."
 
 ;;; Bookmarks
 
-(defun bookmarks (view)
-  "Return the basket of VIEW that holds the bookmarks, if it has one."
-  (find-if (lambda (basket) (typep basket 'shelf))
-           (pane-baskets view)))
-
-(defun toggle-bookmark (view)
-  "Put the location of the browser of VIEW among the bookmarks, or take
-it off if it is there. Say nothing when there is no basket for them."
-  (let ((shelf (bookmarks view))
-        (location (directory-location (pane-directory view))))
-    (when shelf
-      (act view (lambda ()
-                  (if (shelf-member-p shelf location)
-                      (shelf-remove shelf location)
-                      (shelf-add shelf location)))))))
-
 (defun show-star (view)
   "Fill the star of VIEW when its location is among the bookmarks."
   (let ((button (browser-view-bookmark-button view))
@@ -1388,8 +1353,24 @@ bookmarks, or takes it off."
                (toggle-bookmark view)))
     button))
 
-(define-command :toggle-bookmark (view)
-  "Put the current place among the bookmarks, or take it off."
-  (toggle-bookmark view))
 
-(bind-key :pane "C-d" :toggle-bookmark)
+;;; The generics of the frame
+
+(defmethod rail-show ((frame window-frame) name)
+  (and (show-page frame name) t))
+
+(defmethod rail-focus ((frame window-frame) name)
+  (focus-page frame name))
+
+(defmethod rail-focus-hits ((frame window-frame) name)
+  (let* ((page (find-page frame name))
+         (row (and page
+                   (list-box-get-row-at-index (page-list-box page) 0))))
+    (when row
+      (widget-grab-focus row)
+      t)))
+
+(defmethod rail-reveal ((frame window-frame) name group)
+  (let ((page (find-page frame name)))
+    (when page
+      (reveal-group page group t))))

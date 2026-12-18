@@ -72,6 +72,14 @@ load without GTK.
 | dired      | mark and file operation commands and keys                |
 | buffer     | show, open, save and close buffers; their commands       |
 | editor     | editor state, motions, edits, kills, fill, clipboard     |
+| coloring   | the colors of tokens and decorations, by name            |
+| lisp-mode  | Lisp colors, eval, completion and indent                 |
+| lisp-edit-view | paredit keys and comment lines                       |
+| rectangle  | rectangle selection and the C-x r commands               |
+| menu       | the items of the menus, the welcome page's actions       |
+| basket     | what the items of a basket do; bookmarks                 |
+| project    | open and close a project; make files in it               |
+| search     | the commands of the Search view                          |
 
 ## View GTK
 
@@ -90,15 +98,13 @@ load without GTK.
 | buffer-view   | the GtkSourceView of a buffer, shown in a pane    |
 | editor        | GTK methods of the editor generics, key hookup    |
 | coloring      | colors the lines on show, from lexer and decorations |
-| lisp-mode     | Lisp colors, eval, completion and indent          |
-| rectangle-view | rectangle selection and the C-x r commands        |
-| lisp-edit-view | paredit keys and comment lines                    |
+| rectangle-view | the shade of a rectangle                          |
 | search-view   | the page of a file search: entry and hits         |
 | search-panel  | how hits look in the Search basket, its commands  |
 | welcome-view  | the page to begin on: open file, directory, project |
 | project-view  | the new entry row of the Project basket, commands |
 | minibuffer    | the widgets of the prompt, and its key hookup     |
-| context-menu  | the right click menu                              |
+| context-menu  | the right click menu, as a popover                |
 | settings-menu | the three dot menu                                |
 | icons         | installs yogi's icons in GTK                      |
 | style         | CSS on top of the GTK theme                       |

@@ -8,7 +8,7 @@
                 #:view-suite)
   (:import-from :yogi/core/keymap
                 #:lookup-key)
-  (:import-from :yogi/view/gtk/basket-view)
+  
   (:documentation "Tests for the keys of the lists of the sidebar, in
 YOGI/VIEW/GTK/BASKET-VIEW."))
 

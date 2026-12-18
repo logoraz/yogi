@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/context-menu
+(defpackage :yogi/tests/view/menu
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -17,15 +17,17 @@
                 #:mark-entry)
   (:import-from :yogi/core/files
                 #:entry-name)
-  (:import-from :yogi/view/gtk/browser-view
-                #:make-browser-view)
-  (:import-from :yogi/view/gtk/context-menu
+  (:import-from :yogi/tests/harness/pane
+                #:make-fake-pane)
+  (:import-from :yogi/view/pane
+                #:pane-directory)
+  (:import-from :yogi/view/menu
                 #:context-targets
                 #:menu-items)
-  (:documentation "Tests for YOGI/VIEW/GTK/CONTEXT-MENU, the parts that need
+  (:documentation "Tests for YOGI/VIEW/MENU, the parts that need
 no display."))
 
-(in-package :yogi/tests/view/gtk/context-menu)
+(in-package :yogi/tests/view/menu)
 
 (in-suite view-suite)
 
@@ -56,8 +58,8 @@ itself."
   (with-temp-tree (root '(("a.txt" . "a")
                           ("data" ("Trash" ("files" ("b.txt" . "b"))))))
     (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
-      (let* ((browser (make-directory-buffer :location root))
-             (view (make-browser-view :directory browser :buffer browser))
+      (let* ((view (make-fake-pane :location root))
+             (browser (pane-directory view))
              (entry (find "a.txt" (directory-entries browser)
                           :key #'entry-name :test #'string=)))
         (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
@@ -65,9 +67,9 @@ itself."
                    (labels-of view entry)))
         (mark-entry browser entry)
         (is (equal "Unmark" (second (labels-of view entry)))))
-      (let* ((browser (make-directory-buffer
-                       :location (tree-path root "data/Trash/files")))
-             (view (make-browser-view :directory browser :buffer browser))
+      (let* ((view (make-fake-pane
+                    :location (tree-path root "data/Trash/files")))
+             (browser (pane-directory view))
              (entry (first (directory-entries browser))))
         (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Delete...")

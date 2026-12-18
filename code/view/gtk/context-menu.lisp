@@ -24,81 +24,20 @@
                 #:widget-parent
                 #:widget-translate-coordinates
                 #:widget-unparent)
-  (:import-from :yogi/core/dired
-                #:directory-location
-                #:entry-marked-p
-                #:mark-entry
-                #:marked-entries
-                #:open-entry
-                #:unmark-entry)
-  (:import-from :yogi/core/files
-                #:in-trash-p)
+  (:import-from :yogi/view/menu
+                #:menu-items)
   (:import-from :yogi/view/pane
-                #:act
-                #:act-open
-                #:pane-directory
-                #:show-context-menu
-                #:show-status)
+                #:show-context-menu)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-pane)
-  (:import-from :yogi/view/dired
-                #:ask-delete
-                #:ask-rename
-                #:ask-transfer
-                #:ask-trash)
-  (:import-from :yogi/view/pane
-                #:refresh-marks)
-  (:export #:context-targets
-           #:menu-items
-           #:fill-menu)
-  (:documentation "The menu that the right button pops up over a row: the
-things that can be done to the file, the ones that the keys of the
-window do, so none is only there. It works on the marked files when the
-one clicked is marked, else on the one clicked alone."))
+  (:export #:fill-menu)
+  (:documentation "The menu that the right button pops up over a row, as a popover of
+buttons, for the items of YOGI/VIEW/MENU."))
 
 (in-package :yogi/view/gtk/context-menu)
 
 
 ;;; Code:
-
-(defun context-targets (browser entry)
-  "Return the entries that the context menu of ENTRY is for: all the
-marked ones when ENTRY is one of them, else ENTRY alone."
-  (if (entry-marked-p browser entry)
-      (marked-entries browser)
-      (list entry)))
-
-(defun menu-items (view entry)
-  "Return what the context menu of ENTRY in VIEW offers, as a list of
-(LABEL . FUNCTION), a function with no arguments, in order. A label of
-NIL is a line between two groups."
-  (let* ((browser (pane-directory view))
-         (targets (context-targets browser entry))
-         (marked (entry-marked-p browser entry)))
-    (flet ((mark ()
-             (if marked
-                 (unmark-entry browser entry)
-                 (mark-entry browser entry))
-             (refresh-marks view)
-             (show-status view)))
-      (append
-       (list (cons "Open"
-                   (lambda ()
-                     (act-open view entry)))
-             (cons (if marked "Unmark" "Mark") #'mark)
-             (cons nil nil)
-             (cons "Rename..."
-                   (lambda () (ask-rename view targets)))
-             (cons "Copy to..."
-                   (lambda () (ask-transfer view :copy "Copy" targets)))
-             (cons "Move to..."
-                   (lambda () (ask-transfer view :move "Move" targets)))
-             (cons nil nil))
-       (unless (in-trash-p (directory-location browser))
-         (list (cons "Move to Trash"
-                     (lambda () (ask-trash view targets)))))
-       (list (cons "Delete..."
-                   (lambda () (ask-delete view targets))))))))
 
 (defun make-item-button (label function popover)
   "Return a flat button that says LABEL and, when clicked, closes POPOVER

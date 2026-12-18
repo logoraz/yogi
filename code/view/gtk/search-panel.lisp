@@ -58,6 +58,11 @@
                 #:search-basket-messenger
                 #:search-files-found
                 #:search-replace)
+  (:import-from :yogi/view/basket
+                #:perform-action
+                #:select-match)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view)
   (:import-from :yogi/view/gtk/basket-view
                 #:add-item-buttons
                 #:after-make-page
@@ -67,7 +72,6 @@
                 #:page-fields
                 #:page-frame
                 #:page-list-box
-                #:perform-action
                 #:reveal-group
                 #:show-page)
   (:import-from :yogi/view/pane
@@ -89,10 +93,11 @@
                 #:connect-keys)
   (:import-from :yogi/view/minibuffer
                 #:ask-yes-or-no)
+  (:import-from :yogi/view/basket
+                #:open-hit)
   (:import-from :yogi/view/gtk/search-view
                 #:escape-markup
-                #:hit-markup
-                #:open-hit)
+                #:hit-markup)
   (:export #:snippet)
   (:documentation "The Search view of the sidebar, as the Search view of
 VS Code has it: a line to type what to look for, with buttons for the
@@ -110,14 +115,6 @@ look of what it found, going to a match, and the keys of the lines."))
 
 
 ;;; Code:
-
-(define-keymap :search-panel
-  "Keys in the lines of the Search view of the sidebar. The context is
-the frame.")
-
-(define-keymap :search-panel-list
-  "Keys in the list of what the Search view found. The context is the
-frame.")
 
 (defparameter *highlight*
   "background=\"#613214\""
@@ -253,10 +250,7 @@ matched in bold."
 
 ;;; Opening
 
-(defun go-to-match (view path line start end)
-  "Select the text from column START to column END of the LINE of the
-file at PATH, where LINE counts from one, in the text that the pane VIEW
-shows, and scroll it into sight."
+(defmethod select-match ((view browser-view) path line start end)
   (let* ((buffer (find-text-buffer path))
          (editor (and buffer (gethash buffer (pane-editors view))))
          (sbuf (and editor (sbuf-of editor))))
@@ -270,25 +264,7 @@ shows, and scroll it into sight."
                     (gir:invoke (sbuf 'get-insert))
                     0.1d0 t 0.0d0 0.4d0)))))
 
-(defmethod perform-action ((kind (eql :match)) frame &rest arguments)
-  (destructuring-bind (path line start end) arguments
-    (let ((view (frame-active frame)))
-      (when (open-text-file view path)
-        (go-to-match view path line start end)))))
-
-(defmethod perform-action ((kind (eql :name)) frame &rest arguments)
-  (let ((view (frame-active frame))
-        (hit (first arguments)))
-    (unless (and (not (hit-directory-p hit))
-                 (open-text-file view (hit-path hit)))
-      (open-hit view hit))))
-
-
 ;;; The page
-
-(defun search-of (frame)
-  "Return the search basket of the window FRAME, or NIL."
-  (find-rail-basket (frame-rail frame) "search"))
 
 (defmethod after-make-page ((basket search-basket) page)
   (let ((frame (page-frame page)))
@@ -307,68 +283,3 @@ shows, and scroll it into sight."
 
 ;;; Commands
 
-(defun search-page (frame)
-  "Show the Search view in the sidebar of FRAME, which is shown if it was
-hidden, and return its page, or NIL when there is no sidebar."
-  (show-page frame "search"))
-
-(define-command :search-text (frame)
-  "Show the Search view of the sidebar, to look for text in the files of
-the project, and give the focus to the line to type in."
-  (if (search-page frame)
-      (focus-page frame "search")
-      (say frame "There is no sidebar")))
-
-(define-command :search-text-here (frame)
-  "Search for text in the files of the directory of the active pane, and
-not in those of the whole project."
-  (let ((page (search-page frame)))
-    (cond ((null page) (say frame "There is no sidebar"))
-          (t
-           (basket-act (search-of frame) :scope-here)
-           (reveal-group page :details t)
-           (focus-page frame "search")))))
-
-(define-command :search-panel-results (frame)
-  "Go from the line to type in to the list of what was found."
-  (let* ((page (find-page frame "search"))
-         (row (and page
-                   (list-box-get-row-at-index (page-list-box page) 0))))
-    (if row
-        (widget-grab-focus row)
-        :pass)))
-
-(define-command :search-panel-leave (frame)
-  "Leave the Search view, and give the focus back to the active pane."
-  (set-zone frame :pane)
-  (focus-entries (frame-active frame)))
-
-(define-command :search-panel-line (frame)
-  "Go back from the list of what was found to the line to type in."
-  (if (find-page frame "search")
-      (focus-page frame "search")
-      :pass))
-
-(define-command :search-replace-all (frame)
-  "Ask whether to put the replacement in place of every match that was
-found, and do it when the answer is yes."
-  (let* ((basket (search-of frame))
-         (files (and basket (reverse (search-files-found basket)))))
-    (if (null files)
-        (say frame "Nothing found to replace")
-        (ask-yes-or-no
-         (frame-active frame)
-         (format nil "Replace ~:D match~:P in ~:D file~:P?"
-                 (search-basket-matches basket)
-                 (search-basket-file-count basket))
-         (lambda () (search-replace basket files))))))
-
-(bind-key :search-panel "Down" :search-panel-results)
-(bind-key :search-panel "C-n" :search-panel-results)
-(bind-key :search-panel "Escape" :search-panel-leave)
-(bind-key :search-panel "C-g" :search-panel-leave)
-(bind-key :search-panel-list "C-s" :search-panel-line)
-(bind-key :search-panel-list "Escape" :search-panel-leave)
-(bind-key :search-panel-list "C-g" :search-panel-leave)
-(bind-key :frame "M-s g" :search-text)
-(bind-key :frame "M-s d" :search-text-here)

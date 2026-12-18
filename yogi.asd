@@ -76,6 +76,17 @@
                  (:file "frame"   :depends-on ("pane"))
                  (:file "echo"    :depends-on ("pane"))
                  (:file "dired"   :depends-on ("pane" "minibuffer"))
+                 (:file "menu"    :depends-on ("pane" "frame" "dired"))
+                 (:file "basket"  :depends-on ("pane" "frame" "buffer"))
+                 (:file "project" :depends-on ("pane" "frame" "buffer"
+                                               "minibuffer"))
+                 (:file "search"  :depends-on ("pane" "frame" "minibuffer"))
+                 (:file "coloring")
+                 (:file "lisp-mode" :depends-on ("pane" "frame" "editor"
+                                                 "coloring"))
+                 (:file "lisp-edit-view" :depends-on ("editor" "lisp-mode"))
+                 (:file "rectangle" :depends-on ("pane" "frame" "editor"
+                                                 "minibuffer"))
                  (:file "buffer"  :depends-on ("pane" "frame" "minibuffer"))
                  (:file "editor"  :depends-on ("pane" "frame"))))))
 
@@ -125,20 +136,12 @@
                                                       "location" "frame"
                                                       "buffer-view"))
                  (:file "coloring"       :depends-on ("buffer-view"))
-                 (:file "lisp-mode"      :depends-on ("browser-view" "frame"
-                                                      "buffer-view"
-                                                      "editor" "coloring"))
-                 (:file "lisp-edit-view" :depends-on ("browser-view" "frame"
-                                                      "buffer-view" "editor"
-                                                      "lisp-mode"))
                  (:file "project-view"   :depends-on ("browser-view" "icons"
                                                       "location" "frame"
                                                       "minibuffer"
                                                       "buffer-view"
                                                       "basket-view"))
-                 (:file "rectangle-view" :depends-on ("browser-view" "frame"
-                                                      "minibuffer"
-                                                      "buffer-view" "editor"))
+                 (:file "rectangle-view" :depends-on ("buffer-view"))
                  (:file "search-panel"   :depends-on ("browser-view" "icons"
                                                       "location" "frame"
                                                       "minibuffer"
@@ -201,14 +204,14 @@
                    (:file "editor")
                    (:file "icons")
                    (:file "listing")
+                   (:file "lisp-mode")
                    (:file "lookup")
+                   (:file "menu")
                    (:file "minibuffer")
                    (:file "palette")
                    (:file "theme")
                    (:module "gtk"
                     :components ((:file "coloring")
-                     (:file "context-menu")
-                     (:file "editor")
                      (:file "history-view")
                      (:file "rail")
                      (:file "search-panel")

@@ -22,7 +22,10 @@
                 #:say-pane
                 #:show-browser
                 #:show-status)
-  (:export #:frame
+  (:export #:rail-show
+           #:rail-focus
+           #:rail-focus-hits
+           #:rail-reveal #:frame
            #:frame-maker
            #:frame-views
            #:frame-active
@@ -96,6 +99,23 @@ core, each with the basket of this window."))
 
 
 ;;; What a toolkit draws
+
+(defgeneric rail-show (frame name)
+  (:documentation "Show the page called NAME in the sidebar of FRAME, which
+is shown if it was hidden. Return true, or NIL when there is no sidebar."))
+
+(defgeneric rail-focus (frame name)
+  (:documentation "Give the focus to the page called NAME of FRAME: to the
+line of a search, or to the row chosen, or the first one. Return true when
+there was something to give it to."))
+
+(defgeneric rail-focus-hits (frame name)
+  (:documentation "Give the focus to the first row of the list of the page
+called NAME of FRAME. Return true when there is one."))
+
+(defgeneric rail-reveal (frame name group)
+  (:documentation "Open the GROUP of the fields of the page called NAME
+of FRAME."))
 
 (defgeneric split-frame (frame)
   (:documentation "Split the window of FRAME in two, if it is not, with a

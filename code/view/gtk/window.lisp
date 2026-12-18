@@ -64,8 +64,11 @@
                 #:define-command
                 #:run-command
                 #:run-key)
+  (:import-from :yogi/view/menu
+                #:rail-settings-items
+                #:rail-user-items
+                #:settings-items)
   (:import-from :yogi/core/custom
-                #:define-setting
                 #:reset-settings
                 #:setting)
   (:import-from :yogi/view/pane
@@ -174,14 +177,6 @@ setting."))
 
 
 ;;; Code:
-
-(define-setting :sidebar-visible t
-  :type 'boolean
-  :documentation "True when the sidebar is shown.")
-
-(define-setting :sidebar-width 220
-  :type '(integer 100 1000)
-  :documentation "The width, in pixels, of the sidebar when it is shown.")
 
 (defun make-tool-button (view icon tooltip function)
   "Return a button with the icon named ICON and a TOOLTIP that calls
@@ -308,33 +303,6 @@ the settings say."
   (setf (paned-position paned) (setting :sidebar-width)
         (widget-visible-p sidebar) (setting :sidebar-visible)))
 
-(defun rail-user-items (frame)
-  "Return the items of the menu of the user button of the rail: the user
-the window runs as, and doas, which turns the file operations of dired
-into ones done as root, and back. FRAME says so."
-  (let ((user (or (uiop:getenv "USER") "user")))
-    (list (cons (format nil "~A (current)" user)
-                (lambda () (say frame (format nil "Running as ~A" user))))
-          (cons (if (doas-active-p) "Stop doas" "doas")
-                (lambda ()
-                  (let ((view (frame-active frame)))
-                    (toggle-doas view)))))))
-
-(defun rail-settings-items (frame)
-  "Return the items of the menu of the settings button of the rail, which
-has an item for the window of FRAME that reloads the config, one that
-puts the layout of the window back to the default, all of it, and one
-that says what yogi is and runs on."
-  (list (cons "Reload config"
-              (lambda () (run-command :reload-config frame)))
-        (cons "Reset layout"
-              (lambda ()
-                (when (frame-reset frame)
-                  (funcall (frame-reset frame)))))
-        (cons nil nil)
-        (cons "About Yogi"
-              (lambda () (run-command :show-about frame)))))
-
 (defun make-body (frame baskets)
   "Return what goes in the window under the header: the rail and the
 sidebar beside the panes of FRAME, or the panes alone when there are no
@@ -436,31 +404,6 @@ grid if they are a list, and as a list if they are a grid."
                (declare (ignore button))
                (toggle-view-mode (frame-active frame))))
     button))
-
-(defun settings-items (frame toggle reset)
-  "Return the items of the settings menu of FRAME, in the form of the
-context menu. TOGGLE and RESET are the functions that show or hide the
-sidebar and that put the layout back to its default, or NIL when the
-window has no sidebar."
-  (let* ((view (frame-active frame))
-         (browser (pane-directory view)))
-    (append
-     (list (cons (if (eq (pane-mode view) :grid)
-                     "Show as list"
-                     "Show as grid")
-                 (lambda () (toggle-view-mode view)))
-           (cons (if (directory-show-hidden-p browser)
-                     "Hide hidden files"
-                     "Show hidden files")
-                 (lambda ()
-                   (toggle-hidden-listing view))))
-     (when toggle
-       (list (cons (if (setting :sidebar-visible)
-                       "Hide sidebar"
-                       "Show sidebar")
-                   toggle)
-             (cons nil nil)
-             (cons "Reset layout" reset))))))
 
 (define-command :toggle-sidebar (frame)
   "Show the sidebar, or hide it, if the window has one."

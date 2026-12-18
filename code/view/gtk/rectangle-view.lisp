@@ -1,71 +1,21 @@
 (defpackage :yogi/view/gtk/rectangle-view
   (:use :cl)
-  (:import-from :yogi/core/buffer
-                #:buffer-edits
-                #:buffer-size
-                #:buffer-string
-                #:editor-buffer
-                #:editor-mark
-                #:editor-mark-kind
-                #:editor-point
-                #:set-mark)
-  (:import-from :yogi/core/keymap
-                #:bind-key
-                #:define-command)
-  (:import-from :yogi/core/rect
-                #:clear-edits
-                #:delete-edits
-                #:open-edits
-                #:rectangle-lines
-                #:rectangle-spans
-                #:rectangle-width
-                #:string-edits
-                #:yank-edits)
-  (:import-from :yogi/view/pane
-                #:pane-frame)
-  (:import-from :yogi/view/editor
-                #:editor-state)
+  (:import-from :yogi/view/rectangle
+                #:shade-rectangle
+                #:watch-cursor)
   (:import-from :yogi/view/gtk/buffer-view
                 #:iter-at
                 #:sbuf-of)
-  (:import-from :yogi/view/editor
-                #:*mark-listeners*
-                #:*rectangle-copy*
-                #:*rectangle-kill*
-                #:editor-of
-                #:give-up-mark
-                #:place-point
-                #:select-offsets)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:say)
-  (:import-from :yogi/view/minibuffer
-                #:ask-text)
-  (:export #:*killed-rectangle*)
-  (:documentation "Rectangles of text, the columns between the mark and
-the cursor on each line from one to the other, as Emacs has them.
-
-C-x SPC sets the mark and starts a rectangle: moving shows the rectangle
-between the mark and the cursor, and C-g gives it up. C-w kills it, M-w
-copies it, and C-x C-x swaps the cursor and the mark. The commands of
-C-x r work on the rectangle, or on the region when it is an ordinary
-one: k kills, M-w copies, d deletes, c clears to blanks, o opens it with
-blanks, t replaces it with a string, y yanks the last rectangle killed.
-Lines too short for a rectangle are left out of it."))
+  (:documentation "The shade of a rectangle of text in a GtkSourceView,
+for YOGI/VIEW/RECTANGLE."))
 
 (in-package :yogi/view/gtk/rectangle-view)
 
 
 ;;; Code:
 
-(defvar *killed-rectangle* '()
-  "The lines of the rectangle that was last killed or copied.")
-
 (defvar *tags* (make-hash-table :test #'eq :weakness :key)
   "The tag that shows the rectangle, for each GtkTextBuffer.")
-
-(defvar *watched* (make-hash-table :test #'eq :weakness :key)
-  "The editors whose cursor is watched, to show their rectangle.")
 
 (defun rectangle-tag (sbuf)
   "Return the tag that shades the rectangle in SBUF, made the first time
@@ -77,200 +27,17 @@ it is asked for."
         (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'add) tag)
         (setf (gethash sbuf *tags*) tag))))
 
-(defun corners (editor)
-  "Return the two corners of the region of EDITOR, the offsets of its mark
-and its cursor, or NIL when it has no mark."
-  (let* ((state (editor-state editor))
-         (mark (editor-mark state)))
-    (when mark
-      (values mark (editor-point state)))))
-
-(defun text-of (editor)
-  "Return the buffer that EDITOR shows."
-  (editor-buffer (editor-state editor)))
-
-(defun paint (editor)
-  "Shade the rectangle of EDITOR, and nothing else, or nothing when its
-region is not a rectangle."
-  (let* ((state (editor-state editor))
-         (sbuf (sbuf-of editor))
-         (tag (rectangle-tag sbuf))
-         (buffer (editor-buffer state))
-         (text (buffer-string buffer)))
+(defmethod shade-rectangle (editor spans)
+  (let* ((sbuf (sbuf-of editor))
+         (tag (rectangle-tag sbuf)))
     (gir:invoke (sbuf 'remove-tag) tag (iter-at sbuf 0)
-                (iter-at sbuf (buffer-size buffer)))
-    (when (eq (editor-mark-kind state) :rectangle)
-      (loop :for (start end)
-              :in (rectangle-spans text (editor-mark state)
-                                   (editor-point state))
-            :when (< start end)
-              :do (gir:invoke (sbuf 'apply-tag) tag (iter-at sbuf start)
-                              (iter-at sbuf end))))))
+                (iter-at sbuf (gir:invoke (sbuf 'get-char-count))))
+    (loop :for (start end) :in spans
+          :do (gir:invoke (sbuf 'apply-tag) tag (iter-at sbuf start)
+                          (iter-at sbuf end)))))
 
-(defun watch (editor)
-  "Shade the rectangle of EDITOR again whenever its cursor moves."
-  (unless (gethash editor *watched*)
-    (setf (gethash editor *watched*) t)
-    (gtk:connect (sbuf-of editor) "notify::cursor-position"
-                 (lambda (&rest arguments)
-                   (declare (ignore arguments))
-                   (when (eq (editor-mark-kind (editor-state editor))
-                             :rectangle)
-                     (paint editor))))))
-
-(pushnew (lambda (editor)
-           (when (gethash (sbuf-of editor) *tags*)
-             (paint editor)))
-         *mark-listeners*)
-
-(defun with-rectangle (view function)
-  "Call FUNCTION with the editor of VIEW, the text, the spans of its
-rectangle and the width of it, and then give up the mark. Say so when
-there is no text or no region. Return true."
-  (let ((editor (editor-of view)))
-    (if (null editor)
-        (say (pane-frame view) "No text here")
-        (multiple-value-bind (mark point) (corners editor)
-          (if (null mark)
-              (say (pane-frame view) "No region")
-              (let* ((text (buffer-string (text-of editor)))
-                     (spans (rectangle-spans text mark point)))
-                (funcall function editor text spans
-                         (rectangle-width text mark point))
-                (give-up-mark editor)))))
-    t))
-
-
-;;; Commands
-
-(defun copy-rectangle (editor text spans)
-  "Keep the lines of SPANS in TEXT as the last rectangle killed."
-  (declare (ignore editor))
-  (setf *killed-rectangle* (rectangle-lines text spans)))
-
-(defun kill-rectangle (editor)
-  "Kill the rectangle of EDITOR: take it out, and keep it."
-  (multiple-value-bind (mark point) (corners editor)
-    (when mark
-      (let* ((buffer (text-of editor))
-             (text (buffer-string buffer))
-             (spans (rectangle-spans text mark point)))
-        (copy-rectangle editor text spans)
-        (buffer-edits buffer (delete-edits spans))
-        (give-up-mark editor)))))
-
-(defun copy-rectangle-region (editor)
-  "Keep the rectangle of EDITOR as the last killed, and leave it."
-  (multiple-value-bind (mark point) (corners editor)
-    (when mark
-      (let ((text (buffer-string (text-of editor))))
-        (copy-rectangle editor text (rectangle-spans text mark point))
-        (give-up-mark editor)))))
-
-(setf *rectangle-kill* #'kill-rectangle
-      *rectangle-copy* #'copy-rectangle-region)
-
-(define-command :rectangle-mark (frame)
-  "Set the mark, and start a rectangle between it and the cursor."
-  (let ((editor (editor-of (frame-active frame))))
-    (if editor
-        (progn (give-up-mark editor)
-               (set-mark (editor-state editor) :kind :rectangle)
-               (watch editor)
-               (paint editor))
-        (say frame "No text here"))
-    t))
-
-(define-command :exchange-point-and-mark (frame)
-  "Put the cursor where the mark is, and the mark where the cursor was."
-  (let ((editor (editor-of (frame-active frame))))
-    (if (null editor)
-        (say frame "No text here")
-        (multiple-value-bind (mark point) (corners editor)
-          (if (null mark)
-              (say frame "No mark set")
-              (let* ((state (editor-state editor))
-                     (kind (editor-mark-kind state)))
-                (set-mark state :position point :kind kind)
-                (if (eq kind :rectangle)
-                    (progn (place-point editor mark)
-                           (paint editor))
-                    (select-offsets editor mark point))))))
-    t))
-
-(define-command :kill-rectangle (frame)
-  "Kill the rectangle: take it out of the text, and keep it."
-  (with-rectangle (frame-active frame)
-    (lambda (editor text spans width)
-      (declare (ignore width))
-      (copy-rectangle editor text spans)
-      (buffer-edits (text-of editor) (delete-edits spans)))))
-
-(define-command :copy-rectangle (frame)
-  "Keep the rectangle as the last killed, and leave the text as it is."
-  (with-rectangle (frame-active frame)
-    (lambda (editor text spans width)
-      (declare (ignore width))
-      (copy-rectangle editor text spans))))
-
-(define-command :delete-rectangle (frame)
-  "Take the rectangle out of the text, and do not keep it."
-  (with-rectangle (frame-active frame)
-    (lambda (editor text spans width)
-      (declare (ignore text width))
-      (buffer-edits (text-of editor) (delete-edits spans)))))
-
-(define-command :clear-rectangle (frame)
-  "Put blanks where the rectangle is."
-  (with-rectangle (frame-active frame)
-    (lambda (editor text spans width)
-      (declare (ignore text width))
-      (buffer-edits (text-of editor) (clear-edits spans)))))
-
-(define-command :open-rectangle (frame)
-  "Put blanks as wide as the rectangle at its left edge, which moves what
-was there to the right."
-  (with-rectangle (frame-active frame)
-    (lambda (editor text spans width)
-      (declare (ignore text))
-      (buffer-edits (text-of editor) (open-edits spans width)))))
-
-(define-command :string-rectangle (frame)
-  "Ask for a string, and put it in place of the rectangle on each line."
-  (let* ((view (frame-active frame))
-         (editor (editor-of view)))
-    (cond ((null editor) (say frame "No text here"))
-          ((not (corners editor)) (say frame "No region"))
-          (t (multiple-value-bind (mark point) (corners editor)
-               (let* ((text (buffer-string (text-of editor)))
-                      (spans (rectangle-spans text mark point)))
-                 (ask-text view "String rectangle:"
-                           (lambda (string)
-                             (buffer-edits (text-of editor)
-                                           (string-edits spans string))
-                             (give-up-mark editor)))))))
-    t))
-
-(define-command :yank-rectangle (frame)
-  "Put the last rectangle killed in the text, its top left corner at the
-cursor."
-  (let ((editor (editor-of (frame-active frame))))
-    (cond ((null editor) (say frame "No text here"))
-          ((null *killed-rectangle*) (say frame "No rectangle killed"))
-          (t (let* ((buffer (text-of editor))
-                    (state (editor-state editor)))
-               (buffer-edits buffer
-                             (yank-edits (buffer-string buffer)
-                                         (editor-point state)
-                                         *killed-rectangle*)))))
-    t))
-
-(bind-key :frame "C-x SPC" :rectangle-mark)
-(bind-key :frame "C-x C-x" :exchange-point-and-mark)
-(bind-key :frame "C-x r k" :kill-rectangle)
-(bind-key :frame "C-x r M-w" :copy-rectangle)
-(bind-key :frame "C-x r d" :delete-rectangle)
-(bind-key :frame "C-x r c" :clear-rectangle)
-(bind-key :frame "C-x r o" :open-rectangle)
-(bind-key :frame "C-x r t" :string-rectangle)
-(bind-key :frame "C-x r y" :yank-rectangle)
+(defmethod watch-cursor (editor function)
+  (gtk:connect (sbuf-of editor) "notify::cursor-position"
+               (lambda (&rest arguments)
+                 (declare (ignore arguments))
+                 (funcall function))))

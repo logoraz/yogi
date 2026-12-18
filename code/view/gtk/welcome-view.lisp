@@ -29,8 +29,9 @@
                 #:pane-frame)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-entry-stack)
-  (:export #:make-welcome-page
-           #:*welcome-actions*)
+  (:import-from :yogi/view/menu
+                #:*welcome-actions*)
+  (:export #:make-welcome-page)
   (:documentation "The page a pane starts on when it is made to edit
 text, as the first screen of VS Code is: the name of yogi and a button
 for each way to begin, which is to open a file, a directory or a
@@ -41,14 +42,6 @@ the same things."))
 
 
 ;;; Code:
-
-(defparameter *welcome-actions*
-  '(("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch)
-    ("yogi-folder-symbolic" "Open File" "C-x C-f" :find-file)
-    ("yogi-folder-symbolic" "Open Directory" "C-x p d" :open-directory)
-    ("yogi-folder-symbolic" "Open Project" "C-x p p" :open-project))
-  "What the welcome page offers, each as an icon, a title, the keys that
-do it too, and the command that does it.")
 
 (defun make-action-button (view action)
   "Return a flat button for ACTION, one of the *WELCOME-ACTIONS*, which

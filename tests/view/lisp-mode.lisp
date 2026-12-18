@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/editor
+(defpackage :yogi/tests/view/lisp-mode
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -9,10 +9,10 @@
   (:import-from :yogi/core/keymap
                 #:command-context
                 #:lookup-key)
-  (:import-from :yogi/view/gtk/lisp-mode)
-  (:documentation "Tests for the keys of Lisp, in YOGI/VIEW/GTK/LISP-MODE."))
+  (:import-from :yogi/view/lisp-mode)
+  (:documentation "Tests for the keys of Lisp, in YOGI/VIEW/LISP-MODE."))
 
-(in-package :yogi/tests/view/gtk/editor)
+(in-package :yogi/tests/view/lisp-mode)
 
 (in-suite view-suite)
 

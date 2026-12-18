@@ -58,10 +58,11 @@
                 #:browser-view-entry-stack)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
+  (:import-from :yogi/view/basket
+                #:open-hit)
   (:export #:make-search-page
            #:escape-markup
-           #:hit-markup
-           #:open-hit)
+           #:hit-markup)
   (:documentation "The page of a pane that shows a search for files: a
 line to type what to look for in, and under it what was found, which
 grows while the search goes on in the background, the best match first.
@@ -135,21 +136,6 @@ markup for plain text."
           ((buffer-busy-p buffer)
            (format nil "~D found, searching..." count))
           (t (format nil "~D found" count)))))
-
-(defun open-hit (view hit)
-  "Open HIT in the pane VIEW: go into a directory, and open a file with
-its program."
-  (let* ((browser (pane-directory view))
-         (path (hit-path hit))
-         (entry (yogi/core/files:make-entry
-                 :name (hit-name hit)
-                 :path path
-                 :kind (if (hit-directory-p hit) :directory :file))))
-    (if (hit-directory-p hit)
-        (progn
-          (show-home view)
-          (act-load view path (lambda () (open-entry browser entry))))
-        (act view (lambda () (open-entry browser entry))))))
 
 (defun make-search-page (view buffer name)
   "Make the page of the search BUFFER for the pane VIEW, add it to the

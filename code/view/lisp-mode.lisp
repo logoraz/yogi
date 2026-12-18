@@ -1,4 +1,4 @@
-(defpackage :yogi/view/gtk/lisp-mode
+(defpackage :yogi/view/lisp-mode
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-edits
@@ -30,7 +30,7 @@
                 #:pane-frame)
   (:import-from :yogi/view/editor
                 #:editor-state)
-  (:import-from :yogi/view/gtk/coloring
+  (:import-from :yogi/view/coloring
                 #:define-palette)
   (:import-from :yogi/view/editor
                 #:place-point
@@ -55,7 +55,7 @@ the Lisp Interaction mode, C-j evaluates the form before the cursor and
 prints the value after it. All of it happens in the image that yogi runs
 in."))
 
-(in-package :yogi/view/gtk/lisp-mode)
+(in-package :yogi/view/lisp-mode)
 
 
 ;;; Code:

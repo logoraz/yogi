@@ -1,4 +1,4 @@
-(defpackage :yogi/view/gtk/lisp-edit-view
+(defpackage :yogi/view/lisp-edit-view
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-edits
@@ -38,8 +38,6 @@
                 #:pane-frame)
   (:import-from :yogi/view/editor
                 #:editor-state)
-  (:import-from :yogi/view/gtk/buffer-view
-                #:emit)
   (:import-from :yogi/view/editor
                 #:*delete-char-hook*
                 #:*kill-line-hook*
@@ -51,7 +49,7 @@
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
-  (:import-from :yogi/view/gtk/lisp-mode
+  (:import-from :yogi/view/lisp-mode
                 #:lisp-buffer-p)
   (:documentation "Editing Lisp by its structure, as paredit does, and
 commenting lines. It works in the text of Lisp, and elsewhere the keys
@@ -67,7 +65,7 @@ C-M-d, C-M-n and C-M-p move over forms and up and down lists, and C-M-k
 kills a form. C-; and M-; comment the line, or the lines of the region,
 or take the comments away."))
 
-(in-package :yogi/view/gtk/lisp-edit-view)
+(in-package :yogi/view/lisp-edit-view)
 
 
 ;;; Code:
