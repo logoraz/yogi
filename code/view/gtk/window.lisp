@@ -47,6 +47,7 @@
                 #:window-title
                 #:window-titlebar)
   (:import-from :yogi/core/dired
+                #:directory-location
                 #:directory-show-hidden-p
                 #:can-go-back-p
                 #:can-go-forward-p
@@ -93,9 +94,9 @@
                 #:show-browser
                 #:show-status)
   (:import-from :yogi/view/gtk/basket-view
-                #:make-basket-sidebar
-                #:connect-basket-keys
-                #:focus-baskets
+                #:connect-shelf-keys
+                #:focus-page
+                #:make-sidebar
                 #:show-baskets)
   (:import-from :yogi/view/gtk/dired
                 #:connect-dired-keys
@@ -142,22 +143,16 @@
                 #:notify-buffers
                 #:register-buffer)
   (:import-from :yogi/view/gtk/buffer-view
-                #:buffer-group
-                #:make-buffers-page
-                #:show-group
                 #:watch-status)
   (:import-from :yogi/view/gtk/editor
                 #:connect-editor-keys)
-  (:import-from :yogi/view/gtk/shelf-view
-                #:connect-shelf-keys)
-  (:import-from :yogi/view/gtk/project-view
-                #:make-project-page)
-  (:import-from :yogi/view/gtk/search-panel
-                #:make-search-panel)
+  (:import-from :yogi/view/gtk/project-view)
+  (:import-from :yogi/view/gtk/search-panel)
+  (:import-from :yogi/core/rail
+                #:make-rail-entries)
   (:import-from :yogi/view/gtk/rail
                 #:make-logo
-                #:make-rail
-                #:make-sidebar-stack)
+                #:make-rail)
   (:import-from :yogi/view/gtk/settings-menu
                 #:make-settings-button)
   (:import-from :yogi/view/gtk/style
@@ -348,12 +343,14 @@ mouse is put in them."
         (let* ((paned (make-paned :orientation +orientation-horizontal+))
                (body (make-box :orientation +orientation-horizontal+
                                :spacing 0))
-               (sidebar (make-sidebar-stack
-                         (make-basket-sidebar
-                          (lambda () (frame-active frame)))
-                         (make-buffers-page frame)
-                         (make-project-page frame)
-                         (make-search-panel frame))))
+               (entries (make-rail-entries
+                         baskets
+                         :directory-function
+                         (lambda ()
+                           (directory-location
+                            (browser-view-directory
+                             (frame-active frame))))))
+               (sidebar (make-sidebar frame entries)))
           (widget-add-css-class sidebar "shelf")
           (setf (frame-shelf frame) sidebar)
           (connect-zone-click sidebar (lambda () (set-zone frame :shelf)))
@@ -371,14 +368,12 @@ mouse is put in them."
                                   (typep width '(integer 100 1000)))
                          (setf (setting :sidebar-width) width)))))
           (box-append body
-                      (make-rail sidebar
+                      (make-rail sidebar entries
                                  (lambda ()
                                    (funcall (frame-toggle frame)))
                                  (lambda () (widget-visible-p sidebar))
                                  (lambda () (rail-user-items frame))
-                                 (lambda () (rail-settings-items frame))
-                                 (lambda (name)
-                                   (show-group frame name))))
+                                 (lambda () (rail-settings-items frame))))
           (box-append body paned)
           (values body sidebar paned))
         (values holder nil nil))))
@@ -474,30 +469,14 @@ window has no sidebar."
 
 (define-command :focus-sidebar (frame)
   "Give the focus to the sidebar, showing it first if it is hidden, on
-the page of the group of the active pane: the places for a directory, the
-tree for a text. When the Buffers page is the one shown, as when buffers
-are being looked at, it stays."
-  (let* ((view (frame-active frame))
-         (shelf (frame-shelf frame))
-         (page (and shelf
-                    (if (string= (stack-visible-child-name shelf)
-                                 "buffers")
-                        "buffers"
-                        (buffer-group (browser-view-buffer view)))))
-         (focuser (cdr (assoc page (frame-focusers frame)
-                              :test #'equal))))
+the view that is shown in it."
+  (let ((shelf (frame-shelf frame)))
     (cond ((null shelf) (say frame "There is no sidebar"))
           (t
            (unless (widget-visible-p shelf)
              (funcall (frame-toggle frame)))
-           (setf (stack-visible-child-name shelf) page)
-           (cond ((string= page "favorites")
-                  (unless (focus-baskets view)
-                    (say frame "The sidebar has no places")))
-                 ((null focuser)
-                  (say frame "This page has nothing to focus yet"))
-                 ((not (funcall focuser))
-                  (say frame "Nothing to focus here")))))))
+           (unless (focus-page frame (stack-visible-child-name shelf))
+             (say frame "Nothing to focus here"))))))
 
 (bind-key :frame "C-c o" :focus-sidebar)
 
@@ -588,7 +567,6 @@ history."
     (connect-dired-keys source window)
     (connect-frame-keys frame window)
     (connect-history-keys source window)
-    (connect-basket-keys source window)
     (connect-editor-keys source window)
     (connect-shelf-keys source window)
     (install-style)

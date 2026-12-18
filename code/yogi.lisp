@@ -39,8 +39,6 @@
                 #:frame-history
                 #:remember-view-modes
                 #:say)
-  (:import-from :yogi/view/gtk/project-view
-                #:restore-project-root)
   (:import-from :yogi/view/gtk/window
                 #:make-browser-window)
   (:export #:main)
@@ -120,7 +118,6 @@ not a backtrace, when that directory cannot be read."
     (log-message (the-messages-buffer) "Yogi started")
     (the-scratch-buffer)
     (load-state)
-    (restore-project-root)
     (restore-command-usage (setting :command-usage))
     (multiple-value-bind (loaded problems) (load-config)
       (setf summary (and problems (config-summary loaded problems))))

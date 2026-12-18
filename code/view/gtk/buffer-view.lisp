@@ -80,6 +80,8 @@
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:open-entry)
+  (:import-from :yogi/core/rail
+                #:listed-buffers)
   (:import-from :yogi/view/gtk/style
                 #:window-translucent-p)
   (:import-from :yogi/view/gtk/browser-view
@@ -88,7 +90,6 @@
                 #:browser-view-buffer
                 #:browser-view-editors
                 #:browser-view-frame
-                #:browser-view-groups
                 #:browser-view-entry-stack
                 #:browser-view-mode
                 #:browser-view-status-label
@@ -99,11 +100,7 @@
   (:import-from :yogi/view/gtk/location
                 #:fit-bar)
   (:import-from :yogi/view/gtk/frame
-                #:*pane-selected-functions*
                 #:frame-active
-                #:frame-focusers
-                #:frame-lists
-                #:frame-shelf
                 #:set-zone
                 #:frame-views
                 #:say
@@ -117,8 +114,7 @@
   (:import-from :yogi/view/gtk/minibuffer
                 #:ask-path
                 #:ask-yes-or-no)
-  (:export #:sync-rail
-           #:*file-opened-functions*
+  (:export #:*file-opened-functions*
            #:*saved-functions*
            #:*source-buffer-functions*
            #:*editor-functions*
@@ -131,9 +127,8 @@
            #:make-source-buffer
            #:sbuf-of
            #:show-buffer
-           #:show-group
-           #:buffer-group
-           #:make-buffers-page
+           #:go-to-buffer
+           #:peek-buffer
            #:open-text-file
            #:save-text-buffer
            #:close-text-buffer
@@ -500,32 +495,11 @@ the pane has none yet."
                (make-welcome-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
-(defun buffer-group (buffer)
-  "Return the group of BUFFER, the name of the view of the rail that goes
-with it: Favorites for a directory, Search for a search, and Project for
-any text, the messages and the welcome page."
-  (cond ((eq (buffer-kind buffer) :directory) "favorites")
-        ((eq (buffer-kind buffer) :search) "search")
-        (t "project")))
-
-(defun sync-rail (frame)
-  "Make the sidebar of FRAME show the page of the group of what its active
-pane shows, so that the rail follows the pane: the files for a directory,
-the project for a text. It does not show or hide the sidebar."
-  (let ((sidebar (frame-shelf frame)))
-    (when sidebar
-      (setf (stack-visible-child-name sidebar)
-            (buffer-group (browser-view-buffer (frame-active frame)))))))
-
-(pushnew 'sync-rail *pane-selected-functions*)
-
 (defun show-buffer (view buffer &key (focus t))
   "Make the pane VIEW show BUFFER: its text or messages, or, for a
 directory buffer, its listing, which becomes the directory the pane
-browses. The focus goes to it, and the rail follows it, unless FOCUS is
-false, which is for a look at it. The pane remembers BUFFER as the last
-of its group."
-  (setf (gethash (buffer-group buffer) (browser-view-groups view)) buffer)
+browses. The focus goes to it unless FOCUS is false, which is for a look
+at it."
   (let ((stack (browser-view-entry-stack view))
         (changed (and (eq (buffer-kind buffer) :directory)
                       (not (eq buffer (browser-view-directory view))))))
@@ -544,38 +518,7 @@ of its group."
     (fit-bar view)
     (when focus
       (focus-entries view))
-    (refresh-echo view)
-    (let ((frame (browser-view-frame view)))
-      (when (and focus frame (eq view (frame-active frame)))
-        (sync-rail frame)))))
-
-(defun group-target (view group)
-  "Return the buffer that the pane VIEW is to show for GROUP, a view of
-the rail: the last it showed of that group, if it is still open, else the
-directory of the pane for Favorites and the welcome page for Project; a
-group that has none gives NIL."
-  (let ((last (gethash group (browser-view-groups view))))
-    (cond ((and last (or (eq (buffer-kind last) :directory)
-                         (member last *buffers*)
-                         (eq (buffer-kind last) :welcome)))
-           last)
-          ((string= group "favorites") (browser-view-directory view))
-          ((string= group "project") (the-welcome-buffer)))))
-
-(defun show-group (frame group)
-  "Make every pane of FRAME show what it showed last of GROUP, a view of
-the rail, as the files for Favorites, the texts for Project and the
-searches for Search. A pane that shows one of the group already is left
-as it is, and the groups without panes, Buffers and Extensions, change
-nothing. The focus stays in the active pane."
-  (when (member group '("favorites" "project" "search")
-                :test #'string=)
-    (dolist (view (frame-views frame))
-      (unless (string= group (buffer-group (browser-view-buffer view)))
-        (let ((target (group-target view group)))
-          (when target
-            (show-buffer view target)))))
-    (focus-entries (frame-active frame))))
+    (refresh-echo view)))
 
 (defmethod show-home ((view yogi/view/gtk/browser-view:browser-view))
   (show-buffer view (browser-view-directory view)))
@@ -664,30 +607,6 @@ its directory, and the text is let go."
   (cancel-buffer-job buffer)
   (unregister-buffer buffer))
 
-(defun listed-buffers ()
-  "Return the open buffers that the list of buffers shows: all but the
-special ones, which no pane shows."
-  (remove :special *buffers* :key #'buffer-kind))
-
-(defun make-buffer-row (buffer)
-  "Return what a row of the list of buffers holds: the name of BUFFER,
-and under it what it holds."
-  (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
-        (name (make-label :str (buffer-name buffer)))
-        (what (make-label :str (buffer-label buffer))))
-    (setf (label-xalign name) 0.0
-          (label-xalign what) 0.0
-          (widget-margin-start box) 8
-          (widget-margin-end box) 8
-          (widget-margin-top box) 4
-          (widget-margin-bottom box) 4
-          (gir:property what "ellipsize") 1)
-    (widget-add-css-class what "dim-label")
-    (widget-add-css-class what "caption")
-    (box-append box name)
-    (box-append box what)
-    box))
-
 (defun go-to-buffer (frame buffer)
   "Show BUFFER in FRAME: a directory buffer in the pane that browses it,
 which becomes the active one, or else in the active pane; any other
@@ -702,56 +621,12 @@ buffer in the active pane."
 
 (defun peek-buffer (frame buffer)
   "Show BUFFER in the active pane of FRAME to look at it: the focus stays
-where it is, and so does the rail. A directory is the one of its pane,
+where it is. A directory is the one of its pane,
 which is shown only when that pane is the active one."
   (let ((view (frame-active frame)))
     (when (or (not (eq (buffer-kind buffer) :directory))
               (eq buffer (browser-view-directory view)))
       (show-buffer view buffer :focus nil))))
-
-(defun make-buffers-page (frame)
-  "Return the page of the Buffers view of the sidebar of FRAME: a list of
-the open buffers, which is made again whenever they change. A click on
-one shows it."
-  (let ((list-box (make-list-box))
-        (scroller (make-scrolled-window))
-        (shown (vector)))
-    (widget-add-css-class list-box "navigation-sidebar")
-    (setf (widget-vexpand-p scroller) t
-          (scrolled-window-child scroller) list-box)
-    (flet ((fill-list ()
-             (list-box-remove-all list-box)
-             (setf shown (coerce (listed-buffers) 'vector))
-             (loop :for buffer :across shown
-                   :do (list-box-append list-box
-                                        (make-buffer-row buffer)))))
-      (fill-list)
-      (watch-buffers #'fill-list))
-    (setf (gir:property list-box "activate-on-single-click") nil)
-    (connect list-box "row-selected"
-             (lambda (list-box row)
-               (declare (ignore list-box))
-               (when row
-                 (let ((index (list-box-row-index row)))
-                   (when (< -1 index (length shown))
-                     (peek-buffer frame (aref shown index)))))))
-    (connect list-box "row-activated"
-             (lambda (list-box row)
-               (declare (ignore list-box))
-               (let ((index (list-box-row-index row)))
-                 (when (< -1 index (length shown))
-                   (go-to-buffer frame (aref shown index))))))
-    (push (cons "buffers" list-box) (frame-lists frame))
-    (push (cons "buffers"
-                (lambda ()
-                  (let ((row (or (list-box-selected-row list-box)
-                                 (list-box-get-row-at-index list-box 0))))
-                    (when row
-                      (set-zone frame :shelf)
-                      (widget-grab-focus row)
-                      t))))
-          (frame-focusers frame))
-    scroller))
 
 (defun watch-status (view)
   "Put each thing the status line of VIEW says in the messages, except
@@ -821,26 +696,35 @@ show what is found, as it is found, in that pane."
          (buffer (register-buffer (make-search-buffer root))))
     (show-buffer view buffer)))
 
+(defun cycle-class (buffer)
+  "Return what BUFFER is cycled among: a directory with the directories,
+a search with the searches, and any text, the messages and the welcome
+page with each other."
+  (case (buffer-kind buffer)
+    (:directory :directory)
+    (:search :search)
+    (t :text)))
+
 (defun cycle-buffer (frame step)
   "Show the buffer STEP places on from the one in the active pane of
-FRAME, among the open buffers of its group, going round at the ends,
+FRAME, among the open buffers of its kind, going round at the ends,
 which is what C-x Right and C-x Left do."
   (let* ((current (browser-view-buffer (frame-active frame)))
-         (group (buffer-group current))
+         (class (cycle-class current))
          (buffers (remove-if-not
-                   (lambda (buffer) (string= group (buffer-group buffer)))
+                   (lambda (buffer) (eq class (cycle-class buffer)))
                    (listed-buffers)))
          (target (neighbor-buffer buffers current step)))
-    (cond ((null target) (say frame "No buffer in this group"))
-          ((eq target current) (say frame "Only buffer in this group"))
+    (cond ((null target) (say frame "No buffer of this kind"))
+          ((eq target current) (say frame "Only buffer of this kind"))
           (t (go-to-buffer frame target)))))
 
 (define-command :next-buffer (frame)
-  "Show the next buffer of the group of the active pane."
+  "Show the next buffer of the kind of the active pane."
   (cycle-buffer frame 1))
 
 (define-command :previous-buffer (frame)
-  "Show the previous buffer of the group of the active pane."
+  "Show the previous buffer of the kind of the active pane."
   (cycle-buffer frame -1))
 
 (define-command :show-scratch (frame)

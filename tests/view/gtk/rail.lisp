@@ -8,8 +8,11 @@
                 #:view-suite)
   (:import-from :yogi/view/gtk/icons
                 #:icon-names)
-  (:import-from :yogi/view/gtk/rail
-                #:sidebar-views)
+  (:import-from :yogi/core/rail
+                #:make-rail-entries
+                #:rail-entry-icon
+                #:rail-entry-name
+                #:rail-entry-title)
   (:documentation "Tests for YOGI/VIEW/GTK/RAIL, the parts that need no
 display."))
 
@@ -20,15 +23,17 @@ display."))
 
 ;;; Code:
 
-(test sidebar-views
-  "The views are in the order of the rail, and each has an icon of its
-own that yogi draws."
-  (is (equal '("favorites" "search" "buffers" "project"
-               "extensions")
-             (mapcar #'first (sidebar-views))))
-  (dolist (view (sidebar-views))
-    (is (member (second view) (icon-names) :test #'string=))
-    (is (stringp (third view)))))
+(test rail-entries-have-icons
+  "The entries are in the order of the rail, and each has an icon of its
+own that yogi draws, and a title."
+  (let ((entries (make-rail-entries '() :directory-function
+                                    (lambda () "/"))))
+    (is (equal '("places" "search" "buffers" "project" "extensions")
+               (mapcar #'rail-entry-name entries)))
+    (dolist (entry entries)
+      (is (member (rail-entry-icon entry) (icon-names)
+                  :test #'string=))
+      (is (stringp (rail-entry-title entry))))))
 
 (test rail-icons
   "The icons of the buttons at the bottom of the rail are drawn too."

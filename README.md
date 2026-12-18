@@ -26,7 +26,7 @@ A configurable GTK4 File Manager in Common Lisp.
   file names
 - Text editor with Emacs keys; Lisp colors, eval and completion
 - Projects, a scratch buffer and a messages buffer
-- Sidebar rail of groups: favorites, search, buffers, project
+- Sidebar rail of baskets: places, search, buffers, project, extensions
 - Echo area with status segments
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`
@@ -80,7 +80,7 @@ sbcl
 | `C-x p c` | close the project           |
 | `C-x x s` | the scratch buffer          |
 | `C-h v` | version of yogi, Lisp, GTK |
-| `C-x Right` `C-x Left` | next, previous buffer of the group |
+| `C-x Right` `C-x Left` | next, previous buffer of its kind |
 | `C-n` `C-p` `C-f` `C-b` | move in text  |
 | `C-a` `C-e` `M-f` `M-b` | line, word    |
 | `C-k` `C-y` `C-w` `M-w` | kill, yank    |

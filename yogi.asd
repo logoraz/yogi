@@ -50,7 +50,12 @@
                  (:file "highlight" :depends-on ("lisp-lexer" "markdown-lexer"
                                                  "text" "buffer"))
                  (:file "kill"    :depends-on ("text" "buffer"))
-                 (:file "mode"    :depends-on ("custom" "keymap" "buffer"))))))
+                 (:file "mode"    :depends-on ("custom" "keymap" "buffer"))
+                 (:file "search-basket" :depends-on ("basket" "regex" "buffer"
+                                                     "custom" "files"
+                                                     "process"))
+                 (:file "rail"    :depends-on ("basket" "buffer" "custom"
+                                               "files" "search-basket"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."
@@ -81,8 +86,6 @@
                  (:file "echo"           :depends-on ("browser-view"
                                                       "listing"))
                  (:file "location"       :depends-on ("browser-view"))
-                 (:file "basket-view"    :depends-on ("browser-view"
-                                                      "location"))
                  (:file "frame"          :depends-on ("browser-view"
                                                       "location"))
                  (:file "about"          :depends-on ("frame"))
@@ -98,8 +101,6 @@
                  (:file "search-view"    :depends-on ("browser-view"
                                                       "location"))
                  (:file "settings-menu"  :depends-on ("context-menu"))
-                 (:file "shelf-view"     :depends-on ("browser-view"
-                                                      "location" "frame"))
                  (:file "style")
                  (:file "welcome-view"   :depends-on ("browser-view"))
                  (:file "buffer-view"    :depends-on ("browser-view" "listing"
@@ -107,6 +108,9 @@
                                                       "minibuffer"
                                                       "search-view" "style"
                                                       "welcome-view"))
+                 (:file "basket-view"    :depends-on ("browser-view" "icons"
+                                                      "location" "frame"
+                                                      "buffer-view"))
                  (:file "config"         :depends-on ("browser-view" "frame"
                                                       "style" "buffer-view"))
                  (:file "editor"         :depends-on ("browser-view"
@@ -122,7 +126,8 @@
                  (:file "project-view"   :depends-on ("browser-view" "icons"
                                                       "location" "frame"
                                                       "minibuffer"
-                                                      "buffer-view"))
+                                                      "buffer-view"
+                                                      "basket-view"))
                  (:file "rectangle-view" :depends-on ("browser-view" "frame"
                                                       "minibuffer"
                                                       "buffer-view" "editor"))
@@ -131,14 +136,14 @@
                                                       "minibuffer"
                                                       "search-view"
                                                       "buffer-view"
-                                                      "project-view"))
+                                                      "basket-view"))
                  (:file "window"         :depends-on ("browser-view" "icons"
                                                       "listing" "echo"
                                                       "location" "basket-view"
                                                       "frame" "history-view"
                                                       "minibuffer" "dired"
                                                       "rail" "settings-menu"
-                                                      "shelf-view" "style"
+                                                      "style"
                                                       "buffer-view" "editor"
                                                       "project-view"
                                                       "search-panel"))))))
@@ -174,8 +179,10 @@
                    (:file "markdown-lexer")
                    (:file "mode")
                    (:file "process")
+                   (:file "rail")
                    (:file "rect")
                    (:file "regex")
+                   (:file "search-basket")
                    (:file "text")))
      (:module "view"
       :depends-on ("suite" "harness")
@@ -188,13 +195,13 @@
                      (:file "dired")
                      (:file "echo")
                      (:file "editor")
-                     (:file "groups")
                      (:file "history-view")
                      (:file "icons")
                      (:file "listing")
                      (:file "location")
                      (:file "rail")
                      (:file "search-panel")
+                     (:file "shelf")
                      (:file "style")
                      (:file "text-sync")))))
      (:file "yogi" :depends-on ("suite" "harness")))))

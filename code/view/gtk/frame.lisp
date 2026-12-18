@@ -53,7 +53,6 @@
                 #:browser-view-directory
                 #:browser-view-mode
                 #:focus-entries
-                #:browser-view-basket-list
                 #:browser-view-pane
                 #:browser-view-peer
                 #:browser-view-pill
@@ -78,6 +77,7 @@
            #:frame-shelf
            #:frame-focusers
            #:frame-lists
+           #:frame-rail
            #:pane-selected
            #:frame-prefix
            #:frame-echo
@@ -131,9 +131,12 @@ hides it, or NIL. FOCUSERS are the pages of the sidebar that can take
 the focus, as a list of the name of the page and a function with no
 arguments that gives it, which returns true if it did. LISTS are the
 lists of the pages of the sidebar that are not the places, as a list of
-the name of the page and the list."
+the name of the page and the list, of which a page may have more than
+one. RAIL is the views of the rail, the rail entries of the core, each
+with the basket of this window."
   (focusers '())
   (lists '())
+  (rail '())
   (maker nil :read-only t)
   (holder nil :read-only t)
   (header nil :read-only t)
@@ -231,9 +234,7 @@ click in its pane gives the pane the keys, and the focus."
         (lambda ()
           (and (eq (frame-zone frame) :shelf)
                (frame-shelf frame)
-               (member (stack-visible-child-name (frame-shelf frame))
-                       '("buffers" "project" "search")
-                       :test #'equal)))
+               t))
         (browser-view-echo-function view)
         (lambda ()
           (when (and (frame-echo frame) (eq view (frame-active frame)))
@@ -296,9 +297,7 @@ The active pane stays the one the keys are for."
                                 (directory-show-hidden-p browser))
                                (setting :right-view-mode)))
                  (paned (make-paned :orientation +orientation-horizontal+)))
-            (setf (browser-view-basket-list new)
-                  (browser-view-basket-list old)
-                  (browser-view-active-p new) nil)
+            (setf (browser-view-active-p new) nil)
             (box-remove holder (browser-view-pane old))
             (setf (paned-start-child paned) (browser-view-pane old)
                   (paned-end-child paned) (browser-view-pane new)

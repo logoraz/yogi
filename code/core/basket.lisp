@@ -19,14 +19,76 @@
            #:item-name
            #:item-path
            #:item-icon
+           #:item-action
+           #:item-peek
+           #:item-detail
+           #:item-count
+           #:item-buttons
+           #:item-branch-p
+           #:item-children
+           #:item-key
+           #:item-open-p
+           #:item-heading-p
+           #:file-item
+           #:make-file-item
+           #:item-directory-p
+           #:command-item
+           #:make-command-item
+           #:basket-item
+           #:basket-item-basket
+           #:make-basket-item
            #:basket
+           #:basket-title
+           #:basket-items
+           #:basket-shape
+           #:basket-fields
+           #:basket-actions
+           #:basket-status
+           #:basket-note
+           #:basket-footers
+           #:basket-collapsible-p
+           #:basket-open-p
+           #:basket-editable-p
+           #:basket-ejectable-p
+           #:basket-refresh
+           #:basket-toggled
+           #:basket-act
+           #:basket-field-value
+           #:basket-field-delay
+           #:basket-field-enabled-p
+           #:basket-item-open-p
+           #:basket-set-open
+           #:basket-rows
+           #:basket-close-all
+           #:basket-pending
+           #:watch-basket
+           #:notify-basket
+           #:field
+           #:make-field
+           #:field-key
+           #:field-kind
+           #:field-label
+           #:field-tooltip
+           #:field-placeholder
+           #:field-group
+           #:field-within
+           #:field-enabled-by
+           #:field-buttons
+           #:row
+           #:make-row
+           #:row-item
+           #:row-depth
+           #:row-open-p
+           #:nested-basket
+           #:basket-members
+           #:derived-basket
+           #:make-derived-basket
+           #:filter-basket
+           #:union-basket
+           #:map-basket
            #:favorites
            #:shelf
            #:drives
-           #:basket-title
-           #:basket-items
-           #:basket-editable-p
-           #:basket-ejectable-p
            #:shelf-file
            #:shelf-add
            #:shelf-remove
@@ -42,54 +104,226 @@
            #:project-root
            #:project-name
            #:path-under-p
-           #:tree-row
-           #:tree-row-path
-           #:tree-row-name
-           #:tree-row-depth
-           #:tree-row-directory-p
-           #:tree-row-expanded-p
-           #:tree-rows)
-  (:documentation "Places to go to that the user does not have to type, and
-the projects among them.
+           #:base-name)
+  (:documentation "What the sidebar lists: places to go to, the files of
+a project, what a search found, the open buffers, and whatever a user
+adds. None of it knows of a toolkit.
 
-Places to go to that the user does not have to type:
-the ones that are always there, the ones the user keeps and the drives
-that are plugged in.
+A basket is a titled collection of items. An item is an object with a
+name, an icon and an action; it may have children, which give a tree, and
+a basket may be an item of another, which nests them. A basket that works
+what it holds out of other baskets is a derived one: a filter, a union or
+a map. How a basket looks is the business of a UI, which draws it by its
+shape: a :LIST of rows, a :TREE of rows with children, or :FIELDS, inputs
+over rows. Define a class and a method of BASKET-ITEMS to add a sort of
+basket, and a class and a method of ITEM-ACTION to add a sort of item.
 
-Each sort of place is a basket. A basket knows its title and lists its
-items, a name and a path each, and what it lists is up to the generic
-BASKET-ITEMS. Define a class and a method to add a sort of basket.
+An action is a list that says what to do with an item: (:VISIT PATH) goes
+to a directory, (:OPEN PATH) edits a file, (:TOGGLE) opens or shuts the
+children, (:COMMAND NAME) runs a command, and (:CALL FUNCTION) calls
+FUNCTION with the window. Others are for the UI to take, such as the one
+that goes to a match in a file.
 
 FAVORITES lists the home directory and the folders of the desktop, and
 DRIVES what is mounted where a desktop puts drives. Both are asked
 again each time, so they are never out of date. A SHELF holds what the
 user put there. It is saved in the data directory at each change.
 
-What a project is, as far as the editor goes: the
-directory that holds a marker of one, a .git directory or an ASDF system
-file, say, found by looking at the directory of a file and then at those
-above it. TREE-ROWS lays out the files under a root, as a tree whose
-directories open and shut, as a list of rows that a view draws."))
+What a project is, as far as the editor goes: the directory that holds a
+marker of one, a .git directory or an ASDF system file, say, found by
+looking at the directory of a file and then at those above it."))
 
 (in-package :yogi/core/basket)
 
-;;; Basket
+;;; Items
 
-(defstruct (item (:copier nil))
-  "One place in a basket: the NAME to show, the PATH of the directory and
-the ICON, the name of an icon in the icon theme."
-  (name "" :type string :read-only t)
-  (path "/" :type string :read-only t)
-  (icon "folder-symbolic" :type string :read-only t))
+(defclass item ()
+  ((name :initarg :name :initform "" :reader item-name
+         :documentation "The name to show.")
+   (path :initarg :path :initform "/" :reader item-path
+         :documentation "The directory or file it stands for.")
+   (icon :initarg :icon :initform "folder-symbolic" :reader item-icon
+         :documentation "The name of an icon in the icon theme."))
+  (:documentation "One thing in a basket: a place, a file, a buffer, a
+match. A place is the plain sort."))
+
+(defun make-item (&key (name "") (path "/") (icon "folder-symbolic"))
+  "Return the place called NAME, a directory at PATH, shown with ICON."
+  (make-instance 'item :name name :path path :icon icon))
+
+(defgeneric item-action (item)
+  (:documentation "Return what to do when ITEM is chosen, as a list, the
+kind first. See the documentation of the package.")
+  (:method ((item item))
+    (list :visit (item-path item))))
+
+(defgeneric item-peek (item)
+  (:documentation "Return what to do when ITEM is passed over, to look at
+it, in the form of an action, or NIL for nothing.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-detail (item)
+  (:documentation "Return a second line of text to show under the name of
+ITEM, or NIL for none.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-count (item)
+  (:documentation "Return a number to show beside ITEM, or NIL for none.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-buttons (item)
+  (:documentation "Return the buttons of ITEM, as a list of (ICON TOOLTIP
+ACTION GROUP). GROUP is NIL for a button that is always shown, or the
+group of a field of the basket that has to be revealed first.")
+  (:method ((item item))
+    '()))
+
+(defgeneric item-branch-p (item)
+  (:documentation "True when ITEM may have children, which are asked for
+when it is opened, and not before.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-children (item)
+  (:documentation "Return the children of ITEM, as a list of items.")
+  (:method ((item item))
+    '()))
+
+(defgeneric item-key (item)
+  (:documentation "Return what tells ITEM from the others of its basket
+when they are made again, which is how a basket keeps what is open.")
+  (:method ((item item))
+    (item-path item)))
+
+(defgeneric item-open-p (item)
+  (:documentation "True when ITEM starts open, with its children shown,
+until the user shuts it.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-heading-p (item)
+  (:documentation "True when ITEM is a heading over its children: it is
+not chosen, and what is under it is always shown.")
+  (:method ((item item))
+    nil))
+
+(defclass file-item (item)
+  ((directory-p :initarg :directory-p :initform nil
+                :reader item-directory-p)
+   (show-hidden :initarg :show-hidden :initform nil
+                :reader file-item-show-hidden))
+  (:documentation "A file or a directory. A directory has the entries in
+it as children, which are read when it is opened."))
+
+(defun make-file-item (path &key name directory-p show-hidden)
+  "Return the file item for PATH, called NAME, or by the last part of
+PATH. DIRECTORY-P says it is a directory."
+  (make-instance 'file-item :path path
+                            :name (or name (base-name path))
+                            :directory-p directory-p
+                            :show-hidden show-hidden))
+
+(defmethod item-action ((item file-item))
+  (if (item-directory-p item)
+      (list :toggle)
+      (list :open (item-path item))))
+
+(defmethod item-branch-p ((item file-item))
+  (item-directory-p item))
+
+(defmethod item-children ((item file-item))
+  (when (item-directory-p item)
+    (handler-case
+        (mapcar (lambda (entry)
+                  (make-file-item (entry-path entry)
+                                  :name (entry-name entry)
+                                  :directory-p (entry-directory-p entry)
+                                  :show-hidden (file-item-show-hidden item)))
+                (list-directory (item-path item)
+                                :show-hidden (file-item-show-hidden item)))
+      (unreadable-directory () '()))))
+
+(defclass command-item (item)
+  ((command :initarg :command :reader command-item-command))
+  (:documentation "A way to begin: choosing it runs a command."))
+
+(defun make-command-item (name command)
+  "Return the item called NAME that runs COMMAND, a keyword."
+  (make-instance 'command-item :name name :command command
+                               :path name :icon "yogi-file-symbolic"))
+
+(defmethod item-action ((item command-item))
+  (list :command (command-item-command item)))
+
+
+;;; Baskets
 
 (defclass basket ()
-  ((title :initarg :title :reader basket-title
-          :documentation "The heading to show over the items."))
-  (:documentation "A list of places to go to."))
+  ((title :initarg :title :initform "" :reader %basket-title)
+   (watchers :initform '() :accessor basket-watchers)
+   (opened :initform (make-hash-table :test #'equal)
+           :accessor basket-opened
+           :documentation "What the user opened or shut, by the key of an
+item."))
+  (:documentation "A titled collection of items."))
+
+(defgeneric basket-title (basket)
+  (:documentation "Return the heading to show over the items of BASKET.")
+  (:method ((basket basket))
+    (%basket-title basket)))
 
 (defgeneric basket-items (basket)
   (:documentation "Return the items of BASKET, as a list, in the order to
 show them. A basket that works its items out does it each time."))
+
+(defgeneric basket-shape (basket)
+  (:documentation "Return how a UI is to draw BASKET: :LIST, :TREE or
+:FIELDS, which is a tree under the inputs that BASKET-FIELDS has.")
+  (:method ((basket basket))
+    :list))
+
+(defgeneric basket-fields (basket)
+  (:documentation "Return the inputs of BASKET, as a list of FIELDs.")
+  (:method ((basket basket))
+    '()))
+
+(defgeneric basket-actions (basket)
+  (:documentation "Return the buttons for the header of BASKET, as a
+list of (ICON TOOLTIP ACTION).")
+  (:method ((basket basket))
+    '()))
+
+(defgeneric basket-status (basket)
+  (:documentation "Return a line to say under the inputs of BASKET, such
+as what a search found, or NIL.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-note (basket)
+  (:documentation "Return what to say when BASKET has no items, or NIL
+for nothing, which leaves the basket out.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-footers (basket)
+  (:documentation "Return the baskets that go under BASKET, as sections of
+their own.")
+  (:method ((basket basket))
+    '()))
+
+(defgeneric basket-collapsible-p (basket)
+  (:documentation "True when the user may shut BASKET, as a section.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-open-p (basket)
+  (:documentation "True when BASKET, as a collapsible section, starts
+open.")
+  (:method ((basket basket))
+    t))
 
 (defgeneric basket-editable-p (basket)
   (:documentation "True when the user may add items to BASKET and remove
@@ -102,6 +336,235 @@ them. Most baskets list what is there, and say no.")
 user may unmount. Most baskets say no.")
   (:method ((basket basket))
     nil))
+
+(defgeneric basket-toggled (basket open)
+  (:documentation "Called when the user opens BASKET, as a collapsible
+section, or shuts it, which OPEN says. The default does nothing.")
+  (:method ((basket basket) open)
+    (declare (ignore open))
+    nil))
+
+(defgeneric basket-refresh (basket)
+  (:documentation "Make BASKET work its items out again, and tell those
+that watch it. The default only tells them.")
+  (:method ((basket basket))
+    (notify-basket basket)))
+
+(defgeneric basket-act (basket key &rest arguments)
+  (:documentation "Do what the action KEY of BASKET means, as an action of
+the form (:BASKET KEY . ARGUMENTS) says. The default does nothing.")
+  (:method ((basket basket) key &rest arguments)
+    (declare (ignore key arguments))
+    nil))
+
+(defgeneric basket-pending (basket)
+  (:documentation "Return what BASKET waits for the user to finish, as a
+UI shows it in the rows, or NIL. A project waits for the name of a file.")
+  (:method ((basket basket))
+    nil))
+
+(defun watch-basket (basket function)
+  "Have FUNCTION, with no arguments, called whenever BASKET changes.
+Return BASKET."
+  (push function (basket-watchers basket))
+  basket)
+
+(defun notify-basket (basket)
+  "Tell those who watch BASKET that it changed."
+  (dolist (watcher (reverse (basket-watchers basket)))
+    (funcall watcher)))
+
+
+;;; Inputs
+
+(defstruct (field (:copier nil))
+  "An input of a basket. KEY names it, and KIND is :TEXT for a line to type
+in, :TOGGLE for a button that is on or off, or :REVEAL for a button that
+shows the fields of the group GROUP, and :ARROW for one that shows the
+group over the first text field. LABEL is the caption of a text field, or
+the text of a button, with TOOLTIP, and PLACEHOLDER what an empty line
+says. A field in GROUP is hidden until the button of its group is
+pressed. A toggle WITHIN a text field is drawn inside it. A field that is
+ENABLED-BY the key of a toggle is dim while that is off. BUTTONS, for a
+text field, are (ICON TOOLTIP ACTION) beside it."
+  (key nil :read-only t)
+  (kind :text :read-only t)
+  (label nil :read-only t)
+  (tooltip nil :read-only t)
+  (placeholder nil :read-only t)
+  (group nil :read-only t)
+  (within nil :read-only t)
+  (enabled-by nil :read-only t)
+  (buttons '() :read-only t))
+
+(defgeneric basket-field-value (basket key)
+  (:documentation "Return the value of the input KEY of BASKET: a string
+for a line, true or false for a toggle."))
+
+(defgeneric (setf basket-field-value) (value basket key)
+  (:documentation "Set the input KEY of BASKET to VALUE."))
+
+(defgeneric basket-field-delay (basket key)
+  (:documentation "Return the milliseconds to wait after the input KEY
+changed before BASKET-REFRESH is called, or NIL for not at all.")
+  (:method ((basket basket) key)
+    (declare (ignore key))
+    nil))
+
+(defun basket-field-enabled-p (basket field)
+  "True when FIELD of BASKET is on to use: it has no toggle that it needs,
+or the toggle is on."
+  (let ((key (field-enabled-by field)))
+    (or (null key)
+        (and (basket-field-value basket key) t))))
+
+
+;;; What is open
+
+(defun basket-item-open-p (basket item)
+  "True when ITEM of BASKET is open: as the user left it, or as the item
+starts when the user has not touched it."
+  (multiple-value-bind (state found)
+      (gethash (item-key item) (basket-opened basket))
+    (if found
+        (eq state :open)
+        (and (item-open-p item) t))))
+
+(defun (setf basket-item-open-p) (open basket item)
+  "Open ITEM of BASKET, or shut it, and tell those who watch BASKET."
+  (setf (gethash (item-key item) (basket-opened basket))
+        (if open :open :shut))
+  (notify-basket basket)
+  open)
+
+(defun basket-set-open (basket key open)
+  "Open the item of BASKET whose key is KEY, or shut it when OPEN is
+false, and tell those who watch BASKET."
+  (setf (gethash key (basket-opened basket)) (if open :open :shut))
+  (notify-basket basket))
+
+(defun basket-close-all (basket)
+  "Shut every item of BASKET that is open, and tell those who watch it."
+  (clrhash (basket-opened basket))
+  (labels ((shut (items)
+             (dolist (item items)
+               (when (item-branch-p item)
+                 (setf (gethash (item-key item) (basket-opened basket))
+                       :shut)))))
+    (shut (basket-items basket)))
+  (notify-basket basket))
+
+(defstruct (row (:copier nil))
+  "A line of a tree: the ITEM, how deep it is, DEPTH, with the top at 0,
+and whether it is OPEN-P, which is NIL for an item with no children."
+  (item nil :read-only t)
+  (depth 0 :type (integer 0) :read-only t)
+  (open-p nil :read-only t))
+
+(defun basket-rows (basket &optional (items (basket-items basket)))
+  "Return the rows of BASKET, in the order they are drawn: what is in an
+item that is open comes right after it, one level deeper. The children of
+an item are asked for only when it is open."
+  (let ((rows '()))
+    (labels ((walk (items depth)
+               (dolist (item items)
+                 (let ((open (and (item-branch-p item)
+                                  (basket-item-open-p basket item))))
+                   (push (make-row :item item :depth depth :open-p open)
+                         rows)
+                   (when open
+                     (walk (item-children item) (1+ depth)))))))
+      (walk items 0))
+    (nreverse rows)))
+
+
+;;; Nested and derived baskets
+
+(defclass basket-item (item)
+  ((basket :initarg :basket :reader basket-item-basket))
+  (:documentation "A basket that is an item of another. It is a heading
+over what the basket holds."))
+
+(defun make-basket-item (basket)
+  "Return the item that stands for BASKET in another basket."
+  (make-instance 'basket-item :basket basket :name (basket-title basket)
+                              :path (basket-title basket)))
+
+(defmethod item-heading-p ((item basket-item))
+  t)
+
+(defmethod item-branch-p ((item basket-item))
+  t)
+
+(defmethod item-open-p ((item basket-item))
+  t)
+
+(defmethod item-children ((item basket-item))
+  (basket-items (basket-item-basket item)))
+
+(defmethod item-action ((item basket-item))
+  (list :toggle))
+
+(defclass nested-basket (basket)
+  ((members :initarg :members :initform '() :accessor basket-members
+            :documentation "The baskets it is made of, in order."))
+  (:documentation "Baskets under one title, drawn one under another, each
+with its own. It tells those who watch it when a member changes."))
+
+(defmethod initialize-instance :after ((basket nested-basket) &key)
+  (dolist (member (basket-members basket))
+    (watch-basket member (lambda () (notify-basket basket)))))
+
+(defmethod basket-items ((basket nested-basket))
+  (mapcar #'make-basket-item (basket-members basket)))
+
+(defclass derived-basket (basket)
+  ((sources :initarg :sources :initform '() :reader basket-sources
+            :documentation "The baskets it is worked out from.")
+   (function :initarg :function :reader derived-function
+             :documentation "A function of the lists of items of the
+sources, one list for each, which returns the items."))
+  (:documentation "A basket that is worked out of others each time it is
+asked, and that tells those who watch it when one of them changes."))
+
+(defmethod initialize-instance :after ((basket derived-basket) &key)
+  (dolist (source (basket-sources basket))
+    (watch-basket source (lambda () (notify-basket basket)))))
+
+(defmethod basket-items ((basket derived-basket))
+  (funcall (derived-function basket)
+           (mapcar #'basket-items (basket-sources basket))))
+
+(defun make-derived-basket (title sources function)
+  "Return a basket called TITLE whose items are what FUNCTION returns when
+it is called with the lists of items of SOURCES, a list of baskets."
+  (make-instance 'derived-basket :title title :sources sources
+                                 :function function))
+
+(defun filter-basket (title source predicate)
+  "Return a basket called TITLE of the items of SOURCE that PREDICATE, a
+function of an item, is true of."
+  (make-derived-basket title (list source)
+                       (lambda (lists)
+                         (remove-if-not predicate (first lists)))))
+
+(defun union-basket (title &rest sources)
+  "Return a basket called TITLE of the items of all of SOURCES, one after
+the other, with a place once, as told by its path."
+  (make-derived-basket title sources
+                       (lambda (lists)
+                         (remove-duplicates (apply #'append lists)
+                                            :key #'item-path
+                                            :test #'string=
+                                            :from-end t))))
+
+(defun map-basket (title source function)
+  "Return a basket called TITLE of what FUNCTION, a function of an item,
+returns for each item of SOURCE."
+  (make-derived-basket title (list source)
+                       (lambda (lists)
+                         (mapcar function (first lists)))))
+
 
 (defun directory-exists-p (path)
   "True when PATH names a directory, or a link to one."
@@ -124,6 +587,7 @@ user may unmount. Most baskets say no.")
        (loop :for line := (read-line in nil)
              :while line
              :do (write-line line out))))))
+
 
 
 ;;; Favorites
@@ -436,42 +900,3 @@ of the *ROOT-MARKERS*. Return NIL when there is none."
              (char= #\/ (char path (length root)))))))
 
 
-;;; Tree
-
-(defstruct (tree-row (:copier nil))
-  "One line of a tree: the PATH it stands for, its NAME, how deep it is,
-DEPTH, with the files of the root at 0, whether it is a directory, and
-whether that directory is open."
-  (path "" :type string :read-only t)
-  (name "" :type string :read-only t)
-  (depth 0 :type (integer 0) :read-only t)
-  (directory-p nil :read-only t)
-  (expanded-p nil :read-only t))
-
-(defun tree-rows (root expanded &key show-hidden)
-  "Return the rows of the tree under ROOT, in the order they are drawn:
-what is in a directory comes right after it, one level deeper, when its
-path is a member of EXPANDED, a list of paths, ROOT's own entries always
-being shown. A directory that cannot be read has nothing under it."
-  (let ((rows '()))
-    (labels ((walk (directory depth)
-               (dolist (entry (handler-case
-                                  (list-directory directory
-                                                  :show-hidden show-hidden)
-                                (unreadable-directory () '())))
-                 (let* ((path (entry-path entry))
-                        (directory-p (entry-directory-p entry))
-                        (open-p (and directory-p
-                                     (member path expanded
-                                             :test #'string=)
-                                     t)))
-                   (push (make-tree-row :path path
-                                        :name (entry-name entry)
-                                        :depth depth
-                                        :directory-p directory-p
-                                        :expanded-p open-p)
-                         rows)
-                   (when open-p
-                     (walk path (1+ depth)))))))
-      (walk root 0))
-    (nreverse rows)))

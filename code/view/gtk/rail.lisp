@@ -1,17 +1,13 @@
 (defpackage :yogi/view/gtk/rail
   (:use :cl)
   (:import-from :gtk
-                #:+align-start+
                 #:+orientation-vertical+
                 #:+position-type-right+
                 #:box-append
                 #:connect
-                #:label-max-width-chars
-                #:label-wrap-p
                 #:make-box
                 #:make-button
                 #:make-image
-                #:make-label
                 #:make-menu-button
                 #:make-popover
                 #:menu-button-icon-name
@@ -19,11 +15,8 @@
                 #:popover-child
                 #:popover-position
                 #:image-pixel-size
-                #:stack-add-named
                 #:stack-visible-child-name
-                #:make-stack
                 #:widget-add-css-class
-                #:widget-halign
                 #:widget-margin-bottom
                 #:widget-margin-end
                 #:widget-margin-start
@@ -33,86 +26,23 @@
                 #:widget-vexpand-p)
   (:import-from :yogi/view/gtk/context-menu
                 #:fill-menu)
-  (:export #:sidebar-views
-           #:make-sidebar-stack
-           #:make-logo
+  (:import-from :yogi/core/rail
+                #:rail-entry-icon
+                #:rail-entry-name
+                #:rail-entry-title)
+  (:export #:make-logo
            #:make-rail)
   (:documentation "The rail down the left of the window, as in VS Code:
 at the top the logo of yogi, under it a button for each of the views of
-the sidebar, Dired, Search, Buffers, Lambda and Extensions, and at
-the bottom the buttons for the user and for the settings of yogi. A
-button of a view shows that view in the sidebar; the button of the view
-that is shown hides the sidebar. Dired, the baskets, Lambda and
-Buffers have something in them: the others are the place where their
-work will go."))
+the sidebar, one for each basket on the rail, Dired, Search, Buffers,
+Lambda and Extensions, and at the bottom the buttons for the user and for
+the settings of yogi. A button of a view shows that view in the sidebar;
+the button of the view that is shown hides the sidebar."))
 
 (in-package :yogi/view/gtk/rail)
 
 
 ;;; Code:
-
-(defparameter *views*
-  '(("favorites" "yogi-folder-symbolic" "Dired"
-     "The places you keep are in the baskets.")
-    ("search" "yogi-search-symbolic" "Search"
-     "Searching for files will be done here.")
-    ("buffers" "yogi-buffers-symbolic" "Buffers"
-     "What is open as a buffer will be listed here.")
-    ("project" "yogi-lambda-symbolic" "Lambda"
-     "The files of the project you edit are in the tree.")
-    ("extensions" "yogi-extensions-symbolic" "Extensions"
-     "Extensions of yogi will be managed here."))
-  "The views of the sidebar, from the top of the rail down, each as its
-name, its icon, its title, and what the page says until it has more.")
-
-(defun sidebar-views ()
-  "Return the views of the sidebar as a list of (NAME ICON TITLE), the
-name being what the stack of the sidebar calls the page of the view."
-  (mapcar (lambda (view) (subseq view 0 3)) *views*))
-
-(defun make-placeholder-page (title text)
-  "Return a page for a view that has nothing to show yet: TITLE, as a
-heading, over TEXT."
-  (let ((page (make-box :orientation +orientation-vertical+ :spacing 6))
-        (heading (make-label :str title))
-        (caption (make-label :str text)))
-    (setf (widget-margin-start heading) 12
-          (widget-margin-end heading) 12
-          (widget-margin-top heading) 12
-          (widget-halign heading) +align-start+
-          (widget-halign caption) +align-start+
-          (widget-margin-start caption) 12
-          (widget-margin-end caption) 12
-          (label-wrap-p caption) t
-          (label-max-width-chars caption) 10)
-    (widget-add-css-class heading "heading")
-    (widget-add-css-class caption "dim-label")
-    (box-append page heading)
-    (box-append page caption)
-    page))
-
-(defun make-sidebar-stack (favorites &optional buffers project search)
-  "Return the stack of the views of the sidebar, with FAVORITES, a widget,
-as the page of Favorites, BUFFERS, a widget, if there is one, as the page
-of Buffers, PROJECT and SEARCH, likewise, as those of Project and Search,
-and a page that says what it will hold for each of the others. It shows
-Favorites."
-  (let ((stack (make-stack)))
-    (dolist (view *views*)
-      (destructuring-bind (name icon title text) view
-        (declare (ignore icon))
-        (stack-add-named stack
-                         (cond ((string= name "favorites") favorites)
-                               ((and buffers (string= name "buffers"))
-                                buffers)
-                               ((and project (string= name "project"))
-                                project)
-                               ((and search (string= name "search"))
-                                search)
-                               (t (make-placeholder-page title text)))
-                         name)))
-    (setf (stack-visible-child-name stack) "favorites")
-    stack))
 
 (defun logo-file ()
   "Return the name of the file of the logo of yogi, a PNG, or NIL when
@@ -155,9 +85,10 @@ items are asked for each time the menu opens."
                  (setf (popover-child popover) box))))
     button))
 
-(defun make-rail (stack toggle visible-p user-items settings-items
+(defun make-rail (stack entries toggle visible-p user-items settings-items
                   &optional on-view)
-  "Return the rail for STACK, the stack of the views of the sidebar. A
+  "Return the rail for STACK, the stack of the views of the sidebar, with
+a button for each of ENTRIES, the rail entries of the core. A
 button of a view shows it in STACK, and shows the sidebar if it is
 hidden, by calling TOGGLE; the button of the view that is shown hides the
 sidebar, by calling TOGGLE. VISIBLE-P is a function with no arguments
@@ -170,8 +101,10 @@ if given, is called with the name of a view when its button shows it."
         (buttons '())
         (spacer (make-box :orientation +orientation-vertical+ :spacing 0)))
     (widget-add-css-class rail "rail")
-    (dolist (view (sidebar-views))
-      (destructuring-bind (name icon title) view
+    (dolist (entry entries)
+      (let ((name (rail-entry-name entry))
+            (icon (rail-entry-icon entry))
+            (title (rail-entry-title entry)))
         (let ((button (make-button :icon-name icon)))
           (widget-add-css-class button "flat")
           (setf (widget-tooltip-text button) title)

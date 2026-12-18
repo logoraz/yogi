@@ -1,0 +1,336 @@
+(defpackage :yogi/core/rail
+  (:use :cl)
+  (:import-from :yogi/core/files
+                #:join-path
+                #:normalize-path
+                #:parent-directory)
+  (:import-from :yogi/core/basket
+                #:basket
+                #:basket-actions
+                #:basket-act
+                #:basket-close-all
+                #:basket-collapsible-p
+                #:basket-footers
+                #:basket-items
+                #:basket-note
+                #:basket-open-p
+                #:basket-pending
+                #:basket-shape
+                #:basket-title
+                #:basket-toggled
+                #:directory-p
+                #:basket-set-open
+                #:item
+                #:item-action
+                #:item-children
+                #:item-directory-p
+                #:item-detail
+                #:item-key
+                #:item-path
+                #:item-peek
+                #:make-command-item
+                #:make-file-item
+                #:nested-basket
+                #:notify-basket
+                #:path-under-p
+                #:project-name
+                #:project-root
+                #:watch-basket)
+  (:import-from :yogi/core/buffer
+                #:*buffers*
+                #:buffer-kind
+                #:buffer-label
+                #:buffer-name
+                #:watch-buffers)
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
+  (:import-from :yogi/core/search-basket
+                #:search-basket)
+  (:export #:project-basket
+           #:project-basket-root
+           #:project-basket-start
+           #:set-project-root
+           #:restore-project-root
+           #:note-opened-file
+           #:create-project-entry
+           #:buffers-basket
+           #:buffer-item
+           #:buffer-item-buffer
+           #:listed-buffers
+           #:extensions-basket
+           #:rail-entry
+           #:rail-entry-name
+           #:rail-entry-icon
+           #:rail-entry-title
+           #:rail-entry-basket
+           #:make-rail-entries
+           #:find-rail-basket)
+  (:documentation "The baskets on the rail, which the sidebar shows one at
+a time: the places, a search, the open buffers, the files of the project,
+and the extensions. Each is made for one window, with the state of what
+it shows: the root of a project, what a search asks.
+
+The project is a tree of the files under a root that is found from the
+first file that is opened, as the nearest directory above it with a marker
+of a project, or its own directory when there is none."))
+
+(in-package :yogi/core/rail)
+
+;;; Code:
+
+(define-setting :project-root nil
+  :type '(or null string)
+  :documentation "The directory of the project that was open when yogi
+was left, which the tree shows again at the next start.")
+
+(define-setting :basket-section-open nil
+  :type 'boolean
+  :documentation "True when the Basket section at the bottom of the Lambda
+view is open while a project is.")
+
+
+;;; Project
+
+(defclass start-basket (basket)
+  ((project :initarg :project :reader start-basket-project))
+  (:default-initargs :title "BASKET")
+  (:documentation "The ways to begin: the scratch buffer first, then to
+open a file, a directory or a project, and to close the one that is
+open."))
+
+(defmethod basket-items ((basket start-basket))
+  (mapcar (lambda (entry) (make-command-item (first entry) (second entry)))
+          '(("Scratch Buffer" :show-scratch)
+            ("Open File" :find-file)
+            ("Open Directory" :open-directory)
+            ("Open Project" :open-project)
+            ("Close Project" :close-project))))
+
+(defmethod basket-collapsible-p ((basket start-basket))
+  t)
+
+(defmethod basket-open-p ((basket start-basket))
+  (or (null (project-basket-root (start-basket-project basket)))
+      (and (setting :basket-section-open) t)))
+
+(defmethod basket-toggled ((basket start-basket) open)
+  (when (project-basket-root (start-basket-project basket))
+    (setf (setting :basket-section-open) open)))
+
+(defclass project-basket (basket)
+  ((root :initform nil :reader project-basket-root)
+   (pending :initform nil :accessor project-basket-pending)
+   (start :reader project-basket-start))
+  (:default-initargs :title "Project")
+  (:documentation "The files under the root of a project, as a tree whose
+directories open and shut. With no root it has nothing, and the ways to
+begin, a section under it, are all there is."))
+
+(defmethod initialize-instance :after ((basket project-basket) &key)
+  (setf (slot-value basket 'start)
+        (make-instance 'start-basket :project basket))
+  (watch-basket (project-basket-start basket)
+                (lambda () (notify-basket basket)))
+  (restore-project-root basket))
+
+(defmethod basket-title ((basket project-basket))
+  (let ((root (project-basket-root basket)))
+    (if root
+        (string-upcase (project-name root))
+        "PROJECT")))
+
+(defmethod basket-shape ((basket project-basket))
+  :tree)
+
+(defmethod basket-footers ((basket project-basket))
+  (list (project-basket-start basket)))
+
+(defmethod basket-pending ((basket project-basket))
+  (project-basket-pending basket))
+
+(defmethod basket-items ((basket project-basket))
+  (let ((root (project-basket-root basket)))
+    (when root
+      (item-children (make-file-item root :directory-p t)))))
+
+(defmethod basket-actions ((basket project-basket))
+  (when (project-basket-root basket)
+    '(("yogi-new-file-symbolic" "New File..." (:basket :new-file))
+      ("yogi-new-folder-symbolic" "New Folder..." (:basket :new-folder))
+      ("yogi-refresh-symbolic" "Refresh Explorer" (:basket :refresh))
+      ("yogi-collapse-symbolic" "Collapse Folders in Explorer"
+       (:basket :collapse)))))
+
+(defun set-project-root (basket root)
+  "Make ROOT, a path, or NIL for none, the root of the project of BASKET,
+with every directory shut, and keep it for the next run."
+  (setf (slot-value basket 'root) (and root (normalize-path root))
+        (project-basket-pending basket) nil
+        (setting :project-root) (slot-value basket 'root))
+  (basket-close-all basket)
+  root)
+
+(defun restore-project-root (basket)
+  "Open the project that was open when yogi was left, as the setting
+:PROJECT-ROOT has it, if its directory is still there. Return the root,
+or NIL."
+  (let ((root (setting :project-root)))
+    (when (and root (directory-p root))
+      (setf (slot-value basket 'root) (normalize-path root))
+      (project-basket-root basket))))
+
+(defun note-opened-file (basket path)
+  "Called when the file at PATH has been opened: take its project, or its
+directory when it has none, as the root of BASKET, unless the tree
+already holds it."
+  (let ((root (project-basket-root basket)))
+    (unless (and root (path-under-p path root))
+      (set-project-root basket (or (project-root path)
+                                   (parent-directory path))))))
+
+(defun target-directory (basket item)
+  "Return the directory a new entry goes in: ITEM, the chosen row, when
+it is a directory, the directory of ITEM when it is a file, or the root
+when none is chosen."
+  (cond ((null item) (project-basket-root basket))
+        ((item-directory-p item) (item-path item))
+        (t (parent-directory (item-path item)))))
+
+(defun start-entry (basket kind item)
+  "Begin the name of a new file or directory, as KIND, :FILE or
+:DIRECTORY, says, in the directory that ITEM, the chosen row, tells. That
+directory is opened to show the row for the name."
+  (when (project-basket-root basket)
+    (let ((directory (target-directory basket item)))
+      (unless (string= directory (project-basket-root basket))
+        (basket-set-open basket directory t))
+      (setf (project-basket-pending basket) (list kind directory))
+      (notify-basket basket))))
+
+(defmethod basket-act ((basket project-basket) key &rest arguments)
+  (case key
+    (:new-file (start-entry basket :file (first arguments)))
+    (:new-folder (start-entry basket :directory (first arguments)))
+    (:refresh (notify-basket basket))
+    (:collapse (basket-close-all basket))
+    (:give-up (when (project-basket-pending basket)
+                (setf (project-basket-pending basket) nil)
+                (notify-basket basket)))))
+
+(defun create-project-entry (basket kind directory name)
+  "Make the file or directory called NAME, as KIND, :FILE or :DIRECTORY,
+says, in DIRECTORY of BASKET, with the directories above it that are
+missing, and show it in the tree. Return the path, or signal an error
+that says why not, as when it exists already."
+  (let ((path (join-path directory name)))
+    (when (or (directory-p path)
+              (probe-file (sb-ext:parse-native-namestring path)))
+      (error "~A exists already" path))
+    (if (eq kind :directory)
+        (ensure-directories-exist
+         (sb-ext:parse-native-namestring (concatenate 'string path "/")))
+        (progn
+          (ensure-directories-exist
+           (sb-ext:parse-native-namestring
+            (concatenate 'string (parent-directory path) "/")))
+          (close (open (sb-ext:parse-native-namestring path)
+                       :direction :output :if-does-not-exist :create))))
+    (setf (project-basket-pending basket) nil)
+    (basket-set-open basket directory t)
+    path))
+
+
+;;; Buffers
+
+(defclass buffer-item (item)
+  ((buffer :initarg :buffer :reader buffer-item-buffer))
+  (:documentation "An open buffer. Choosing it shows it, and passing over
+it looks at it."))
+
+(defmethod item-key ((item buffer-item))
+  (buffer-name (buffer-item-buffer item)))
+
+(defmethod item-detail ((item buffer-item))
+  (buffer-label (buffer-item-buffer item)))
+
+(defmethod item-action ((item buffer-item))
+  (list :buffer (buffer-item-buffer item)))
+
+(defmethod item-peek ((item buffer-item))
+  (list :peek (buffer-item-buffer item)))
+
+(defun listed-buffers ()
+  "Return the open buffers that the list of buffers shows: all but the
+special ones, which no pane shows."
+  (remove :special *buffers* :key #'buffer-kind))
+
+(defclass buffers-basket (basket)
+  ()
+  (:default-initargs :title "Buffers")
+  (:documentation "The open buffers, made again whenever they change."))
+
+(defmethod initialize-instance :after ((basket buffers-basket) &key)
+  (watch-buffers (lambda () (notify-basket basket))))
+
+(defmethod basket-items ((basket buffers-basket))
+  (mapcar (lambda (buffer)
+            (make-instance 'buffer-item :buffer buffer
+                                        :name (buffer-name buffer)
+                                        :path (buffer-name buffer)
+                                        :icon "yogi-file-symbolic"))
+          (listed-buffers)))
+
+
+;;; Extensions
+
+(defclass extensions-basket (basket)
+  ()
+  (:default-initargs :title "Extensions")
+  (:documentation "The extensions of yogi, which will be managed here."))
+
+(defmethod basket-items ((basket extensions-basket))
+  '())
+
+(defmethod basket-note ((basket extensions-basket))
+  "Extensions of yogi will be managed here.")
+
+
+;;; The rail
+
+(defstruct (rail-entry (:copier nil))
+  "A view of the rail: its NAME, which the sidebar calls it by, its ICON,
+its TITLE, for the tooltip, and the BASKET that it shows."
+  (name "" :type string :read-only t)
+  (icon "" :type string :read-only t)
+  (title "" :type string :read-only t)
+  (basket nil :read-only t))
+
+(defun make-rail-entries (places &key directory-function)
+  "Return the views of the rail of one window, from the top down, as
+RAIL-ENTRYs: the places, which are the baskets PLACES, nested, a search,
+the buffers, the project and the extensions. DIRECTORY-FUNCTION, a
+function with no arguments, tells the search what directory the active
+pane is in when there is no project."
+  (let ((project (make-instance 'project-basket)))
+   (flet ((entry (name icon title basket)
+           (make-rail-entry :name name :icon icon :title title
+                            :basket basket)))
+    (list (entry "places" "yogi-folder-symbolic" "Dired"
+                 (make-instance 'nested-basket :title "Dired"
+                                               :members places))
+          (entry "search" "yogi-search-symbolic" "Search"
+                 (make-instance 'search-basket
+                                :root-function
+                                (lambda () (project-basket-root project))
+                                :directory-function directory-function))
+          (entry "buffers" "yogi-buffers-symbolic" "Buffers"
+                 (make-instance 'buffers-basket))
+          (entry "project" "yogi-lambda-symbolic" "Lambda" project)
+          (entry "extensions" "yogi-extensions-symbolic" "Extensions"
+                 (make-instance 'extensions-basket))))))
+
+(defun find-rail-basket (entries name)
+  "Return the basket of the view called NAME in ENTRIES, or NIL."
+  (let ((entry (find name entries :key #'rail-entry-name :test #'string=)))
+    (and entry (rail-entry-basket entry))))

@@ -41,8 +41,6 @@
            #:browser-view-entries
            #:browser-view-by-name
            #:browser-view-baskets
-           #:browser-view-basket-list
-           #:browser-view-basket-rows
            #:browser-view-bound
            #:browser-view-list-location
            #:browser-view-minibuffer
@@ -56,7 +54,6 @@
            #:browser-view-frame
            #:browser-view-buffer
            #:browser-view-editors
-           #:browser-view-groups
            #:*shelf-typing*
            #:shelf-list-focused-p
            #:browser-view-listing-p
@@ -98,9 +95,7 @@ It is how that pane was last left.")
   "The widgets of one window, and the directory they show. ENTRIES holds
 the entries on screen by their place in the list, and BY-NAME the same
 entries by name, which is how a row finds its entry. BASKETS are the
-sources of the places in the sidebar, BASKET-LIST the list that shows
-them, and BASKET-ROWS what each row of it stands for: a (BASKET . ITEM)
-pair, or NIL for a heading. BOUND holds the rows on screen by the name of
+sources of the places in the sidebar. BOUND holds the rows on screen by the name of
 their entry, and LIST-LOCATION the directory the list was last filled
 for. MINIBUFFER is the line that shows the status or a question, which is
 asked with PROMPT-LABEL and PROMPT-ENTRY, and PROMPT holds the question
@@ -143,8 +138,6 @@ since a widget can only be in one pane while a buffer can be in many."
   (entries #() :type vector)
   (by-name (make-hash-table :test #'equal) :type hash-table)
   (baskets '() :type list :read-only t)
-  (basket-list nil)
-  (basket-rows #() :type vector)
   (bound (make-hash-table :test #'equal) :type hash-table)
   (list-location nil)
   (minibuffer nil)
@@ -160,7 +153,6 @@ since a widget can only be in one pane while a buffer can be in many."
   (echo-function nil)
   (buffer nil)
   (editors (make-hash-table :test #'eq) :type hash-table)
-  (groups (make-hash-table :test #'equal) :type hash-table)
   (peer nil)
   (bookmark-button nil)
   (history-popup nil)
@@ -171,8 +163,7 @@ since a widget can only be in one pane while a buffer can be in many."
 the keys of the list leave the keys alone.")
 
 (defun shelf-list-focused-p (view)
-  "True when a list of the sidebar that is not the places, the buffers
-or the tree of the project, has the focus, so that the keys of the
+  "True when a list of the sidebar has the focus, so that the keys of the
 directory in VIEW are not for it."
   (let ((function (browser-view-shelf-list-function view)))
     (and function (funcall function))))

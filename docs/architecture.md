@@ -50,7 +50,9 @@ load without GTK.
 | custom     | every setting, state or config                           |
 | lisp       | Lisp scan, eval, completion; paredit, comments as edits  |
 | rect       | rectangles of text, as spans and edits                   |
-| basket     | favorites, bookmarks, drives; project roots, tree rows   |
+| basket     | items and baskets: places, nested, derived; row flattening |
+| search-basket | the search as a basket: inputs, job, hits, replace    |
+| rail       | the baskets of the rail: project, buffers, extensions    |
 | about      | the version of yogi and the Lisp that runs it            |
 
 ## View
@@ -72,20 +74,19 @@ load without GTK.
 | location      | breadcrumbs, address entry, completion            |
 | history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
 | config        | `config.lisp` of the user, in `yogi-user`         |
-| basket-view   | the favorites sidebar                             |
-| rail          | the view buttons beside the sidebar               |
+| basket-view   | one renderer for every basket: list, tree, fields |
+| rail          | the view buttons beside the sidebar, one per basket |
 | echo          | the status line along the bottom                  |
-| buffer-view   | text and messages in a pane, the Buffers list     |
+| buffer-view   | text and messages in a pane                       |
 | editor        | Emacs keys in a text buffer                       |
 | coloring      | colors the lines on show, from lexer and decorations |
 | lisp-mode     | Lisp colors, eval, completion and indent          |
 | rectangle-view | rectangle selection and the C-x r commands        |
 | lisp-edit-view | paredit keys and comment lines                    |
 | search-view   | the page of a file search: entry and hits         |
-| search-panel  | the Search view of the sidebar: text, replace     |
-| shelf-view    | lists in the sidebar                              |
+| search-panel  | how hits look in the Search basket, its commands  |
 | welcome-view  | the page to begin on: open file, directory, project |
-| project-view  | the Project tree in the sidebar, root, commands   |
+| project-view  | the new entry row of the Project basket, commands |
 | minibuffer    | questions asked in the status line                |
 | context-menu  | the right click menu                              |
 | settings-menu | the three dot menu                                |
@@ -205,8 +206,8 @@ the state in `view` and the widgets in `view/gtk`.
 | `menu`      | `menu.c`       | `context-menu`, `settings-menu`      |
 | `dired`     | `dired.el`     | `dired`, `listing`                   |
 | `location`  | none           | `location`, `history-view`           |
-| `basket`    | `bookmark.el`  | `basket-view`, `shelf-view`          |
-|             |                | `project-view`, `rail`               |
+| `basket`    | `bookmark.el`  | `basket-view`, `project-view`        |
+|             |                | `rail`                               |
 | `search`    | `grep.el`      | `search-view`, `search-panel`        |
 | `buffer`    | `buffer.c`     | `buffer-view`, `welcome-view`        |
 | `editor`    | `simple.el`    | `editor`                             |

@@ -551,9 +551,9 @@ that line may be broken, else NIL."
        (let ((kind (markdown-kind text line)))
          (when (and (member kind '(:plain :item :quote))
                     (not (in-fence-p text line)))
-           (multiple-value-bind (start end lead prefix)
+           (multiple-value-bind (start paragraph-end lead prefix)
                (markdown-paragraph text point)
-             (declare (ignore end lead))
+             (declare (ignore paragraph-end lead))
              (when start
                (values (cond ((= (line-start text start) line) start)
                              ((eq kind :quote)

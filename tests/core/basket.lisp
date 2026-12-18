@@ -32,11 +32,28 @@
                 #:path-under-p
                 #:project-name
                 #:project-root
-                #:tree-row-depth
-                #:tree-row-directory-p
-                #:tree-row-expanded-p
-                #:tree-row-name
-                #:tree-rows)
+                #:basket
+                #:basket-close-all
+                #:basket-item-open-p
+                #:basket-rows
+                #:basket-set-open
+                #:derived-basket
+                #:filter-basket
+                #:item-action
+                #:item-branch-p
+                #:item-children
+                #:make-basket-item
+                #:make-command-item
+                #:make-file-item
+                #:make-item
+                #:map-basket
+                #:nested-basket
+                #:notify-basket
+                #:row-depth
+                #:row-item
+                #:row-open-p
+                #:union-basket
+                #:watch-basket)
   (:documentation "Tests for baskets and projects.
 
 Tests for YOGI/CORE/BASKET.
@@ -251,30 +268,173 @@ may have markers of its own, so only one that is not there is looked for."
   (is (not (path-under-p "/a/bc" "/a/b")))
   (is (not (path-under-p "/a" "/a/b"))))
 
-(test tree-rows-shut
-  "With nothing open, only what is in the root is listed, directories
-first."
-  (with-temp-tree (root *tree*)
-    (let ((rows (tree-rows (tree-path root "app") '())))
-      (is (equal '("src" "README") (mapcar #'tree-row-name rows)))
-      (is (equal '(t nil) (mapcar #'tree-row-directory-p rows)))
-      (is (equal '(0 0) (mapcar #'tree-row-depth rows))))))
+(defclass sample (basket)
+  ((items :initarg :items :accessor sample-items))
+  (:default-initargs :title "Sample" :items '())
+  (:documentation "A basket of a list of items, for the tests."))
 
-(test tree-rows-open
-  "An open directory is followed by what is in it, one level deeper."
-  (with-temp-tree (root *tree*)
-    (let* ((app (tree-path root "app"))
-           (rows (tree-rows app (list (tree-path root "app" "src")))))
-      (is (equal '("src" "main.lisp" "util.lisp" "README")
-                 (mapcar #'tree-row-name rows)))
-      (is (equal '(0 1 1 0) (mapcar #'tree-row-depth rows)))
-      (is (tree-row-expanded-p (first rows))))))
+(defmethod basket-items ((basket sample))
+  (sample-items basket))
 
-(test tree-rows-hidden
-  "Hidden entries are left out unless asked for."
+(defun place (name &optional (path (format nil "/~A" name)))
+  "Return a place called NAME, at PATH."
+  (make-item :name name :path path))
+
+(defun names (items)
+  "Return the names of ITEMS."
+  (mapcar #'item-name items))
+
+(test item-actions
+  "A place is gone to, a file is opened, a directory is toggled, and a
+command is run."
   (with-temp-tree (root *tree*)
     (let ((app (tree-path root "app")))
-      (is (not (member ".git" (tree-rows app '())
-                       :key #'tree-row-name :test #'string=)))
-      (is (member ".git" (tree-rows app '() :show-hidden t)
-                  :key #'tree-row-name :test #'string=)))))
+      (is (equal (list :visit "/a") (item-action (place "a"))))
+      (is (equal (list :toggle)
+                 (item-action (make-file-item app :directory-p t))))
+      (is (equal (list :open "/x/y")
+                 (item-action (make-file-item "/x/y"))))
+      (is (equal (list :command :find-file)
+                 (item-action (make-command-item "Open" :find-file)))))))
+
+(test file-item-children
+  "A directory has the entries in it as children, directories first, and
+a file has none."
+  (with-temp-tree (root *tree*)
+    (let* ((app (make-file-item (tree-path root "app") :directory-p t))
+           (children (item-children app)))
+      (is (item-branch-p app))
+      (is (equal '("src" "README") (names children)))
+      (is (equal '(t nil) (mapcar #'item-branch-p children)))
+      (is (null (item-children (second children))))
+      (is (null (item-children (make-file-item "/nowhere" :directory-p t)))))))
+
+(test file-item-hidden
+  "Hidden entries are children only when asked for."
+  (with-temp-tree (root *tree*)
+    (flet ((children (hidden)
+             (names (item-children
+                     (make-file-item (tree-path root "app")
+                                     :directory-p t
+                                     :show-hidden hidden)))))
+      (is (not (member ".git" (children nil) :test #'string=)))
+      (is (member ".git" (children t) :test #'string=)))))
+
+(test basket-rows-shut
+  "With nothing open, only the items of the basket are rows, at depth 0."
+  (with-temp-tree (root *tree*)
+    (let* ((app (make-file-item (tree-path root "app") :directory-p t))
+           (basket (make-instance 'sample :items (list app)))
+           (rows (basket-rows basket)))
+      (is (= 1 (length rows)))
+      (is (= 0 (row-depth (first rows))))
+      (is (not (row-open-p (first rows)))))))
+
+(test basket-rows-open
+  "An open item is followed by its children, one level deeper, and the
+children are only asked for then."
+  (with-temp-tree (root *tree*)
+    (let* ((app (make-file-item (tree-path root "app") :directory-p t))
+           (src (make-file-item (tree-path root "app" "src")
+                                :directory-p t))
+           (basket (make-instance 'sample :items (list app))))
+      (setf (basket-item-open-p basket app) t
+            (basket-item-open-p basket src) t)
+      (let ((rows (basket-rows basket)))
+        (is (equal '("app" "src" "main.lisp" "util.lisp" "README")
+                   (names (mapcar #'row-item rows))))
+        (is (equal '(0 1 2 2 1) (mapcar #'row-depth rows)))
+        (is (equal '(t t nil nil nil) (mapcar #'row-open-p rows)))))))
+
+(test basket-open-state-survives
+  "What the user opened stays open when the items are made again, as it
+is by the key of an item, and shutting everything puts it back."
+  (with-temp-tree (root *tree*)
+    (let* ((path (tree-path root "app"))
+           (basket (make-instance 'sample
+                                  :items (list (make-file-item
+                                                path :directory-p t)))))
+      (basket-set-open basket path t)
+      (setf (sample-items basket)
+            (list (make-file-item path :directory-p t)))
+      (is (basket-item-open-p basket (first (basket-items basket))))
+      (basket-close-all basket)
+      (is (not (basket-item-open-p basket (first (basket-items basket))))))))
+
+(test basket-watchers
+  "Those who watch a basket are called in the order they began, when it
+changes, and a change of the open state is one."
+  (let ((basket (make-instance 'sample :items (list (place "a"))))
+        (calls '()))
+    (watch-basket basket (lambda () (push 1 calls)))
+    (watch-basket basket (lambda () (push 2 calls)))
+    (notify-basket basket)
+    (is (equal '(2 1) calls))
+    (basket-set-open basket "a" t)
+    (is (= 4 (length calls)))))
+
+(test nested-basket
+  "A nested basket has its members as headings over their items, and
+tells those who watch it when a member changes."
+  (let* ((one (make-instance 'sample :title "One"
+                                     :items (list (place "a") (place "b"))))
+         (two (make-instance 'sample :title "Two"
+                                     :items (list (place "c"))))
+         (nest (make-instance 'nested-basket :title "Nest"
+                                             :members (list one two)))
+         (calls 0))
+    (watch-basket nest (lambda () (incf calls)))
+    (is (equal '("One" "Two") (names (basket-items nest))))
+    (is (every #'item-branch-p (basket-items nest)))
+    (is (equal '("a" "b") (names (item-children
+                                  (first (basket-items nest))))))
+    (notify-basket two)
+    (is (= 1 calls))
+    (let ((rows (basket-rows nest)))
+      (is (equal '("One" "a" "b" "Two" "c")
+                 (names (mapcar #'row-item rows))))
+      (is (equal '(0 1 1 0 1) (mapcar #'row-depth rows))))))
+
+(test filter-basket
+  "A filter keeps the items of its source that a test accepts, and
+follows the source."
+  (let* ((source (make-instance 'sample
+                                :items (list (place "a") (place "bb")
+                                             (place "cc"))))
+         (filter (filter-basket "Long" source
+                                (lambda (item)
+                                  (> (length (item-name item)) 1))))
+         (calls 0))
+    (watch-basket filter (lambda () (incf calls)))
+    (is (equal '("bb" "cc") (names (basket-items filter))))
+    (setf (sample-items source) (list (place "ddd")))
+    (notify-basket source)
+    (is (= 1 calls))
+    (is (equal '("ddd") (names (basket-items filter))))))
+
+(test union-basket
+  "A union has the items of its sources one after the other, and a place
+that is in two of them once."
+  (let* ((one (make-instance 'sample :items (list (place "a") (place "b"))))
+         (two (make-instance 'sample
+                             :items (list (place "b") (place "c"))))
+         (union (union-basket "Both" one two)))
+    (is (equal '("a" "b" "c") (names (basket-items union))))))
+
+(test map-basket
+  "A map has one item for each of its source, made by a function."
+  (let* ((source (make-instance 'sample :items (list (place "a")
+                                                     (place "b"))))
+         (map (map-basket "Upper" source
+                          (lambda (item)
+                            (place (string-upcase (item-name item)))))))
+    (is (equal '("A" "B") (names (basket-items map))))))
+
+(test basket-item-is-a-heading
+  "A basket made an item is a heading, open, over its items."
+  (let* ((basket (make-instance 'sample :title "Sample"
+                                        :items (list (place "a"))))
+         (item (make-basket-item basket)))
+    (is (equal "Sample" (item-name item)))
+    (is (item-branch-p item))
+    (is (equal '("a") (names (item-children item))))))
