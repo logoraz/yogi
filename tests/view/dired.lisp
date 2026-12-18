@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/dired
+(defpackage :yogi/tests/view/dired
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -8,13 +8,13 @@
                 #:view-suite)
   (:import-from :yogi/core/files
                 #:make-entry)
-  (:import-from :yogi/view/gtk/dired
+  (:import-from :yogi/view/dired
                 #:describe-entries
                 #:result-text)
-  (:documentation "Tests for YOGI/VIEW/GTK/DIRED, the parts that need no
+  (:documentation "Tests for YOGI/VIEW/DIRED, the parts that need no
 display."))
 
-(in-package :yogi/tests/view/gtk/dired)
+(in-package :yogi/tests/view/dired)
 
 (in-suite view-suite)
 

@@ -70,23 +70,24 @@
                 #:perform-action
                 #:reveal-group
                 #:show-page)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-directory
-                #:browser-view-editors
-                #:focus-entries)
+  (:import-from :yogi/view/pane
+                #:focus-entries
+                #:pane-directory
+                #:pane-editors)
+  (:import-from :yogi/view/buffer
+                #:open-text-file)
   (:import-from :yogi/view/gtk/buffer-view
-                #:open-text-file
                 #:sbuf-of)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-rail
                 #:say
                 #:set-zone)
-  (:import-from :yogi/view/gtk/icons
+  (:import-from :yogi/view/icons
                 #:file-icon-name)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
-  (:import-from :yogi/view/gtk/minibuffer
+  (:import-from :yogi/view/minibuffer
                 #:ask-yes-or-no)
   (:import-from :yogi/view/gtk/search-view
                 #:escape-markup
@@ -257,7 +258,7 @@ matched in bold."
 file at PATH, where LINE counts from one, in the text that the pane VIEW
 shows, and scroll it into sight."
   (let* ((buffer (find-text-buffer path))
-         (editor (and buffer (gethash buffer (browser-view-editors view))))
+         (editor (and buffer (gethash buffer (pane-editors view))))
          (sbuf (and editor (sbuf-of editor))))
     (when (and sbuf editor)
       (let ((from (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)

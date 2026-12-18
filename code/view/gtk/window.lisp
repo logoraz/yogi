@@ -68,68 +68,72 @@
                 #:define-setting
                 #:reset-settings
                 #:setting)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/pane
                 #:act
-                #:toggle-hidden-listing
+                #:focus-entries
+                #:focus-zone
+                #:pane-active-p
+                #:pane-baskets
+                #:pane-buffer
+                #:pane-directory
+                #:pane-mode
+                #:refresh-echo
+                #:show-browser
+                #:show-status
+                #:toggle-hidden-listing)
+  (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
-                #:browser-view-active-p
                 #:browser-view-back-button
-                #:browser-view-baskets
-                #:browser-view-directory
-                #:browser-view-buffer
                 #:browser-view-bar
                 #:browser-view-entry-stack
                 #:browser-view-forward-button
                 #:browser-view-grid-view
                 #:browser-view-list-view
-                #:browser-view-mode
                 #:browser-view-pane
                 #:browser-view-pill
-                #:focus-zone
                 #:browser-view-status-label
                 #:browser-view-up-button
-                #:focus-entries
-                #:make-browser-view
-                #:refresh-echo
-                #:show-browser
-                #:show-status)
+                #:make-browser-view)
   (:import-from :yogi/view/gtk/basket-view
                 #:connect-shelf-keys
                 #:focus-page
                 #:make-sidebar
                 #:show-baskets)
-  (:import-from :yogi/view/gtk/dired
-                #:connect-dired-keys
+  (:import-from :yogi/view/dired
                 #:toggle-doas)
+  (:import-from :yogi/view/gtk/dired
+                #:connect-dired-keys)
   (:import-from :yogi/view/gtk/echo
                 #:make-echo-area)
-  (:import-from :yogi/view/gtk/frame
-                #:connect-frame-keys
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-echo
                 #:frame-reset
                 #:frame-toggle
                 #:frame-views
+                #:set-zone
+                #:say
+                #:toggle-split)
+  (:import-from :yogi/view/gtk/frame
+                #:connect-frame-keys
                 #:frame-holder
                 #:frame-focusers
                 #:frame-shelf
-                #:set-zone
                 #:frame-header
                 #:make-frame
-                #:say
-                #:start-frame
-                #:toggle-split)
+                #:start-frame)
   (:import-from :yogi/view/gtk/icons
                 #:install-icons)
   (:import-from :yogi/view/gtk/history-view
                 #:connect-history-keys
                 #:make-controls-button)
+  (:import-from :yogi/view/pane
+                #:toggle-view-mode)
   (:import-from :yogi/view/gtk/listing
                 #:make-entry-grid
                 #:make-entry-list
                 #:show-entries
-                #:set-view-mode
-                #:toggle-view-mode)
+                #:set-view-mode)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys
                 #:connect-pane-keys
@@ -190,7 +194,7 @@ result."
                (declare (ignore button))
                (act view (lambda ()
                            (funcall function
-                                    (browser-view-directory view))))))
+                                    (pane-directory view))))))
     button))
 
 (defmethod show-status ((view browser-view))
@@ -198,7 +202,7 @@ result."
   (refresh-echo view))
 
 (defmethod show-browser ((view browser-view))
-  (let ((browser (browser-view-directory view)))
+  (let ((browser (pane-directory view)))
     (notify-buffers)
     (show-entries view)
     (show-status view)
@@ -209,7 +213,7 @@ result."
           (widget-sensitive-p (browser-view-up-button view))
           (can-go-up-p browser))
     (show-crumbs view)
-    (when (browser-view-active-p view)
+    (when (pane-active-p view)
       (show-baskets view))))
 
 (defun make-main-area (view)
@@ -235,7 +239,7 @@ them the minibuffer."
           (widget-hexpand-p box) t
           (widget-vexpand-p stack) t
           (stack-visible-child-name stack)
-          (string-downcase (symbol-name (browser-view-mode view)))
+          (string-downcase (symbol-name (pane-mode view)))
           (browser-view-entry-stack view) stack)
     (widget-add-css-class status "dim-label")
     (widget-add-css-class box "pane")
@@ -348,7 +352,7 @@ mouse is put in them."
                          :directory-function
                          (lambda ()
                            (directory-location
-                            (browser-view-directory
+                            (pane-directory
                              (frame-active frame))))))
                (sidebar (make-sidebar frame entries)))
           (widget-add-css-class sidebar "shelf")
@@ -439,9 +443,9 @@ context menu. TOGGLE and RESET are the functions that show or hide the
 sidebar and that put the layout back to its default, or NIL when the
 window has no sidebar."
   (let* ((view (frame-active frame))
-         (browser (browser-view-directory view)))
+         (browser (pane-directory view)))
     (append
-     (list (cons (if (eq (browser-view-mode view) :grid)
+     (list (cons (if (eq (pane-mode view) :grid)
                      "Show as list"
                      "Show as grid")
                  (lambda () (toggle-view-mode view)))

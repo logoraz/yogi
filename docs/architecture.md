@@ -57,28 +57,38 @@ load without GTK.
 
 ## View
 
-| File    | Holds                                         |
-| ------- | --------------------------------------------- |
-| palette | Nord colors                                   |
-| theme   | themes: colors by role, inheriting, extra CSS |
+| File       | Holds                                                    |
+| ---------- | -------------------------------------------------------- |
+| palette    | Nord colors                                              |
+| theme      | themes: colors by role, inheriting, extra CSS            |
+| pane       | state of one pane, its generics, the actions on it       |
+| frame      | panes, the active one, split, close, frame keys          |
+| echo       | the segments of the status line, as text                 |
+| minibuffer | prompts and their completion, over generics              |
+| config     | `config.lisp` of the user, in `yogi-user`                |
+| icons      | the names and drawings of yogi's icons                   |
+| listing    | icon names, size and time texts, listing settings        |
+| lookup     | favorites, history and `M-x` as lists of text            |
+| dired      | mark and file operation commands and keys                |
+| buffer     | show, open, save and close buffers; their commands       |
+| editor     | editor state, motions, edits, kills, fill, clipboard     |
 
 ## View GTK
 
 | File          | Holds                                             |
 | ------------- | ------------------------------------------------- |
 | window        | the window and its titlebar                       |
-| frame         | one pane or two, and which is active              |
-| browser-view  | the widgets of one pane                           |
+| frame         | the widgets of one or two panes                   |
+| browser-view  | the widgets of one pane, a subclass of `pane`     |
 | listing       | rows and the thumbnail grid                       |
-| dired         | mark and file operation keys                      |
+| dired         | the dired keys, hooked to a window                |
 | location      | breadcrumbs, address entry, completion            |
 | history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
-| config        | `config.lisp` of the user, in `yogi-user`         |
 | basket-view   | one renderer for every basket: list, tree, fields |
 | rail          | the view buttons beside the sidebar, one per basket |
-| echo          | the status line along the bottom                  |
-| buffer-view   | text and messages in a pane                       |
-| editor        | Emacs keys in a text buffer                       |
+| echo          | the widgets of the status line                    |
+| buffer-view   | the GtkSourceView of a buffer, shown in a pane    |
+| editor        | GTK methods of the editor generics, key hookup    |
 | coloring      | colors the lines on show, from lexer and decorations |
 | lisp-mode     | Lisp colors, eval, completion and indent          |
 | rectangle-view | rectangle selection and the C-x r commands        |
@@ -87,10 +97,10 @@ load without GTK.
 | search-panel  | how hits look in the Search basket, its commands  |
 | welcome-view  | the page to begin on: open file, directory, project |
 | project-view  | the new entry row of the Project basket, commands |
-| minibuffer    | questions asked in the status line                |
+| minibuffer    | the widgets of the prompt, and its key hookup     |
 | context-menu  | the right click menu                              |
 | settings-menu | the three dot menu                                |
-| icons         | yogi's own symbolic icons                         |
+| icons         | installs yogi's icons in GTK                      |
 | style         | CSS on top of the GTK theme                       |
 
 ## Flow

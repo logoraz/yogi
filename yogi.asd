@@ -66,7 +66,18 @@
   ((:module "view"
     :pathname "code/view"
     :components ((:file "palette")
-                 (:file "theme"   :depends-on ("palette"))))))
+                 (:file "theme"   :depends-on ("palette"))
+                 (:file "pane")
+                 (:file "minibuffer" :depends-on ("pane"))
+                 (:file "icons")
+                 (:file "listing")
+                 (:file "lookup")
+                 (:file "config"  :depends-on ("theme" "pane" "frame"))
+                 (:file "frame"   :depends-on ("pane"))
+                 (:file "echo"    :depends-on ("pane"))
+                 (:file "dired"   :depends-on ("pane" "minibuffer"))
+                 (:file "buffer"  :depends-on ("pane" "frame" "minibuffer"))
+                 (:file "editor"  :depends-on ("pane" "frame"))))))
 
 (defsystem "yogi/view/gtk"
   :description "The GTK4 and libadwaita window."
@@ -83,8 +94,7 @@
     :components ((:file "browser-view")
                  (:file "icons")
                  (:file "listing"        :depends-on ("browser-view"))
-                 (:file "echo"           :depends-on ("browser-view"
-                                                      "listing"))
+                 (:file "echo"           :depends-on ("browser-view"))
                  (:file "location"       :depends-on ("browser-view"))
                  (:file "frame"          :depends-on ("browser-view"
                                                       "location"))
@@ -111,14 +121,12 @@
                  (:file "basket-view"    :depends-on ("browser-view" "icons"
                                                       "location" "frame"
                                                       "buffer-view"))
-                 (:file "config"         :depends-on ("browser-view" "frame"
-                                                      "style" "buffer-view"))
                  (:file "editor"         :depends-on ("browser-view"
                                                       "location" "frame"
                                                       "buffer-view"))
                  (:file "coloring"       :depends-on ("buffer-view"))
                  (:file "lisp-mode"      :depends-on ("browser-view" "frame"
-                                                      "buffer-view" "config"
+                                                      "buffer-view"
                                                       "editor" "coloring"))
                  (:file "lisp-edit-view" :depends-on ("browser-view" "frame"
                                                       "buffer-view" "editor"
@@ -158,7 +166,8 @@
      (:module "harness"
       :depends-on ("suite")
       :components ((:file "tree")
-                   (:file "env")))
+                   (:file "env")
+                   (:file "pane")))
      (:module "core"
       :depends-on ("suite" "harness")
       :components ((:file "about")
@@ -186,19 +195,21 @@
                    (:file "text")))
      (:module "view"
       :depends-on ("suite" "harness")
-      :components ((:file "palette")
+      :components ((:file "config")
+                   (:file "dired")
+                   (:file "echo")
+                   (:file "editor")
+                   (:file "icons")
+                   (:file "listing")
+                   (:file "lookup")
+                   (:file "minibuffer")
+                   (:file "palette")
                    (:file "theme")
                    (:module "gtk"
                     :components ((:file "coloring")
-                     (:file "config")
                      (:file "context-menu")
-                     (:file "dired")
-                     (:file "echo")
                      (:file "editor")
                      (:file "history-view")
-                     (:file "icons")
-                     (:file "listing")
-                     (:file "location")
                      (:file "rail")
                      (:file "search-panel")
                      (:file "shelf")

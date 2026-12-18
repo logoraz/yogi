@@ -453,3 +453,5 @@ have changed it. Do nothing before the style was installed, since it
 will be made with the theme then."
   (when *provider*
     (css-provider-load-from-string *provider* (css-text))))
+
+(pushnew 'apply-theme yogi/view/config:*config-loaded-functions*)

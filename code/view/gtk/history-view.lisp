@@ -85,33 +85,36 @@
                 #:run-key)
   (:import-from :yogi/core/files
                 #:home-directory)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/lookup
+                #:commands-text-p
+                #:command-text
+                #:expand-query
+                #:favorite-items
+                #:favorite-text
+                #:first-sentence
+                #:history-lanes
+                #:palette-commands
+                #:palette-order
+                #:palette-query
+                #:place-text)
+  (:import-from :yogi/view/pane
                 #:act
                 #:act-load
-                #:browser-view-baskets
-                #:browser-view-directory
-                #:browser-view-frame
+                #:pane-baskets
+                #:pane-directory
+                #:pane-frame
+                #:resolve-view)
+  (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-history-popup
                 #:browser-view-location-entry
-                #:browser-view-pill
-                #:resolve-view)
+                #:browser-view-pill)
   (:import-from :yogi/view/gtk/listing
                 #:make-icon-size-controls)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys
                 #:setting-bar-p
                 #:start-typing)
-  (:export #:*long-place*
-           #:commands-text-p
-           #:palette-query
-           #:palette-commands
-           #:palette-order
-           #:expand-query
-           #:match-markup
-           #:place-text
-           #:history-lanes
-           #:favorite-items
-           #:favorite-text
+  (:export #:match-markup
            #:make-controls-button
            #:connect-history-keys)
   (:documentation "The history of a window, shown as the tree it is: a
@@ -132,39 +135,6 @@ place matches."))
 
 
 ;;; Code:
-
-(defparameter *long-place* 40
-  "The length from which a place in the history is written with ~ for the
-home directory, as a place shorter than that is written in full.")
-
-(defun place-text (path)
-  "Return PATH as it is shown in the history: in full, but when it is
-longer than *LONG-PLACE*, with the home directory written as ~."
-  (let* ((home (home-directory))
-         (end (length home)))
-    (cond ((<= (length path) *long-place*) path)
-          ((string= path home) "~")
-          ((and (string/= home "/")
-                (> (length path) end)
-                (string= home path :end2 end)
-                (char= (char path end) #\/))
-           (concatenate 'string "~" (subseq path end)))
-          (t path))))
-
-(defun history-lanes (outline)
-  "Return a hash table of the lane of each place in OUTLINE, the pairs of
-depth and place of HISTORY-OUTLINE. The way the first visits went is one
-lane, and each branch that was taken from a place instead of going on is
-a lane to the right of it."
-  (let ((table (make-hash-table :test #'eq)))
-    (dolist (item outline table)
-      (let* ((node (cdr item))
-             (parent (node-parent node)))
-        (setf (gethash node table)
-              (if parent
-                  (+ (gethash parent table)
-                     (if (eq node (first (node-children parent))) 0 1))
-                  0))))))
 
 (defun match-markup (text positions)
   "Return TEXT as markup for a label, with the letters at POSITIONS, a
@@ -200,57 +170,6 @@ full, with the letters at those indexes underlined."
     (when current-p
       (widget-add-css-class label "crumb-current"))
     label))
-
-(defun commands-text-p (text)
-  "True when TEXT, what is typed in the address bar, asks for a command:
-it starts with >."
-  (and (plusp (length text))
-       (char= (char text 0) #\>)))
-
-(defun palette-query (text)
-  "Return what is asked for in TEXT, which COMMANDS-TEXT-P holds for: what
-follows the >, without the spaces around it."
-  (string-trim " " (subseq text 1)))
-
-(defparameter *modal-keymaps*
-  '(:prompt :location-entry :basket :shelf-list :history :editor :lisp
-    :auto-fill :search :search-list :search-panel :search-panel-list)
-  "The keymaps of keys that only mean something while one thing is being
-done, such as answering a question. Their commands are not for the
-palette.")
-
-(defun palette-commands ()
-  "Return the names of the commands the palette lists, sorted: the ones
-for a view or a frame, which a key of a part of the window, such as a
-question being asked, is not the only way to."
-  (remove-if-not
-   (lambda (name)
-     (and (member (command-context name) '(:view :frame))
-          (notany (lambda (keymap) (member keymap *modal-keymaps*))
-                  (command-keymaps name))))
-   (command-names)))
-
-(defun palette-order (names &optional (recent *recent-commands*)
-                                       (count #'command-count))
-  "Return NAMES with the ones that were run first, the one that COUNT,
-a function, says was run most often first, and the one in RECENT, a list
-with the last one first, that was run later first among equals. The
-others follow in their order."
-  (let ((used (remove-if-not (lambda (name) (member name names))
-                             recent)))
-    (append (stable-sort (copy-list used) #'> :key count)
-            (remove-if (lambda (name) (member name used)) names))))
-
-(defun command-text (name)
-  "Return the name of the command NAME as the palette shows it: in small
-letters, without the colon."
-  (string-downcase (symbol-name name)))
-
-(defun first-sentence (text)
-  "Return the first sentence of TEXT, on one line."
-  (let ((end (or (search ". " text) (position #\Newline text))))
-    (substitute #\Space #\Newline
-                (string-right-trim "." (subseq text 0 end)))))
 
 (defun make-command-label (name positions)
   "Return the row for the command NAME: its name, with the letters at
@@ -315,15 +234,6 @@ which says TEXT."
     (widget-add-css-class label "dim-label")
     label))
 
-(defun expand-query (query)
-  "Return QUERY with a ~ at its start, for the home directory, written
-out."
-  (if (and (plusp (length query))
-           (char= (char query 0) #\~)
-           (or (= (length query) 1) (char= (char query 1) #\/)))
-      (concatenate 'string (home-directory) (subseq query 1))
-      query))
-
 (defun fill-history (history list-box &optional (query ""))
   "Replace the rows of LIST-BOX with the places in HISTORY: all of them,
 the one visited last at the top, each on a line of its own, or, when
@@ -362,18 +272,6 @@ each once. Return the places as a vector, in the order of the rows."
                                 "selectable")
                   nil))))
     (map 'vector #'cdr outline)))
-
-(defun favorite-items (baskets)
-  "Return the items of BASKETS that the list of favorites shows: those of
-the baskets that are not drives, in the order of the baskets."
-  (loop :for basket :in baskets
-        :unless (basket-ejectable-p basket)
-          :append (basket-items basket)))
-
-(defun favorite-text (item)
-  "Return the text a query is matched against for the favorite ITEM: its
-name and its path, so either finds it."
-  (format nil "~A ~A" (item-name item) (item-path item)))
 
 (defun make-favorite-label (item positions)
   "Return the row for the favorite ITEM: its name, with the letters at
@@ -522,7 +420,7 @@ history are shown."
     (unless (and (eq mode (popup-mode popup))
                  (equal query (popup-query popup)))
       (let* ((view (popup-view popup))
-             (history (directory-history (browser-view-directory view))))
+             (history (directory-history (pane-directory view))))
         (setf (widget-margin-bottom (popup-list-box popup)) 0
               (popup-mode popup) mode
               (popup-query popup) query
@@ -531,7 +429,7 @@ history are shown."
                 (:commands
                  (fill-commands (popup-list-box popup) query))
                 (:favorites
-                 (fill-favorites (browser-view-baskets view)
+                 (fill-favorites (pane-baskets view)
                                  (popup-list-box popup) query))
                 (:history
                  (fill-history history (popup-list-box popup) query))))
@@ -553,7 +451,7 @@ the bar: the history, with the current place chosen, or the commands, if
 the text starts with >. From then on, what is typed in the address bar
 picks what is shown."
   (let* ((view (popup-view popup))
-         (history (directory-history (browser-view-directory view))))
+         (history (directory-history (pane-directory view))))
     (setf (scrolled-window-min-content-width (popup-scroller popup))
           (max 200 (- (widget-allocated-width (browser-view-pill view))
                       16))
@@ -605,18 +503,18 @@ when it lists commands, run the command of the row, for what it is for."
        (run-command :stop-typing view)
        (note-command-run place)
        (run-command place (if (eq (command-context place) :frame)
-                              (browser-view-frame view)
+                              (pane-frame view)
                               view)))
       (:favorites
        (run-command :stop-typing view)
        (act-load view (item-path place)
                  (lambda ()
-                   (navigate (browser-view-directory view)
+                   (navigate (pane-directory view)
                              (item-path place)))))
       (:history
        (act-load view (node-value place)
                  (lambda ()
-                   (go-to-place (browser-view-directory view) place)))))))
+                   (go-to-place (pane-directory view) place)))))))
 
 (define-command :show-history (view)
   "Show the history under the address bar, to choose a place from."

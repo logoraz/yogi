@@ -28,7 +28,7 @@ t), BUFFER-SETTING for one text, DEFINE-MODE makes a mode, ADD-MODE-HOOK
 adds a function to call after each change of the texts of one, and
 SET-BUFFER-MODE chooses the mode of a text."))
 
-(defpackage :yogi/view/gtk/config
+(defpackage :yogi/view/config
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
@@ -38,23 +38,19 @@ SET-BUFFER-MODE chooses the mode of a text."))
   (:import-from :yogi/core/mode
                 #:define-mode)
   (:import-from :yogi/core/keymap
-                #:define-command
-                #:run-command)
+                #:define-command)
   (:import-from :yogi/core/files
                 #:config-directory)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-frame)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/pane
                 #:*saved-functions*
-                #:refresh-editor-settings)
-  (:import-from :yogi/view/gtk/frame
+                #:pane-frame)
+  (:import-from :yogi/view/frame
                 #:say)
-  (:import-from :yogi/view/gtk/style
-                #:apply-theme)
   (:export #:config-file
            #:config-buffer-p
            #:load-config
-           #:config-summary)
+           #:config-summary
+           #:*config-loaded-functions*)
   (:documentation "The config file of the user: a Lisp file, in the
 package YOGI-USER, that is read when yogi starts and when it is told to
 read it again, to bind keys, define commands, choose a theme and change
@@ -66,7 +62,7 @@ messages, and yogi goes on. Reading the file again does what it says
 once more, on top of what is there, so a key that was taken out of the
 file stays bound until yogi is started anew."))
 
-(in-package :yogi/view/gtk/config)
+(in-package :yogi/view/config)
 
 
 ;;; Code:
@@ -117,12 +113,17 @@ no file to read."
 
 ;;; Commands
 
+(defvar *config-loaded-functions* '()
+  "Functions with no arguments, called after the config file was read
+again, so that what it changed shows: the theme, and the settings of the
+texts.")
+
 (defun reload-config (frame &optional (prefix ""))
   "Read the config file again, show the theme it chose, and say so in
 FRAME, after PREFIX."
   (multiple-value-bind (loaded problems) (load-config)
-    (apply-theme)
-    (refresh-editor-settings)
+    (dolist (function *config-loaded-functions*)
+      (funcall function))
     (say frame (format nil "~A~A" prefix
                        (or (config-summary loaded problems)
                            (format nil "No config file at ~A"
@@ -146,7 +147,7 @@ FRAME, after PREFIX."
 
 (pushnew (lambda (view buffer)
            (when (config-buffer-p buffer)
-             (reload-config (browser-view-frame view)
+             (reload-config (pane-frame view)
                             (format nil "Wrote ~A; "
                                     (text-buffer-path buffer)))))
          *saved-functions*)

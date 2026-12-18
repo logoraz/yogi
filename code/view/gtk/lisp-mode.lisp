@@ -24,18 +24,18 @@
                 #:last-sexp
                 #:line-indents
                 #:toplevel-form)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-buffer
-                #:browser-view-editors
-                #:browser-view-frame)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/pane
+                #:pane-buffer
+                #:pane-editors
+                #:pane-frame)
+  (:import-from :yogi/view/editor
                 #:editor-state)
   (:import-from :yogi/view/gtk/coloring
                 #:define-palette)
-  (:import-from :yogi/view/gtk/editor
+  (:import-from :yogi/view/editor
                 #:place-point
                 #:selection-offsets)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
   (:export #:lisp-buffer-p)
@@ -86,9 +86,9 @@ it, as the scratch buffer and the config file have."
 (defun lisp-editor (view)
   "Return the editor of the core for the text that VIEW shows, when it is
 Lisp, and the widget that edits it, or NIL."
-  (let ((buffer (browser-view-buffer view)))
+  (let ((buffer (pane-buffer view)))
     (let ((widget (and (lisp-buffer-p buffer)
-                       (gethash buffer (browser-view-editors view)))))
+                       (gethash buffer (pane-editors view)))))
       (when widget
         (values (editor-state widget) widget)))))
 
@@ -100,7 +100,7 @@ Lisp, and the widget that edits it, or NIL."
 (defun eval-package (frame)
   "Return the package to evaluate in for the pane of FRAME that is active:
 YOGI-USER when it shows the config file, else the one that is."
-  (let ((buffer (browser-view-buffer (frame-active frame))))
+  (let ((buffer (pane-buffer (frame-active frame))))
     (if (buffer-in-mode-p buffer :config)
         (find-package :yogi-user)
         *eval-package*)))
@@ -135,10 +135,10 @@ package it is read in, and the rest where EVAL-TEXT does."
           (multiple-value-bind (start end)
               (toplevel-form (buffer-string buffer) (editor-point state))
             (if start
-                (progn (evaluate (browser-view-frame view) buffer start
+                (progn (evaluate (pane-frame view) buffer start
                                  end)
                        t)
-                (progn (say (browser-view-frame view) "No form here")
+                (progn (say (pane-frame view) "No form here")
                        t))))
         :pass)))
 
@@ -147,12 +147,12 @@ package it is read in, and the rest where EVAL-TEXT does."
 the value after it, on a line of its own, as Lisp Interaction mode does.
 Elsewhere it does nothing, and the key is a new line, as it is."
   (let ((state (lisp-editor view)))
-    (if (and state (null (text-buffer-path (browser-view-buffer view))))
+    (if (and state (null (text-buffer-path (pane-buffer view))))
         (let ((buffer (editor-buffer state)))
           (multiple-value-bind (start end)
               (last-sexp (buffer-string buffer) (editor-point state))
             (when start
-              (let ((result (evaluate (browser-view-frame view) buffer
+              (let ((result (evaluate (pane-frame view) buffer
                                       start end)))
                 (buffer-insert buffer (editor-point state)
                                (format nil "~%~A~%" result))))
@@ -182,7 +182,7 @@ names agree, and when they do not, say which there are."
   (let ((state (lisp-editor view)))
     (if (null state)
         :pass
-        (let* ((frame (browser-view-frame view))
+        (let* ((frame (pane-frame view))
                (buffer (editor-buffer state))
                (end (editor-point state))
                (start (symbol-start (buffer-string buffer) end))

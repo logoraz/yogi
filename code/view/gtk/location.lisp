@@ -48,23 +48,24 @@
                 #:run-key)
   (:import-from :yogi/view/palette
                 #:nord-color)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/minibuffer
+                #:matches-text)
+  (:import-from :yogi/view/pane
                 #:act
                 #:act-load
-                #:browser-view-directory
-                #:browser-view-crumbs
                 #:focus-entries
-                #:browser-view-listing-p
-                #:shelf-list-focused-p
-                #:browser-view-location-entry
-                #:browser-view-listing-p
-                #:browser-view-location-stack
-                #:browser-view-prompt
-                #:browser-view-status-label
                 #:focus-zone
-                #:resolve-view)
-  (:export #:matches-text
-           #:make-location-bar
+                #:pane-directory
+                #:pane-listing-p
+                #:pane-prompt
+                #:resolve-view
+                #:shelf-list-focused-p)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view-crumbs
+                #:browser-view-location-entry
+                #:browser-view-location-stack
+                #:browser-view-status-label)
+  (:export #:make-location-bar
            #:show-crumbs
            #:fit-bar
            #:setting-bar-p
@@ -81,13 +82,6 @@ completion, to type one."))
 
 
 ;;; Code:
-
-(defun matches-text (matches)
-  "Return the names MATCHES as a line for the status bar, no more than
-eight of them."
-  (format nil "~{~A~^  ~}~:[~; ...~]"
-          (subseq matches 0 (min 8 (length matches)))
-          (> (length matches) 8)))
 
 (defvar *setting-bar* nil
   "True while the program sets the text of an address bar, as against the
@@ -116,7 +110,7 @@ typing it, so that nothing reacts to it."
 the buttons of its path. Anything else, a text or the messages, has no
 path to show, so the bar is the entry for commands, holding > until one
 is typed. It is not given the focus."
-  (cond ((browser-view-listing-p view)
+  (cond ((pane-listing-p view)
          (when (command-bar-p view)
            (remhash view *command-bars*)
            (setf (stack-visible-child-name
@@ -215,7 +209,7 @@ has the focus."
 defaults to the location with a slash after it, and put the cursor at
 its end."
   (let ((entry (browser-view-location-entry view))
-        (location (directory-location (browser-view-directory view))))
+        (location (directory-location (pane-directory view))))
     (setf (editable-text entry)
           (or text (if (string= location "/")
                        location
@@ -246,7 +240,7 @@ list."
                (declare (ignore button))
                (act-load view path
                          (lambda ()
-                           (navigate (browser-view-directory view) path)))))
+                           (navigate (pane-directory view) path)))))
     button))
 
 (defun make-separator ()
@@ -266,7 +260,7 @@ shows."
           :do (box-remove box child))
     (loop :for (segment . more) :on (path-segments
                                      (directory-location
-                                      (browser-view-directory view)))
+                                      (pane-directory view)))
           :for index :from 0
           :for button := (make-crumb view (car segment) (cdr segment))
           :do (when (> index 1)
@@ -294,7 +288,7 @@ the directories that match on the status line."
   (let ((entry (browser-view-location-entry view)))
     (multiple-value-bind (text matches)
         (complete-path (editable-text entry)
-                       (directory-location (browser-view-directory view)))
+                       (directory-location (pane-directory view)))
       (setf (editable-text entry) text
             (editable-position entry) -1
             (label-text (browser-view-status-label view))
@@ -305,7 +299,7 @@ the directories that match on the status line."
   "Go to the place typed in the location bar of VIEW, and change the
 bar back to buttons if that worked. A command is not a place, and is
 left to the list of commands."
-  (let* ((browser (browser-view-directory view))
+  (let* ((browser (pane-directory view))
          (text (string-trim " " (editable-text
                                  (browser-view-location-entry view)))))
     (cond
@@ -359,7 +353,7 @@ In the entry Tab completes, Enter goes there and Escape gives up."
   "Complete the text in the location entry as far as it goes, and list
 the directories that match. When nothing has been typed yet, or there is
 nothing more to complete, show the history, to choose a place from."
-  (let* ((location (directory-location (browser-view-directory view)))
+  (let* ((location (directory-location (pane-directory view)))
          (start (if (string= location "/")
                     location
                     (concatenate 'string location "/")))
@@ -404,7 +398,7 @@ SOURCE stands for, except while a question is open."
   (connect-keys window
                 (lambda (keyval state)
                   (let ((view (resolve-view source)))
-                    (unless (or (browser-view-prompt view)
+                    (unless (or (pane-prompt view)
                                 (shelf-list-focused-p view)
-                                (not (browser-view-listing-p view)))
+                                (not (pane-listing-p view)))
                       (run-key :pane keyval state view))))))

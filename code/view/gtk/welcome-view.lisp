@@ -25,9 +25,10 @@
                 #:yogi-version)
   (:import-from :yogi/core/keymap
                 #:run-command)
+  (:import-from :yogi/view/pane
+                #:pane-frame)
   (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-entry-stack
-                #:browser-view-frame)
+                #:browser-view-entry-stack)
   (:export #:make-welcome-page
            #:*welcome-actions*)
   (:documentation "The page a pane starts on when it is made to edit
@@ -71,7 +72,7 @@ runs its command on the frame of the pane VIEW."
       (connect button "clicked"
                (lambda (button)
                  (declare (ignore button))
-                 (run-command command (browser-view-frame view))))
+                 (run-command command (pane-frame view))))
       button)))
 
 (defun make-welcome-page (view buffer name)

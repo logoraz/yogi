@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/icons
+(defpackage :yogi/tests/view/icons
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -8,14 +8,14 @@
                 #:view-suite)
   (:import-from :yogi/tests/harness/tree
                 #:with-temp-tree)
-  (:import-from :yogi/view/gtk/icons
+  (:import-from :yogi/view/icons
                 #:file-icon-name
                 #:icon-names
                 #:icon-svg
                 #:write-icons)
-  (:documentation "Tests for YOGI/VIEW/GTK/ICONS."))
+  (:documentation "Tests for YOGI/VIEW/ICONS."))
 
-(in-package :yogi/tests/view/gtk/icons)
+(in-package :yogi/tests/view/icons)
 
 (in-suite view-suite)
 

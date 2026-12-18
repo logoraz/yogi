@@ -45,16 +45,17 @@
                 #:hit-name
                 #:hit-path
                 #:hit-places)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/pane
                 #:act
                 #:act-load
-                #:browser-view-directory
-                #:browser-view-buffer
-                #:browser-view-listing-p
-                #:browser-view-editors
-                #:browser-view-entry-stack
+                #:pane-buffer
+                #:pane-directory
+                #:pane-editors
+                #:pane-listing-p
                 #:refresh-echo
                 #:show-home)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view-entry-stack)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
   (:export #:make-search-page
@@ -138,7 +139,7 @@ markup for plain text."
 (defun open-hit (view hit)
   "Open HIT in the pane VIEW: go into a directory, and open a file with
 its program."
-  (let* ((browser (browser-view-directory view))
+  (let* ((browser (pane-directory view))
          (path (hit-path hit))
          (entry (yogi/core/files:make-entry
                  :name (hit-name hit)
@@ -217,8 +218,8 @@ changes."
 (defun search-entry (view)
   "Return the line to type in of the search that the pane VIEW shows,
 or NIL when it shows none."
-  (let ((buffer (browser-view-buffer view)))
-    (gethash buffer (browser-view-editors view))))
+  (let ((buffer (pane-buffer view)))
+    (gethash buffer (pane-editors view))))
 
 
 ;;; Commands
@@ -243,7 +244,7 @@ or NIL when it shows none."
 (define-command :search-close (view)
   "Leave the search, and show the directory of the pane again. The
 search stays among the buffers until it is closed."
-  (if (browser-view-listing-p view)
+  (if (pane-listing-p view)
       :pass
       (show-home view)))
 

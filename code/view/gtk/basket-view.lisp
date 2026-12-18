@@ -125,32 +125,34 @@
                 #:define-command
                 #:run-command
                 #:run-key)
-  (:import-from :yogi/view/gtk/icons
+  (:import-from :yogi/view/icons
                 #:file-icon-name)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/pane
                 #:*shelf-typing*
                 #:act
                 #:act-load
-                #:browser-view-baskets
-                #:browser-view-bookmark-button
-                #:browser-view-directory
-                #:browser-view-frame
-                #:browser-view-status-label
                 #:focus-entries
                 #:focus-zone
+                #:pane-baskets
+                #:pane-directory
+                #:pane-frame
                 #:resolve-view)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view-bookmark-button
+                #:browser-view-status-label)
+  (:import-from :yogi/view/frame
                 #:frame-active
-                #:frame-focusers
-                #:frame-lists
                 #:frame-rail
-                #:frame-shelf
                 #:frame-toggle
                 #:pane-selected
                 #:set-zone)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/frame
+                #:frame-focusers
+                #:frame-lists
+                #:frame-shelf)
+  (:import-from :yogi/view/buffer
                 #:go-to-buffer
                 #:open-text-file
                 #:peek-buffer)
@@ -280,7 +282,7 @@ what is special to the sort of basket. The default does nothing.")
         (path (first arguments)))
     (act-load view path
               (lambda ()
-                (navigate (browser-view-directory view) path)))))
+                (navigate (pane-directory view) path)))))
 
 (defmethod perform-action ((kind (eql :open)) frame &rest arguments)
   (open-text-file (frame-active frame) (first arguments)))
@@ -514,7 +516,7 @@ of PAGE."
 (defun finish-eject (view item problem)
   "Say how it went with ejecting ITEM, which PROBLEM tells, in VIEW, and
 show the places again. When VIEW was in the drive, it goes home."
-  (let ((browser (browser-view-directory view)))
+  (let ((browser (pane-directory view)))
     (act view (lambda ()
                 (when (and (null problem)
                            (inside-p (directory-location browser)
@@ -1248,7 +1250,7 @@ none chosen, the first is."
 (defun key-page (view)
   "Return the page that the keys of the sidebar are for, and the list in
 it that has the focus, for VIEW."
-  (let* ((frame (browser-view-frame view))
+  (let* ((frame (pane-frame view))
          (window (and frame (gtk:widget-root (frame-shelf frame)))))
     (when window
       (multiple-value-bind (list-box page) (focused-list frame window)
@@ -1267,7 +1269,7 @@ it that has the focus, for VIEW."
 
 (define-command :shelf-leave (view)
   "Give the focus back to the pane."
-  (let ((frame (browser-view-frame view)))
+  (let ((frame (pane-frame view)))
     (focus-entries view)
     (when frame
       (set-zone frame :pane)
@@ -1302,7 +1304,7 @@ SOURCE stands for, while a list of the sidebar has the focus."
   (connect-keys window
                 (lambda (keyval state)
                   (let* ((view (resolve-view source))
-                         (frame (browser-view-frame view))
+                         (frame (pane-frame view))
                          (list-box (and frame
                                         (frame-shelf frame)
                                         (focused-list frame window))))
@@ -1316,13 +1318,13 @@ SOURCE stands for, while a list of the sidebar has the focus."
 (defun bookmarks (view)
   "Return the basket of VIEW that holds the bookmarks, if it has one."
   (find-if (lambda (basket) (typep basket 'shelf))
-           (browser-view-baskets view)))
+           (pane-baskets view)))
 
 (defun toggle-bookmark (view)
   "Put the location of the browser of VIEW among the bookmarks, or take
 it off if it is there. Say nothing when there is no basket for them."
   (let ((shelf (bookmarks view))
-        (location (directory-location (browser-view-directory view))))
+        (location (directory-location (pane-directory view))))
     (when shelf
       (act view (lambda ()
                   (if (shelf-member-p shelf location)
@@ -1336,7 +1338,7 @@ it off if it is there. Say nothing when there is no basket for them."
     (when (and button shelf)
       (let ((starred (shelf-member-p
                       shelf (directory-location
-                             (browser-view-directory view)))))
+                             (pane-directory view)))))
         (setf (button-icon-name button)
               (if starred "starred-symbolic" "non-starred-symbolic")
               (widget-tooltip-text button)
@@ -1366,12 +1368,12 @@ one, and no row when there is not."
 with the place the browser is at marked, and the star of the address bar
 filled if that is a bookmark."
   (show-star view)
-  (let* ((frame (browser-view-frame view))
+  (let* ((frame (pane-frame view))
          (page (and frame (find-page frame "places"))))
     (when page
       (fill-page page)
       (mark-location page (directory-location
-                           (browser-view-directory view))))))
+                           (pane-directory view))))))
 
 (defun make-bookmark-button (view)
   "Return a button, a star, that puts the current place of VIEW among the

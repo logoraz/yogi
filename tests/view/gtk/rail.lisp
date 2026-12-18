@@ -6,7 +6,7 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
-  (:import-from :yogi/view/gtk/icons
+  (:import-from :yogi/view/icons
                 #:icon-names)
   (:import-from :yogi/core/rail
                 #:make-rail-entries

@@ -49,20 +49,21 @@
                 #:page-list-box
                 #:page-rows
                 #:show-page)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/pane
                 #:*shelf-typing*
-                #:browser-view-directory)
-  (:import-from :yogi/view/gtk/buffer-view
-                #:*file-opened-functions*
+                #:pane-directory)
+  (:import-from :yogi/view/pane
+                #:*file-opened-functions*)
+  (:import-from :yogi/view/buffer
                 #:open-text-file
                 #:show-buffer)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-rail
                 #:say)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
-  (:import-from :yogi/view/gtk/minibuffer
+  (:import-from :yogi/view/minibuffer
                 #:ask-path)
   (:export #:project-of)
   (:documentation "The Project view of the sidebar, which the lambda in
@@ -191,7 +192,7 @@ FRAME and return NIL."
   "Return where to start when asking for a directory in FRAME: the
 location of the active pane, with a slash after it."
   (let ((location (directory-location
-                   (browser-view-directory (frame-active frame)))))
+                   (pane-directory (frame-active frame)))))
     (if (string= location "/")
         location
         (concatenate 'string location "/"))))

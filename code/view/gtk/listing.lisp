@@ -69,36 +69,38 @@
                 #:directory-location
                 #:entry-marked-p
                 #:open-entry)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/listing
+                #:entry-icon-name
+                #:entry-mtime-text
+                #:entry-size-text
+                #:thumbnail-size)
+  (:import-from :yogi/view/pane
+                #:move-point
+                #:refresh-marks
                 #:act
                 #:act-open
-                #:browser-view-directory
+                #:focus-entries
+                #:pane-by-name
+                #:pane-directory
+                #:pane-entries
+                #:pane-list-location
+                #:pane-listing-p
+                #:pane-mode
+                #:refresh-echo
+                #:show-context-menu)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view
                 #:browser-view-bound
-                #:browser-view-by-name
-                #:browser-view-entries
-                #:browser-view-list-location
                 #:browser-view-entry-stack
                 #:browser-view-grid-view
                 #:browser-view-list-view
-                #:browser-view-listing-p
-                #:browser-view-mode
-                #:browser-view-selection
-                #:focus-entries
-                #:refresh-echo
-                #:show-context-menu)
-  (:export #:entry-icon-name
-           #:make-icon-size-controls
-           #:entry-size-text
-           #:entry-mtime-text
+                #:browser-view-selection)
+  (:export #:make-icon-size-controls
            #:make-entry-list
            #:make-entry-grid
            #:set-view-mode
-           #:toggle-view-mode
            #:show-entries
-           #:refresh-marks
-           #:entry-at-point
-           #:point-on
-           #:move-point)
+           #:point-on)
   (:documentation "The list of entries in a directory: how a row looks and
 what opening one does. Define methods on ENTRY-ICON-NAME to change how
 entries look. A marked entry has a row of its own color. The point is
@@ -115,45 +117,10 @@ same in either."))
 
 ;;; Code:
 
-(define-setting :list-icon-size 40
-  :type '(integer 16 96)
-  :documentation "The side, in pixels, that the icon of a row of the list
-is shown at.")
-
-(define-setting :grid-icon-size 96
-  :type '(integer 48 256)
-  :documentation "The side, in pixels, that the icon of a cell of the grid
-is shown at.")
-
-(defun thumbnail-size (icon-size)
-  "Return the side of the thumbnails to make for icons of ICON-SIZE: twice
-that, so they stay sharp on a screen of a higher density."
-  (* 2 icon-size))
-
 (defconstant +ellipsize-middle+ 2
   "The value of PangoEllipsizeMode that cuts a text short in the middle,
 which cl-gtk4 has no name for.")
 
-
-(defgeneric entry-icon-name (entry)
-  (:documentation "Return the name, in the icon theme, of the icon that
-stands for ENTRY. Define a method to give some entries another icon."))
-
-(defmethod entry-icon-name ((entry entry))
-  (ecase (entry-kind entry)
-    (:directory "folder-symbolic")
-    (:file "text-x-generic-symbolic")
-    (:other "dialog-question-symbolic")))
-
-(defun entry-size-text (entry)
-  "Return the size of ENTRY as shown in the list. A directory has none."
-  (if (entry-directory-p entry)
-      ""
-      (human-size (entry-size entry))))
-
-(defun entry-mtime-text (entry)
-  "Return the time ENTRY was last changed, as shown in the list."
-  (format-mtime (entry-mtime entry)))
 
 (defun make-row ()
   "Return a new, empty row for the list: an icon, then labels for the
@@ -268,36 +235,32 @@ whether it shows them as a list or as a grid."
 no row is selected."
   (let ((place (and (selection view)
                     (single-selection-selected (selection view)))))
-    (and place (< place (length (browser-view-entries view))) place)))
+    (and place (< place (length (pane-entries view))) place)))
 
 (defun set-point (view place)
   "Select the row at PLACE in the list of VIEW, and scroll to it if it is
 out of sight."
   (setf (single-selection-selected (selection view)) place)
   (ignore-errors
-   (if (eq (browser-view-mode view) :grid)
+   (if (eq (pane-mode view) :grid)
        (grid-view-scroll-to (browser-view-grid-view view) place
                             +list-scroll-flags-none+ nil)
        (list-view-scroll-to (browser-view-list-view view) place
                             +list-scroll-flags-none+ nil))))
 
-(defun entry-at-point (view)
-  "Return the entry in the selected row of VIEW, or NIL when there is
-none."
+(defmethod entry-at-point ((view browser-view))
   (let ((place (point view)))
-    (and place (aref (browser-view-entries view) place))))
+    (and place (aref (pane-entries view) place))))
 
 (defun point-on (view entry)
   "Select the row of ENTRY in VIEW, if it has one."
-  (let ((place (position (entry-path entry) (browser-view-entries view)
+  (let ((place (position (entry-path entry) (pane-entries view)
                          :key #'entry-path :test #'string=)))
     (when place
       (set-point view place))))
 
-(defun move-point (view delta)
-  "Select the row DELTA rows from the selected one in VIEW, or the first
-or last if that is further than the list goes."
-  (let ((count (length (browser-view-entries view))))
+(defmethod move-point ((view browser-view) delta)
+  (let ((count (length (pane-entries view))))
     (when (plusp count)
       (set-point view (max 0 (min (1- count)
                                   (+ (or (point view) -1) delta)))))))
@@ -308,12 +271,10 @@ or last if that is further than the list goes."
       (widget-add-css-class row "marked")
       (widget-remove-css-class row "marked")))
 
-(defun refresh-marks (view)
-  "Show which entries are marked in the rows that are on screen of VIEW,
-without making the list again, so nothing moves."
-  (let ((browser (browser-view-directory view)))
+(defmethod refresh-marks ((view browser-view))
+  (let ((browser (pane-directory view)))
     (maphash (lambda (name row)
-               (let ((entry (gethash name (browser-view-by-name view))))
+               (let ((entry (gethash name (pane-by-name view))))
                  (when entry
                    (show-mark row (entry-marked-p browser entry)))))
              (browser-view-bound view))))
@@ -327,7 +288,7 @@ not shown."
   "Give the selection model of VIEW to the list or the grid, whichever is
 shown, and an empty one to the other, so only one of them makes rows."
   (let ((selection (browser-view-selection view)))
-    (if (eq (browser-view-mode view) :grid)
+    (if (eq (pane-mode view) :grid)
         (setf (list-view-model (browser-view-list-view view))
               (empty-selection)
               (grid-view-model (browser-view-grid-view view))
@@ -341,8 +302,8 @@ shown, and an empty one to the other, so only one of them makes rows."
   "Show the entries of VIEW as MODE, :LIST or :GRID, with the same
 entry selected, and give the focus to them."
   (check-type mode (member :list :grid))
-  (setf (browser-view-mode view) mode)
-  (when (browser-view-listing-p view)
+  (setf (pane-mode view) mode)
+  (when (pane-listing-p view)
     (setf (stack-visible-child-name (browser-view-entry-stack view))
           (string-downcase (symbol-name mode))))
   (clrhash (browser-view-bound view))
@@ -354,30 +315,28 @@ entry selected, and give the focus to them."
       (set-point view place)))
   (refresh-echo view))
 
-(defun toggle-view-mode (view)
-  "Show the entries of VIEW as a grid if it shows a list, and as a list if
-it shows a grid. Return the new mode."
-  (set-view-mode view (if (eq (browser-view-mode view) :grid)
+(defmethod toggle-view-mode ((view browser-view))
+  (set-view-mode view (if (eq (pane-mode view) :grid)
                           :list
                           :grid))
-  (browser-view-mode view))
+  (pane-mode view))
 
 (defun show-entries (view)
   "Show the entries of the browser of VIEW in its list, and remember them
 by place and by name for the rows. When it is the same directory as the
 last time, the selected row stays where it was."
-  (let* ((browser (browser-view-directory view))
+  (let* ((browser (pane-directory view))
          (entries (directory-entries browser))
          (location (directory-location browser))
          (by-name (make-hash-table :test #'equal))
-         (old (and (equal location (browser-view-list-location view))
+         (old (and (equal location (pane-list-location view))
                    (point view))))
     (dolist (entry entries)
       (setf (gethash (entry-name entry) by-name) entry))
     (clrhash (browser-view-bound view))
-    (setf (browser-view-entries view) (coerce entries 'vector)
-          (browser-view-by-name view) by-name
-          (browser-view-list-location view) location
+    (setf (pane-entries view) (coerce entries 'vector)
+          (pane-by-name view) by-name
+          (pane-list-location view) location
           (browser-view-selection view)
           (make-single-selection
            :model (make-string-list :strings (mapcar #'entry-name entries))))
@@ -398,7 +357,7 @@ select the entry that it shows and ask for its context menu."
              (lambda (gesture presses x y)
                (declare (ignore gesture presses))
                (let ((entry (find (widget-name row)
-                                  (browser-view-entries view)
+                                  (pane-entries view)
                                   :key #'entry-path :test #'string=)))
                  (when entry
                    (point-on view entry)
@@ -425,14 +384,14 @@ while it shows it."
                              (string-object-string
                               (gobj:coerce (list-item-item item)
                                            'gtk:string-object))
-                             (browser-view-by-name view))))
+                             (pane-by-name view))))
                  (when entry
                    (let ((child (gobj:coerce (list-item-child item)
                                              'gtk:box)))
                      (funcall fill-child child entry)
                      (show-mark child
                                 (entry-marked-p
-                                 (browser-view-directory view) entry))
+                                 (pane-directory view) entry))
                      (setf (gethash (entry-name entry)
                                     (browser-view-bound view))
                            child))))))
@@ -451,7 +410,7 @@ VIEW, which is a double click or the enter key, open the entry."
   (connect widget "activate"
            (lambda (widget position)
              (declare (ignore widget))
-             (let ((entries (browser-view-entries view)))
+             (let ((entries (pane-entries view)))
                (when (< position (length entries))
                  (act-open view (aref entries position)))))))
 
@@ -463,11 +422,11 @@ the icons changes.")
   "Show again the rows and the cells that are on screen in every view, so
 that they have the sizes of the icons that the settings give."
   (dolist (view *listed-views*)
-    (let ((fill (if (eq (browser-view-mode view) :grid)
+    (let ((fill (if (eq (pane-mode view) :grid)
                     #'fill-cell
                     #'fill-row)))
       (maphash (lambda (name child)
-                 (let ((entry (gethash name (browser-view-by-name view))))
+                 (let ((entry (gethash name (pane-by-name view))))
                    (when entry
                      (funcall fill child entry))))
                (browser-view-bound view)))))

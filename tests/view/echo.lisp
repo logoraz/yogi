@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/echo
+(defpackage :yogi/tests/view/echo
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -14,13 +14,13 @@
                 #:mark-entry)
   (:import-from :yogi/core/files
                 #:free-space)
-  (:import-from :yogi/view/gtk/echo
+  (:import-from :yogi/view/echo
                 #:items-text
                 #:segment-names
                 #:segment-text)
-  (:documentation "Tests for YOGI/VIEW/GTK/ECHO."))
+  (:documentation "Tests for YOGI/VIEW/ECHO."))
 
-(in-package :yogi/tests/view/gtk/echo)
+(in-package :yogi/tests/view/echo)
 
 (in-suite view-suite)
 

@@ -21,13 +21,14 @@
                 #:rectangle-width
                 #:string-edits
                 #:yank-edits)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-frame)
+  (:import-from :yogi/view/pane
+                #:pane-frame)
+  (:import-from :yogi/view/editor
+                #:editor-state)
   (:import-from :yogi/view/gtk/buffer-view
-                #:editor-state
                 #:iter-at
                 #:sbuf-of)
-  (:import-from :yogi/view/gtk/editor
+  (:import-from :yogi/view/editor
                 #:*mark-listeners*
                 #:*rectangle-copy*
                 #:*rectangle-kill*
@@ -35,10 +36,10 @@
                 #:give-up-mark
                 #:place-point
                 #:select-offsets)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
-  (:import-from :yogi/view/gtk/minibuffer
+  (:import-from :yogi/view/minibuffer
                 #:ask-text)
   (:export #:*killed-rectangle*)
   (:documentation "Rectangles of text, the columns between the mark and
@@ -128,10 +129,10 @@ rectangle and the width of it, and then give up the mark. Say so when
 there is no text or no region. Return true."
   (let ((editor (editor-of view)))
     (if (null editor)
-        (say (browser-view-frame view) "No text here")
+        (say (pane-frame view) "No text here")
         (multiple-value-bind (mark point) (corners editor)
           (if (null mark)
-              (say (browser-view-frame view) "No region")
+              (say (pane-frame view) "No region")
               (let* ((text (buffer-string (text-of editor)))
                      (spans (rectangle-spans text mark point)))
                 (funcall function editor text spans

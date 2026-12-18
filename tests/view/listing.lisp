@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/listing
+(defpackage :yogi/tests/view/listing
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -8,14 +8,14 @@
                 #:view-suite)
   (:import-from :yogi/core/files
                 #:make-entry)
-  (:import-from :yogi/view/gtk/listing
+  (:import-from :yogi/view/listing
                 #:entry-icon-name
                 #:entry-mtime-text
                 #:entry-size-text)
-  (:documentation "Tests for YOGI/VIEW/GTK/LISTING, the parts that
+  (:documentation "Tests for YOGI/VIEW/LISTING, the parts that
 need no display."))
 
-(in-package :yogi/tests/view/gtk/listing)
+(in-package :yogi/tests/view/listing)
 
 (in-suite view-suite)
 

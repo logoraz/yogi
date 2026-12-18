@@ -33,19 +33,20 @@
                 #:unmark-entry)
   (:import-from :yogi/core/files
                 #:in-trash-p)
-  (:import-from :yogi/view/gtk/browser-view
+  (:import-from :yogi/view/pane
                 #:act
                 #:act-open
-                #:browser-view-directory
-                #:browser-view-pane
+                #:pane-directory
                 #:show-context-menu
                 #:show-status)
-  (:import-from :yogi/view/gtk/dired
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view-pane)
+  (:import-from :yogi/view/dired
                 #:ask-delete
                 #:ask-rename
                 #:ask-transfer
                 #:ask-trash)
-  (:import-from :yogi/view/gtk/listing
+  (:import-from :yogi/view/pane
                 #:refresh-marks)
   (:export #:context-targets
            #:menu-items
@@ -71,7 +72,7 @@ marked ones when ENTRY is one of them, else ENTRY alone."
   "Return what the context menu of ENTRY in VIEW offers, as a list of
 (LABEL . FUNCTION), a function with no arguments, in order. A label of
 NIL is a line between two groups."
-  (let* ((browser (browser-view-directory view))
+  (let* ((browser (pane-directory view))
          (targets (context-targets browser entry))
          (marked (entry-marked-p browser entry)))
     (flet ((mark ()

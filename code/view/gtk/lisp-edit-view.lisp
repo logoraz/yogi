@@ -33,13 +33,14 @@
                 #:splice
                 #:split
                 #:wrap-round)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view-buffer
-                #:browser-view-frame)
+  (:import-from :yogi/view/pane
+                #:pane-buffer
+                #:pane-frame)
+  (:import-from :yogi/view/editor
+                #:editor-state)
   (:import-from :yogi/view/gtk/buffer-view
-                #:editor-state
                 #:emit)
-  (:import-from :yogi/view/gtk/editor
+  (:import-from :yogi/view/editor
                 #:*delete-char-hook*
                 #:*kill-line-hook*
                 #:editor-of
@@ -47,7 +48,7 @@
                 #:place-point
                 #:kill-offsets
                 #:selection-offsets)
-  (:import-from :yogi/view/gtk/frame
+  (:import-from :yogi/view/frame
                 #:frame-active
                 #:say)
   (:import-from :yogi/view/gtk/lisp-mode
@@ -74,7 +75,7 @@ or take the comments away."))
 (defun lisp-editor (view)
   "Return the widget that edits the text of VIEW when that is Lisp, or
 NIL."
-  (let ((buffer (browser-view-buffer view)))
+  (let ((buffer (pane-buffer view)))
     (and (lisp-buffer-p buffer) (editor-of view))))
 
 (defun act (view function &optional (selected t))

@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/config
+(defpackage :yogi/tests/view/config
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -23,16 +23,16 @@
                 #:buffer-in-mode-p
                 #:buffer-mode
                 #:mode-label)
-  (:import-from :yogi/view/gtk/config
+  (:import-from :yogi/view/config
                 #:config-file
                 #:config-summary
                 #:load-config)
   (:import-from :yogi/view/theme
                 #:current-theme
                 #:use-theme)
-  (:documentation "Tests for YOGI/VIEW/GTK/CONFIG."))
+  (:documentation "Tests for YOGI/VIEW/CONFIG."))
 
-(in-package :yogi/tests/view/gtk/config)
+(in-package :yogi/tests/view/config)
 
 (in-suite view-suite)
 
