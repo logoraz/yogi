@@ -66,9 +66,10 @@
                 #:browser-view-bar
                 #:browser-view-pane
                 #:browser-view-pill)
-  (:import-from :yogi/view/gtk/location
-                #:connect-keys
+  (:import-from :yogi/view/location
                 #:typing-p)
+  (:import-from :yogi/view/gtk/location
+                #:connect-keys)
   (:export #:window-frame
            #:make-frame
            #:start-frame

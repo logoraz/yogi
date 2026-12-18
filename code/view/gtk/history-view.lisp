@@ -110,10 +110,11 @@
                 #:browser-view-pill)
   (:import-from :yogi/view/gtk/listing
                 #:make-icon-size-controls)
-  (:import-from :yogi/view/gtk/location
-                #:connect-keys
+  (:import-from :yogi/view/location
                 #:setting-bar-p
                 #:start-typing)
+  (:import-from :yogi/view/gtk/location
+                #:connect-keys)
   (:export #:match-markup
            #:make-controls-button
            #:connect-history-keys)

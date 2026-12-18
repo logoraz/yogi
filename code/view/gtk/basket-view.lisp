@@ -140,9 +140,30 @@
                 #:pane-frame
                 #:resolve-view)
   (:import-from :yogi/view/basket
+                #:activate-item
                 #:bookmarks
+                #:do-action
+                #:fill-page
+                #:find-page
+                #:frame-pages
+                #:heading-rows
+                #:later
+                #:page
+                #:page-basket
+                #:page-frame
+                #:page-keep
+                #:page-name
+                #:page-rows
+                #:page-scheduled-p
+                #:page-token
                 #:perform-action
-                #:toggle-bookmark)
+                #:register-page
+                #:schedule-fill
+                #:schedule-refresh
+                #:selected-index
+                #:selected-item
+                #:toggle-bookmark
+                #:toggle-item)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-bookmark-button
                 #:browser-view-status-label)
@@ -214,51 +235,34 @@ pane, as the :SHELF-LIST keymap has it."))
 
 ;;; Pages
 
-(defstruct (page (:copier nil))
-  "One basket drawn in a window. FRAME is the window, NAME what the rail
-calls it, BASKET what it draws and WIDGET what it is drawn in. LIST-BOX
-holds the rows, which ROWS stands for, a vector of (ROW . OWNER) pairs,
-OWNER being the basket the row's item is of, which is that of its
-heading when it is under one. SCROLLER holds the list, SECTION is the
-section it is in, if it is in one, and NOTE what says that there is
-nothing to show. FIELDS are the widgets of the inputs, by key, GROUPS the
-widgets of each group of them, by name, with whether it is shown, and
-BUTTONS the buttons of items that wait for a group, as (BUTTON . GROUP).
-STATUS says how the search is going. FOOTERS are the pages under this
-one, and SHOW the function that opens or shuts the section of the page.
-KEEP is the key of the item to choose again when the rows are made again,
-and TOKEN counts the changes of an input, so that only the last of a few
-starts a search."
-  (frame nil :read-only t)
-  (name "" :read-only t)
-  (basket nil :read-only t)
-  (widget nil)
-  (list-box nil)
-  (rows #() :type vector)
-  (scroller nil)
-  (section nil)
-  (heading nil)
-  (show nil)
-  (note nil)
-  (status nil)
-  (fields (make-hash-table :test #'eq) :type hash-table)
-  (groups (make-hash-table :test #'eq) :type hash-table)
-  (buttons '())
-  (footers '())
-  (keep nil)
-  (token 0)
-  (scheduled-p nil))
-
-(defvar *pages* (make-hash-table :test #'eq :weakness :key)
-  "The pages of each frame, as a list.")
-
-(defun frame-pages (frame)
-  "Return the pages of FRAME, which are those of the rail."
-  (gethash frame *pages*))
-
-(defun find-page (frame name)
-  "Return the page that the rail of FRAME calls NAME, or NIL."
-  (find name (frame-pages frame) :key #'page-name :test #'string=))
+(defclass basket-page (page)
+  ((widget :initform nil :accessor page-widget
+           :documentation "What the page is drawn in.")
+   (list-box :initform nil :accessor page-list-box
+             :documentation "The list box that holds the rows.")
+   (scroller :initform nil :accessor page-scroller
+             :documentation "The scrolled window that holds the list.")
+   (section :initform nil :accessor page-section
+            :documentation "The section the page is in, if it is in one.")
+   (heading :initform nil :accessor page-heading
+            :documentation "The label of the title.")
+   (show :initform nil :accessor page-show
+         :documentation "The function that opens or shuts the section.")
+   (note :initform nil :accessor page-note
+         :documentation "What says that there is nothing to show.")
+   (status :initform nil :accessor page-status
+           :documentation "The label that says how the search is going.")
+   (fields :initform (make-hash-table :test #'eq) :accessor page-fields
+           :documentation "The widgets of the inputs, by key.")
+   (groups :initform (make-hash-table :test #'eq) :accessor page-groups
+           :documentation "The widgets of each group of inputs, by name,
+with whether it is shown: a list of that, the arrow and the widgets.")
+   (buttons :initform '() :accessor page-buttons
+            :documentation "The buttons of items that wait for a group, as
+(BUTTON . GROUP).")
+   (footers :initform '() :accessor page-footers
+            :documentation "The pages under this one."))
+  (:documentation "One basket drawn in a window, with the widgets of it."))
 
 (defgeneric make-item-widget (item page owner row)
   (:documentation "Return the widget that draws ITEM, which is ROW of
@@ -280,43 +284,10 @@ what is special to the sort of basket. The default does nothing.")
 
 ;;; Actions
 
-(defun selected-index (page)
-  "Return the index of the chosen row of PAGE, or NIL."
+(defmethod selected-index ((page basket-page))
   (let ((row (and (page-list-box page)
                   (list-box-selected-row (page-list-box page)))))
     (and row (list-box-row-index row))))
-
-(defun selected-item (page)
-  "Return the item of the chosen row of PAGE, or NIL."
-  (let ((index (selected-index page)))
-    (and index
-         (< -1 index (length (page-rows page)))
-         (row-item (car (aref (page-rows page) index))))))
-
-(defun toggle-item (page item)
-  "Open ITEM of PAGE if it is shut, and shut it if it is open, and choose
-it again when the rows are made again."
-  (let ((basket (page-basket page)))
-    (setf (page-keep page) (item-key item)
-          (basket-item-open-p basket item)
-          (not (basket-item-open-p basket item)))))
-
-(defun do-action (page action &optional item)
-  "Do ACTION, a list of its kind and arguments, for PAGE, as a click on a
-row or on a button of it means: ITEM is the row that it is for, if there
-is one. A :BASKET action goes to the basket, with the chosen item, and a
-:TOGGLE opens or shuts ITEM."
-  (case (first action)
-    (:basket (apply #'basket-act (page-basket page) (second action)
-                    (or item (selected-item page)) (cddr action)))
-    (:toggle (when item (toggle-item page item)))
-    (t (apply #'perform-action (first action) (page-frame page)
-              (rest action)))))
-
-(defun activate-item (page item)
-  "Do what ITEM of PAGE says is done when it is chosen."
-  (do-action page (item-action item) item))
-
 
 ;;; Widgets
 
@@ -616,31 +587,6 @@ file, in the same place, indented by how deep ROW is, and its name."
 
 ;;; Rows
 
-(defun heading-rows (rows)
-  "Return ROWS as a list of (ROW . OWNER) pairs, OWNER being the basket
-of the heading a row is under, or NIL, and without the headings that have
-nothing under them. A row under a heading is not indented for it."
-  (let ((pairs '())
-        (owner nil))
-    (loop :for (row . more) :on rows
-          :do (let ((item (row-item row)))
-                (cond ((item-heading-p item)
-                       (setf owner (and (typep item 'basket-item)
-                                        (basket-item-basket item)))
-                       (when (and more
-                                  (> (row-depth (first more))
-                                     (row-depth row)))
-                         (push (cons row nil) pairs)))
-                      (owner
-                       (push (cons (make-row :item item
-                                             :depth (max 0 (1- (row-depth
-                                                                row)))
-                                             :open-p (row-open-p row))
-                                   owner)
-                             pairs))
-                      (t (push (cons row nil) pairs)))))
-    (nreverse pairs)))
-
 (defun item-row-widget (page pair)
   "Return the widget of a row of PAGE, from PAIR, a (ROW . OWNER)."
   (destructuring-bind (row . owner) pair
@@ -678,9 +624,7 @@ nothing under them. A row under a heading is not indented for it."
     (after-fill basket page)
     (not (null pairs))))
 
-(defun fill-page (page)
-  "Make PAGE show its basket as it is now: the rows, the title, and the
-status, and which parts are there."
+(defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
          (any (fill-rows page))
          (note (basket-note basket)))
@@ -711,17 +655,6 @@ status, and which parts are there."
       (setf (widget-visible-p (car entry))
             (and (group-open-p page (cdr entry)) t)))
     any))
-
-(defun schedule-fill (page)
-  "Make the rows of PAGE again soon, once for any number of changes that
-come before it is done."
-  (unless (page-scheduled-p page)
-    (setf (page-scheduled-p page) t)
-    (glib:idle-add (lambda ()
-                     (setf (page-scheduled-p page) nil)
-                     (fill-page page)
-                     nil))))
-
 
 ;;; Inputs
 
@@ -754,18 +687,6 @@ hidden, and that ARROW is the icon of the button that shows it."
     (when widget
       (setf (cddr entry) (cons widget (cddr entry)))
       (setf (widget-visible-p widget) (and (car entry) t)))))
-
-(defun schedule-refresh (page key)
-  "Search again after the pause that the basket of PAGE wants after the
-input KEY changed, unless another change comes before it ends."
-  (let ((delay (basket-field-delay (page-basket page) key)))
-    (when delay
-      (let ((token (incf (page-token page))))
-        (glib:timeout-add delay
-                          (lambda ()
-                            (when (= token (page-token page))
-                              (basket-refresh (page-basket page)))
-                            nil))))))
 
 (defun make-line (placeholder)
   "Return an entry to type in, with PLACEHOLDER shown while it is empty."
@@ -1083,7 +1004,7 @@ both."
 (defun make-footer (frame name basket)
   "Return the page of BASKET, one of the footers of the page called NAME
 in FRAME, as a section that can be shut."
-  (let* ((page (make-page :frame frame :name name :basket basket))
+  (let* ((page (make-instance 'basket-page :frame frame :name name :basket basket))
          (body (make-rows-list page))
          (list-box (page-list-box page)))
     (declare (ignore body))
@@ -1105,7 +1026,7 @@ in FRAME, as a section that can be shut."
 (defun make-basket-page (frame name basket)
   "Return the page called NAME that draws BASKET in FRAME, which the
 frame notes, and which is made again whenever the basket changes."
-  (let* ((page (make-page :frame frame :name name :basket basket))
+  (let* ((page (make-instance 'basket-page :frame frame :name name :basket basket))
          (widget (make-page-content page)))
     (setf (page-widget page) widget)
     (dolist (footer (basket-footers basket))
@@ -1113,7 +1034,7 @@ frame notes, and which is made again whenever the basket changes."
         (push sub (page-footers page))
         (box-append widget (page-widget sub))))
     (setf (page-footers page) (nreverse (page-footers page)))
-    (push page (gethash frame *pages*))
+    (register-page frame page)
     (push (cons name (page-list-box page)) (frame-lists frame))
     (dolist (footer (page-footers page))
       (push (cons name (page-list-box footer)) (frame-lists frame)))
@@ -1374,3 +1295,8 @@ bookmarks, or takes it off."
   (let ((page (find-page frame name)))
     (when page
       (reveal-group page group t))))
+
+(defmethod later ((page basket-page) delay function)
+  (if (zerop delay)
+      (glib:idle-add (lambda () (funcall function) nil))
+      (glib:timeout-add delay (lambda () (funcall function) nil))))

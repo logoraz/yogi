@@ -60,19 +60,30 @@
                 #:pane-prompt
                 #:resolve-view
                 #:shelf-list-focused-p)
+  (:import-from :yogi/view/location
+                #:address-focused-p
+                #:address-kind
+                #:address-text
+                #:command-bar-p
+                #:edit-address
+                #:fit-bar
+                #:go-typed
+                #:pane-key
+                #:put-address-text
+                #:replace-address
+                #:setting-bar-p
+                #:show-address
+                #:stop-typing
+                #:typing-p)
   (:import-from :yogi/view/gtk/browser-view
+                #:browser-view
                 #:browser-view-crumbs
                 #:browser-view-location-entry
                 #:browser-view-location-stack
                 #:browser-view-status-label)
   (:export #:make-location-bar
            #:show-crumbs
-           #:fit-bar
-           #:setting-bar-p
            #:connect-keys
-           #:typing-p
-           #:start-typing
-           #:stop-typing
            #:connect-pane-keys)
   (:documentation "The location bar: buttons for the places on the way to
 the current directory, with a mark between them, and a text entry, with
@@ -82,46 +93,6 @@ completion, to type one."))
 
 
 ;;; Code:
-
-(defvar *setting-bar* nil
-  "True while the program sets the text of an address bar, as against the
-user typing in it.")
-
-(defvar *command-bars* (make-hash-table :test #'eq :weakness :key)
-  "The views whose address bar is for commands, as they show a text and
-not a directory, which a path is no use for.")
-
-(defun setting-bar-p ()
-  "True while the text of an address bar is being set by the program."
-  *setting-bar*)
-
-(defun command-bar-p (view)
-  "True when the address bar of VIEW is for commands, not for places."
-  (gethash view *command-bars*))
-
-(defun set-bar-text (view text)
-  "Put TEXT in the address bar of VIEW, as the program and not the user
-typing it, so that nothing reacts to it."
-  (let ((*setting-bar* t))
-    (setf (editable-text (browser-view-location-entry view)) text)))
-
-(defun fit-bar (view)
-  "Make the address bar of VIEW fit what the pane shows. A directory has
-the buttons of its path. Anything else, a text or the messages, has no
-path to show, so the bar is the entry for commands, holding > until one
-is typed. It is not given the focus."
-  (cond ((pane-listing-p view)
-         (when (command-bar-p view)
-           (remhash view *command-bars*)
-           (setf (stack-visible-child-name
-                  (browser-view-location-stack view))
-                 "crumbs")))
-        ((not (command-bar-p view))
-         (setf (gethash view *command-bars*) t)
-         (set-bar-text view ">")
-         (setf (stack-visible-child-name
-                (browser-view-location-stack view))
-               "entry"))))
 
 (defvar *chevron-lists* nil
   "The attribute lists that color the chevron of the address bar, as a
@@ -193,44 +164,6 @@ focus change."
                  (paint)))
       (widget-add-controller entry focus))))
 
-(defun typing-p (view)
-  "True when the location bar of VIEW is a text entry that is being
-typed in. The entry for commands that a text pane has is not, until it
-has the focus."
-  (and (equal (stack-visible-child-name
-               (browser-view-location-stack view))
-              "entry")
-       (or (not (command-bar-p view))
-           (gethash (browser-view-location-entry view) *focused-bars*))
-       t))
-
-(defun start-typing (view &optional text)
-  "Change the location bar of VIEW into a text entry holding TEXT, which
-defaults to the location with a slash after it, and put the cursor at
-its end."
-  (let ((entry (browser-view-location-entry view))
-        (location (directory-location (pane-directory view))))
-    (setf (editable-text entry)
-          (or text (if (string= location "/")
-                       location
-                       (concatenate 'string location "/")))
-          (stack-visible-child-name (browser-view-location-stack view))
-          "entry")
-    (widget-grab-focus entry)
-    (focus-zone view :bar)
-    (setf (editable-position entry) -1)))
-
-(defun stop-typing (view)
-  "Change the location bar of VIEW back into the path buttons, or when it
-is for commands, to the empty entry for them, and give the focus to the
-list."
-  (if (command-bar-p view)
-      (set-bar-text view ">")
-      (setf (stack-visible-child-name (browser-view-location-stack view))
-            "crumbs"))
-  (focus-entries view)
-  (focus-zone view :pane))
-
 (defun make-crumb (view name path)
   "Return a flat button labelled NAME that goes to the directory PATH."
   (let ((button (make-button :label name)))
@@ -282,37 +215,6 @@ HANDLER returns true."
                (and (funcall handler keyval state) t)))
     (widget-add-controller widget keys)))
 
-(defun complete-location (view)
-  "Complete the text in the location bar of VIEW, as Tab does, and list
-the directories that match on the status line."
-  (let ((entry (browser-view-location-entry view)))
-    (multiple-value-bind (text matches)
-        (complete-path (editable-text entry)
-                       (directory-location (pane-directory view)))
-      (setf (editable-text entry) text
-            (editable-position entry) -1
-            (label-text (browser-view-status-label view))
-            (if (rest matches) (matches-text matches) ""))
-      (values text matches))))
-
-(defun go-typed (view)
-  "Go to the place typed in the location bar of VIEW, and change the
-bar back to buttons if that worked. A command is not a place, and is
-left to the list of commands."
-  (let* ((browser (pane-directory view))
-         (text (string-trim " " (editable-text
-                                 (browser-view-location-entry view)))))
-    (cond
-      ((and (plusp (length text)) (char= (char text 0) #\>))
-       nil)
-      ((string= text "")
-       (stop-typing view))
-      (t
-       (let ((path (resolve-path text (directory-location browser))))
-         (act-load view path
-                   (lambda () (navigate browser path))
-                   :on-success (lambda () (stop-typing view))))))))
-
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to
 the location, which Control+L, a slash or a ~ turns into a text entry.
@@ -349,56 +251,41 @@ In the entry Tab completes, Enter goes there and Escape gives up."
                     (run-key :location-entry keyval state view)))
     stack))
 
-(define-command :complete-location (view)
-  "Complete the text in the location entry as far as it goes, and list
-the directories that match. When nothing has been typed yet, or there is
-nothing more to complete, show the history, to choose a place from."
-  (let* ((location (directory-location (pane-directory view)))
-         (start (if (string= location "/")
-                    location
-                    (concatenate 'string location "/")))
-         (before (editable-text (browser-view-location-entry view))))
-    (if (string= before start)
-        (run-command :show-history view)
-        (when (string= before (complete-location view))
-          (run-command :show-history view)))))
-
-(define-command :stop-typing (view)
-  "Give up typing a location, and show the buttons again."
-  (stop-typing view))
-
-(define-command :edit-location (view)
-  "Type a location, starting from the current one."
-  (start-typing view))
-
-(define-command :edit-location-root (view)
-  "Type a location, starting at the root, unless one is being typed."
-  (if (typing-p view)
-      :pass
-      (start-typing view "/")))
-
-(define-command :edit-location-home (view)
-  "Type a location, starting at the home directory, unless one is being
-typed."
-  (if (typing-p view)
-      :pass
-      (start-typing view "~/")))
-
-(bind-key :location-entry "Tab" :complete-location)
-(bind-key :location-entry "Escape" :stop-typing)
-(bind-key :location-entry "C-g" :stop-typing)
-
-(bind-key :pane "C-l" :edit-location)
-(bind-key :pane "/" :edit-location-root)
-(bind-key :pane "~" :edit-location-home)
-
 (defun connect-pane-keys (source window)
   "Make the keys of the :PANE keymap work in WINDOW for the view that
 SOURCE stands for, except while a question is open."
   (connect-keys window
                 (lambda (keyval state)
-                  (let ((view (resolve-view source)))
-                    (unless (or (pane-prompt view)
-                                (shelf-list-focused-p view)
-                                (not (pane-listing-p view)))
-                      (run-key :pane keyval state view))))))
+                  (pane-key (resolve-view source) keyval state))))
+
+(defmethod address-text ((view browser-view))
+  (editable-text (browser-view-location-entry view)))
+
+(defmethod address-kind ((view browser-view))
+  (if (equal (stack-visible-child-name (browser-view-location-stack view))
+             "entry")
+      :entry
+      :crumbs))
+
+(defmethod address-focused-p ((view browser-view))
+  (gethash (browser-view-location-entry view) *focused-bars*))
+
+(defmethod put-address-text ((view browser-view) text)
+  (setf (editable-text (browser-view-location-entry view)) text))
+
+(defmethod replace-address ((view browser-view) text)
+  (let ((entry (browser-view-location-entry view)))
+    (setf (editable-text entry) text
+          (editable-position entry) -1)))
+
+(defmethod edit-address ((view browser-view) text)
+  (let ((entry (browser-view-location-entry view)))
+    (setf (editable-text entry) text
+          (stack-visible-child-name (browser-view-location-stack view))
+          "entry")
+    (widget-grab-focus entry)
+    (setf (editable-position entry) -1)))
+
+(defmethod show-address ((view browser-view) kind)
+  (setf (stack-visible-child-name (browser-view-location-stack view))
+        (if (eq kind :entry) "entry" "crumbs")))

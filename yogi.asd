@@ -77,6 +77,7 @@
                  (:file "echo"    :depends-on ("pane"))
                  (:file "dired"   :depends-on ("pane" "minibuffer"))
                  (:file "menu"    :depends-on ("pane" "frame" "dired"))
+                 (:file "location" :depends-on ("pane" "minibuffer"))
                  (:file "basket"  :depends-on ("pane" "frame" "buffer"))
                  (:file "project" :depends-on ("pane" "frame" "buffer"
                                                "minibuffer"))

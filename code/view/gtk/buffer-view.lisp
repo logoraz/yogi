@@ -109,7 +109,7 @@
                 #:browser-view
                 #:browser-view-entry-stack
                 #:browser-view-status-label)
-  (:import-from :yogi/view/gtk/location
+  (:import-from :yogi/view/location
                 #:fit-bar)
   (:import-from :yogi/view/frame
                 #:frame-active

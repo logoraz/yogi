@@ -137,12 +137,13 @@
                 #:make-entry-list
                 #:show-entries
                 #:set-view-mode)
+  (:import-from :yogi/view/location
+                #:start-typing)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys
                 #:connect-pane-keys
                 #:make-location-bar
-                #:show-crumbs
-                #:start-typing)
+                #:show-crumbs)
   (:import-from :yogi/view/gtk/minibuffer
                 #:connect-minibuffer-keys
                 #:make-minibuffer)

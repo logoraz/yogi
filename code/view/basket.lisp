@@ -1,6 +1,19 @@
 (defpackage :yogi/view/basket
   (:use :cl)
   (:import-from :yogi/core/basket
+                #:basket-act
+                #:basket-field-delay
+                #:basket-item
+                #:basket-item-basket
+                #:basket-item-open-p
+                #:basket-refresh
+                #:item-action
+                #:item-heading-p
+                #:item-key
+                #:make-row
+                #:row-depth
+                #:row-item
+                #:row-open-p
                 #:shelf
                 #:shelf-add
                 #:shelf-member-p
@@ -30,7 +43,28 @@
                 #:go-to-buffer
                 #:open-text-file
                 #:peek-buffer)
-  (:export #:perform-action
+  (:export #:page
+           #:page-frame
+           #:page-name
+           #:page-basket
+           #:page-rows
+           #:page-keep
+           #:page-token
+           #:page-scheduled-p
+           #:register-page
+           #:find-page
+           #:frame-pages
+           #:selected-index
+           #:selected-item
+           #:toggle-item
+           #:do-action
+           #:activate-item
+           #:heading-rows
+           #:fill-page
+           #:later
+           #:schedule-fill
+           #:schedule-refresh
+           #:perform-action
            #:select-match
            #:open-hit
            #:bookmarks
@@ -44,6 +78,45 @@ bookmarks or taken off, with C-d."))
 
 
 ;;; Code:
+
+(defclass page ()
+  ((frame :initarg :frame :reader page-frame
+          :documentation "The window the page is drawn in.")
+   (name :initarg :name :reader page-name
+         :documentation "What the rail calls the page.")
+   (basket :initarg :basket :reader page-basket
+           :documentation "What the page draws.")
+   (rows :initform #() :accessor page-rows :type vector
+         :documentation "A vector of (ROW . OWNER) pairs, OWNER being the
+basket the row's item is of, which is that of its heading when it is under
+one.")
+   (keep :initform nil :accessor page-keep
+         :documentation "The key of the item to choose again when the rows
+are made again.")
+   (token :initform 0 :accessor page-token
+          :documentation "Counts the changes of an input, so that only the
+last of a few starts a search.")
+   (scheduled-p :initform nil :accessor page-scheduled-p
+                :documentation "True while a new making of the rows waits."))
+  (:documentation "One basket drawn in a window, as state. The toolkit
+makes a subclass that adds what it draws it in."))
+
+(defvar *pages* (make-hash-table :test #'eq :weakness :key)
+  "The pages of each frame, as a list.")
+
+(defun register-page (frame page)
+  "Note PAGE as one of the pages of FRAME."
+  (push page (gethash frame *pages*)))
+
+(defgeneric selected-index (page)
+  (:documentation "Return the index of the chosen row of PAGE, or NIL."))
+
+(defgeneric fill-page (page)
+  (:documentation "Make PAGE show its basket as it is now."))
+
+(defgeneric later (page delay function)
+  (:documentation "Call FUNCTION, with no arguments, once, after DELAY
+milliseconds, or as soon as nothing else is to be done when DELAY is 0."))
 
 (defgeneric select-match (view path line start end)
   (:documentation "Select the text from column START to column END of the
@@ -126,3 +199,89 @@ it off if it is there. Say nothing when there is no basket for them."
     (let ((view (frame-active frame)))
       (when (open-text-file view path)
         (select-match view path line start end)))))
+
+
+(defun frame-pages (frame)
+  "Return the pages of FRAME, which are those of the rail."
+  (gethash frame *pages*))
+
+(defun find-page (frame name)
+  "Return the page that the rail of FRAME calls NAME, or NIL."
+  (find name (frame-pages frame) :key #'page-name :test #'string=))
+
+(defun selected-item (page)
+  "Return the item of the chosen row of PAGE, or NIL."
+  (let ((index (selected-index page)))
+    (and index
+         (< -1 index (length (page-rows page)))
+         (row-item (car (aref (page-rows page) index))))))
+
+(defun toggle-item (page item)
+  "Open ITEM of PAGE if it is shut, and shut it if it is open, and choose
+it again when the rows are made again."
+  (let ((basket (page-basket page)))
+    (setf (page-keep page) (item-key item)
+          (basket-item-open-p basket item)
+          (not (basket-item-open-p basket item)))))
+
+(defun do-action (page action &optional item)
+  "Do ACTION, a list of its kind and arguments, for PAGE, as a click on a
+row or on a button of it means: ITEM is the row that it is for, if there
+is one. A :BASKET action goes to the basket, with the chosen item, and a
+:TOGGLE opens or shuts ITEM."
+  (case (first action)
+    (:basket (apply #'basket-act (page-basket page) (second action)
+                    (or item (selected-item page)) (cddr action)))
+    (:toggle (when item (toggle-item page item)))
+    (t (apply #'perform-action (first action) (page-frame page)
+              (rest action)))))
+
+(defun activate-item (page item)
+  "Do what ITEM of PAGE says is done when it is chosen."
+  (do-action page (item-action item) item))
+
+(defun heading-rows (rows)
+  "Return ROWS as a list of (ROW . OWNER) pairs, OWNER being the basket
+of the heading a row is under, or NIL, and without the headings that have
+nothing under them. A row under a heading is not indented for it."
+  (let ((pairs '())
+        (owner nil))
+    (loop :for (row . more) :on rows
+          :do (let ((item (row-item row)))
+                (cond ((item-heading-p item)
+                       (setf owner (and (typep item 'basket-item)
+                                        (basket-item-basket item)))
+                       (when (and more
+                                  (> (row-depth (first more))
+                                     (row-depth row)))
+                         (push (cons row nil) pairs)))
+                      (owner
+                       (push (cons (make-row :item item
+                                             :depth (max 0 (1- (row-depth
+                                                                row)))
+                                             :open-p (row-open-p row))
+                                   owner)
+                             pairs))
+                      (t (push (cons row nil) pairs)))))
+    (nreverse pairs)))
+
+(defun schedule-fill (page)
+  "Make the rows of PAGE again soon, once for any number of changes that
+come before it is done."
+  (unless (page-scheduled-p page)
+    (setf (page-scheduled-p page) t)
+    (later page 0
+           (lambda ()
+             (setf (page-scheduled-p page) nil)
+             (fill-page page)))))
+
+(defun schedule-refresh (page key)
+  "Search again after the pause that the basket of PAGE wants after the
+input KEY changed, unless another change comes before it ends."
+  (let ((delay (basket-field-delay (page-basket page) key)))
+    (when delay
+      (let ((token (incf (page-token page))))
+        (later page delay
+              (lambda ()
+                (when (= token (page-token page))
+                  (basket-refresh (page-basket page)))))))))

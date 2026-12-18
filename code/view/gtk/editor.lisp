@@ -33,9 +33,10 @@
                 #:emit
                 #:iter-at
                 #:sbuf-of)
-  (:import-from :yogi/view/gtk/location
-                #:connect-keys
+  (:import-from :yogi/view/location
                 #:typing-p)
+  (:import-from :yogi/view/gtk/location
+                #:connect-keys)
   (:export #:connect-editor-keys)
   (:documentation "The editor of the GTK window: a GtkSource view. The
 keys of YOGI/VIEW/EDITOR do what GtkTextView does for the same thing, so

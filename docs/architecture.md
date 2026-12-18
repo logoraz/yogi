@@ -77,7 +77,8 @@ load without GTK.
 | lisp-edit-view | paredit keys and comment lines                       |
 | rectangle  | rectangle selection and the C-x r commands               |
 | menu       | the items of the menus, the welcome page's actions       |
-| basket     | what the items of a basket do; bookmarks                 |
+| basket     | pages of baskets as state; item actions; bookmarks       |
+| location   | the address bar: typing, completion, go to a place       |
 | project    | open and close a project; make files in it               |
 | search     | the commands of the Search view                          |
 
