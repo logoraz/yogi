@@ -32,7 +32,8 @@
   (:import-from :yogi/view/gtk/buffer-view
                 #:*editor-functions*
                 #:*source-buffer-functions*
-                #:iter-at)
+                #:iter-at
+                #:sliced-editor-p)
   (:export #:color-lines
            #:coloring-of
            #:make-coloring
@@ -247,7 +248,7 @@ of asks before then."
 (defun enter-coloring (buffer sbuf)
   "Color the text of BUFFER in SBUF, its GtkSource buffer, by the lexer of
 its mode, when it has one, and keep it colored as it changes."
-  (let* ((mode (buffer-mode buffer))
+  (let* ((mode (and (not (sliced-editor-p sbuf)) (buffer-mode buffer)))
          (name (and mode (mode-lexer mode)))
          (lexer (and name (find-lexer name))))
     (when lexer

@@ -77,6 +77,7 @@
                  (:file "echo"    :depends-on ("pane"))
                  (:file "dired"   :depends-on ("pane" "minibuffer"))
                  (:file "menu"    :depends-on ("pane" "frame" "dired"))
+                 (:file "slice")
                  (:file "location" :depends-on ("pane" "minibuffer"))
                  (:file "basket"  :depends-on ("pane" "frame" "buffer"))
                  (:file "project" :depends-on ("pane" "frame" "buffer"
@@ -210,6 +211,7 @@
                    (:file "menu")
                    (:file "minibuffer")
                    (:file "palette")
+                   (:file "slice")
                    (:file "theme")
                    (:module "gtk"
                     :components ((:file "coloring")
@@ -217,6 +219,7 @@
                      (:file "rail")
                      (:file "search-panel")
                      (:file "shelf")
+                     (:file "slicing")
                      (:file "style")
                      (:file "text-sync")))))
      (:file "yogi" :depends-on ("suite" "harness")))))

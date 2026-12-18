@@ -81,7 +81,12 @@
   (:import-from :yogi/view/buffer
                 #:open-text-file)
   (:import-from :yogi/view/gtk/buffer-view
-                #:sbuf-of)
+                #:sbuf-of
+                #:sliced-editor-p)
+  (:import-from :yogi/view/editor
+                #:select-offsets)
+  (:import-from :yogi/view/slice
+                #:line-offset)
   (:import-from :yogi/view/frame
                 #:frame-active
                 #:frame-rail
@@ -255,14 +260,17 @@ matched in bold."
          (editor (and buffer (gethash buffer (pane-editors view))))
          (sbuf (and editor (sbuf-of editor))))
     (when (and sbuf editor)
-      (let ((from (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)
-                                           (1- line) start)))
-            (to (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)
-                                         (1- line) end))))
-        (gir:invoke (sbuf 'select-range) to from)
+      (if (sliced-editor-p sbuf)
+          (let ((origin (line-offset buffer (1- line))))
+            (select-offsets editor (+ origin end) (+ origin start)))
+          (let ((from (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)
+                                               (1- line) start)))
+                (to (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line-offset)
+                                             (1- line) end))))
+            (gir:invoke (sbuf 'select-range) to from)))
         (gir:invoke (editor 'scroll-to-mark)
                     (gir:invoke (sbuf 'get-insert))
-                    0.1d0 t 0.0d0 0.4d0)))))
+                    0.1d0 t 0.0d0 0.4d0))))
 
 ;;; The page
 

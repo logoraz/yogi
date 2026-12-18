@@ -81,6 +81,7 @@ load without GTK.
 | location   | the address bar: typing, completion, go to a place       |
 | project    | open and close a project; make files in it               |
 | search     | the commands of the Search view                          |
+| slice      | the window of lines a big text is shown through          |
 
 ## View GTK
 
@@ -96,7 +97,7 @@ load without GTK.
 | basket-view   | one renderer for every basket: list, tree, fields |
 | rail          | the view buttons beside the sidebar, one per basket |
 | echo          | the widgets of the status line                    |
-| buffer-view   | the GtkSourceView of a buffer, shown in a pane    |
+| buffer-view   | the GtkSourceView of a buffer, shown in a pane; for a big text, the window and the scroll bar of the whole |
 | editor        | GTK methods of the editor generics, key hookup    |
 | coloring      | colors the lines on show, from lexer and decorations |
 | rectangle-view | the shade of a rectangle                          |
@@ -176,6 +177,14 @@ most once. An edit forgets the states after its line. Lines longer than
 `:max-colored-line` are left plain, and a text with a line longer than
 `:max-wrapped-line` is not wrapped. The coloring of the view colors the
 lines on show, with a margin, and again as the pane scrolls.
+
+A text over `*slice-threshold*` characters is not copied whole into the
+GtkSource buffer, which would take seconds and gigabytes. The buffer holds
+a window of lines, the ones on show with `*slice-margin*` lines about them,
+and the rope stays the one store. Offsets are mapped between the text and
+the window, edits go to the rope first as for any text, and the window moves
+as the pane scrolls near its edge, from an idle step, not in the signal
+of the scroll. The scroll bar counts the lines of the whole text. A window has no line numbers and no coloring.
 
 Hard wrapping is the setting `:auto-fill`, and soft wrapping `:word-wrap`.
 The `fill` file works on a string and says what to replace: a paragraph at

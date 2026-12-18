@@ -293,6 +293,9 @@ scrollbar trough {
 scrollbar.overlay-indicator:hover trough {
   background-color: alpha(currentColor, 0.05);
 }
+scrollbar.slice-bar {
+  transition: opacity 250ms ease-out;
+}
 .location-pill button.controls-button image {
   opacity: 0.55;
 }

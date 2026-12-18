@@ -3,7 +3,9 @@
   (:import-from :gtk
                 #:connect)
   (:import-from :yogi/core/buffer
-                #:buffer-kind)
+                #:buffer-kind
+                #:buffer-size
+                #:editor-buffer)
   (:import-from :yogi/core/buffer
                 #:editor-mark-kind
                 #:editor-point)
@@ -31,7 +33,9 @@
                 #:word-offset)
   (:import-from :yogi/view/gtk/buffer-view
                 #:emit
+                #:document-offset
                 #:iter-at
+                #:reveal-offset
                 #:sbuf-of)
   (:import-from :yogi/view/location
                 #:typing-p)
@@ -75,6 +79,11 @@ everywhere else in GTK."))
     (:buffer-end +buffer-ends+)))
 
 (defmethod editor-move (editor step count)
+  (when (eq step :buffer-end)
+    (reveal-offset (sbuf-of editor)
+                   (if (plusp count)
+                       (buffer-size (editor-buffer (editor-state editor)))
+                       0)))
   (emit editor "move-cursor" (movement-step step) count
         (if (eq (editor-mark-kind (editor-state editor)) :region) 1 0)))
 
@@ -86,10 +95,12 @@ everywhere else in GTK."))
 
 (defmethod place-point (editor offset)
   (let ((sbuf (sbuf-of editor)))
+    (reveal-offset sbuf offset)
     (gir:invoke (sbuf 'place-cursor) (iter-at sbuf offset))))
 
 (defmethod select-offsets (editor insert bound)
   (let ((sbuf (sbuf-of editor)))
+    (reveal-offset sbuf insert)
     (gir:invoke (sbuf 'select-range) (iter-at sbuf insert)
                 (iter-at sbuf bound))))
 
@@ -97,14 +108,16 @@ everywhere else in GTK."))
   (let ((bounds (multiple-value-list
                  (gir:invoke ((sbuf-of editor) 'get-selection-bounds)))))
     (when (first bounds)
-      (values (gir:invoke ((second bounds) 'get-offset))
-              (gir:invoke ((third bounds) 'get-offset))))))
+      (values (document-offset (sbuf-of editor)
+                               (gir:invoke ((second bounds) 'get-offset)))
+              (document-offset (sbuf-of editor)
+                               (gir:invoke ((third bounds) 'get-offset)))))))
 
 (defmethod word-offset (editor step)
   (let ((sbuf (sbuf-of editor))
         (here (editor-point (editor-state editor))))
     (emit editor "move-cursor" +words+ step 0)
-    (let ((there (gir:property sbuf "cursor-position")))
+    (let ((there (document-offset sbuf (gir:property sbuf "cursor-position"))))
       (place-point editor here)
       there)))
 

@@ -1,6 +1,8 @@
 (defpackage :yogi/view/gtk/buffer-view
   (:use :cl)
   (:import-from :gtk
+                #:+align-end+
+                #:+align-fill+
                 #:+orientation-vertical+
                 #:box-append
                 #:connect
@@ -12,14 +14,29 @@
                 #:list-box-remove-all
                 #:list-box-row-index
                 #:make-box
+                #:make-event-controller-motion
+                #:make-overlay
+                #:make-scrollbar
+                #:overlay-add-overlay
+                #:overlay-child
                 #:make-label
                 #:make-list-box
                 #:make-scrolled-window
+                #:adjustment-page-size
+                #:adjustment-value
+                #:adjustment-upper
+                #:make-adjustment
                 #:scrolled-window-child
+                #:scrolled-window-policy
+                #:scrolled-window-vadjustment
                 #:stack-add-named
                 #:stack-remove
                 #:stack-visible-child-name
+                #:widget-add-controller
                 #:widget-add-css-class
+                #:widget-halign
+                #:widget-valign
+                #:widget-opacity
                 #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-margin-bottom
@@ -66,7 +83,27 @@
                 #:unregister-buffer
                 #:watch-buffers)
   (:import-from :yogi/core/text
-                #:store-longest-line)
+                #:store-longest-line
+                #:store-offset-line)
+  (:import-from :yogi/view/slice
+                #:make-slice
+                #:slice-contains-p
+                #:slice-end
+                #:slice-end-line
+                #:slice-first-line
+                #:slice-global
+                #:slice-global-line
+                #:slice-line-total
+                #:slice-local
+                #:slice-local-line
+                #:slice-length
+                #:slice-adjust
+                #:slice-move
+                #:slice-needs-move-p
+                #:slice-plan
+                #:slice-start
+                #:slice-text
+                #:sliced-p)
   (:import-from :yogi/core/files
                 #:entry-directory-p
                 #:entry-path)
@@ -133,6 +170,9 @@
            #:emit
            #:refresh-editor-settings
            #:iter-at
+           #:document-offset
+           #:reveal-offset
+           #:sliced-editor-p
            #:make-source-buffer
            #:sbuf-of
            #:watch-status)
@@ -249,9 +289,54 @@ after it."
   "Return the GtkSource buffer that WIDGET shows."
   (gir:property widget "buffer"))
 
-(defun iter-at (sbuf offset)
-  "Return the iterator of SBUF at the character OFFSET."
+(defun local-iter (sbuf offset)
+  "Return the iterator of SBUF at the character OFFSET of its own text,
+which is not where the text of the buffer is when only a window of it
+is in SBUF."
   (nth-value 1 (gir:invoke (sbuf 'get-iter-at-offset) offset)))
+
+(defstruct slicing
+  "What an editor of a big text has besides its GtkSource buffer: the
+window SLICE of the BUFFER that SBUF holds, the editor STATE, and, once
+the editor is made, its VIEW and SCROLLER. BAR is the adjustment of the
+scroll bar, which counts the lines of the whole text. BUSY is true while
+we move things ourselves, so that the signals of that are not heeded.
+BOX is an overlay of the scroller with the SCROLLBAR, which is seen while the editor
+scrolls and while the pointer is on it, HOVERED, and SHOWN counts the
+times it was seen, to tell the last. PENDING is true while a step
+is waited for, and TARGET is the line that
+the scroll bar was moved to, if it was."
+  (slice nil) (buffer nil) (state nil) (sbuf nil)
+  (view nil) (scroller nil) (bar nil) (box nil) (busy nil) (pending nil)
+  (target nil) (scrollbar nil) (hovered nil) (shown 0))
+
+(defvar *slicings* (make-hash-table)
+  "The slicing of each GtkSource buffer that holds a window of a big text,
+by the address of the buffer.")
+
+(defun slicing-of (sbuf)
+  "Return the slicing of SBUF, or NIL when it holds all of its text."
+  (gethash (cffi:pointer-address (gir::this-of sbuf)) *slicings*))
+
+(defun sliced-editor-p (sbuf)
+  "True when SBUF holds only a window of its text."
+  (and (slicing-of sbuf) t))
+
+(defun document-offset (sbuf local)
+  "Return the offset in the text of the buffer of the offset LOCAL of
+SBUF, which are the same when SBUF holds the whole text."
+  (let ((slicing (slicing-of sbuf)))
+    (if slicing
+        (slice-global (slicing-slice slicing) local)
+        local)))
+
+(defun iter-at (sbuf offset)
+  "Return the iterator of SBUF at the OFFSET of the text of the buffer,
+kept inside the window when SBUF holds only that."
+  (let ((slicing (slicing-of sbuf)))
+    (local-iter sbuf (if slicing
+                         (slice-local (slicing-slice slicing) offset)
+                         offset))))
 
 (defvar *source-buffer-functions* '()
   "Functions called with a text buffer and the GtkSource buffer of an editor
@@ -295,10 +380,287 @@ bytes are put in, or all of it when LENGTH is -1."
 text that began at START."
   (let ((*mirroring* t))
     (when (plusp (length deleted))
-      (gir:invoke (sbuf 'delete) (iter-at sbuf start)
-                  (iter-at sbuf (+ start (length deleted)))))
+      (gir:invoke (sbuf 'delete) (local-iter sbuf start)
+                  (local-iter sbuf (+ start (length deleted)))))
     (when (plusp (length inserted))
-      (gir:invoke (sbuf 'insert) (iter-at sbuf start) inserted -1))))
+      (gir:invoke (sbuf 'insert) (local-iter sbuf start) inserted -1))))
+
+(defun cursor-offset (sbuf)
+  "Return the offset of the cursor of SBUF in the text of the buffer."
+  (document-offset sbuf (gir:property sbuf "cursor-position")))
+
+
+;;; A window of a big text
+
+(defun line-at-y (view y)
+  "Return the line of the text of VIEW at the height Y, or NIL when that
+cannot be told."
+  (handler-case
+      (let* ((values (multiple-value-list
+                      (gir:invoke (view 'get-iter-at-location)
+                                  0 (max 0 (round y)))))
+             (iter (car (last values))))
+        (gir:invoke (iter 'get-line)))
+    (error () nil)))
+
+(defun shown-lines (slicing)
+  "Return the first and the last line of the whole text that are on show
+in the view of SLICING, or NIL when that cannot be told yet."
+  (let ((view (slicing-view slicing))
+        (scroller (slicing-scroller slicing)))
+    (when (and view scroller)
+      (let* ((adjustment (scrolled-window-vadjustment scroller))
+             (top (adjustment-value adjustment))
+             (first (line-at-y view top))
+             (last (line-at-y view (+ top (adjustment-page-size
+                                           adjustment)))))
+        (when (and first last)
+          (let ((slice (slicing-slice slicing)))
+            (values (slice-global-line slice first)
+                    (slice-global-line slice (max first last)))))))))
+
+(defun sync-bar (slicing)
+  "Make the scroll bar of SLICING tell where what is on show is in the
+whole text."
+  (let ((bar (slicing-bar slicing)))
+    (multiple-value-bind (first last) (shown-lines slicing)
+      (when (and bar first)
+        (let ((busy (slicing-busy slicing)))
+          (setf (slicing-busy slicing) t)
+          (unwind-protect
+               (setf (adjustment-upper bar)
+                     (coerce (slice-line-total (slicing-slice slicing))
+                             'double-float)
+                     (adjustment-page-size bar)
+                     (coerce (max 1 (- last first)) 'double-float)
+                     (adjustment-value bar) (coerce first 'double-float))
+            (setf (slicing-busy slicing) busy)))))))
+
+(defun show-scrollbar (slicing)
+  "Show the scroll bar of SLICING, and hide it when a moment has passed
+with no scroll and no pointer on it. This is made for any scroll, as of
+the wheel, the bar or the keys, as overlay scroll bars are."
+  (let ((scrollbar (slicing-scrollbar slicing))
+        (mark (incf (slicing-shown slicing))))
+    (when scrollbar
+      (setf (widget-opacity scrollbar) 1d0)
+      (glib:timeout-add 1200
+                        (lambda ()
+                          (when (and (= mark (slicing-shown slicing))
+                                     (not (slicing-hovered slicing)))
+                            (setf (widget-opacity scrollbar) 0d0))
+                          nil)))))
+
+(defun scroll-to-line (slicing line)
+  "Scroll the view of SLICING so that LINE, of the whole text and in the
+window, is at the top. A mark is used, as the heights of lines are not
+known until they are laid out, and the view waits for that."
+  (let* ((sbuf (slicing-sbuf slicing))
+         (local (slice-local-line (slicing-slice slicing) line))
+         (iter (nth-value 1 (gir:invoke (sbuf 'get-iter-at-line)
+                                        (max 0 local))))
+         (mark (or (gir:invoke (sbuf 'get-mark) "yogi-top")
+                   (gir:invoke (sbuf 'create-mark) "yogi-top" iter t))))
+    (gir:invoke (sbuf 'move-mark) mark iter)
+    (let ((view (slicing-view slicing)))
+      (when view
+        (gir:invoke (view 'scroll-to-mark) mark 0d0 t 0d0 0d0)))))
+
+(defun remake-window (slicing line)
+  "Make the window of SLICING again, round LINE of the whole text, and put
+its text in the GtkSource buffer, with the cursor where the editor has it."
+  (let ((slice (slicing-slice slicing))
+        (sbuf (slicing-sbuf slicing))
+        (busy (slicing-busy slicing)))
+    (slice-move slice line)
+    (setf (slicing-busy slicing) t)
+    (unwind-protect
+         (let ((*mirroring* t))
+           (setf (gir:property sbuf "text") (slice-text slice))
+           (gir:invoke (sbuf 'place-cursor)
+                       (iter-at sbuf (editor-point (slicing-state slicing)))))
+      (setf (slicing-busy slicing) busy))))
+
+(defun apply-plan (slicing plan)
+  "Make the text of the GtkSource buffer of SLICING that of its window
+again, from the PLAN of the changes that SLICE-PLAN gave."
+  (let ((sbuf (slicing-sbuf slicing))
+        (buffer (slicing-buffer slicing))
+        (*mirroring* t))
+    (dolist (step plan)
+      (ecase (first step)
+        (:delete (gir:invoke (sbuf 'delete) (local-iter sbuf (second step))
+                             (local-iter sbuf (third step))))
+        (:insert (gir:invoke (sbuf 'insert) (local-iter sbuf (second step))
+                             (buffer-string buffer (third step)
+                                            (fourth step))
+                             -1))
+        (:replace (setf (gir:property sbuf "text")
+                        (buffer-string buffer (second step)
+                                       (third step))))))))
+
+(defun move-window (slicing line)
+  "Move the window of SLICING to the margins about LINE, by deleting what
+is no longer in it and adding what is new, far from what is on show."
+  (let* ((slice (slicing-slice slicing))
+         (busy (slicing-busy slicing)))
+    (setf (slicing-busy slicing) t)
+    (unwind-protect
+         (multiple-value-bind (old-start old-end) (slice-move slice line)
+           (apply-plan slicing
+                       (slice-plan old-start old-end (slice-start slice)
+                                   (slice-end slice))))
+      (setf (slicing-busy slicing) busy))))
+
+(defun show-bar-line (slicing line)
+  "Show LINE, which the scroll bar of SLICING was moved to, making the
+window again when it is not in it."
+  (let* ((slice (slicing-slice slicing))
+         (local (slice-local-line slice line)))
+    (unless (< 0 local (- (slice-end-line slice) (slice-first-line slice) 1))
+      (remake-window slicing line))
+    (let ((busy (slicing-busy slicing)))
+      (setf (slicing-busy slicing) t)
+      (unwind-protect (scroll-to-line slicing line)
+        (setf (slicing-busy slicing) busy)))))
+
+(defun settle (slicing)
+  "Do what a scroll or a move of the scroll bar of SLICING asks: show the
+line of the bar, or move the window when what is on show nears its edge,
+and tell the bar where that is."
+  (setf (slicing-pending slicing) nil)
+  (show-scrollbar slicing)
+  (unless (slicing-busy slicing)
+    (let ((target (slicing-target slicing)))
+      (setf (slicing-target slicing) nil)
+      (cond (target
+             ;; The view has not scrolled yet, and would tell the top of
+             ;; the new window, so the bar is told when it has.
+             (show-bar-line slicing target)
+             (glib:timeout-add 150 (lambda ()
+                                     (unless (or (slicing-busy slicing)
+                                                 (slicing-pending slicing))
+                                       (sync-bar slicing))
+                                     nil)))
+            (t
+             (multiple-value-bind (first last) (shown-lines slicing)
+               (when (and first
+                          (slice-needs-move-p (slicing-slice slicing) first
+                                              last))
+                 (move-window slicing first)))
+             (sync-bar slicing))))))
+
+(defun settle-later (slicing)
+  "Have SLICING settled when the main loop is idle, once for any number of
+requests. The text is not changed, nor the view laid out again, in the
+signal of a scroll, as GTK is not done with what it is doing then."
+  (unless (slicing-pending slicing)
+    (setf (slicing-pending slicing) t)
+    (glib:idle-add (lambda () (settle slicing) nil))))
+
+(defun reveal-offset (sbuf offset)
+  "Make the OFFSET of the text of the buffer be in SBUF, which holds only
+a window of it, when it is not, by moving the window there. Iterators that
+were made before are not good after this."
+  (let ((slicing (slicing-of sbuf)))
+    (when (and slicing
+               (not (slice-contains-p (slicing-slice slicing) offset)))
+      (remake-window slicing
+                     (store-offset-line
+                      (buffer-store (slicing-buffer slicing)) offset))
+      (let ((tries 0))
+        (glib:idle-add
+         (lambda ()
+           (let ((view (slicing-view slicing)))
+             (cond (view
+                    (let ((insert (gir:invoke (sbuf 'get-insert))))
+                      (gir:invoke (view 'scroll-to-mark) insert 0.1d0 t
+                                  0d0 0.4d0))
+                    (sync-bar slicing)
+                    nil)
+                   ;; The editor is not made yet: try again, a few times.
+                   (t (< (incf tries) 50))))))))))
+
+(defun slice-change (slicing start deleted inserted own)
+  "Keep SLICING true to a change of its buffer that put INSERTED in place
+of DELETED from START. OWN is true when the editor made it, which the
+GtkSource buffer does by itself."
+  (let ((slice (slicing-slice slicing)))
+    (ecase (slice-adjust slice start (length deleted) (length inserted))
+      ((:before :after) nil)
+      (:inside (unless own
+                 (put-change (slicing-sbuf slicing)
+                             (- start (slice-start slice))
+                             deleted inserted)))
+      (:overlap
+       (flet ((remake ()
+                (remake-window
+                 slicing
+                 (store-offset-line (buffer-store (slicing-buffer slicing))
+                                    (editor-point (slicing-state slicing))))))
+         (if own
+             (glib:idle-add (lambda () (remake) nil))
+             (remake)))))))
+
+(defun attach-slice (buffer sbuf view scroller)
+  "Give the editor VIEW, in SCROLLER, of a big text the scroll bar of the
+whole text, and move the window as it is scrolled."
+  (declare (ignore buffer))
+  (let ((slicing (slicing-of sbuf)))
+    (when slicing
+      (let ((adjustment (scrolled-window-vadjustment scroller))
+            (bar (make-adjustment
+                  :value 0d0 :lower 0d0
+                  :upper (coerce (slice-line-total (slicing-slice slicing))
+                                 'double-float)
+                  :step-increment 1d0 :page-increment 40d0
+                  :page-size 40d0)))
+        ;; The scroller keeps its own adjustment, which the wheel moves,
+        ;; and shows no bar; the bar beside it is of the whole text.
+        (setf (scrolled-window-policy scroller) (list 1 3))
+        (let ((box (make-overlay))
+              (scrollbar (make-scrollbar :orientation +orientation-vertical+
+                                         :adjustment bar)))
+          (setf (widget-hexpand-p box) t
+                (widget-vexpand-p box) t
+                (overlay-child box) scroller
+                (widget-halign scrollbar) +align-end+
+                (widget-valign scrollbar) +align-fill+)
+          (overlay-add-overlay box scrollbar)
+          (widget-add-css-class scrollbar "slice-bar")
+          (setf (widget-opacity scrollbar) 0d0)
+          (let ((motion (make-event-controller-motion)))
+            (connect motion "enter"
+                     (lambda (&rest arguments)
+                       (declare (ignore arguments))
+                       (setf (slicing-hovered slicing) t)
+                       (show-scrollbar slicing)))
+            (connect motion "leave"
+                     (lambda (&rest arguments)
+                       (declare (ignore arguments))
+                       (setf (slicing-hovered slicing) nil)
+                       (show-scrollbar slicing)))
+            (widget-add-controller scrollbar motion))
+          (setf (slicing-scrollbar slicing) scrollbar
+                (slicing-box slicing) box))
+        (setf (slicing-view slicing) view
+              (slicing-scroller slicing) scroller
+              (slicing-bar slicing) bar)
+        (connect adjustment "value-changed"
+                 (lambda (adjustment)
+                   (declare (ignore adjustment))
+                   (unless (slicing-busy slicing)
+                     (settle-later slicing))))
+        (connect bar "value-changed"
+                 (lambda (bar)
+                   (declare (ignore bar))
+                   (unless (slicing-busy slicing)
+                     (setf (slicing-target slicing)
+                           (round (adjustment-value (slicing-bar slicing))))
+                     (settle-later slicing))))
+        (glib:idle-add (lambda () (sync-bar slicing) nil))))))
+
+(pushnew 'attach-slice *editor-functions*)
 
 (defun make-source-buffer (buffer editor)
   "Return a GtkSource buffer that copies the text of BUFFER for EDITOR,
@@ -313,52 +675,82 @@ keeps what is to be undone, so the GtkSource buffer does not."
                         (text-buffer-path buffer)
                         (gir:invoke (manager 'guess-language)
                                     (text-buffer-path buffer) nil)))
-         (scheme (style-scheme)))
+         (scheme (style-scheme))
+         (slicing (and text-p
+                       (sliced-p buffer)
+                       (make-slicing
+                        :buffer buffer :state editor :sbuf sbuf
+                        :slice (make-slice
+                                buffer
+                                (store-offset-line (buffer-store buffer)
+                                                   (editor-point editor)))))))
     (setf (gir:property sbuf "enable-undo") nil)
+    (when slicing
+      (setf (gethash (cffi:pointer-address (gir::this-of sbuf)) *slicings*)
+            slicing))
     (let ((*mirroring* t))
-      (setf (gir:property sbuf "text") (buffer-string buffer)))
+      (setf (gir:property sbuf "text")
+            (if slicing
+                (slice-text (slicing-slice slicing))
+                (buffer-string buffer))))
     (when (and text-p (null language) (null (text-buffer-path buffer)))
       (setf language (gir:invoke (manager 'get-language) "commonlisp")))
     (when language
       (gir:invoke (sbuf 'set-language) language))
     (when scheme
       (gir:invoke (sbuf 'set-style-scheme) scheme))
-    (connect sbuf "insert-text"
-                 (lambda (sbuf location text length)
-                   (declare (ignore sbuf))
-                   (unless *mirroring*
-                     (buffer-insert buffer (iter-offset location)
-                                    (inserted-text text length)
-                                    :origin editor))))
-    (connect sbuf "delete-range"
-                 (lambda (sbuf start end)
-                   (declare (ignore sbuf))
-                   (unless *mirroring*
-                     (buffer-delete buffer (iter-offset start)
-                                    (iter-offset end) :origin editor))))
+    (flet ((global (pointer)
+             (let ((local (iter-offset pointer)))
+               (if slicing
+                   (slice-global (slicing-slice slicing) local)
+                   local))))
+      (connect sbuf "insert-text"
+               (lambda (sbuf location text length)
+                 (declare (ignore sbuf))
+                 (unless *mirroring*
+                   (buffer-insert buffer (global location)
+                                  (inserted-text text length)
+                                  :origin editor))))
+      (connect sbuf "delete-range"
+               (lambda (sbuf start end)
+                 (declare (ignore sbuf))
+                 (unless *mirroring*
+                   (buffer-delete buffer (global start) (global end)
+                                  :origin editor)))))
     (connect sbuf "begin-user-action"
-                 (lambda (sbuf)
-                   (declare (ignore sbuf))
-                   (unless *mirroring* (begin-change-group buffer))))
+             (lambda (sbuf)
+               (declare (ignore sbuf))
+               (unless *mirroring* (begin-change-group buffer))))
     (connect sbuf "end-user-action"
-                 (lambda (sbuf)
-                   (declare (ignore sbuf))
-                   (unless *mirroring* (end-change-group buffer))))
+             (lambda (sbuf)
+               (declare (ignore sbuf))
+               (unless *mirroring* (end-change-group buffer))))
     (connect sbuf "notify::cursor-position"
-                 (lambda (&rest arguments)
-                   (declare (ignore arguments))
-                   (unless *mirroring*
-                     (setf (editor-point editor)
-                           (gir:property sbuf "cursor-position")))))
+             (lambda (&rest arguments)
+               (declare (ignore arguments))
+               (unless *mirroring*
+                 (setf (editor-point editor) (cursor-offset sbuf)))))
     (let ((hook (add-change-hook
                  buffer
                  (lambda (buffer start deleted inserted origin)
                    (declare (ignore buffer))
-                   (unless (eq origin editor)
-                     (put-change sbuf start deleted inserted))))))
+                   (cond (slicing
+                          (slice-change slicing start deleted inserted
+                                        (eq origin editor)))
+                         ((not (eq origin editor))
+                          (put-change sbuf start deleted inserted)))))))
       (editor-on-close editor
-                       (lambda () (remove-change-hook buffer hook))))
-    (setf (editor-point editor) (gir:property sbuf "cursor-position"))
+                       (lambda ()
+                         (remove-change-hook buffer hook)
+                         (when slicing
+                           (remhash (cffi:pointer-address
+                                     (gir::this-of sbuf))
+                                    *slicings*)))))
+    (unless slicing
+      (setf (editor-point editor) (gir:property sbuf "cursor-position")))
+    (when slicing
+      (let ((*mirroring* t))
+        (gir:invoke (sbuf 'place-cursor) (iter-at sbuf (editor-point editor)))))
     (dolist (function *source-buffer-functions*)
       (funcall function buffer sbuf))
     sbuf))
@@ -426,7 +818,9 @@ numbers and the line."
           (not (buffer-setting buffer :indent-with-tabs))
           (gir:property editor "wrap-mode") (wrap-mode-for buffer)
           (gir:property editor "show-line-numbers")
-          (and text-p (buffer-setting buffer :line-numbers) t)
+          (and text-p (buffer-setting buffer :line-numbers)
+               (not (sliced-editor-p (sbuf-of editor)))
+               t)
           (gir:property editor "right-margin-position")
           (buffer-setting buffer :fill-column)
           (gir:property editor "show-right-margin")
@@ -478,7 +872,9 @@ and the messages are only read."
                          (lambda () (remove-change-hook buffer hook)))))
     (dolist (function *editor-functions*)
       (funcall function buffer sbuf editor scroller))
-    (stack-add-named (browser-view-entry-stack view) scroller
+    (stack-add-named (browser-view-entry-stack view)
+                     (let ((slicing (slicing-of sbuf)))
+                       (or (and slicing (slicing-box slicing)) scroller))
                      (page-name buffer))
     editor))
 
@@ -517,7 +913,10 @@ the pane has none yet."
 (defmethod forget-editor ((view browser-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
     (when editor
-      (stack-remove (browser-view-entry-stack view) (widget-parent editor))
+      (stack-remove (browser-view-entry-stack view)
+                    (let ((slicing (slicing-of (sbuf-of editor))))
+                      (or (and slicing (slicing-box slicing))
+                          (widget-parent editor))))
       (remhash buffer (pane-editors view))
       (let ((state (editor-state editor)))
         (when state
