@@ -84,7 +84,10 @@ textview > border,
 textview.view,
 textview.view > text,
 textview.view > gutter {
-  background-color: rgba(0, 0, 0, 0.25);
+  background-color: transparent;
+}
+.yogi-editor-scroller {
+  background-color: rgba(0, 0, 0, 0.4375);
 }
 " (float opacity 1d0)))))
 

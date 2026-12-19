@@ -309,10 +309,11 @@ the focus."
   <style name=\"bracket-match\" foreground=\"#d08770\" bold=\"true\"/>
   <style name=\"bracket-mismatch\" foreground=\"#bf616a\" bold=\"true\"
          underline=\"error\"/>
+  <style name=\"text\" foreground=\"#C0BFBC\" background=\"#00000000\"/>
   <style name=\"current-line\" background=\"#00000033\"/>
-  <style name=\"current-line-number\" background=\"#00000040\"
+  <style name=\"current-line-number\" background=\"#00000000\"
          foreground=\"#88c0d0\"/>
-  <style name=\"line-numbers\" background=\"#00000040\"
+  <style name=\"line-numbers\" background=\"#00000000\"
          foreground=\"#5E5C64\"/>
 </style-scheme>
 ")))
@@ -321,8 +322,9 @@ selection in Nord blue and the bracket next to the point, and the one it
 pairs with, in orange. The line numbers are gray, the one of the line of
 the point Nord cyan, and the gutter has the color of the text. The glass
 one has the line of the point as a clear shade of black over the window,
-not a solid color, so that it is as see-through as the window is, and
-the gutter the same shade as the text, which the window paints twice.")
+not a solid color, so that it is as see-through as the window is. The
+text and the gutter have no color of their own in it: the window paints
+one shade on the scroller that holds both, so the whole pane is alike.")
 
 (defvar *scheme-installed* nil
   "True once the schemes of yogi were made known to the scheme manager.")
@@ -1006,6 +1008,7 @@ and the messages are only read."
           (scrolled-window-child scroller) editor)
     (apply-editor-settings editor buffer)
     (widget-add-css-class editor "yogi-editor")
+    (widget-add-css-class scroller "yogi-editor-scroller")
     ;; Setting the text leaves the cursor at its end; a file is opened
     ;; at its start, and the scratch buffer is left ready for commands.
     (unless (and text-p (null (text-buffer-path buffer)))

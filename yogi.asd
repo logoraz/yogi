@@ -14,7 +14,13 @@
   :build-operation "program-op"
   :build-pathname "out/yogi"
   :entry-point "yogi:main"
-  :long-description "TBD...")
+  :long-description
+  "Yogi is a file manager and text editor written in Common Lisp, drawn
+with GTK4 and libadwaita. It lists directories in one pane or two, with
+Dired keys, a branching history, and thumbnails of images, PDFs and
+videos. It edits text with Emacs keys, colors and evaluates Lisp, and
+searches and replaces in files and projects. Keys, themes and settings
+are set in a Lisp config file.")
 
 ;;; Subsystems
 
