@@ -155,8 +155,7 @@
   (:import-from :yogi/core/buffer
                 #:notify-buffers
                 #:register-buffer)
-  (:import-from :yogi/view/gtk/buffer
-                #:watch-status)
+  (:import-from :yogi/view/gtk/buffer)
   (:import-from :yogi/view/gtk/editor
                 #:connect-editor-keys)
   (:import-from :yogi/view/gtk/basket)
@@ -305,7 +304,6 @@ and MODE, :LIST or :GRID, how the entries are shown to begin with."
           (browser-view-nav view) (make-nav view)
           (browser-view-pane view) (make-main-area view))
     (register-buffer browser)
-    (watch-status view)
     view))
 
 (defun apply-sidebar-settings (sidebar paned)

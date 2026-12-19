@@ -37,6 +37,8 @@
                 #:widget-tooltip-text
                 #:widget-unparent
                 #:widget-visible-p)
+  (:import-from :yogi/core/custom
+                #:setting)
   (:import-from :yogi/core/keymap
                 #:run-command)
   (:import-from :yogi/core/process
@@ -46,7 +48,9 @@
                 #:refresh-echelon
                 #:resolve-view)
   (:import-from :yogi/view/echelon
+                #:*echo-functions*
                 #:*notice-functions*
+                #:clear-echo
                 #:close-prompt
                 #:finish-prompt
                 #:notice-text
@@ -306,14 +310,28 @@ of the right side at the right, the bell last of all."
                            (when (or text icon)
                              (funcall setter text icon)))))
                      (funcall paint))))
-            (jobs 0))
+            (jobs 0)
+            (echoed nil))
+        (setf echoed
+              (lambda (echo)
+                (when alive
+                  (funcall say)
+                  (let ((seconds (setting :echo-seconds)))
+                    (when (and echo seconds)
+                      (glib:timeout-add (ceiling (* 1000 seconds))
+                                        (lambda ()
+                                          (clear-echo echo)
+                                          nil)))))))
         (push show *notice-functions*)
+        (push echoed *echo-functions*)
         (connect bar "destroy"
                  (lambda (bar)
                    (declare (ignore bar))
                    (setf alive nil
                          *notice-functions*
-                         (remove show *notice-functions*))
+                         (remove show *notice-functions*)
+                         *echo-functions*
+                         (remove echoed *echo-functions*))
                    (dolist (popover popovers)
                      (widget-unparent popover))))
         ;; Jobs end without anyone telling the echelon, so it looks.

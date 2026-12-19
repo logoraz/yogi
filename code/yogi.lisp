@@ -38,7 +38,7 @@
   (:import-from :yogi/view/window
                 #:frame-history
                 #:remember-view-modes
-                #:say)
+                #:alert)
   (:import-from :yogi/view/gtk/window
                 #:make-browser-window)
   (:export #:main)
@@ -129,7 +129,7 @@ not a backtrace, when that directory cannot be read."
                    (make-browser-window app browser :baskets baskets)
                  (setf frame shown)
                  (when summary
-                   (say shown summary))
+                   (alert shown summary))
                  (window-present window))))
     (gio:application-run app nil)
     ;; A run that only handed its work to a window already open has

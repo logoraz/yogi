@@ -1,6 +1,7 @@
 (defpackage :yogi/core/keymap
   (:use :cl)
   (:export #:*recent-commands*
+           #:*before-command-functions*
            #:command-count
            #:command-usage
            #:restore-command-usage
@@ -439,10 +440,16 @@ one for the window, then the frame, then the panes."
         (when binding
           (return (car binding)))))))
 
+(defvar *before-command-functions* '()
+  "Functions with no arguments, called just before a command runs, from
+a key or from the palette, so that what the last one said can go.")
+
 (defun run-binding (binding context)
   "Run BINDING, the name of a command or a function, for CONTEXT. Return
 true, unless it gave :PASS. Signal a KEYMAP-ERROR if there is no command
-by the name."
+by the name. The *BEFORE-COMMAND-FUNCTIONS* are called first."
+  (dolist (function *before-command-functions*)
+    (funcall function))
   (let ((function (if (functionp binding)
                       binding
                       (let ((command (gethash binding *commands*)))

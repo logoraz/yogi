@@ -53,6 +53,9 @@
            #:resolve-view
            #:focus-entries
            #:say-pane
+           #:alert-pane
+           #:announce
+           #:*said-functions*
            #:status-text
            #:entry-at-point
            #:toggle-view-mode
@@ -85,6 +88,7 @@
            #:frame-history
            #:remember-view-modes
            #:say
+           #:alert
            #:set-zone
            #:mark-views
            #:select-view
@@ -241,7 +245,9 @@ time, since which one they are for changes."
 list or in the grid, whichever it shows, or the text of its buffer."))
 
 (defgeneric say-pane (view text)
-  (:documentation "Say TEXT on the status line of the pane VIEW."))
+  (:documentation "Echo TEXT on the status line of the pane VIEW, or
+alert with it when it is called through ALERT-PANE. A toolkit's method
+puts TEXT on the status line and calls ANNOUNCE."))
 
 (defgeneric status-text (view)
   (:documentation "Return what the status line of the pane VIEW says."))
@@ -310,7 +316,7 @@ program. Return true when it went well."
                        (show-browser view)
                        t)
     (error (condition)
-      (say-pane view (princ-to-string condition))
+      (alert-pane view (princ-to-string condition))
       nil)))
 
 (defparameter *loading-delay* 250
@@ -347,13 +353,14 @@ as it was. Return true when the listing was started."
                                          function)))
                              (when on-success (funcall on-success))))
                 :on-error (lambda (condition)
-                            (say-pane view (princ-to-string condition))))))
+                            (alert-pane view
+                                        (princ-to-string condition))))))
       (call-later view *loading-delay*
                   (lambda ()
                     (when (and (eq (buffer-job home) job)
                                (buffer-busy-p home))
-                      (say-pane view (format nil "Listing ~A..."
-                                             location)))))
+                      (alert-pane view (format nil "Listing ~A..."
+                                               location)))))
       t)))
 
 (defun act-open (view entry)
@@ -472,9 +479,38 @@ active pane of FRAME."
   (dolist (function *pane-selected-functions*)
     (funcall function frame)))
 
+(defvar *said-functions* '()
+  "Functions called with a view, the kind of what was said, :ECHO or
+:ALERT, and its text, each time something is said on a status line. The
+echelon and the messages are told that way.")
+
+(defvar *alerting* nil
+  "True while ALERT-PANE says something, so that ANNOUNCE knows it is an
+alert and not an echo.")
+
+(defun announce (view text)
+  "Tell the *SAID-FUNCTIONS* that TEXT was said on the status line of
+VIEW, as an alert when that is done through ALERT-PANE, else as an echo.
+A toolkit's SAY-PANE method calls it."
+  (let ((kind (if *alerting* :alert :echo)))
+    (dolist (function *said-functions*)
+      (funcall function view kind text))))
+
+(defun alert-pane (view text)
+  "Say TEXT on the status line of the pane VIEW as an alert, which the
+bell shows and lists: a failure, or the end of something that ran. What
+a command does, which is its echo, is said with SAY-PANE."
+  (let ((*alerting* t))
+    (say-pane view text)))
+
 (defun say (frame text)
-  "Say TEXT on the status line of the active pane of FRAME."
+  "Echo TEXT on the status line of the active pane of FRAME: what a
+command did, which the echelon shows for a few seconds."
   (say-pane (frame-active frame) text))
+
+(defun alert (frame text)
+  "Say TEXT as an alert, in the active pane of FRAME. See ALERT-PANE."
+  (alert-pane (frame-active frame) text))
 
 (defun select-view (frame view)
   "Make VIEW the active pane of FRAME: show it in the header and the

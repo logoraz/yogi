@@ -7,6 +7,7 @@
   (:import-from :yogi/tests/suite
                 #:view-suite)
   (:import-from :yogi/tests/harness/pane
+                #:fake-pane
                 #:fake-pane-events
                 #:fake-pane-said
                 #:fake-pane-typed
@@ -23,22 +24,33 @@
   (:import-from :yogi/core/files
                 #:free-space
                 #:writable-p)
+  (:import-from :yogi/core/custom
+                #:setting)
+  (:import-from :yogi/core/keymap
+                #:*before-command-functions*)
   (:import-from :yogi/core/process
                 #:job-cancel
                 #:job-name
                 #:running-jobs
                 #:start-job)
   (:import-from :yogi/view/echelon
+                #:*echo-functions*
                 #:*notice-functions*
                 #:ask-path
                 #:ask-yes-or-no
+                #:clear-echo
+                #:current-echo
                 #:cursor-position
+                #:echo-label
+                #:echo-text
                 #:items-text
                 #:line-count
                 #:matches-text
+                #:note-echo
                 #:note-notice
                 #:notice-text
                 #:notices
+                #:pending-text-p
                 #:processes-text
                 #:prompt-key
                 #:read-notices
@@ -47,8 +59,11 @@
                 #:segment-text
                 #:unread-notices)
   (:import-from :yogi/view/window
+                #:*said-functions*
+                #:alert-pane
                 #:pane-buffer
-                #:pane-prompt)
+                #:pane-prompt
+                #:say-pane)
   (:documentation "Tests for YOGI/VIEW/ECHELON, with a pane that draws
 nothing."))
 
@@ -60,7 +75,7 @@ nothing."))
 (test segments-describe-the-file-and-what-goes-on
   "The left segments are about the file, the right ones about what goes
 on and how things are shown."
-  (is (equal '(:kind :access :name :position :lines :pending)
+  (is (equal '(:kind :access :name :position :lines :pending :echo)
              (segment-names :left)))
   (is (equal '(:process :selection :free :hidden :doas :view-mode :mode)
              (segment-names :right))))
@@ -245,3 +260,110 @@ line, and does not end the program."
     (ask-yes-or-no view "Go?" (lambda () (error "No way")))
     (prompt-key view 121 nil)
     (is (search "No way" (first (fake-pane-said view))))))
+
+
+;;; Echoes and alerts
+
+(defclass announcing-pane (fake-pane) ()
+  (:documentation "A fake pane whose status line tells what it is said,
+as the pane of a toolkit does."))
+
+(defmethod say-pane ((view announcing-pane) text)
+  (yogi/view/window:announce view text))
+
+(test an-echo-is-cut-to-twenty-four-characters
+  "A short echo is shown whole, a long one is cut with three dots so it
+is no wider than 24 characters, and only its first line is shown."
+  (is (string= "Quit" (echo-label "Quit")))
+  (is (string= (make-string 24 :initial-element #\a)
+               (echo-label (make-string 24 :initial-element #\a))))
+  (is (string= "aaaaaaaaaaaaaaaaaaaaa..."
+               (echo-label (make-string 25 :initial-element #\a))))
+  (is (= 24 (length (echo-label (make-string 80 :initial-element #\b)))))
+  (is (string= "first" (echo-label (format nil "first~%second")))))
+
+(test an-echo-shows-in-its-segment-until-it-goes
+  "The echo segment says the echo and shows its icon, and says nothing
+and has no icon once the echo is cleared."
+  (let ((view (make-fake-pane))
+        (*echo-functions* '()))
+    (clear-echo)
+    (is (null (segment-text :echo view)))
+    (is (null (segment-icon-name :echo view)))
+    (note-echo "Wrote a file")
+    (is (string= "Wrote a file" (segment-text :echo view)))
+    (is (string= "yogi-echo-symbolic" (segment-icon-name :echo view)))
+    (clear-echo)
+    (is (null (segment-text :echo view)))
+    (is (null (segment-icon-name :echo view)))))
+
+(test an-old-echo-does-not-take-a-newer-one-away
+  "Clearing a given echo clears it only while it is the one shown, and
+the functions that show echoes are told of each change."
+  (let* ((told '())
+         (*echo-functions* (list (lambda (echo) (push echo told)))))
+    (clear-echo)
+    (setf told '())
+    (let ((old (note-echo "old"))
+          (new (note-echo "new")))
+      (is (not (clear-echo old)))
+      (is (eq new (current-echo)))
+      (is (string= "new" (echo-text (current-echo))))
+      (is (clear-echo new))
+      (is (null (current-echo)))
+      (is (eq nil (first told)))
+      (is (= 3 (length told))))))
+
+(test an-empty-echo-clears-the-echo
+  "Saying nothing clears the echo, as it does when a line is cleared."
+  (let ((*echo-functions* '()))
+    (note-echo "something")
+    (is (null (note-echo "")))
+    (is (null (current-echo)))))
+
+(test an-echo-goes-at-the-next-command-only-when-asked
+  "With :ECHO-SECONDS at NIL the echo goes when the next command runs;
+with a number of seconds it stays until they pass."
+  (let ((*echo-functions* '())
+        (old (setting :echo-seconds)))
+    (unwind-protect
+         (progn
+           (setf (setting :echo-seconds) 5)
+           (note-echo "stay")
+           (dolist (function *before-command-functions*)
+             (funcall function))
+           (is (string= "stay" (echo-text (current-echo))))
+           (setf (setting :echo-seconds) nil)
+           (dolist (function *before-command-functions*)
+             (funcall function))
+           (is (null (current-echo))))
+      (setf (setting :echo-seconds) old)
+      (clear-echo))))
+
+(test the-status-line-tells-an-echo-from-an-alert
+  "What is said with SAY-PANE is an echo, and what is said with
+ALERT-PANE is an alert, to those who are told what is said."
+  (let* ((seen '())
+         (*said-functions*
+           (list (lambda (view kind text)
+                   (declare (ignore view))
+                   (push (list kind text) seen))))
+         (pane (make-instance 'announcing-pane
+                              :directory (make-directory-buffer
+                                          :location "/")
+                              :buffer (make-directory-buffer
+                                       :location "/"))))
+    (say-pane pane "Quit")
+    (alert-pane pane "Config: broken")
+    (say-pane pane "Mark set")
+    (is (equal '((:echo "Quit") (:alert "Config: broken")
+                 (:echo "Mark set"))
+               (reverse seen)))))
+
+(test the-keys-of-a-prefix-are-not-an-echo
+  "Keys that wait for the next one end in a dash, and are told apart
+from what a command says."
+  (is (pending-text-p "C-x -"))
+  (is (not (pending-text-p "Quit")))
+  (is (not (pending-text-p "-")))
+  (is (not (pending-text-p ""))))

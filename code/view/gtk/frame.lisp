@@ -37,6 +37,7 @@
   (:import-from :yogi/core/custom
                 #:setting)
   (:import-from :yogi/view/window
+                #:alert
                 #:close-view
                 #:focus-entries
                 #:frame
@@ -56,7 +57,6 @@
                 #:pane-shelf-list-function
                 #:pane-typing-p
                 #:pane-zone-function
-                #:say
                 #:select-view
                 #:set-zone
                 #:show-browser
@@ -246,7 +246,7 @@ The active pane stays the one the keys are for."
             (mark-views frame)
             (show-browser new))
         (error (condition)
-          (say frame (princ-to-string condition)))))))
+          (alert frame (princ-to-string condition)))))))
 
 (defmethod close-view ((frame window-frame) view)
   "Close the pane VIEW of FRAME, if there are two. The other one takes

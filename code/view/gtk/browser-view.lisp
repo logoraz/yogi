@@ -11,6 +11,7 @@
                 #:pane-editors
                 #:pane-listing-p
                 #:pane-mode
+                #:announce
                 #:say-pane
                 #:status-text)
   (:export #:browser-view
@@ -93,7 +94,8 @@ of YOGI/VIEW/WINDOW:PANE."
                              (t (browser-view-list-view view))))))
 
 (defmethod say-pane ((view browser-view) text)
-  (setf (label-text (browser-view-status-label view)) text))
+  (setf (label-text (browser-view-status-label view)) text)
+  (announce view text))
 
 (defmethod status-text ((view browser-view))
   (label-text (browser-view-status-label view)))

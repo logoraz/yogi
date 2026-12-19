@@ -35,6 +35,7 @@
                 #:*file-opened-functions*
                 #:*saved-functions*
                 #:act
+                #:alert-pane
                 #:entry-at-point
                 #:frame-active
                 #:frame-views
@@ -152,7 +153,7 @@ leave the pane as it was. Return true when it was opened."
           (funcall function path))
         t)
     (error (condition)
-      (say-pane view (princ-to-string condition))
+      (alert-pane view (princ-to-string condition))
       nil)))
 
 (defun save-text-buffer (view buffer)
@@ -184,7 +185,7 @@ for where to put it."
         (dolist (function *saved-functions*)
           (funcall function view buffer)))
     (error (condition)
-      (say-pane view (princ-to-string condition)))))
+      (alert-pane view (princ-to-string condition)))))
 
 (defun close-text-buffer (frame buffer)
   "Close the text BUFFER: every pane of FRAME that shows it goes back to

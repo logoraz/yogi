@@ -7,6 +7,9 @@
                 #:editor-point
                 #:text-buffer-modified-p
                 #:text-buffer-path)
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
   (:import-from :yogi/core/mode
                 #:buffer-mode
                 #:mode-label)
@@ -37,6 +40,7 @@
   (:import-from :yogi/view/faces
                 #:file-icon-name)
   (:import-from :yogi/view/window
+                #:alert-pane
                 #:entry-at-point
                 #:focus-entries
                 #:pane-buffer
@@ -46,12 +50,12 @@
                 #:pane-mode
                 #:pane-prompt
                 #:refresh-echelon
-                #:say-pane
                 #:show-status
                 #:status-text
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/core/keymap
+                #:*before-command-functions*
                 #:bind-key
                 #:define-command
                 #:modifier-key-p
@@ -78,6 +82,15 @@
            #:unread-notices
            #:read-notices
            #:pending-keys-text
+           #:pending-text-p
+           #:*echo-functions*
+           #:echo-text
+           #:echo-label
+           #:note-echo
+           #:clear-echo
+           #:current-echo
+           #:echo-live-p
+           #:echo-segment-text
            #:processes-text
            #:line-count
            #:cursor-position
@@ -121,10 +134,15 @@ icon, a function that returns its name. One that has a function to call
 when it is clicked is a button, so that a mode can be changed from where
 it is shown.
 
-What yogi says about what it did is not a segment but a notice: it is
-kept, newest first, for a toolkit to show for a while and to list, as the
-bell of a code editor does. The keys of a prefix that wait for the next
-one are a segment, as they are in Emacs.
+What a command says about what it did is an echo, as in Emacs: the
+last segment of the left side shows it, cut at 24 characters, until the
+time of the setting :ECHO-SECONDS has gone, or, when that is NIL, until
+the next command runs. What went wrong, and what a job or an evaluation
+says when it ends, is an alert, which is not a segment but a notice: it
+is kept, newest first, for a toolkit to show for a while and to list, as
+the bell of a code editor does. Both are kept in the messages, tagged
+[echo] or [alert]. The keys of a prefix that wait for the next one are a
+segment, as they are in Emacs.
 
 What a segment says comes from the active pane at that moment, so the
 window asks the echelon to say it again whenever that may have changed.
@@ -251,15 +269,98 @@ notice."
   (setf *unread* 0))
 
 
+;;; Echoes
+
+(define-setting :echo-seconds 5
+  :type '(or null (real (0)))
+  :kind :config
+  :documentation "How many seconds the echo of a command stays in the
+echelon. NIL keeps it until the next command runs.")
+
+(defconstant +echo-width+ 24
+  "How many characters an echo shows at most, the dots of a cut one
+included.")
+
+(defstruct (echo (:copier nil) (:constructor make-echo (text)))
+  "What a command said about what it did: its TEXT."
+  (text "" :type string :read-only t))
+
+(defvar *echo* nil
+  "The echo that the echelon shows now, or NIL when it shows none.")
+
+(defvar *echo-functions* '()
+  "Functions called with the echo, or NIL when it went, for a toolkit
+to show it, and to take it away when :ECHO-SECONDS has gone.")
+
+(defun current-echo ()
+  "Return the echo that is shown now, or NIL."
+  *echo*)
+
+(defun echo-label (text)
+  "Return the first line of TEXT, cut to +ECHO-WIDTH+ characters, with
+three dots in place of what was cut."
+  (let* ((line (subseq text 0 (position #\Newline text)))
+         (cut (> (length line) +echo-width+)))
+    (if cut
+        (concatenate 'string
+                     (string-right-trim " " (subseq line 0 (- +echo-width+
+                                                              3)))
+                     "...")
+        line)))
+
+(defun note-echo (text)
+  "Make TEXT the echo, and tell the *ECHO-FUNCTIONS*. An empty TEXT
+clears it. Return the echo, or NIL."
+  (if (zerop (length text))
+      (progn (clear-echo) nil)
+      (let ((echo (make-echo text)))
+        (setf *echo* echo)
+        (dolist (function *echo-functions*)
+          (ignore-errors (funcall function echo)))
+        echo)))
+
+(defun clear-echo (&optional echo)
+  "Take the echo away, and tell the *ECHO-FUNCTIONS*, when there is one.
+When ECHO is given, only if it is the one that is shown, so that an old
+echo does not take a newer one away."
+  (when (and *echo* (or (null echo) (eq echo *echo*)))
+    (setf *echo* nil)
+    (dolist (function *echo-functions*)
+      (ignore-errors (funcall function nil)))
+    t))
+
+(defun echo-live-p (echo)
+  "True when ECHO is the one that is shown."
+  (and echo (eq echo *echo*)))
+
+(defun echo-segment-text (view)
+  "Return what the echo segment says: the echo, cut, or NIL for none."
+  (declare (ignore view))
+  (and *echo* (echo-label (echo-text *echo*))))
+
+(defun clear-echo-before-command ()
+  "Take the echo away when the command that runs now is the next one,
+which is when :ECHO-SECONDS is NIL. With a number of seconds, the echo
+goes when they have passed, and no sooner."
+  (unless (setting :echo-seconds)
+    (clear-echo)))
+
+(pushnew 'clear-echo-before-command *before-command-functions*)
+
+
 ;;; What the Segments Say
+
+(defun pending-text-p (text)
+  "True when TEXT is the keys of a prefix that wait for the next one,
+which the status line says as they end in a dash."
+  (and (> (length text) 2)
+       (string= " -" text :start2 (- (length text) 2))))
 
 (defun pending-keys-text (view)
   "Return the keys of a prefix that wait for the next one, which the
 status line of VIEW says as they end in a dash, or NIL."
   (let ((text (status-text view)))
-    (and (> (length text) 2)
-         (string= " -" text :start2 (- (length text) 2))
-         text)))
+    (and (pending-text-p text) text)))
 
 (defun processes-text (jobs)
   "Return what to say about JOBS, the jobs that run: the name of the one
@@ -306,6 +407,12 @@ answer is more than a few seconds old, since the echelon asks often."
 (define-segment :pending :left 50
   #'pending-keys-text
   :tooltip "The keys typed so far")
+
+(define-segment :echo :left 60 #'echo-segment-text
+  :icon (lambda (view)
+          (declare (ignore view))
+          (and *echo* "yogi-echo-symbolic"))
+  :tooltip "What the last command said")
 
 (define-segment :process :right 0
   (lambda (view)
@@ -534,7 +641,7 @@ there is said on the status line."
                           (funcall (prompt-function prompt) text)
                           (funcall (prompt-function prompt)))
           (error (condition)
-            (say-pane view (princ-to-string condition))))))))
+            (alert-pane view (princ-to-string condition))))))))
 
 (defun ask-yes-or-no (view question function)
   "Ask QUESTION in VIEW, to be answered with y or n, and call FUNCTION,

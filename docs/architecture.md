@@ -63,7 +63,7 @@ One package per file. For the Emacs file each one stands for, see
 | File      | Holds                                                    |
 | --------- | -------------------------------------------------------- |
 | window    | pane state and actions; frames: panes, split, close      |
-| echelon   | segments and notices of the echelon; prompts, completion |
+| echelon   | segments, echo and notices; prompts, completion          |
 | faces     | Nord colors, themes, icons, token and decoration colors  |
 | startup   | user `config.lisp`; favorites, history, `M-x` lists      |
 | dired     | mark and file commands and keys; sizes, times, settings  |
@@ -87,7 +87,7 @@ One package per file. For the Emacs file each one stands for, see
 | location     | breadcrumbs, address entry, completion                   |
 | history-view | favorites, history and `M-x` under the address bar       |
 | basket       | renderer of every basket: sections, rows, rail, new file |
-| echelon      | echelon widgets, bell, notices; prompt widgets and keys  |
+| echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
 | menu         | context, three dot and menu bar menus, with their keys   |
 | buffer       | GtkSourceView of a buffer; big text window, scroll bar   |
 | editor       | GTK methods of the editor generics; key hookup           |
@@ -237,3 +237,19 @@ thing twice: the state in `view`, the widgets in `view/gtk`.
 | `search`    | `grep.el`      | `search`                                |
 | `editor`    | `simple.el`    | `editor`                                |
 | `location`  | none           | `location`                              |
+
+## Addendum
+
+How the rope compares with the text stores of VS Code (a piece tree) and
+Emacs (a gap buffer). Ranked from the designs, not from benchmarks.
+
+| Dimension             | Ours             | VS Code        | Emacs          |
+| --------------------- | ---------------- | -------------- | -------------- |
+| Open a huge file      | 1st, reads none  | 2nd, loads all | 3rd, loads all |
+| Snapshot, undo, save  | 1st, free        | 2nd            | 3rd            |
+| Edit at point         | 2nd, O(log n)    | 2nd, O(log n)  | 1st, O(1)      |
+| Jump far, then edit   | 1st              | 1st            | 3rd, moves gap |
+| Line or offset lookup | 1st, node counts | 1st, same      | 3rd, scans     |
+| Very long lines       | 1st, sliced      | 3rd            | 3rd            |
+| Memory per character  | 3rd, 4 bytes     | 2nd, 2 bytes   | 1st, UTF-8     |
+| Maturity              | 3rd, new         | 1st            | 1st            |

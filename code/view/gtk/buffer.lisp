@@ -58,6 +58,7 @@
                 #:run-command)
   (:import-from :yogi/view/window
                 #:*file-opened-functions*
+                #:*said-functions*
                 #:*saved-functions*
                 #:act
                 #:entry-at-point
@@ -77,14 +78,15 @@
                 #:show-home)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
-                #:browser-view-entry-stack
-                #:browser-view-status-label)
+                #:browser-view-entry-stack)
   (:import-from :yogi/view/menu
                 #:*welcome-actions*)
   (:import-from :yogi/view/echelon
                 #:ask-path
                 #:ask-yes-or-no
-                #:note-notice)
+                #:note-echo
+                #:note-notice
+                #:pending-text-p)
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:add-change-hook
@@ -183,8 +185,7 @@
            #:reveal-offset
            #:sliced-editor-p
            #:make-source-buffer
-           #:sbuf-of
-           #:watch-status)
+           #:sbuf-of)
   (:documentation "The text of a buffer, and the page to begin on, drawn with
 GTK.
 
@@ -1084,21 +1085,22 @@ the pane has none yet."
 
 ;;; Files
 
-(defun watch-status (view)
-  "Put each thing the status line of VIEW says in the messages, and
-make it a notice, which the echelon shows over its bell, except the
-keys of a prefix that are waited on, which end in -."
-  (connect (browser-view-status-label view) "notify::label"
-           (lambda (label pspec)
-             (declare (ignore pspec))
-             (let ((text (label-text label)))
-               (when (and (plusp (length text))
-                          (not (and (> (length text) 2)
-                                    (string= " -" text
-                                             :start2 (- (length text)
-                                                        2)))))
-                 (log-message (the-messages-buffer) text)
-                 (note-notice text))))))
+(defun record-said (view kind text)
+  "Keep what was said on the status line of VIEW in the messages, tagged
+with its KIND, [echo] or [alert], and show it: an alert is a notice,
+which the echelon shows over its bell, and an echo is what the echelon
+shows in its echo segment. Not kept is the keys of a prefix that are
+waited on, which end in -, nor an empty line."
+  (when (and (plusp (length text))
+             (not (pending-text-p text)))
+    (log-message (the-messages-buffer)
+                 (format nil "[~(~A~)] ~A" kind text))
+    (ecase kind
+      (:alert (note-notice text))
+      (:echo (note-echo text))))
+  (refresh-echelon view))
+
+(pushnew 'record-said *said-functions*)
 
 (pushnew 'refresh-editor-settings
          yogi/view/startup:*config-loaded-functions*)

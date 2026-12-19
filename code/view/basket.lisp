@@ -42,7 +42,7 @@
                 #:pane-baskets
                 #:pane-directory
                 #:rail-show
-                #:say
+                #:alert
                 #:show-home)
   (:import-from :yogi/view/buffer
                 #:go-to-buffer
@@ -327,7 +327,7 @@ why when it cannot be done."
         (when (eq kind :file)
           (open-text-file (frame-active frame) path)))
     (error (condition)
-      (say frame (princ-to-string condition)))))
+      (alert frame (princ-to-string condition)))))
 
 (defun existing-directory (frame path)
   "Return PATH normalized when it names a directory, else say so in
@@ -335,7 +335,7 @@ FRAME and return NIL."
   (let ((path (normalize-path path)))
     (if (directory-p path)
         path
-        (progn (say frame (format nil "~A is not a directory" path))
+        (progn (alert frame (format nil "~A is not a directory" path))
                nil))))
 
 (defun start-text (frame)

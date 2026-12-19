@@ -6,9 +6,7 @@
                 #:buffer-string
                 #:editor-buffer
                 #:editor-point
-                #:log-message
                 #:text-buffer-path
-                #:the-messages-buffer
                 #:with-change-group)
   (:import-from :yogi/core/keymap
                 #:bind-key
@@ -49,6 +47,7 @@
                 #:toplevel-form
                 #:wrap-round)
   (:import-from :yogi/view/window
+                #:alert
                 #:frame-active
                 #:pane-buffer
                 #:pane-editors
@@ -137,9 +136,8 @@ Lisp, and the widget that edits it, or NIL."
         (values (editor-state widget) widget)))))
 
 (defun report (frame text)
-  "Say TEXT on the status line of FRAME, and keep it in the messages."
-  (say frame text)
-  (log-message (the-messages-buffer) text))
+  "Say TEXT in FRAME as an alert, which is kept in the messages."
+  (alert frame text))
 
 (defun eval-package (frame)
   "Return the package to evaluate in for the pane of FRAME that is active:
@@ -240,10 +238,10 @@ names agree, and when they do not, say which there are."
                  (when (null (rest names))
                    (say frame "Sole completion")))
                 ((null (rest names)) (say frame "Sole completion"))
-                (t (say frame
-                        (format nil "~{~A~^  ~}~:[~; ...~]"
-                                (subseq names 0 (min 12 (length names)))
-                                (> (length names) 12)))))
+                (t (alert frame
+                          (format nil "~{~A~^  ~}~:[~; ...~]"
+                                  (subseq names 0 (min 12 (length names)))
+                                  (> (length names) 12)))))
           t))))
 
 (bind-key :lisp "C-M-i" :complete-symbol)

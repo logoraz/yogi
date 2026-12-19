@@ -223,6 +223,12 @@ that and :BOLD or :ITALIC."
           "0 0 1 8 1.5z'/>"
           "<path d='M6.4 12.6h3.2a1.6 1.6 0 0 1-3.2 0z'/>"
           "<circle cx='12.6' cy='3.4' r='2.4'/>"))
+   (cons "yogi-echo-symbolic"
+         (concatenate
+          'string
+          "<path d='M3 2.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 "
+          "1.5H8.6L5 14.2v-2.7H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 "
+          "2.5z'/>"))
    (cons "yogi-arrow-left-symbolic"
          (concatenate
           'string

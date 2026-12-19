@@ -1,13 +1,13 @@
 # Yogi
 
-A configurable GTK4 File Manager in Common Lisp.
-
-> **Status:** early development, API subject to change...
-
 <p align="center">
   <img src="data/graphics/yogi.png"
        height="150" vspace="15" align="absmiddle" />
 </p>
+
+A configurable GTK4 File Manager in Common Lisp.
+
+> **Status:** early development, API subject to change...
 
 <p align="center">
   <img src="docs/images/file-manager.png"
@@ -32,7 +32,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Text editor with Emacs keys; Lisp colors, eval and completion
 - Projects, a scratch buffer and a messages buffer
 - Sidebar rail of baskets: places, search, buffers, project, extensions
-- Echelon (echo line): the status bar, with segments and a bell
+- Echelon: the status bar, with segments, an echo and a bell
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`
 
@@ -116,6 +116,10 @@ does not stop yogi; the error shows in the echelon and in `*messages*`.
 
 ;; Settings of the kind :config
 (setf (setting :history-limit) 200)
+
+;; Seconds a command's echo stays in the echelon; NIL keeps it until
+;; the next command runs. Alerts go to the bell either way.
+(setf (setting :echo-seconds) 8)
 
 ;; Settings of a text: for all, for a mode, for one buffer. A mode has
 ;; a value over all, and a buffer over its mode.

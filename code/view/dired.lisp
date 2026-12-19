@@ -41,6 +41,7 @@
                 #:act
                 #:act-load
                 #:act-open
+                #:alert-pane
                 #:call-later
                 #:entry-at-point
                 #:move-point
@@ -162,14 +163,16 @@ listed again, the marks off what was done and a line about it."
     (act view (lambda () (refresh browser)))
     (when peer
       (act peer (lambda () (refresh (pane-directory peer)))))
-    (say-pane view (result-text (third (assoc operation *verbs*)) done failed))))
+    (alert-pane view
+                (result-text (third (assoc operation *verbs*)) done failed))))
 
 (defun start-operation (view operation entries destination)
   "Do OPERATION to ENTRIES in the background, so that the window stays
 alive for a long copy, and show the result in VIEW when it is done."
   (let ((paths (mapcar #'entry-path entries)))
-    (say-pane view (format nil "~A ~A..." (second (assoc operation *verbs*))
-                  (describe-entries entries)))
+    (alert-pane view (format nil "~A ~A..."
+                             (second (assoc operation *verbs*))
+                             (describe-entries entries)))
     (bt2:make-thread
      (lambda ()
        (multiple-value-bind (done failed)
@@ -193,8 +196,8 @@ starts the question."
                                       (directory-location browser))))
                     (if (directory-p destination)
                         (start-operation view operation entries destination)
-                        (say-pane view (format nil "Not a directory: ~A"
-                                      destination)))))))))
+                        (alert-pane view (format nil "Not a directory: ~A"
+                                                 destination)))))))))
 
 (defun ask-rename (view &optional (entries (targets view)))
   "Ask for a new name for the first of ENTRIES, which are the target
@@ -310,10 +313,12 @@ its program."
         (act-open view entry)
         :pass)))
 
-(defun say-doas (view text)
-  "Say TEXT on the status line of VIEW, and have the echelon show
-whether doas is on."
-  (say-pane view text)
+(defun say-doas (view text &optional (kind :alert))
+  "Say TEXT on the status line of VIEW, as an alert, or as an echo when
+KIND is :ECHO, and have the echelon show whether doas is on."
+  (if (eq kind :echo)
+      (say-pane view text)
+      (alert-pane view text))
   (refresh-echelon view))
 
 (defun toggle-doas (view)
@@ -323,7 +328,7 @@ one, and turn doas on, so that the file operations of dired are done as
 root, until it is turned off."
   (cond ((doas-active-p)
          (disable-doas)
-         (say-doas view "doas is off"))
+         (say-doas view "doas is off" :echo))
         (t
          (ask-secret
           view "doas password:"

@@ -76,12 +76,12 @@
                 #:reveal-group
                 #:show-page)
   (:import-from :yogi/view/window
+                #:alert
                 #:focus-entries
                 #:frame-active
                 #:frame-rail
                 #:pane-directory
                 #:pane-editors
-                #:say
                 #:set-zone)
   (:import-from :yogi/view/buffer
                 #:line-offset
@@ -274,7 +274,7 @@ matched in bold."
 (defmethod after-make-page ((basket search-basket) page)
   (let ((frame (page-frame page)))
     (setf (search-basket-messenger basket)
-          (lambda (text) (say frame text)))
+          (lambda (text) (alert frame text)))
     (dolist (key '(:query :replace))
       (let ((entry (gethash key (page-fields page))))
         (when entry

@@ -53,6 +53,7 @@ SET-BUFFER-MODE chooses the mode of a text."))
                 #:home-directory)
   (:import-from :yogi/view/window
                 #:*saved-functions*
+                #:alert
                 #:pane-frame
                 #:say)
   (:import-from :yogi/core/basket
@@ -160,10 +161,12 @@ FRAME, after PREFIX."
   (multiple-value-bind (loaded problems) (load-config)
     (dolist (function *config-loaded-functions*)
       (funcall function))
-    (say frame (format nil "~A~A" prefix
-                       (or (config-summary loaded problems)
-                           (format nil "No config file at ~A"
-                                   (config-file)))))))
+    (funcall (if problems #'alert #'say)
+             frame
+             (format nil "~A~A" prefix
+                     (or (config-summary loaded problems)
+                         (format nil "No config file at ~A"
+                                 (config-file)))))))
 
 (define-command :reload-config (frame)
   "Read the config file again, and show the theme it chose."

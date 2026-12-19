@@ -7,7 +7,7 @@
                 #:bind-key
                 #:define-command)
   (:import-from :yogi/view/window
-                #:say)
+                #:alert)
   (:export #:about-text)
   (:documentation "The about text: the version of yogi, the Lisp
 implementation that runs it, and the versions of GTK and libadwaita it
@@ -44,7 +44,7 @@ Control+H v and the settings menu run."))
 (define-command :show-about (frame)
   "Say the version of yogi, of the Lisp that runs it, and of GTK and
 libadwaita, on the status line."
-  (say frame (about-text))
+  (alert frame (about-text))
   t)
 
 (bind-key :frame "C-h v" :show-about)

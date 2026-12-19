@@ -15,12 +15,12 @@
                 #:matches-text)
   (:import-from :yogi/view/window
                 #:act-load
+                #:alert-pane
                 #:focus-entries
                 #:focus-zone
                 #:pane-directory
                 #:pane-listing-p
                 #:pane-prompt
-                #:say-pane
                 #:shelf-list-focused-p)
   (:export #:address-text
            #:address-kind
@@ -148,7 +148,7 @@ the directories that match on the status line."
       (complete-path (address-text view)
                      (directory-location (pane-directory view)))
     (replace-address view text)
-    (say-pane view (if (rest matches) (matches-text matches) ""))
+    (alert-pane view (if (rest matches) (matches-text matches) ""))
     (values text matches)))
 
 (defun go-typed (view)
