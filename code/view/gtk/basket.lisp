@@ -32,6 +32,7 @@
                 #:make-button
                 #:make-entry
                 #:make-event-controller-focus
+                #:make-gesture-drag
                 #:make-image
                 #:make-label
                 #:make-list-box
@@ -49,8 +50,10 @@
                 #:stack-visible-child-name
                 #:widget-add-controller
                 #:widget-add-css-class
+                #:widget-cursor-from-name
                 #:widget-grab-focus
                 #:widget-halign
+                #:widget-height
                 #:widget-hexpand-p
                 #:widget-is-ancestor
                 #:widget-margin-bottom
@@ -65,7 +68,6 @@
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-actions
-                #:basket-collapsible-p
                 #:basket-editable-p
                 #:basket-ejectable-p
                 #:basket-field-delay
@@ -77,6 +79,7 @@
                 #:basket-item-basket
                 #:basket-item-open-p
                 #:basket-items
+                #:basket-members
                 #:basket-note
                 #:basket-open-p
                 #:basket-pending
@@ -111,6 +114,7 @@
                 #:item-path
                 #:item-peek
                 #:make-row
+                #:nested-basket
                 #:notify-basket
                 #:project-root
                 #:row-depth
@@ -322,7 +326,20 @@ with whether it is shown: a list of that, the arrow and the widgets.")
             :documentation "The buttons of items that wait for a group, as
 (BUTTON . GROUP).")
    (footers :initform '() :accessor page-footers
-            :documentation "The pages under this one."))
+            :documentation "The pages under this one.")
+   (open :initform :unset :accessor page-open
+         :documentation "Whether the user has the section of this page
+open or shut, as T or NIL, for a member of a nested basket, which has no
+state of its own; :UNSET until the user has touched it.")
+   (members-p :initform nil :accessor page-members-p
+              :documentation "True when the footers of this page are the
+members of its basket, each a section of its own.")
+   (sash :initform nil :accessor page-sash
+         :documentation "The line over the section of this page, which the
+user drags to change how high it is.")
+   (heights :initform (make-hash-table :test #'eq) :accessor page-heights
+            :documentation "The height that the user gave the body of each
+section of the page, by the page that draws it, for those that have one."))
   (:documentation "One basket drawn in a window, with the widgets of it."))
 
 (defgeneric make-item-widget (item page owner row)
@@ -409,10 +426,12 @@ widget, which is shown while it is open. It starts open when OPEN is true,
 and fills the room that is left while it is open when GROW is. ON-TOGGLE,
 a function of whether it is open now, is called when the header is
 clicked. ACTIONS, a list of buttons, are put at the end of the header,
-always shown. The label of the header is the second value, and the function
-that opens or shuts the section the third."
+always shown. The label of the header is the second value, the function
+that opens or shuts the section the third, and the line over it, which is
+hidden and which the caller shows and lets be dragged, the fourth."
   (let* ((section (make-box :orientation +orientation-vertical+
                             :spacing 0))
+         (sash (make-box :orientation +orientation-vertical+ :spacing 0))
          (header (make-button))
          (row (make-box :orientation +orientation-horizontal+ :spacing 6))
          (down (make-image :icon-name "yogi-chevron-down-symbolic"))
@@ -434,7 +453,11 @@ that opens or shuts the section the third."
       (box-append row down)
       (box-append row right)
       (box-append row label)
-      (setf (widget-hexpand-p header) t)
+      (setf (widget-hexpand-p header) t
+            (widget-visible-p sash) nil
+            (widget-cursor-from-name sash) "ns-resize")
+      (widget-add-css-class sash "section-sash")
+      (box-append section sash)
       (if actions
           (let ((top (make-box :orientation +orientation-horizontal+
                                :spacing 0)))
@@ -451,7 +474,7 @@ that opens or shuts the section the third."
                  (let ((open (not (widget-visible-p body))))
                    (show open)
                    (when on-toggle (funcall on-toggle open)))))
-      (values section label #'show))))
+      (values section label #'show sash))))
 
 (defun make-heading-row (title)
   "Return a row that says TITLE, which no click does anything to."
@@ -571,14 +594,15 @@ basket when the user can, or to eject it when it is a drive."
   (let* ((buttons-p (or (basket-editable-p owner)
                         (basket-ejectable-p owner)))
          (box (make-box :orientation +orientation-horizontal+
-                        :spacing 10))
+                        :spacing 6))
          (icon (make-image :icon-name (item-icon item)))
          (label (make-label :str (item-name item))))
     (setf (label-xalign label) 0.0
+          (image-pixel-size icon) 14
           (widget-hexpand-p label) t
-          (widget-margin-top box) (if buttons-p 0 6)
-          (widget-margin-bottom box) (if buttons-p 0 6)
-          (widget-margin-start box) 8
+          (widget-margin-top box) (if buttons-p 0 2)
+          (widget-margin-bottom box) (if buttons-p 0 2)
+          (widget-margin-start box) 6
           (widget-margin-end box) 4
           (widget-tooltip-text box) (item-path item))
     (box-append box icon)
@@ -617,13 +641,15 @@ file, in the same place, indented by how deep ROW is, and its name."
     box))
 
 (defmethod make-item-widget ((item command-item) page owner row)
-  "A way to begin: its name, as a flat button has it."
+  "A way to begin: its name, set as the names of a tree are, as small
+and as close, and in line with them."
   (declare (ignore page owner row))
   (let ((label (make-label :str (item-name item))))
     (setf (label-xalign label) 0.0
-          (widget-margin-start label) 12
-          (widget-margin-top label) 6
-          (widget-margin-bottom label) 6)
+          (widget-margin-start label) 24
+          (widget-margin-end label) 8
+          (widget-margin-top label) 2
+          (widget-margin-bottom label) 2)
     label))
 
 (defmethod make-item-widget ((item buffer-item) page owner row)
@@ -685,10 +711,113 @@ file, in the same place, indented by how deep ROW is, and its name."
     (after-fill basket page)
     (not (null pairs))))
 
+(defun footer-open-p (page footer)
+  "True when the section of FOOTER, a footer of PAGE, is to be open: as
+the user left it, for a member of a nested basket, or as its basket says."
+  (if (and (page-members-p page) (not (eq (page-open footer) :unset)))
+      (page-open footer)
+      (basket-open-p (page-basket footer))))
+
+(defun section-parts (page)
+  "Return the pages that draw a section of PAGE, from the top down: PAGE
+itself when it has a section, and then its footers."
+  (append (and (page-section page) (list page)) (page-footers page)))
+
+(defun part-widget (page part)
+  "Return the section that PART, one of the SECTION-PARTS of PAGE, is
+drawn in."
+  (if (eq part page) (page-section page) (page-widget part)))
+
+(defun part-open-p (part)
+  "True when the section of PART shows its body."
+  (widget-visible-p (page-scroller part)))
+
+(defun visible-parts (page)
+  "Return the SECTION-PARTS of PAGE whose sections are shown."
+  (remove-if-not (lambda (part)
+                   (widget-visible-p (part-widget page part)))
+                 (section-parts page)))
+
+(defun update-dividers (page)
+  "Show the line over each section of PAGE that is shown, except over the
+first, so that the lines sit only between the sections."
+  (let ((first t))
+    (dolist (part (section-parts page))
+      (when (page-sash part)
+        (let ((shown (widget-visible-p (part-widget page part))))
+          (setf (widget-visible-p (page-sash part)) (and shown (not first)))
+          (when shown
+            (setf first nil)))))))
+
+(defconstant +least-height+ 24
+  "The least height, in pixels, that dragging a line leaves a section.")
+
+(defun fix-height (page part height)
+  "Give the body of PART, a section of PAGE, the height HEIGHT, which it
+keeps until it is given another, and scrolls if its rows are more."
+  (let ((scroller (page-scroller part)))
+    (setf (gethash part (page-heights page)) height
+          (scrolled-window-policy scroller)
+          (list +policy-type-never+ +policy-type-automatic+)
+          (gir:property scroller "height-request") height
+          (widget-vexpand-p (part-widget page part)) nil)))
+
+(defun resize-sections (page start offset)
+  "Move the line over a section of PAGE by OFFSET pixels, down when it is
+positive, from where it was when the drag START, as SASH-START made it.
+The section over the line grows by what the one under it shrinks by. A
+section that fills the room that is left, as the tree of a project does,
+takes up what is left over, and keeps no height of its own."
+  (destructuring-bind (above below high low) start
+    (let* ((total (+ high low))
+           (most (- total +least-height+))
+           (new (max +least-height+ (min most (+ high offset)))))
+      (cond ((eq above page)
+             (fix-height page below (- total new)))
+            ((eq below page)
+             (fix-height page above new))
+            (t (fix-height page above new)
+               (fix-height page below (- total new)))))))
+
+(defun sash-start (page part)
+  "Return what a drag of the line over PART, a section of PAGE, needs to
+know: the section over it, PART, and the heights of the bodies of both, or
+NIL when either of them is shut, which a line does not move."
+  (let* ((parts (visible-parts page))
+         (at (position part parts))
+         (above (and at (plusp at) (nth (1- at) parts))))
+    (and above
+         (part-open-p above)
+         (part-open-p part)
+         (list above part
+               (widget-height (page-scroller above))
+               (widget-height (page-scroller part))))))
+
+(defun attach-sash (page part)
+  "Let the user drag the line over the section of PART, one of the
+SECTION-PARTS of PAGE, to change the height of that section and of the one
+over it."
+  (let ((sash (page-sash part))
+        (drag (make-gesture-drag))
+        (start nil))
+    (when sash
+      (connect drag "drag-begin"
+               (lambda (gesture x y)
+                 (declare (ignore gesture x y))
+                 (setf start (sash-start page part))))
+      (connect drag "drag-update"
+               (lambda (gesture x y)
+                 (declare (ignore gesture x))
+                 (when start
+                   (resize-sections page start y))))
+      (widget-add-controller sash drag))))
+
 (defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
-         (any (fill-rows page))
+         (any (and (not (page-members-p page)) (fill-rows page)))
          (note (basket-note basket)))
+    (when (page-members-p page)
+      (setf (widget-visible-p (page-scroller page)) nil))
     (when (page-heading page)
       (setf (label-text (page-heading page))
             (string-upcase (basket-title basket))))
@@ -698,7 +827,7 @@ file, in the same place, indented by how deep ROW is, and its name."
               (widget-visible-p (page-status page)) (and status t))))
     (when (and (page-section page) (null (page-footers page)))
       (setf (widget-visible-p (page-section page)) (or any (and note t))))
-    (when (page-footers page)
+    (when (and (page-footers page) (not (page-members-p page)))
       (setf (widget-visible-p (page-scroller page)) any)
       (when (page-section page)
         (setf (widget-visible-p (page-section page)) any)))
@@ -706,12 +835,16 @@ file, in the same place, indented by how deep ROW is, and its name."
       (setf (widget-visible-p (page-note page)) (and (not any) note t)))
     (sync-fields page)
     (dolist (footer (page-footers page))
-      (fill-page footer)
-      (when (page-show footer)
-        (funcall (page-show footer)
-                 (basket-open-p (page-basket footer))))
-      (setf (widget-vexpand-p (page-widget footer))
-            (and (not any) (basket-open-p (page-basket footer)))))
+      (let ((filled (fill-page footer))
+            (open (footer-open-p page footer)))
+        (when (page-show footer)
+          (funcall (page-show footer) open))
+        (when (page-members-p page)
+          (setf (widget-visible-p (page-widget footer)) (and filled t)))
+        (setf (widget-vexpand-p (page-widget footer))
+              (and (not any) open (not (page-members-p page))
+                   (not (gethash footer (page-heights page)))))))
+    (update-dividers page)
     (dolist (entry (page-buttons page))
       (setf (widget-visible-p (car entry))
             (and (group-open-p page (cdr entry)) t)))
@@ -1034,9 +1167,11 @@ both."
          (box-append box (make-details page fields))
          (box-append box status)
          (box-append box scroller)))
-      ((or (basket-collapsible-p basket) (basket-actions basket))
+      ((typep basket 'nested-basket)
+       (box-append box scroller))
+      (t
        (widget-add-css-class (page-list-box page) "project-tree")
-       (multiple-value-bind (section heading show)
+       (multiple-value-bind (section heading show sash)
            (make-section ""
                          scroller t :grow t
                          :on-toggle (lambda (open)
@@ -1052,9 +1187,9 @@ both."
                                  (basket-actions basket)))
          (setf (page-section page) section
                (page-heading page) heading
-               (page-show page) show)
-         (box-append box section)))
-      (t (box-append box scroller)))
+               (page-show page) show
+               (page-sash page) sash)
+         (box-append box section))))
     (let ((note (make-note-box (basket-title basket)
                                (or (basket-note basket) ""))))
       (setf (page-note page) note
@@ -1062,39 +1197,66 @@ both."
       (box-append box note))
     box))
 
-(defun make-footer (frame name basket)
+(defun make-footer (frame name basket &optional remember)
   "Return the page of BASKET, one of the footers of the page called NAME
-in FRAME, as a section that can be shut."
-  (let* ((page (make-instance 'basket-page :frame frame :name name :basket basket))
+in FRAME, as a section that can be shut. With REMEMBER true the page notes
+whether the user has it open, for a basket that has no state of that."
+  (let* ((page (make-instance 'basket-page :frame frame :name name
+                                           :basket basket))
          (body (make-rows-list page))
          (list-box (page-list-box page)))
     (declare (ignore body))
-    (multiple-value-bind (section heading show)
-        (make-section (basket-title basket) (page-scroller page)
+    (widget-add-css-class list-box "project-tree")
+    (multiple-value-bind (section heading show sash)
+        (make-section (string-upcase (basket-title basket))
+                      (page-scroller page)
                       (basket-open-p basket)
                       :on-toggle (lambda (open)
+                                   (when remember
+                                     (setf (page-open page) open))
                                    (basket-toggled basket open)))
       (declare (ignore heading))
       (setf (widget-vexpand-p (page-scroller page)) nil
             (scrolled-window-policy (page-scroller page))
             (list +policy-type-never+ +policy-type-never+)
             (page-widget page) section
-            (page-show page) show))
+            (page-show page) show
+            (page-sash page) sash))
     (setf (gir:property list-box "activate-on-single-click") t)
+    (unless remember
+      ;; A footer of its own, as the BASKET of the editor, has room under
+      ;; its last row, which is not a section of a nested basket.
+      (setf (widget-margin-bottom (page-scroller page)) 24))
     (watch-basket basket (lambda () (schedule-fill page)))
     page))
 
 (defun make-basket-page (frame name basket)
   "Return the page called NAME that draws BASKET in FRAME, which the
 frame notes, and which is made again whenever the basket changes."
-  (let* ((page (make-instance 'basket-page :frame frame :name name :basket basket))
-         (widget (make-page-content page)))
+  (let* ((page (make-instance 'basket-page :frame frame :name name
+                                           :basket basket))
+         (inner (make-page-content page))
+         (widget inner))
+    (setf (page-members-p page) (typep basket 'nested-basket))
+    (when (page-members-p page)
+      ;; The sections of the members are as high as their rows, and the
+      ;; page scrolls when they are more than the window has room for.
+      (let ((outer (make-scrolled-window)))
+        (setf (scrolled-window-policy outer)
+              (list +policy-type-never+ +policy-type-automatic+)
+              (widget-vexpand-p outer) t
+              (scrolled-window-child outer) inner
+              widget outer)))
     (setf (page-widget page) widget)
-    (dolist (footer (basket-footers basket))
-      (let ((sub (make-footer frame name footer)))
+    (dolist (footer (if (page-members-p page)
+                        (basket-members basket)
+                        (basket-footers basket)))
+      (let ((sub (make-footer frame name footer (page-members-p page))))
         (push sub (page-footers page))
-        (box-append widget (page-widget sub))))
+        (box-append inner (page-widget sub))))
     (setf (page-footers page) (nreverse (page-footers page)))
+    (dolist (part (section-parts page))
+      (attach-sash page part))
     (register-page frame page)
     (push (cons name (page-list-box page)) (frame-lists frame))
     (dolist (footer (page-footers page))
@@ -1295,20 +1457,25 @@ SOURCE stands for, while a list of the sidebar has the focus."
 
 (defun mark-location (page location)
   "Choose the row of the places of PAGE that goes to LOCATION, if there is
-one, and no row when there is not."
-  (let ((list-box (page-list-box page))
-        (found nil))
-    (loop :for pair :across (page-rows page)
-          :for index :from 0
-          :do (let ((action (item-action (row-item (car pair)))))
-                (when (and (null found)
-                           (eq (first action) :visit)
-                           (string= (second action) location))
-                  (setf found index))))
-    (if found
-        (list-box-select-row list-box
-                             (list-box-get-row-at-index list-box found))
-        (list-box-unselect-all list-box))))
+one, in whichever of its sections it is, and no row when there is not."
+  (let ((found nil))
+    (dolist (part (if (page-members-p page)
+                      (page-footers page)
+                      (list page)))
+      (let ((list-box (page-list-box part))
+            (at nil))
+        (loop :for pair :across (page-rows part)
+              :for index :from 0
+              :do (let ((action (item-action (row-item (car pair)))))
+                    (when (and (null at)
+                               (eq (first action) :visit)
+                               (string= (second action) location))
+                      (setf at index))))
+        (if (and at (not found))
+            (progn (setf found t)
+                   (list-box-select-row
+                    list-box (list-box-get-row-at-index list-box at)))
+            (list-box-unselect-all list-box))))))
 
 (defun show-baskets (view)
   "Make the places of the window of VIEW list what their baskets hold now,

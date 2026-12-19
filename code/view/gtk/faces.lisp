@@ -322,12 +322,29 @@ gridview > child:focus-visible {
   opacity: 0.45;
 }
 paned > separator {
+  background-image: linear-gradient(~A, ~A);
+  background-size: 0 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  transition: background-size 120ms ease 350ms;
+}
+paned > separator:hover {
+  background-color: transparent;
+  background-clip: padding-box;
+  background-size: 3px 100%;
+}
+.section-sash {
+  min-height: 4px;
+  border-top: 1px solid alpha(currentColor, 0.12);
   transition: background-color 120ms ease 350ms,
               box-shadow 120ms ease 350ms;
 }
-paned > separator:hover {
-  background-color: ~A;
-  box-shadow: 0 0 0 1px ~A;
+.section-sash:hover {
+  border-top-color: ~A;
+  background-image: linear-gradient(~A, ~A);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
 }
 scrollbar,
 scrollbar trough {
@@ -477,7 +494,8 @@ scrollbar slider:active {
           (theme-color :danger-pressed) (theme-color :on-danger)
           (theme-color :focus) (theme-color :focus)
           (theme-color :handle) (theme-color :handle)
-          (theme-color :handle)
+          (theme-color :handle) (theme-color :handle)
+          (theme-color :handle) (theme-color :handle)
           (theme-color :accent) (theme-color :on-accent)
           (concatenate 'string (opacity-css) (theme-css))))
 
