@@ -1,27 +1,53 @@
-(defpackage :yogi/view/gtk/style
+(defpackage :yogi/view/gtk/faces
   (:use :cl)
   (:import-from :gtk
                 #:+style-provider-priority-application+
                 #:css-provider-load-from-string
+                #:icon-theme-get-for-display
+                #:icon-theme-search-path
                 #:make-css-provider
                 #:style-context-add-provider-for-display)
+  (:import-from :yogi/core/files
+                #:cache-directory
+                #:join-path)
+  (:import-from :yogi/view/faces
+                #:theme-color
+                #:theme-css
+                #:write-icons)
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
-  (:import-from :yogi/view/theme
-                #:theme-color
-                #:theme-css)
-  (:export #:css-text
+  (:export #:install-icons
+           #:css-text
            #:window-translucent-p
            #:install-style
            #:apply-theme)
-  (:documentation "The style of the window, on top of the icon and color
+  (:documentation "The look of the window in GTK: its CSS and its icons.
+
+Makes the icon theme of GTK look for the icons that
+yogi draws, which are in YOGI/VIEW/FACES, in a directory of the cache.
+
+The style of the window, on top of the icon and color
 theme the user has chosen for GTK."))
 
-(in-package :yogi/view/gtk/style)
+(in-package :yogi/view/gtk/faces)
 
 
 ;;; Code:
+
+(defun install-icons ()
+  "Write the icons to the cache and make the icon theme of the display
+look there, once however many windows open."
+  (let ((directory (join-path (cache-directory) "icons"))
+        (theme (icon-theme-get-for-display (gdk:display-default))))
+    (write-icons directory)
+    (let ((path (icon-theme-search-path theme)))
+      (unless (member directory path :test #'string=)
+        (setf (icon-theme-search-path theme)
+              (append path (list directory)))))))
+
+
+;;; Style
 
 (define-setting :window-opacity 1
   :type '(real 0.1 1)
@@ -77,7 +103,7 @@ show a soft highlight under the pointer. No row shows a focus ring of
 its own, since the selected row is the one that counts. The circle
 behind the close icon turns red when the pointer is over it and a darker
 red when it is pressed, while the button around it stays clear. The colors
-are those of the current theme, by role (see YOGI/VIEW/THEME), and the CSS
+are those of the current theme, by role (see YOGI/VIEW/FACES), and the CSS
 the theme adds comes last."
   (format nil "@define-color accent_bg_color ~A;
 @define-color accent_fg_color ~A;
@@ -477,4 +503,4 @@ will be made with the theme then."
   (when *provider*
     (css-provider-load-from-string *provider* (css-text))))
 
-(pushnew 'apply-theme yogi/view/config:*config-loaded-functions*)
+(pushnew 'apply-theme yogi/view/startup:*config-loaded-functions*)

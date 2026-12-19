@@ -5,17 +5,15 @@
   (:import-from :yogi/core/buffer
                 #:buffer-kind
                 #:buffer-size
-                #:editor-buffer)
-  (:import-from :yogi/core/buffer
+                #:editor-buffer
                 #:editor-mark-kind
                 #:editor-point)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
+                #:frame-prefix
                 #:pane-buffer
                 #:pane-frame
                 #:pane-prompt
                 #:resolve-view)
-  (:import-from :yogi/view/frame
-                #:frame-prefix)
   (:import-from :yogi/view/editor
                 #:clear-selection
                 #:clipboard-changed
@@ -31,7 +29,7 @@
                 #:selection-offsets
                 #:watch-clipboard
                 #:word-offset)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:emit
                 #:document-offset
                 #:iter-at

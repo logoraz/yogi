@@ -32,10 +32,10 @@
                 #:setting)
   (:import-from :yogi/core/files
                 #:home-directory)
-  (:import-from :yogi/view/config
+  (:import-from :yogi/view/startup
                 #:config-summary
                 #:load-config)
-  (:import-from :yogi/view/frame
+  (:import-from :yogi/view/window
                 #:frame-history
                 #:remember-view-modes
                 #:say)

@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/slice
+(defpackage :yogi/tests/view/buffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -12,7 +12,7 @@
                 #:buffer-size
                 #:buffer-string
                 #:make-text-buffer)
-  (:import-from :yogi/view/slice
+  (:import-from :yogi/view/buffer
                 #:*slice-guard*
                 #:*slice-margin*
                 #:*slice-threshold*
@@ -35,9 +35,10 @@
                 #:slice-text
                 #:sliced-p)
   (:documentation "Tests for the window of lines over a buffer, in
-YOGI/VIEW/SLICE. They need no toolkit."))
+YOGI/VIEW/BUFFER. They need no toolkit."))
 
-(in-package :yogi/tests/view/slice)
+(in-package :yogi/tests/view/buffer)
+
 
 (in-suite view-suite)
 

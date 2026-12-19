@@ -36,11 +36,10 @@
                 #:buffer-mode
                 #:buffer-setting
                 #:mode-keymaps)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:pane-buffer
                 #:pane-editors
-                #:pane-frame)
-  (:import-from :yogi/view/frame
+                #:pane-frame
                 #:say)
   (:export #:editor-of
            #:editor-state

@@ -26,10 +26,10 @@
                 #:store-length
                 #:store-line-count
                 #:store-line-start)
-  (:import-from :yogi/view/coloring
+  (:import-from :yogi/view/faces
                 #:*decoration-faces*
                 #:*palettes*)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:*editor-functions*
                 #:*source-buffer-functions*
                 #:*window-functions*

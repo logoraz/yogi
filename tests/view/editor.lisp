@@ -9,7 +9,7 @@
   (:import-from :yogi/core/keymap
                 #:command-context
                 #:lookup-key)
-  (:import-from :yogi/view/lookup
+  (:import-from :yogi/view/startup
                 #:palette-commands)
   (:import-from :yogi/view/editor)
   (:documentation "Tests for YOGI/VIEW/EDITOR."))

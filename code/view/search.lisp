@@ -13,9 +13,8 @@
                 #:search-basket-matches
                 #:search-files-found
                 #:search-replace)
-  (:import-from :yogi/view/pane
-                #:focus-entries)
-  (:import-from :yogi/view/frame
+  (:import-from :yogi/view/window
+                #:focus-entries
                 #:frame-active
                 #:frame-rail
                 #:rail-focus
@@ -24,7 +23,7 @@
                 #:rail-show
                 #:say
                 #:set-zone)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:ask-yes-or-no)
   (:documentation "The commands of the Search view of the sidebar, whatever
 shows it: M-s g to look for text in the project, M-s d to look in the

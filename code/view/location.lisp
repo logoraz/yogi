@@ -11,9 +11,9 @@
                 #:define-command
                 #:run-command
                 #:run-key)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:matches-text)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act-load
                 #:focus-entries
                 #:focus-zone

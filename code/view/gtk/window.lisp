@@ -75,19 +75,28 @@
   (:import-from :yogi/core/custom
                 #:reset-settings
                 #:setting)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act
                 #:focus-entries
                 #:focus-zone
+                #:frame-active
+                #:frame-echelon
+                #:frame-reset
+                #:frame-toggle
+                #:frame-views
                 #:pane-active-p
                 #:pane-baskets
                 #:pane-buffer
                 #:pane-directory
                 #:pane-mode
                 #:refresh-echelon
+                #:say
+                #:set-zone
                 #:show-browser
                 #:show-status
-                #:toggle-hidden-listing)
+                #:toggle-hidden-listing
+                #:toggle-split
+                #:toggle-view-mode)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
                 #:browser-view-back-button
@@ -102,26 +111,25 @@
                 #:browser-view-status-label
                 #:browser-view-up-button
                 #:make-browser-view)
-  (:import-from :yogi/view/gtk/basket-view
+  (:import-from :yogi/view/gtk/basket
                 #:connect-shelf-keys
                 #:focus-page
+                #:make-logo
+                #:make-rail
                 #:make-sidebar
                 #:show-baskets)
   (:import-from :yogi/view/dired
                 #:toggle-doas)
   (:import-from :yogi/view/gtk/dired
-                #:connect-dired-keys)
+                #:connect-dired-keys
+                #:make-entry-grid
+                #:make-entry-list
+                #:set-view-mode
+                #:show-entries)
   (:import-from :yogi/view/gtk/echelon
-                #:make-echelon)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:frame-echelon
-                #:frame-reset
-                #:frame-toggle
-                #:frame-views
-                #:set-zone
-                #:say
-                #:toggle-split)
+                #:connect-minibuffer-keys
+                #:make-echelon
+                #:make-minibuffer)
   (:import-from :yogi/view/gtk/frame
                 #:connect-frame-keys
                 #:frame-holder
@@ -131,18 +139,12 @@
                 #:frame-nav
                 #:make-frame
                 #:start-frame)
-  (:import-from :yogi/view/gtk/icons
-                #:install-icons)
+  (:import-from :yogi/view/gtk/faces
+                #:install-icons
+                #:install-style)
   (:import-from :yogi/view/gtk/history-view
                 #:connect-history-keys
                 #:make-controls-button)
-  (:import-from :yogi/view/pane
-                #:toggle-view-mode)
-  (:import-from :yogi/view/gtk/listing
-                #:make-entry-grid
-                #:make-entry-list
-                #:show-entries
-                #:set-view-mode)
   (:import-from :yogi/view/location
                 #:start-typing)
   (:import-from :yogi/view/gtk/location
@@ -150,29 +152,20 @@
                 #:connect-pane-keys
                 #:make-location-bar
                 #:show-crumbs)
-  (:import-from :yogi/view/gtk/minibuffer
-                #:connect-minibuffer-keys
-                #:make-minibuffer)
   (:import-from :yogi/core/buffer
                 #:notify-buffers
                 #:register-buffer)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:watch-status)
   (:import-from :yogi/view/gtk/editor
                 #:connect-editor-keys)
-  (:import-from :yogi/view/gtk/project-view)
+  (:import-from :yogi/view/gtk/basket)
   (:import-from :yogi/view/gtk/search-panel)
   (:import-from :yogi/core/rail
                 #:make-rail-entries)
-  (:import-from :yogi/view/gtk/rail
-                #:make-logo
-                #:make-rail)
-  (:import-from :yogi/view/gtk/menu-bar
-                #:make-menu-bar)
-  (:import-from :yogi/view/gtk/settings-menu
+  (:import-from :yogi/view/gtk/menu
+                #:make-menu-bar
                 #:make-settings-button)
-  (:import-from :yogi/view/gtk/style
-                #:install-style)
   (:export #:make-browser-window)
   (:documentation "The file manager window: a bar to move about with, the
 entries of a directory in a list and a line to say what happened, once

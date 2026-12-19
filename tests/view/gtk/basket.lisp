@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/rail
+(defpackage :yogi/tests/view/gtk/basket
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -6,17 +6,18 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
-  (:import-from :yogi/view/icons
+  (:import-from :yogi/view/faces
                 #:icon-names)
   (:import-from :yogi/core/rail
                 #:make-rail-entries
                 #:rail-entry-icon
                 #:rail-entry-name
                 #:rail-entry-title)
-  (:documentation "Tests for YOGI/VIEW/GTK/RAIL, the parts that need no
+  (:documentation "Tests for YOGI/VIEW/GTK/BASKET, the parts that need no
 display."))
 
-(in-package :yogi/tests/view/gtk/rail)
+(in-package :yogi/tests/view/gtk/basket)
+
 
 (in-suite view-suite)
 

@@ -15,20 +15,20 @@
                 #:editor-point
                 #:make-text-buffer
                 #:open-editor)
-  (:import-from :yogi/view/slice
+  (:import-from :yogi/view/buffer
                 #:*slice-line-limit*
                 #:*slice-threshold*
                 #:slice-end
                 #:slice-start
                 #:slice-text)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:document-offset
                 #:iter-at
                 #:make-source-buffer
                 #:reveal-offset
                 #:sliced-editor-p)
   (:documentation "Tests for the GtkSource buffers that hold only a window
-of a big text, in YOGI/VIEW/GTK/BUFFER-VIEW. They need no window."))
+of a big text, in YOGI/VIEW/GTK/BUFFER. They need no window."))
 
 (in-package :yogi/tests/view/gtk/slicing)
 
@@ -43,8 +43,8 @@ of a big text, in YOGI/VIEW/GTK/BUFFER-VIEW. They need no window."))
 
 (defun slicing-of (sbuf)
   "Return the window of SBUF."
-  (yogi/view/gtk/buffer-view::slicing-slice
-   (yogi/view/gtk/buffer-view::slicing-of sbuf)))
+  (yogi/view/gtk/buffer::slicing-slice
+   (yogi/view/gtk/buffer::slicing-of sbuf)))
 
 (defun is-window (sbuf)
   "True when the text of SBUF is that of its window of the buffer."
@@ -54,8 +54,8 @@ of a big text, in YOGI/VIEW/GTK/BUFFER-VIEW. They need no window."))
   "Do BODY with BUFFER a text of 3000 lines, which is big when the
 threshold is low, STATE an editor of it and SBUF its GtkSource buffer."
   `(let* ((*slice-threshold* 1000)
-          (yogi/view/slice:*slice-margin* 20)
-          (yogi/view/slice:*slice-guard* 5)
+          (yogi/view/buffer:*slice-margin* 20)
+          (yogi/view/buffer:*slice-guard* 5)
           (,buffer (make-text-buffer "/nonexistent/locutus.txt")))
      (buffer-insert ,buffer 0
                     (with-output-to-string (out)
@@ -105,9 +105,9 @@ what the window of the text is."
   "Moving the window to a line gives the window of that line, whatever
 the way it moved from."
   (with-big-text (buffer state sbuf)
-    (let ((slicing (yogi/view/gtk/buffer-view::slicing-of sbuf)))
+    (let ((slicing (yogi/view/gtk/buffer::slicing-of sbuf)))
       (dolist (line '(2900 100 150 160 2999 0 5 1500))
-        (yogi/view/gtk/buffer-view::move-window slicing line)
+        (yogi/view/gtk/buffer::move-window slicing line)
         (is (eq t (is-window sbuf)))))))
 
 
@@ -120,9 +120,9 @@ what the window would cut if it was made again after the edits."
   (let* ((slice (slicing-of sbuf))
          (start (slice-start slice)))
     (string= (text sbuf)
-             (yogi/view/slice::cut-text
+             (yogi/view/buffer::cut-text
               (buffer-string buffer start (slice-end slice))
-              start (yogi/view/slice:slice-cuts slice)))))
+              start (yogi/view/buffer:slice-cuts slice)))))
 
 (defmacro with-cut-text ((buffer state sbuf) &body body)
   "Do BODY with BUFFER a text of 3000 lines, every seventh of them with
@@ -130,8 +130,8 @@ forty more characters than the limit of the lines, STATE an editor of it
 and SBUF its GtkSource buffer."
   `(let* ((*slice-threshold* 1000)
           (*slice-line-limit* 10)
-          (yogi/view/slice:*slice-margin* 20)
-          (yogi/view/slice:*slice-guard* 5)
+          (yogi/view/buffer:*slice-margin* 20)
+          (yogi/view/buffer:*slice-guard* 5)
           (,buffer (make-text-buffer "/nonexistent/locutus.txt")))
      (buffer-insert ,buffer 0
                     (with-output-to-string (out)
@@ -155,9 +155,9 @@ not what is cut."
   "Moving the window, and changing the text in and out of it, leave its
 text what the window of the text is, cuts and all."
   (with-cut-text (buffer state sbuf)
-    (let ((slicing (yogi/view/gtk/buffer-view::slicing-of sbuf)))
+    (let ((slicing (yogi/view/gtk/buffer::slicing-of sbuf)))
       (dolist (line '(100 130 170 20 1500 1510 1530 2990 0))
-        (yogi/view/gtk/buffer-view::move-window slicing line)
+        (yogi/view/gtk/buffer::move-window slicing line)
         (is (eq t (is-view sbuf buffer)))))
     (reveal-offset sbuf 20000)
     (let ((start (slice-start (slicing-of sbuf))))

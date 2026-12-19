@@ -85,7 +85,7 @@
                 #:run-key)
   (:import-from :yogi/core/files
                 #:home-directory)
-  (:import-from :yogi/view/lookup
+  (:import-from :yogi/view/startup
                 #:commands-text-p
                 #:command-text
                 #:expand-query
@@ -97,7 +97,7 @@
                 #:palette-order
                 #:palette-query
                 #:place-text)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act
                 #:act-load
                 #:pane-baskets
@@ -108,7 +108,7 @@
                 #:browser-view-history-popup
                 #:browser-view-location-entry
                 #:browser-view-pill)
-  (:import-from :yogi/view/gtk/listing
+  (:import-from :yogi/view/gtk/dired
                 #:make-icon-size-controls)
   (:import-from :yogi/view/location
                 #:setting-bar-p

@@ -34,8 +34,7 @@
                 #:widget-grab-focus
                 #:widget-hexpand-p)
   (:import-from :yogi/core/files
-                #:complete-path)
-  (:import-from :yogi/core/files
+                #:complete-path
                 #:path-segments
                 #:resolve-path)
   (:import-from :yogi/core/dired
@@ -46,11 +45,11 @@
                 #:define-command
                 #:run-command
                 #:run-key)
-  (:import-from :yogi/view/palette
+  (:import-from :yogi/view/faces
                 #:nord-color)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:matches-text)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act
                 #:act-load
                 #:focus-entries

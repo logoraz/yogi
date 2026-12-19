@@ -18,18 +18,17 @@
                 #:run-command)
   (:import-from :yogi/core/process
                 #:doas-active-p)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act-open
+                #:frame-active
+                #:frame-reset
                 #:pane-directory
                 #:pane-mode
                 #:refresh-marks
+                #:say
                 #:show-status
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:frame-reset
-                #:say)
   (:import-from :yogi/view/dired
                 #:ask-delete
                 #:ask-rename

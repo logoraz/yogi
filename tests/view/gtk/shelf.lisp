@@ -10,7 +10,7 @@
                 #:lookup-key)
   
   (:documentation "Tests for the keys of the lists of the sidebar, in
-YOGI/VIEW/GTK/BASKET-VIEW."))
+YOGI/VIEW/GTK/BASKET."))
 
 (in-package :yogi/tests/view/gtk/shelf)
 

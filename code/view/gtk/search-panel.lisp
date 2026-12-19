@@ -59,11 +59,12 @@
                 #:search-files-found
                 #:search-replace)
   (:import-from :yogi/view/basket
+                #:open-hit
                 #:perform-action
                 #:select-match)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view)
-  (:import-from :yogi/view/gtk/basket-view
+  (:import-from :yogi/view/gtk/basket
                 #:add-item-buttons
                 #:after-make-page
                 #:focus-page
@@ -74,32 +75,28 @@
                 #:page-list-box
                 #:reveal-group
                 #:show-page)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:focus-entries
+                #:frame-active
+                #:frame-rail
                 #:pane-directory
-                #:pane-editors)
+                #:pane-editors
+                #:say
+                #:set-zone)
   (:import-from :yogi/view/buffer
+                #:line-offset
                 #:open-text-file)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:sbuf-of
                 #:sliced-editor-p)
   (:import-from :yogi/view/editor
                 #:select-offsets)
-  (:import-from :yogi/view/slice
-                #:line-offset)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:frame-rail
-                #:say
-                #:set-zone)
-  (:import-from :yogi/view/icons
+  (:import-from :yogi/view/faces
                 #:file-icon-name)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:ask-yes-or-no)
-  (:import-from :yogi/view/basket
-                #:open-hit)
   (:import-from :yogi/view/gtk/search-view
                 #:escape-markup
                 #:hit-markup)

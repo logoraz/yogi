@@ -57,31 +57,24 @@ load without GTK.
 
 ## View
 
-| File       | Holds                                                    |
-| ---------- | -------------------------------------------------------- |
-| palette    | Nord colors                                              |
-| theme      | themes: colors by role, inheriting, extra CSS            |
-| pane       | state of one pane, its generics, the actions on it       |
-| frame      | panes, the active one, split, close, frame keys          |
-| echelon    | the segments of the echelon: file icon, access, name, cursor, lines on the left, jobs and modes on the right, as text and icon names, and the notices |
-| minibuffer | prompts and their completion, over generics              |
-| config     | `config.lisp` of the user, in `yogi-user`                |
-| icons      | the names and drawings of yogi's icons                   |
-| listing    | icon names, size and time texts, listing settings        |
-| lookup     | favorites, history and `M-x` as lists of text            |
-| dired      | mark and file operation commands and keys                |
-| buffer     | show, open, save and close buffers; their commands       |
-| editor     | editor state, motions, edits, kills, fill, clipboard     |
-| coloring   | the colors of tokens and decorations, by name            |
-| lisp-mode  | Lisp colors, eval, completion and indent                 |
-| lisp-edit-view | paredit keys and comment lines                       |
-| rectangle  | rectangle selection and the C-x r commands               |
-| menu       | the items of the menus, the welcome page's actions       |
-| basket     | pages of baskets as state; item actions; bookmarks       |
-| location   | the address bar: typing, completion, go to a place       |
-| project    | open and close a project; make files in it               |
-| search     | the commands of the Search view                          |
-| slice      | the window of lines a big text is shown through          |
+One package per file. Where a file stands for several of the files it
+replaced, they are named in the second column.
+
+| File      | Holds                                                         |
+| --------- | ------------------------------------------------------------- |
+| window    | state of a pane and its generics, the actions on it; frames: panes, the active one, split, close, frame keys |
+| echelon   | the segments of the echelon: file icon, access, name, cursor, lines on the left, jobs and modes on the right, as text and icon names, and the notices; prompts and their completion, over generics |
+| faces     | Nord colors, themes by role, the names and drawings of yogi's icons, the colors of tokens and decorations |
+| startup   | `config.lisp` of the user, in `yogi-user`; favorites, history and `M-x` as lists of text |
+| dired     | mark and file operation commands and keys; icon names, size and time texts, listing settings |
+| buffer    | show, open, save and close buffers, their commands; the window of lines a big text is shown through |
+| editor    | editor state, motions, edits, kills, fill, clipboard          |
+| lisp-mode | Lisp colors, eval, completion and indent; paredit keys and comment lines |
+| rect      | rectangle selection and the C-x r commands                    |
+| menu      | the items of the menus, the welcome page's actions            |
+| basket    | pages of baskets as state; item actions; bookmarks; open and close a project, make files in it |
+| location  | the address bar: typing, completion, go to a place            |
+| search    | the commands of the Search view                               |
 
 ## View GTK
 
@@ -90,27 +83,20 @@ load without GTK.
 | window        | the window and its titlebar                       |
 | frame         | the widgets of one or two panes                   |
 | browser-view  | the widgets of one pane, a subclass of `pane`     |
-| listing       | rows and the thumbnail grid                       |
-| dired         | the dired keys, hooked to a window                |
+| dired         | the dired keys, hooked to a window; rows and the thumbnail grid |
 | location      | breadcrumbs, address entry, completion            |
 | history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
-| basket-view   | one renderer for every basket: list, tree, fields |
-| rail          | the view buttons beside the sidebar, one per basket |
-| echelon       | the widgets of the echelon, the bell and its notices |
-| menu-bar      | File, Edit, View and Help, with the keys of each item |
-| buffer-view   | the GtkSourceView of a buffer, shown in a pane; for a big text, the window and the scroll bar of the whole |
+| basket        | one renderer for every basket: list, tree, fields; the view buttons beside the sidebar, one per basket; the new entry row of the Project basket, commands |
+| echelon       | the widgets of the echelon, the bell and its notices; the widgets of the prompt, and its key hookup |
+| menu          | the right click menu, the three dot menu, and File, Edit, View and Help with the keys of each item |
+| buffer        | the GtkSourceView of a buffer, shown in a pane; for a big text, the window and the scroll bar of the whole; the page to begin on |
 | editor        | GTK methods of the editor generics, key hookup    |
 | coloring      | colors the lines on show, from lexer and decorations |
-| rectangle-view | the shade of a rectangle                          |
+| rect          | the shade of a rectangle                          |
 | search-view   | the page of a file search: entry and hits         |
 | search-panel  | how hits look in the Search basket, its commands  |
-| welcome-view  | the page to begin on: open file, directory, project |
-| project-view  | the new entry row of the Project basket, commands |
-| minibuffer    | the widgets of the prompt, and its key hookup     |
-| context-menu  | the right click menu, as a popover                |
-| settings-menu | the three dot menu                                |
-| icons         | installs yogi's icons in GTK                      |
-| style         | CSS on top of the GTK theme                       |
+| faces         | installs yogi's icons in GTK; CSS on top of the GTK theme |
+| about         | the about text, said on the status line           |
 
 ## Flow
 
@@ -229,26 +215,24 @@ over nothing more. Directories are listed this way too: the window lists
 on a thread, then lets the directory buffer move with the listing at
 hand.
 
-## Planned for 0.2.0
+## Files and Emacs
 
-The plan is in `docs/todo/refactor.md`. `code/view/gtk` becomes 14 files,
-grouped as Emacs groups them, with one package per file. Each splits into
-the state in `view` and the widgets in `view/gtk`.
+The files of `view` and `view/gtk` are grouped as Emacs groups its own,
+with one package per file. A name that both directories have is the same
+thing twice: the state in `view`, the widgets in `view/gtk`.
 
-| New file    | Emacs          | Takes from today                     |
-| ----------- | -------------- | ------------------------------------ |
-| `window`    | `window.c`     | `window`, `frame`, `browser-view`    |
-| `echelon`   | `minibuf.c`    | `echelon`, `minibuffer`              |
-| `faces`     | `faces.c`      | `palette`, `theme`, `style`, `icons` |
-| `menu`      | `menu.c`       | `context-menu`, `settings-menu`      |
-| `dired`     | `dired.el`     | `dired`, `listing`                   |
-| `location`  | none           | `location`, `history-view`           |
-| `basket`    | `bookmark.el`  | `basket-view`, `project-view`        |
-|             |                | `rail`                               |
-| `search`    | `grep.el`      | `search-view`, `search-panel`        |
-| `buffer`    | `buffer.c`     | `buffer-view`, `welcome-view`        |
-| `editor`    | `simple.el`    | `editor`                             |
-| `lisp-mode` | `lisp-mode.el` | `lisp-mode`, `lisp-edit-view`        |
-| `rect`      | `rect.el`      | `rectangle-view`                     |
-| `startup`   | `startup.el`   | `config`                             |
-| `about`     | `version.el`   | `about`                              |
+| File        | Emacs          | Took the place of, in `view`          |
+| ----------- | -------------- | ------------------------------------- |
+| `window`    | `window.c`     | `pane`, `frame`                       |
+| `echelon`   | `minibuf.c`    | `echo`, `modeline`, `minibuffer`      |
+| `faces`     | `faces.c`      | `palette`, `theme`, `icons`, `coloring` |
+| `startup`   | `startup.el`   | `config`, `lookup`                    |
+| `dired`     | `dired.el`     | `dired`, `listing`                    |
+| `buffer`    | `buffer.c`     | `buffer`, `slice`                     |
+| `lisp-mode` | `lisp-mode.el` | `lisp-mode`, `lisp-edit-view`         |
+| `rect`      | `rect.el`      | `rectangle`                           |
+| `basket`    | `bookmark.el`  | `basket`, `project`                   |
+| `menu`      | `menu.c`       | `menu`                                |
+| `search`    | `grep.el`      | `search`                              |
+| `editor`    | `simple.el`    | `editor`                              |
+| `location`  | none           | `location`                            |

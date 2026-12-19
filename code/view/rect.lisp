@@ -1,4 +1,4 @@
-(defpackage :yogi/view/rectangle
+(defpackage :yogi/view/rect
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-edits
@@ -21,22 +21,20 @@
                 #:rectangle-width
                 #:string-edits
                 #:yank-edits)
-  (:import-from :yogi/view/pane
-                #:pane-frame)
-  (:import-from :yogi/view/editor
-                #:editor-state)
+  (:import-from :yogi/view/window
+                #:frame-active
+                #:pane-frame
+                #:say)
   (:import-from :yogi/view/editor
                 #:*mark-listeners*
                 #:*rectangle-copy*
                 #:*rectangle-kill*
                 #:editor-of
+                #:editor-state
                 #:give-up-mark
                 #:place-point
                 #:select-offsets)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:say)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:ask-text)
   (:export #:*killed-rectangle*
            #:shade-rectangle
@@ -52,7 +50,7 @@ one: k kills, M-w copies, d deletes, c clears to blanks, o opens it with
 blanks, t replaces it with a string, y yanks the last rectangle killed.
 Lines too short for a rectangle are left out of it."))
 
-(in-package :yogi/view/rectangle)
+(in-package :yogi/view/rect)
 
 
 ;;; Code:

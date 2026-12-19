@@ -10,11 +10,15 @@
                 #:make-entry)
   (:import-from :yogi/view/dired
                 #:describe-entries
+                #:entry-icon-name
+                #:entry-mtime-text
+                #:entry-size-text
                 #:result-text)
   (:documentation "Tests for YOGI/VIEW/DIRED, the parts that need no
 display."))
 
 (in-package :yogi/tests/view/dired)
+
 
 (in-suite view-suite)
 
@@ -36,3 +40,27 @@ display."))
                (result-text "Moved" '("/x/a.txt")
                             '(("/x/b.txt" . "Already exists")
                               ("/x/c.txt" . "No such file"))))))
+
+
+;;; Listing
+
+(test icon-names
+  "Each kind of entry has an icon."
+  (is (string= "folder-symbolic"
+               (entry-icon-name (make-entry :name "d" :kind :directory))))
+  (is (string= "text-x-generic-symbolic"
+               (entry-icon-name (make-entry :name "f" :kind :file))))
+  (is (string= "dialog-question-symbolic"
+               (entry-icon-name (make-entry :name "o" :kind :other)))))
+
+(test size-text
+  "A directory shows no size."
+  (is (string= "" (entry-size-text
+                   (make-entry :name "d" :kind :directory :size 4096))))
+  (is (string= "1.5 kB" (entry-size-text
+                         (make-entry :name "f" :size 1500)))))
+
+(test mtime-text
+  "The time of a change is shown with minutes."
+  (is (= 16 (length (entry-mtime-text
+                     (make-entry :name "f" :mtime 3900000000))))))

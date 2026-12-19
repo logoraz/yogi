@@ -3,7 +3,7 @@
   (:import-from :gtk
                 #:label-text
                 #:widget-grab-focus)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:call-later
                 #:focus-entries
                 #:pane
@@ -37,7 +37,7 @@
            #:browser-view-bookmark-button
            #:browser-view-history-popup)
   (:documentation "The widgets of one pane of the GTK window, kept
-together with the state of the pane, which is in YOGI/VIEW/PANE."))
+together with the state of the pane, which is in YOGI/VIEW/WINDOW."))
 
 (in-package :yogi/view/gtk/browser-view)
 
@@ -81,7 +81,7 @@ address bar, and HISTORY-POPUP what shows the history under it, or NIL."))
 
 (defun make-browser-view (&rest initargs)
   "Return a pane for the GTK window, made from INITARGS, which are those
-of YOGI/VIEW/PANE:PANE."
+of YOGI/VIEW/WINDOW:PANE."
   (apply #'make-instance 'browser-view initargs))
 
 (defmethod focus-entries ((view browser-view))

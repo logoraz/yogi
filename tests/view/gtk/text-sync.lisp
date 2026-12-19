@@ -20,11 +20,11 @@
                 #:reset-kills
                 #:yank
                 #:yank-pop)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:iter-at
                 #:make-source-buffer)
   (:documentation "Tests for how the GtkSource buffers of the editors keep
-the text of a buffer, in YOGI/VIEW/GTK/BUFFER-VIEW. They need no
+the text of a buffer, in YOGI/VIEW/GTK/BUFFER. They need no
 window."))
 
 (in-package :yogi/tests/view/gtk/text-sync)

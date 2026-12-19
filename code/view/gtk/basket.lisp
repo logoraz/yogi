@@ -1,4 +1,4 @@
-(defpackage :yogi/view/gtk/basket-view
+(defpackage :yogi/view/gtk/basket
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
@@ -7,6 +7,7 @@
                 #:+orientation-vertical+
                 #:+policy-type-automatic+
                 #:+policy-type-never+
+                #:+position-type-right+
                 #:box-append
                 #:button-child
                 #:button-icon-name
@@ -30,15 +31,23 @@
                 #:make-box
                 #:make-button
                 #:make-entry
+                #:make-event-controller-focus
                 #:make-image
                 #:make-label
                 #:make-list-box
                 #:make-list-box-row
+                #:make-menu-button
+                #:make-popover
                 #:make-scrolled-window
+                #:menu-button-icon-name
+                #:menu-button-popover
+                #:popover-child
+                #:popover-position
                 #:scrolled-window-child
                 #:scrolled-window-min-content-width
                 #:scrolled-window-policy
                 #:stack-visible-child-name
+                #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-grab-focus
                 #:widget-halign
@@ -48,6 +57,7 @@
                 #:widget-margin-end
                 #:widget-margin-start
                 #:widget-margin-top
+                #:widget-remove-css-class
                 #:widget-tooltip-text
                 #:widget-vexpand-p
                 #:widget-visible-p
@@ -55,6 +65,7 @@
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-actions
+                #:basket-collapsible-p
                 #:basket-editable-p
                 #:basket-ejectable-p
                 #:basket-field-delay
@@ -62,12 +73,13 @@
                 #:basket-field-value
                 #:basket-fields
                 #:basket-footers
+                #:basket-item
                 #:basket-item-basket
                 #:basket-item-open-p
                 #:basket-items
                 #:basket-note
                 #:basket-open-p
-                #:basket-collapsible-p
+                #:basket-pending
                 #:basket-refresh
                 #:basket-rows
                 #:basket-shape
@@ -75,6 +87,7 @@
                 #:basket-title
                 #:basket-toggled
                 #:command-item
+                #:directory-p
                 #:field-buttons
                 #:field-enabled-by
                 #:field-group
@@ -85,6 +98,7 @@
                 #:field-tooltip
                 #:field-within
                 #:file-item
+                #:item-action
                 #:item-branch-p
                 #:item-buttons
                 #:item-count
@@ -94,11 +108,11 @@
                 #:item-icon
                 #:item-key
                 #:item-name
-                #:item-action
                 #:item-path
                 #:item-peek
-                #:notify-basket
                 #:make-row
+                #:notify-basket
+                #:project-root
                 #:row-depth
                 #:row-item
                 #:row-open-p
@@ -106,42 +120,62 @@
                 #:shelf-add
                 #:shelf-member-p
                 #:shelf-remove
-                #:watch-basket
-                #:basket-item)
+                #:watch-basket)
   (:import-from :yogi/core/rail
                 #:buffer-item
+                #:create-project-entry
                 #:find-rail-basket
+                #:note-opened-file
+                #:project-basket
+                #:project-basket-root
                 #:rail-entry-basket
-                #:rail-entry-name)
+                #:rail-entry-icon
+                #:rail-entry-name
+                #:rail-entry-title
+                #:set-project-root)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:navigate)
   (:import-from :yogi/core/files
                 #:eject
+                #:home-directory
                 #:inside-p
-                #:home-directory)
+                #:normalize-path
+                #:parent-directory)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
                 #:run-command
                 #:run-key)
-  (:import-from :yogi/view/icons
+  (:import-from :yogi/view/faces
                 #:file-icon-name)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
+                #:*file-opened-functions*
                 #:*shelf-typing*
                 #:act
                 #:act-load
                 #:focus-entries
                 #:focus-zone
+                #:frame-active
+                #:frame-rail
+                #:frame-toggle
                 #:pane-baskets
                 #:pane-directory
                 #:pane-frame
-                #:resolve-view)
+                #:pane-selected
+                #:rail-focus
+                #:rail-focus-hits
+                #:rail-reveal
+                #:rail-show
+                #:resolve-view
+                #:say
+                #:set-zone)
   (:import-from :yogi/view/basket
                 #:activate-item
                 #:bookmarks
+                #:create-entry
                 #:do-action
                 #:fill-page
                 #:find-page
@@ -157,6 +191,7 @@
                 #:page-scheduled-p
                 #:page-token
                 #:perform-action
+                #:project-of
                 #:register-page
                 #:schedule-fill
                 #:schedule-refresh
@@ -167,16 +202,6 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-bookmark-button
                 #:browser-view-status-label)
-  (:import-from :yogi/view/frame
-                #:rail-focus
-                #:rail-focus-hits
-                #:rail-reveal
-                #:rail-show
-                #:frame-active
-                #:frame-rail
-                #:frame-toggle
-                #:pane-selected
-                #:set-zone)
   (:import-from :yogi/view/gtk/frame
                 #:window-frame
                 #:frame-focusers
@@ -185,7 +210,14 @@
   (:import-from :yogi/view/buffer
                 #:go-to-buffer
                 #:open-text-file
-                #:peek-buffer)
+                #:peek-buffer
+                #:show-buffer)
+  (:import-from :yogi/core/buffer
+                #:the-welcome-buffer)
+  (:import-from :yogi/view/echelon
+                #:ask-path)
+  (:import-from :yogi/view/gtk/menu
+                #:fill-menu)
   (:export #:page
            #:page-frame
            #:page-basket
@@ -212,8 +244,14 @@
            #:widget-of
            #:show-baskets
            #:connect-shelf-keys
-           #:make-bookmark-button)
-  (:documentation "The sidebar: each basket of the rail drawn as a page
+           #:make-bookmark-button
+           #:project-of
+           #:make-logo
+           #:make-rail)
+  (:documentation "The sidebar, drawn with GTK: the baskets, the project view
+and the rail.
+
+The sidebar: each basket of the rail drawn as a page
 of it, by its shape. A :LIST is rows, a :TREE rows with children that
 open and shut, and :FIELDS the inputs of the basket over a tree. Each item
 is drawn by the generic MAKE-ITEM-WIDGET, so a sort of item has its own
@@ -226,9 +264,32 @@ button, puts the current place among the bookmarks, or takes it off.
 Control+C o gives the sidebar the focus; there N and Control+N, and P and
 Control+P, choose the next row and the one before, Enter does what the
 chosen one says, and Escape, or Control+G, gives the focus back to the
-pane, as the :SHELF-LIST keymap has it."))
+pane, as the :SHELF-LIST keymap has it.
 
-(in-package :yogi/view/gtk/basket-view)
+The Project view of the sidebar, which the lambda in
+the rail shows: the files under the root of the project as a tree whose
+directories open and shut, as the explorer of VS Code is. A click on a
+directory opens or shuts it, and a click on a file edits it in the
+active pane. The basket draws it; this adds what is special to a project:
+the row where the name of a new file is typed, and the commands.
+
+The root is found from the first file that is opened, as the nearest
+directory above it that has a marker of a project, or its own directory
+when there is none, and it changes when a file outside of it is
+opened. C-x p d opens a directory as the root, C-x p p a project, whose
+root is found from the path that is given, and C-x p c closes it. With
+no root, the view and the pane say how to begin. A section at the bottom
+of the view, which can be shut, always has the ways to begin, the scratch
+buffer first, so the project can be changed from it.
+
+The rail down the left of the window, as in VS Code:
+at the top the logo of yogi, under it a button for each of the views of
+the sidebar, one for each basket on the rail, Dired, Search, Buffers,
+Lambda and Extensions, and at the bottom the buttons for the user and for
+the settings of yogi. A button of a view shows that view in the sidebar;
+the button of the view that is shown hides the sidebar."))
+
+(in-package :yogi/view/gtk/basket)
 
 
 ;;; Code:
@@ -1300,3 +1361,183 @@ bookmarks, or takes it off."
   (if (zerop delay)
       (glib:idle-add (lambda () (funcall function) nil))
       (glib:timeout-add delay (lambda () (funcall function) nil))))
+
+
+;;; Project View
+
+;;; Making files
+
+(defun make-name-row (frame basket pending depth)
+  "Return the row of the tree in which the name of the new entry that
+PENDING says, of the project BASKET, is typed, DEPTH levels in: an icon
+and a text entry, where Enter makes it, and Escape, or leaving the entry,
+gives up."
+  (let* ((box (make-box :orientation +orientation-horizontal+
+                        :spacing 4))
+         (entry (make-entry))
+         (focus (make-event-controller-focus))
+         (icon (make-image
+                :icon-name (if (eq (first pending) :directory)
+                               "yogi-chevron-right-symbolic"
+                               "yogi-file-symbolic"))))
+    (flet ((give-up ()
+             (when (eq (basket-pending basket) pending)
+               (basket-act basket :give-up))))
+      (setf (image-pixel-size icon) 14
+            (widget-hexpand-p entry) t
+            (widget-margin-start box) (+ 6 (* 12 depth))
+            (widget-margin-end box) 8
+            (widget-margin-top box) 2
+            (widget-margin-bottom box) 2)
+      (widget-add-css-class entry "tree-name")
+      (box-append box icon)
+      (box-append box entry)
+      (connect entry "activate"
+               (lambda (entry)
+                 (let ((name (string-trim " " (editable-text entry))))
+                   (when (eq (basket-pending basket) pending)
+                     (if (string= name "")
+                         (give-up)
+                         (create-entry frame basket (first pending)
+                                       (second pending) name))))))
+      (connect-keys entry
+                    (lambda (keyval state)
+                      (declare (ignore state))
+                      (when (= keyval 65307)
+                        (give-up)
+                        t)))
+      (connect focus "leave"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (give-up)))
+      (widget-add-controller entry focus))
+    (values box entry)))
+
+(defmethod after-fill ((basket project-basket) page)
+  (let ((pending (basket-pending basket)))
+    (setf *shelf-typing* (and pending t))
+    (when pending
+      (let* ((rows (page-rows page))
+             (list-box (page-list-box page))
+             (at (position (second pending) rows
+                           :key (lambda (pair)
+                                  (item-path (row-item (car pair))))
+                           :test #'string=))
+             (depth (if at
+                        (1+ (row-depth (car (aref rows at))))
+                        0))
+             (index (if at (1+ at) 0)))
+        (multiple-value-bind (box entry)
+            (make-name-row (yogi/view/gtk/basket::page-frame page)
+                           basket pending depth)
+          (gir:invoke (list-box 'insert) box index)
+          (widget-grab-focus entry))))))
+
+(defmethod after-make-page ((basket project-basket) page)
+  (declare (ignore page))
+  (push (lambda (path) (note-opened-file basket path))
+        *file-opened-functions*))
+
+
+;;; Commands
+
+
+;;; Rail
+
+(defun logo-file ()
+  "Return the name of the file of the logo of yogi, a PNG, or NIL when
+it is not to be found next to the system."
+  (let ((file (asdf:system-relative-pathname
+               :yogi "data/graphics/yogi.png")))
+    (and (probe-file file)
+         (namestring file))))
+
+(defun make-logo ()
+  "Return the logo of yogi, for the start of the title bar, above the
+rail, or NIL when there is none."
+  (let ((file (logo-file)))
+    (when file
+      (let ((image (make-image :filename file)))
+        (setf (image-pixel-size image) 20
+              (widget-margin-start image) 8
+              (widget-margin-end image) 12)
+        (widget-add-css-class image "yogi-logo")
+        image))))
+
+(defun make-rail-menu (icon tooltip items-function)
+  "Return a button of the rail, with ICON, that opens a menu to its right
+of the items that ITEMS-FUNCTION, a function with no arguments, returns,
+as a list of (LABEL . FUNCTION) pairs, a label of NIL being a line. The
+items are asked for each time the menu opens."
+  (let ((button (make-menu-button))
+        (popover (make-popover)))
+    (setf (menu-button-icon-name button) icon
+          (menu-button-popover button) popover
+          (popover-position popover) +position-type-right+
+          (widget-tooltip-text button) tooltip)
+    (widget-add-css-class button "flat")
+    (connect popover "show"
+             (lambda (popover)
+               (let ((box (make-box :orientation +orientation-vertical+
+                                    :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
+                 (fill-menu box (funcall items-function) popover)
+                 (setf (popover-child popover) box))))
+    button))
+
+(defun make-rail (stack entries toggle visible-p user-items settings-items
+                  &optional on-view)
+  "Return the rail for STACK, the stack of the views of the sidebar, with
+a button for each of ENTRIES, the rail entries of the core. A
+button of a view shows it in STACK, and shows the sidebar if it is
+hidden, by calling TOGGLE; the button of the view that is shown hides the
+sidebar, by calling TOGGLE. VISIBLE-P is a function with no arguments
+that tells whether the sidebar is shown. USER-ITEMS and SETTINGS-ITEMS
+are functions with no arguments that return the items of the menus of the
+two buttons at the bottom, as MAKE-RAIL-MENU takes them. The button of
+the view that STACK shows is marked, whoever changes the view. ON-VIEW,
+if given, is called with the name of a view when its button shows it."
+  (let ((rail (make-box :orientation +orientation-vertical+ :spacing 2))
+        (buttons '())
+        (spacer (make-box :orientation +orientation-vertical+ :spacing 0)))
+    (widget-add-css-class rail "rail")
+    (dolist (entry entries)
+      (let ((name (rail-entry-name entry))
+            (icon (rail-entry-icon entry))
+            (title (rail-entry-title entry)))
+        (let ((button (make-button :icon-name icon)))
+          (widget-add-css-class button "flat")
+          (setf (widget-tooltip-text button) title)
+          (push (cons name button) buttons)
+          (connect button "clicked"
+                   (lambda (button)
+                     (declare (ignore button))
+                     (if (and (funcall visible-p)
+                              (string= name
+                                       (stack-visible-child-name stack)))
+                         (funcall toggle)
+                         (progn
+                           (setf (stack-visible-child-name stack) name)
+                           (unless (funcall visible-p)
+                             (funcall toggle))
+                           (when on-view
+                             (funcall on-view name))))))
+          (box-append rail button))))
+    (flet ((mark ()
+             (loop :for (name . button) :in buttons
+                   :do (if (string= name (stack-visible-child-name stack))
+                           (widget-add-css-class button "rail-active")
+                           (widget-remove-css-class button
+                                                    "rail-active")))))
+      (connect stack "notify::visible-child-name"
+               (lambda (stack pspec)
+                 (declare (ignore stack pspec))
+                 (mark)))
+      (mark))
+    (setf (widget-vexpand-p spacer) t)
+    (box-append rail spacer)
+    (box-append rail (make-rail-menu "yogi-user-symbolic" "User"
+                                     user-items))
+    (box-append rail (make-rail-menu "yogi-settings-symbolic" "Settings"
+                                     settings-items))
+    rail))

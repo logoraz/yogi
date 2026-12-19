@@ -2,10 +2,12 @@
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :yogi/core/dired
+                #:can-go-up-p
                 #:directory-location
                 #:directory-marks
-                #:can-go-up-p
+                #:format-mtime
                 #:go-up
+                #:human-size
                 #:invert-marks
                 #:mark-entry
                 #:marked-entries
@@ -23,14 +25,19 @@
                 #:define-command
                 #:run-key)
   (:import-from :yogi/core/files
+                #:entry
+                #:entry-directory-p
+                #:entry-kind
+                #:entry-mtime
                 #:entry-name
                 #:entry-path
+                #:entry-size
                 #:in-trash-p
-                #:perform
                 #:parent-directory
                 #:path-segments
+                #:perform
                 #:resolve-path)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act
                 #:act-load
                 #:act-open
@@ -49,10 +56,12 @@
                 #:show-status
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:ask-path
                 #:ask-secret
                 #:ask-yes-or-no)
+  (:import-from :yogi/core/custom
+                #:define-setting)
   (:export #:describe-entries
            #:result-text
            #:ask-transfer
@@ -60,8 +69,15 @@
            #:ask-trash
            #:ask-delete
            #:toggle-doas
-           #:dired-key)
-  (:documentation "Keys for working on files, as Emacs dired has them:
+           #:dired-key
+           #:entry-icon-name
+           #:entry-size-text
+           #:entry-mtime-text
+           #:thumbnail-size)
+  (:documentation "What dired does with a directory in a pane: the commands on
+marks and files, and how the entries of a listing look.
+
+Keys for working on files, as Emacs dired has them:
 m and u mark and unmark the file at the point and go down a line, U
 takes every mark off and t swaps marked and unmarked. D puts files in
 the trash, C copies them and R moves them, and X, or D in the trash,
@@ -72,7 +88,12 @@ Control+P, move the point, g lists the directory again and ^ goes up.
 The commands work on the marked files, or on the one at the point when
 none is marked. They do nothing while the location is being typed or a
 question is open. C and R start by asking for the directory of the other
-pane, if there is one."))
+pane, if there is one.
+
+How the entries of a directory are described in a
+list, whatever draws it: the icon of an entry, its size and the time it
+was last changed. Define methods on ENTRY-ICON-NAME to change how entries
+look."))
 
 (in-package :yogi/view/dired)
 
@@ -383,3 +404,41 @@ shows no directory."
               (shelf-list-focused-p view)
               (not (pane-listing-p view)))
     (run-key :dired keyval state view)))
+
+
+;;; Listing
+
+(define-setting :list-icon-size 40
+  :type '(integer 16 96)
+  :documentation "The side, in pixels, that the icon of a row of the list
+is shown at.")
+
+(define-setting :grid-icon-size 96
+  :type '(integer 48 256)
+  :documentation "The side, in pixels, that the icon of a cell of the grid
+is shown at.")
+
+(defun thumbnail-size (icon-size)
+  "Return the side of the thumbnails to make for icons of ICON-SIZE: twice
+that, so they stay sharp on a screen of a higher density."
+  (* 2 icon-size))
+
+(defgeneric entry-icon-name (entry)
+  (:documentation "Return the name, in the icon theme, of the icon that
+stands for ENTRY. Define a method to give some entries another icon."))
+
+(defmethod entry-icon-name ((entry entry))
+  (ecase (entry-kind entry)
+    (:directory "folder-symbolic")
+    (:file "text-x-generic-symbolic")
+    (:other "dialog-question-symbolic")))
+
+(defun entry-size-text (entry)
+  "Return the size of ENTRY as shown in the list. A directory has none."
+  (if (entry-directory-p entry)
+      ""
+      (human-size (entry-size entry))))
+
+(defun entry-mtime-text (entry)
+  "Return the time ENTRY was last changed, as shown in the list."
+  (format-mtime (entry-mtime entry)))

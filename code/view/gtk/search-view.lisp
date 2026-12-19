@@ -45,7 +45,7 @@
                 #:hit-name
                 #:hit-path
                 #:hit-places)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:act
                 #:act-load
                 #:pane-buffer

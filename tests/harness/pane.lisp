@@ -2,7 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:call-later
                 #:entry-at-point
                 #:focus-entries
@@ -16,7 +16,7 @@
                 #:show-status
                 #:status-text
                 #:toggle-view-mode)
-  (:import-from :yogi/view/minibuffer
+  (:import-from :yogi/view/echelon
                 #:close-prompt
                 #:open-prompt
                 #:prompt-input

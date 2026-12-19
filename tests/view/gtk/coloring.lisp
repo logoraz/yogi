@@ -15,7 +15,7 @@
                 #:add-decoration)
   (:import-from :yogi/core/mode
                 #:buffer-setting)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:iter-at
                 #:make-source-buffer)
   (:import-from :yogi/view/gtk/coloring
@@ -24,7 +24,7 @@
                 #:coloring-tags
                 #:coloring-of
                 #:color-lines)
-  (:import-from :yogi/view/coloring
+  (:import-from :yogi/view/faces
                 #:define-decoration-face)
   (:import-from :yogi/view/lisp-mode)
   (:documentation "Tests for the coloring of lines in

@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/view/gtk/style
+(defpackage :yogi/tests/view/gtk/faces
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -6,20 +6,20 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
-  (:import-from :yogi/view/palette
-                #:nord-color)
+  (:import-from :yogi/view/faces
+                #:define-theme
+                #:nord-color
+                #:use-theme)
   (:import-from :yogi/core/custom
                 #:setting)
-  (:import-from :yogi/view/gtk/style
+  (:import-from :yogi/view/gtk/faces
                 #:css-text
                 #:window-translucent-p)
-  (:import-from :yogi/view/theme
-                #:define-theme
-                #:use-theme)
-  (:documentation "Tests for YOGI/VIEW/GTK/STYLE, the parts that need no
+  (:documentation "Tests for YOGI/VIEW/GTK/FACES, the parts that need no
 display."))
 
-(in-package :yogi/tests/view/gtk/style)
+(in-package :yogi/tests/view/gtk/faces)
+
 
 (in-suite view-suite)
 
@@ -96,7 +96,7 @@ and the CSS it adds comes last."
            (is (search (nord-color :nord10) css))
            (is (not (search "~A" css)))))
     (use-theme :nord)
-    (remhash :test-style yogi/view/theme::*themes*)))
+    (remhash :test-style yogi/view/faces::*themes*)))
 
 
 (test window-opacity

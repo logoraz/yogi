@@ -1,4 +1,4 @@
-(defpackage :yogi/view/gtk/context-menu
+(defpackage :yogi/view/gtk/menu
   (:use :cl)
   (:import-from :gtk
                 #:+orientation-horizontal+
@@ -10,31 +10,52 @@
                 #:make-box
                 #:make-button
                 #:make-label
+                #:make-menu-button
                 #:make-popover
                 #:make-separator
+                #:menu-button-icon-name
+                #:menu-button-popover
                 #:popover-child
                 #:popover-has-arrow-p
+                #:popover-pointing-to
                 #:popover-popdown
                 #:popover-popup
-                #:popover-pointing-to
                 #:widget-add-css-class
                 #:widget-hexpand-p
                 #:widget-margin-bottom
                 #:widget-margin-top
                 #:widget-parent
+                #:widget-tooltip-text
                 #:widget-translate-coordinates
                 #:widget-unparent)
   (:import-from :yogi/view/menu
+                #:menu-bar-menus
                 #:menu-items)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
                 #:show-context-menu)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-pane)
-  (:export #:fill-menu)
-  (:documentation "The menu that the right button pops up over a row, as a popover of
-buttons, for the items of YOGI/VIEW/MENU."))
+  (:export #:fill-menu
+           #:make-menu-bar
+           #:make-settings-button)
+  (:documentation "The menus of yogi, drawn with GTK: the right click menu, the
+menu bar and the settings menu.
 
-(in-package :yogi/view/gtk/context-menu)
+The menu that the right button pops up over a row, as a popover of
+buttons, for the items of YOGI/VIEW/MENU.
+
+The menu bar at the start of the header, as a code
+editor has it: a button for each menu, which opens the items that
+YOGI/VIEW/MENU says it has, with the keys that do each of them. The
+items are asked for each time a menu opens.
+
+The button with three dots at the end of the header,
+which opens a menu of what can be changed about the window and how it
+shows things. The window says what is in the menu, as a list of items in
+the form of the context menu, so that what the menu offers lives with
+what it acts on."))
+
+(in-package :yogi/view/gtk/menu)
 
 
 ;;; Code:
@@ -115,3 +136,56 @@ is inside it."
       (popover-popup (if found
                          (make-menu-popover view entry pane pane-x pane-y)
                          (make-menu-popover view entry pane x y))))))
+
+
+;;; Menu Bar
+
+(defun make-menu-title (title items-function)
+  "Return the button of a menu called TITLE, which opens the items that
+ITEMS-FUNCTION, a function with no arguments, returns."
+  (let ((button (make-menu-button))
+        (popover (make-popover)))
+    (setf (gir:property button "child") (make-label :str title)
+          (menu-button-popover button) popover
+          (popover-has-arrow-p popover) nil)
+    (widget-add-css-class button "menu-title")
+    (connect popover "show"
+             (lambda (popover)
+               (let ((box (make-box :orientation +orientation-vertical+
+                                    :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
+                 (fill-menu box (funcall items-function) popover)
+                 (setf (popover-child popover) box))))
+    button))
+
+(defun make-menu-bar (frame)
+  "Return the menu bar of the window of FRAME: its menus, one after the
+other."
+  (let ((bar (make-box :orientation +orientation-horizontal+ :spacing 0)))
+    (widget-add-css-class bar "menu-bar")
+    (loop :for (title . items-function) :in (menu-bar-menus frame)
+          :do (box-append bar (make-menu-title title items-function)))
+    bar))
+
+
+;;; Settings Menu
+
+(defun make-settings-button (items-function)
+  "Return a button, three dots, that opens a menu of the items that
+ITEMS-FUNCTION, a function with no arguments, returns, as a list of
+(LABEL . FUNCTION) pairs, a label of NIL being a line. The items are
+asked for each time the menu opens, so that their labels tell how things
+are at that moment."
+  (let ((button (make-menu-button))
+        (popover (make-popover)))
+    (setf (menu-button-icon-name button) "yogi-more-symbolic"
+          (menu-button-popover button) popover
+          (widget-tooltip-text button) "Settings")
+    (connect popover "show"
+             (lambda (popover)
+               (let ((box (make-box :orientation +orientation-vertical+
+                                    :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
+                 (fill-menu box (funcall items-function) popover)
+                 (setf (popover-child popover) box))))
+    button))

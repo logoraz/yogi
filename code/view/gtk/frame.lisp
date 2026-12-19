@@ -36,31 +36,30 @@
                 #:unregister-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
-  (:import-from :yogi/view/pane
+  (:import-from :yogi/view/window
+                #:close-view
+                #:focus-entries
+                #:frame
+                #:frame-active
+                #:frame-echelon
+                #:frame-key
+                #:frame-maker
+                #:frame-views
+                #:frame-zone
+                #:mark-views
                 #:pane-active-p
                 #:pane-directory
                 #:pane-echelon-function
                 #:pane-frame
                 #:pane-peer
+                #:pane-selected
                 #:pane-shelf-list-function
                 #:pane-typing-p
                 #:pane-zone-function
-                #:focus-entries
-                #:show-browser)
-  (:import-from :yogi/view/frame
-                #:close-view
-                #:frame
-                #:frame-active
-                #:frame-echelon
-                #:frame-maker
-                #:frame-views
-                #:frame-key
-                #:frame-zone
-                #:mark-views
-                #:pane-selected
                 #:say
                 #:select-view
                 #:set-zone
+                #:show-browser
                 #:split-frame)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-bar
@@ -85,7 +84,7 @@
   (:documentation "The widgets of the panes of a window: the holder they
 are in, the stack of the bars of the panes that is the header, the paned
 that holds two of them, and the sidebar. The state of the panes is in
-YOGI/VIEW/FRAME.
+YOGI/VIEW/WINDOW.
 
 A pane is a view, which the function given to MAKE-FRAME builds from a
 browser, with its PANE and BAR widgets in place."))

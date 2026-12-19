@@ -1,31 +1,36 @@
-(defpackage :yogi/view/gtk/buffer-view
+(defpackage :yogi/view/gtk/buffer
   (:use :cl)
   (:import-from :gtk
+                #:+align-center+
                 #:+align-end+
                 #:+align-fill+
+                #:+orientation-horizontal+
                 #:+orientation-vertical+
+                #:adjustment-page-size
+                #:adjustment-upper
+                #:adjustment-value
                 #:box-append
+                #:button-child
                 #:connect
                 #:label-text
                 #:label-xalign
                 #:list-box-append
                 #:list-box-get-row-at-index
-                #:list-box-selected-row
                 #:list-box-remove-all
                 #:list-box-row-index
+                #:list-box-selected-row
+                #:make-adjustment
                 #:make-box
+                #:make-button
                 #:make-event-controller-motion
-                #:make-overlay
-                #:make-scrollbar
-                #:overlay-add-overlay
-                #:overlay-child
+                #:make-image
                 #:make-label
                 #:make-list-box
+                #:make-overlay
+                #:make-scrollbar
                 #:make-scrolled-window
-                #:adjustment-page-size
-                #:adjustment-value
-                #:adjustment-upper
-                #:make-adjustment
+                #:overlay-add-overlay
+                #:overlay-child
                 #:scrolled-window-child
                 #:scrolled-window-policy
                 #:scrolled-window-vadjustment
@@ -34,18 +39,51 @@
                 #:stack-visible-child-name
                 #:widget-add-controller
                 #:widget-add-css-class
-                #:widget-halign
-                #:widget-valign
-                #:widget-opacity
                 #:widget-grab-focus
+                #:widget-halign
                 #:widget-hexpand-p
                 #:widget-margin-bottom
                 #:widget-margin-end
                 #:widget-margin-start
                 #:widget-margin-top
+                #:widget-opacity
                 #:widget-parent
+                #:widget-valign
                 #:widget-vexpand-p)
+  (:import-from :yogi/core/about
+                #:yogi-version)
+  (:import-from :yogi/core/keymap
+                #:bind-key
+                #:define-command
+                #:run-command)
+  (:import-from :yogi/view/window
+                #:*file-opened-functions*
+                #:*saved-functions*
+                #:act
+                #:entry-at-point
+                #:focus-entries
+                #:frame-active
+                #:frame-views
+                #:pane-buffer
+                #:pane-directory
+                #:pane-editors
+                #:pane-frame
+                #:pane-mode
+                #:refresh-echelon
+                #:say
+                #:select-view
+                #:set-zone
+                #:show-browser
+                #:show-home)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view
+                #:browser-view-entry-stack
+                #:browser-view-status-label)
+  (:import-from :yogi/view/menu
+                #:*welcome-actions*)
   (:import-from :yogi/view/echelon
+                #:ask-path
+                #:ask-yes-or-no
                 #:note-notice)
   (:import-from :yogi/core/buffer
                 #:*buffers*
@@ -87,85 +125,51 @@
   (:import-from :yogi/core/text
                 #:store-longest-line
                 #:store-offset-line)
-  (:import-from :yogi/view/slice
+  (:import-from :yogi/view/buffer
+                #:forget-editor
                 #:make-slice
+                #:show-buffer
+                #:slice-adjust
                 #:slice-contains-p
                 #:slice-end
                 #:slice-end-line
                 #:slice-first-line
                 #:slice-global
                 #:slice-global-line
+                #:slice-length
                 #:slice-line-total
                 #:slice-local
                 #:slice-local-line
-                #:slice-length
-                #:slice-adjust
+                #:slice-markers
                 #:slice-move
                 #:slice-needs-move-p
-                #:slice-markers
                 #:slice-start
                 #:slice-text
                 #:sliced-p)
   (:import-from :yogi/core/files
+                #:cache-directory
                 #:entry-directory-p
                 #:entry-path)
-  (:import-from :yogi/core/keymap
-                #:bind-key
-                #:define-command)
   (:import-from :yogi/core/mode
                 #:buffer-setting)
-  (:import-from :yogi/core/files
-                #:cache-directory)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:open-entry)
   (:import-from :yogi/core/rail
                 #:listed-buffers)
-  (:import-from :yogi/view/gtk/style
+  (:import-from :yogi/view/gtk/faces
                 #:window-translucent-p)
   (:import-from :yogi/view/editor
                 #:all-editor-states
                 #:editor-state
                 #:forget-editor-state
                 #:register-editor-state)
-  (:import-from :yogi/view/pane
-                #:*file-opened-functions*
-                #:*saved-functions*
-                #:act
-                #:focus-entries
-                #:pane-buffer
-                #:pane-directory
-                #:pane-editors
-                #:pane-frame
-                #:pane-mode
-                #:refresh-echelon
-                #:show-browser
-                #:show-home)
-  (:import-from :yogi/view/buffer
-                #:forget-editor
-                #:show-buffer)
-  (:import-from :yogi/view/gtk/browser-view
-                #:browser-view
-                #:browser-view-entry-stack
-                #:browser-view-status-label)
   (:import-from :yogi/view/location
                 #:fit-bar)
-  (:import-from :yogi/view/frame
-                #:frame-active
-                #:set-zone
-                #:frame-views
-                #:say
-                #:select-view)
-  (:import-from :yogi/view/pane
-                #:entry-at-point)
   (:import-from :yogi/view/gtk/search-view
                 #:make-search-page)
-  (:import-from :yogi/view/gtk/welcome-view
-                #:make-welcome-page)
-  (:import-from :yogi/view/minibuffer
-                #:ask-path
-                #:ask-yes-or-no)
-  (:export #:*source-buffer-functions*
+  (:export #:make-welcome-page
+           #:*source-buffer-functions*
            #:*editor-functions*
            #:update-editor-wrap
            #:apply-editor-settings
@@ -181,7 +185,16 @@
            #:make-source-buffer
            #:sbuf-of
            #:watch-status)
-  (:documentation "Buffers in panes. A pane shows its directory, or the
+  (:documentation "The text of a buffer, and the page to begin on, drawn with
+GTK.
+
+The page a pane starts on when it is made to edit
+text, as the first screen of VS Code is: the name of yogi and a button
+for each way to begin, which is to open a file, a directory or a
+project. Each button runs a command, so the keys and the palette reach
+the same things.
+
+Buffers in panes. A pane shows its directory, or the
 text of a file, which is edited in a GtkSourceView with the language of
 the file, or the messages, which is the log of what yogi said.
 
@@ -197,10 +210,69 @@ buffer, which asks first when there is unsaved text. C-x d goes back to
 the directory and C-h e shows the messages. e, in a directory, opens the
 file at the point."))
 
-(in-package :yogi/view/gtk/buffer-view)
+(in-package :yogi/view/gtk/buffer)
 
 
 ;;; Code:
+
+(defun make-action-button (view action)
+  "Return a flat button for ACTION, one of the *WELCOME-ACTIONS*, which
+runs its command on the frame of the pane VIEW."
+  (destructuring-bind (icon title keys command) action
+    (let ((button (make-button))
+          (box (make-box :orientation +orientation-horizontal+
+                         :spacing 12))
+          (name (make-label :str title))
+          (hint (make-label :str keys)))
+      (setf (label-xalign name) 0.0
+            (widget-hexpand-p name) t
+            (widget-margin-start box) 8
+            (widget-margin-end box) 8)
+      (widget-add-css-class hint "dim-label")
+      (widget-add-css-class button "flat")
+      (box-append box (make-image :icon-name icon))
+      (box-append box name)
+      (box-append box hint)
+      (setf (button-child button) box)
+      (connect button "clicked"
+               (lambda (button)
+                 (declare (ignore button))
+                 (run-command command (pane-frame view))))
+      button)))
+
+(defun make-welcome-page (view buffer name)
+  "Make the page of the welcome BUFFER for the pane VIEW, add it to the
+stack of VIEW as NAME, and return the first button, which is what takes
+the focus."
+  (declare (ignore buffer))
+  (let ((page (make-box :orientation +orientation-vertical+ :spacing 8))
+        (title (make-label :str "Yogi"))
+        (subtitle (make-label :str "A file manager in Common Lisp"))
+        (version (make-label
+                  :str (format nil "Version ~A" (yogi-version))))
+        (first-button nil))
+    (setf (widget-halign page) +align-center+
+          (widget-valign page) +align-center+
+          (widget-hexpand-p page) t
+          (widget-vexpand-p page) t
+          (widget-margin-bottom version) 16)
+    (widget-add-css-class title "title-1")
+    (widget-add-css-class subtitle "dim-label")
+    (widget-add-css-class version "dim-label")
+    (widget-add-css-class version "caption")
+    (box-append page title)
+    (box-append page subtitle)
+    (box-append page version)
+    (dolist (action *welcome-actions*)
+      (let ((button (make-action-button view action)))
+        (unless first-button
+          (setf first-button button))
+        (box-append page button)))
+    (stack-add-named (browser-view-entry-stack view) page name)
+    first-button))
+
+
+;;; Buffer View
 
 (defvar *source* nil
   "The GtkSource namespace, once it has been loaded.")
@@ -1026,5 +1098,5 @@ keys of a prefix that are waited on, which end in -."
                  (note-notice text))))))
 
 (pushnew 'refresh-editor-settings
-         yogi/view/config:*config-loaded-functions*)
+         yogi/view/startup:*config-loaded-functions*)
 (pushnew 'refresh-editor-settings yogi/view/editor:*editors-refresh-functions*)

@@ -1,15 +1,15 @@
-(defpackage :yogi/view/gtk/rectangle-view
+(defpackage :yogi/view/gtk/rect
   (:use :cl)
-  (:import-from :yogi/view/rectangle
+  (:import-from :yogi/view/rect
                 #:shade-rectangle
                 #:watch-cursor)
-  (:import-from :yogi/view/gtk/buffer-view
+  (:import-from :yogi/view/gtk/buffer
                 #:iter-at
                 #:sbuf-of)
   (:documentation "The shade of a rectangle of text in a GtkSourceView,
-for YOGI/VIEW/RECTANGLE."))
+for YOGI/VIEW/RECT."))
 
-(in-package :yogi/view/gtk/rectangle-view)
+(in-package :yogi/view/gtk/rect)
 
 
 ;;; Code:
