@@ -13,6 +13,8 @@
   (:import-from :yogi/core/files
                 #:in-trash-p)
   (:import-from :yogi/core/keymap
+                #:command-context
+                #:command-keys
                 #:run-command)
   (:import-from :yogi/core/process
                 #:doas-active-p)
@@ -39,13 +41,18 @@
            #:rail-user-items
            #:rail-settings-items
            #:settings-items
+           #:*menu-bar*
+           #:menu-bar-menus
+           #:command-item
            #:*welcome-actions*)
   (:documentation "What the menus offer and what the welcome page offers,
 as lists of a label and a function, whatever draws them. The menu over a
 row has what can be done to the file, the ones that the keys of the
 window do, on the marked files when the one clicked is marked, else on
 the one clicked alone. The menus of the rail and the settings menu have
-the user, doas, the config, the layout and the sidebar."))
+the user, doas, the config, the layout and the sidebar. The menu bar of
+the window has File, Edit, View and Help, each a list of what the
+commands of yogi do, with the keys that do it too."))
 
 (in-package :yogi/view/menu)
 
@@ -59,6 +66,11 @@ the user, doas, the config, the layout and the sidebar."))
 (define-setting :sidebar-width 220
   :type '(integer 100 1000)
   :documentation "The width, in pixels, of the sidebar when it is shown.")
+
+(define-setting :address-bar-width 520
+  :type '(integer 200 2000)
+  :documentation "The width, in pixels, of the address bar in the header,
+which leaves room at its sides to take the window by.")
 
 (defparameter *welcome-actions*
   '(("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch)
@@ -158,3 +170,93 @@ window has no sidebar."
                    toggle)
              (cons nil nil)
              (cons "Reset layout" reset))))))
+
+
+;;; The Menu Bar
+
+(defparameter *menu-bar*
+  '(("File"
+     ("Open File..." :find-file)
+     ("Open Directory..." :open-directory)
+     ("Open Project..." :open-project)
+     ("Close Project" :close-project)
+     nil
+     ("Scratch Buffer" :show-scratch)
+     ("Save" :save-buffer)
+     ("Close Buffer" :close-buffer)
+     nil
+     ("Rename..." :rename)
+     ("Copy to..." :copy)
+     ("Move to..." :move)
+     ("Move to Trash" :trash)
+     ("Delete..." :delete)
+     nil
+     ("Quit" :quit))
+    ("Edit"
+     ("Undo" :editor-undo)
+     ("Redo" :editor-redo)
+     nil
+     ("Cut" :editor-kill-region)
+     ("Copy" :editor-copy-region)
+     ("Paste" :editor-yank)
+     nil
+     ("Mark" :mark)
+     ("Unmark" :unmark)
+     ("Invert Marks" :invert-marks)
+     nil
+     ("Search in Text..." :search-text)
+     ("Search Files..." :search-files))
+    ("View"
+     ("Split Panes" :split-pane)
+     ("Other Pane" :other-pane)
+     ("Close Pane" :close-pane)
+     nil
+     ("Sidebar" :toggle-sidebar)
+     ("List or Grid" :toggle-view-mode)
+     ("Hidden Files" :toggle-hidden)
+     ("Line Numbers" :toggle-line-numbers)
+     ("Word Wrap" :toggle-word-wrap)
+     nil
+     ("History" :show-history)
+     ("Favorites" :show-favorites)
+     ("Messages" :show-messages)
+     nil
+     ("Command Palette..." :command-palette)
+     ("Reset Layout" :reset-layout))
+    ("Help"
+     ("Keys and Commands" nil)
+     ("About Yogi" :show-about)))
+  "The menus of the menu bar, each its title and its items: the label of
+an item and the command it runs, or NIL for a line between two groups.
+An item with no command is not built yet, and says so when it is chosen.")
+
+(defun command-item (frame label command)
+  "Return the item of a menu for the command COMMAND of FRAME, as
+(LABEL FUNCTION . KEYS): the function runs it for what it is for, the
+window or the active pane, and KEYS are the keys that do it too, or NIL.
+A command that is nil is not there yet."
+  (list* label
+         (if command
+             (lambda ()
+               (run-command command
+                            (if (eq (command-context command) :frame)
+                                frame
+                                (frame-active frame))))
+             (lambda ()
+               (say frame (format nil "~A is not built yet" label))))
+         (and command (command-keys command))))
+
+(defun menu-bar-menus (frame)
+  "Return the menus of the menu bar of FRAME, as a list of the title of
+each and a function with no arguments that returns its items, in the form
+of the context menu, with the keys of an item after its function."
+  (loop :for (title . items) :in *menu-bar*
+        :collect (cons title
+                       (let ((items items))
+                         (lambda ()
+                           (loop :for item :in items
+                                 :collect (if item
+                                              (command-item frame
+                                                            (first item)
+                                                            (second item))
+                                              (cons nil nil))))))))

@@ -86,7 +86,7 @@
                 #:pane-list-location
                 #:pane-listing-p
                 #:pane-mode
-                #:refresh-echo
+                #:refresh-echelon
                 #:show-context-menu)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
@@ -313,7 +313,7 @@ entry selected, and give the focus to them."
   (let ((place (point view)))
     (when place
       (set-point view place)))
-  (refresh-echo view))
+  (refresh-echelon view))
 
 (defmethod toggle-view-mode ((view browser-view))
   (set-view-mode view (if (eq (pane-mode view) :grid)
@@ -343,7 +343,7 @@ last time, the selected row stays where it was."
     (connect (browser-view-selection view) "selection-changed"
              (lambda (model position count)
                (declare (ignore model position count))
-               (refresh-echo view)))
+               (refresh-echelon view)))
     (attach-selection view)
     (when (and old entries)
       (set-point view (min old (1- (length entries)))))))

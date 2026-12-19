@@ -72,7 +72,7 @@ thin, soft lines, as in a code editor; the selected row, or cell, of the
 one that has the focus has a Nord blue border, which shows where the
 keys are for. The address bar is a rounded pill whose border turns Nord
 blue when it has the focus. A thin line sets the header apart from them
-too, and another the echo area. The header has no frames: its buttons
+too, and another the echelon. The header has no frames: its buttons
 show a soft highlight under the pointer. No row shows a focus ring of
 its own, since the selected row is the one that counts. The circle
 behind the close icon turns red when the pointer is over it and a darker
@@ -131,26 +131,46 @@ gridview > child,
 .shelf.focused row:selected {
   border-color: ~A;
 }
-.echo-area {
+.echelon {
   border-top: 1px solid alpha(currentColor, 0.12);
   padding: 0 4px;
   min-height: 24px;
 }
-.echo-segment {
+.echelon-segment {
   font-size: 0.85em;
-  padding: 0 8px;
+  padding: 0 4px;
 }
-button.echo-segment {
+button.echelon-segment {
   background: none;
   border: none;
   box-shadow: none;
   border-radius: 4px;
   min-height: 20px;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 4px;
 }
-button.echo-segment:hover {
+button.echelon-segment:hover {
   background-color: alpha(currentColor, 0.1);
+}
+.echelon-segment image {
+  opacity: 0.85;
+}
+.menu-bar menubutton > button {
+  padding: 0 7px;
+  min-height: 24px;
+  font-size: 0.85em;
+}
+.nav-buttons button image {
+  opacity: 0.85;
+}
+.menu-keys {
+  font-size: 0.85em;
+}
+.notice-list {
+  padding: 6px 8px;
+}
+popover.notice-toast contents {
+  padding: 6px 12px;
 }
 .yogi-header {
   min-height: 0;

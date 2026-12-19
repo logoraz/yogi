@@ -1,18 +1,9 @@
 (defpackage :yogi/view/slice
   (:use :cl)
   (:import-from :yogi/core/buffer
-                #:buffer-kind
                 #:buffer-size
                 #:buffer-store
-                #:buffer-string
-                #:editor-point)
-  (:import-from :yogi/view/echo
-                #:define-segment)
-  (:import-from :yogi/view/editor
-                #:editor-state)
-  (:import-from :yogi/view/pane
-                #:pane-buffer
-                #:pane-editors)
+                #:buffer-string)
   (:import-from :yogi/core/text
                 #:store-line-count
                 #:store-line-start
@@ -358,20 +349,3 @@ when the windows share nothing the plan is one (:REPLACE TEXT)."
                                 cuts)
                         #'< :key #'car))
             (nreverse plan))))))
-
-
-;;; Where the cursor is
-
-(define-segment :line :right 105
-  (lambda (view)
-    (let* ((buffer (pane-buffer view))
-           (editor (and (eq (buffer-kind buffer) :text)
-                        (sliced-p buffer)
-                        (gethash buffer (pane-editors view))))
-           (state (and editor (editor-state editor))))
-      (and state
-           (format nil "Line ~:D of ~:D"
-                   (1+ (store-offset-line (buffer-store buffer)
-                                          (editor-point state)))
-                   (line-total buffer)))))
-  :tooltip "The line of the cursor, as a big text has no line numbers")

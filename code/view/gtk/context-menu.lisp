@@ -39,13 +39,22 @@ buttons, for the items of YOGI/VIEW/MENU."))
 
 ;;; Code:
 
-(defun make-item-button (label function popover)
-  "Return a flat button that says LABEL and, when clicked, closes POPOVER
-and calls FUNCTION."
-  (let* ((button (make-button :label label))
-         (text (gobj:coerce (button-child button) 'gtk:label)))
+(defun make-item-button (label function popover &optional keys)
+  "Return a flat button that says LABEL, and KEYS, the keys that do the
+same, dimmer and at its end, when it has them, and that, when clicked,
+closes POPOVER and calls FUNCTION."
+  (let ((button (make-button))
+        (box (make-box :orientation +orientation-horizontal+ :spacing 24))
+        (text (make-label :str label)))
     (setf (label-xalign text) 0.0
           (widget-hexpand-p text) t)
+    (box-append box text)
+    (when keys
+      (let ((hint (make-label :str keys)))
+        (widget-add-css-class hint "dim-label")
+        (widget-add-css-class hint "menu-keys")
+        (box-append box hint)))
+    (setf (button-child button) box)
     (widget-add-css-class button "flat")
     (connect button "clicked"
              (lambda (button)
@@ -56,11 +65,17 @@ and calls FUNCTION."
 
 (defun fill-menu (box items popover)
   "Put the items of a menu in BOX, a button for each of ITEMS, a list of
-(LABEL . FUNCTION) as MENU-ITEMS gives it, and a line for a label of NIL.
-A button closes POPOVER, the one the menu is in, and calls its function."
+(LABEL . FUNCTION) as MENU-ITEMS gives it, or (LABEL FUNCTION . KEYS)
+when the keys that do the same are to be shown, and a line for a label
+of NIL. A button closes POPOVER, the one the menu is in, and calls its
+function."
   (dolist (item items)
     (if (car item)
-        (box-append box (make-item-button (car item) (cdr item) popover))
+        (if (consp (cdr item))
+            (box-append box (make-item-button (car item) (cadr item)
+                                              popover (cddr item)))
+            (box-append box (make-item-button (car item) (cdr item)
+                                              popover)))
         (let ((line (make-separator
                      :orientation +orientation-horizontal+)))
           (setf (widget-margin-top line) 4

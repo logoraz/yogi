@@ -39,7 +39,7 @@
   (:import-from :yogi/view/pane
                 #:pane-active-p
                 #:pane-directory
-                #:pane-echo-function
+                #:pane-echelon-function
                 #:pane-frame
                 #:pane-peer
                 #:pane-shelf-list-function
@@ -51,7 +51,7 @@
                 #:close-view
                 #:frame
                 #:frame-active
-                #:frame-echo
+                #:frame-echelon
                 #:frame-maker
                 #:frame-views
                 #:frame-key
@@ -64,6 +64,7 @@
                 #:split-frame)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-bar
+                #:browser-view-nav
                 #:browser-view-pane
                 #:browser-view-pill)
   (:import-from :yogi/view/location
@@ -75,6 +76,7 @@
            #:start-frame
            #:frame-holder
            #:frame-header
+           #:frame-nav
            #:frame-paned
            #:frame-shelf
            #:frame-focusers
@@ -100,6 +102,9 @@ PANED, with two of them in it, while there are two.")
    (header :initarg :header :reader frame-header
            :documentation "A stack of the bars of the views, and the one
 of the active view shows.")
+   (nav :initarg :nav :reader frame-nav
+        :documentation "A stack of the buttons to move about of the
+views, and the one of the active view shows.")
    (paned :initform nil :accessor frame-paned)
    (shelf :initform nil :accessor frame-shelf
           :documentation "The sidebar, if there is one.")
@@ -118,12 +123,12 @@ that hold them."))
   "Return a frame with no panes yet, that makes its views with MAKER, a
 function of a browser and a mode."
   (let ((holder (make-box :orientation +orientation-vertical+ :spacing 0))
-        (header (make-stack)))
+        (header (make-stack))
+        (nav (make-stack)))
     (setf (widget-hexpand-p holder) t
-          (widget-vexpand-p holder) t
-          (widget-hexpand-p header) t)
+          (widget-vexpand-p holder) t)
     (make-instance 'window-frame :maker maker :holder holder
-                                 :header header)))
+                                 :header header :nav nav)))
 
 (defmethod pane-typing-p ((view yogi/view/gtk/browser-view:browser-view))
   (typing-p view))
@@ -157,10 +162,12 @@ one."
         (mark "active" (and active (rest (frame-views frame))))
         (mark "inactive" (and (not active) (rest (frame-views frame)))))))
   (setf (stack-visible-child (frame-header frame))
-        (browser-view-bar (frame-active frame)))
+        (browser-view-bar (frame-active frame))
+        (stack-visible-child (frame-nav frame))
+        (browser-view-nav (frame-active frame)))
   (set-zone frame :pane)
-  (when (frame-echo frame)
-    (funcall (frame-echo frame))))
+  (when (frame-echelon frame)
+    (funcall (frame-echelon frame))))
 
 (defun adopt-view (frame view)
   "Tie VIEW to FRAME: the view can tell which zone has the focus, and a
@@ -173,10 +180,10 @@ click in its pane gives the pane the keys, and the focus."
           (and (eq (frame-zone frame) :shelf)
                (frame-shelf frame)
                t))
-        (pane-echo-function view)
+        (pane-echelon-function view)
         (lambda ()
-          (when (and (frame-echo frame) (eq view (frame-active frame)))
-            (funcall (frame-echo frame)))))
+          (when (and (frame-echelon frame) (eq view (frame-active frame)))
+            (funcall (frame-echelon frame)))))
   (let ((gesture (make-gesture-click)))
     (setf (event-controller-propagation-phase gesture)
           +propagation-phase-capture+)
@@ -195,6 +202,7 @@ click in its pane gives the pane the keys, and the focus."
                        (setting :left-view-mode))))
     (box-append (frame-holder frame) (browser-view-pane view))
     (stack-add-child (frame-header frame) (browser-view-bar view))
+    (stack-add-child (frame-nav frame) (browser-view-nav view))
     (adopt-view frame view)
     (setf (frame-views frame) (list view)
           (frame-active frame) view)
@@ -230,6 +238,7 @@ The active pane stays the one the keys are for."
                                                          2)))
             (box-append holder paned)
             (stack-add-child (frame-header frame) (browser-view-bar new))
+            (stack-add-child (frame-nav frame) (browser-view-nav new))
             (adopt-view frame new)
             (setf (frame-paned frame) paned
                   (frame-views frame) (list old new)
@@ -252,6 +261,7 @@ the whole window and becomes the active one."
       (box-remove holder paned)
       (box-append holder (browser-view-pane survivor))
       (stack-remove (frame-header frame) (browser-view-bar view))
+      (stack-remove (frame-nav frame) (browser-view-nav view))
       (unregister-buffer (pane-directory view))
       (setf (frame-paned frame) nil
             (frame-views frame) (list survivor)

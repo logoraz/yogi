@@ -74,10 +74,10 @@
                  (:file "lookup")
                  (:file "config"  :depends-on ("theme" "pane" "frame"))
                  (:file "frame"   :depends-on ("pane"))
-                 (:file "echo"    :depends-on ("pane"))
+                 (:file "echelon" :depends-on ("pane" "editor" "icons"))
                  (:file "dired"   :depends-on ("pane" "minibuffer"))
                  (:file "menu"    :depends-on ("pane" "frame" "dired"))
-                 (:file "slice"   :depends-on ("pane" "echo" "editor"))
+                 (:file "slice")
                  (:file "location" :depends-on ("pane" "minibuffer"))
                  (:file "basket"  :depends-on ("pane" "frame" "buffer"))
                  (:file "project" :depends-on ("pane" "frame" "buffer"
@@ -107,7 +107,7 @@
     :components ((:file "browser-view")
                  (:file "icons")
                  (:file "listing"        :depends-on ("browser-view"))
-                 (:file "echo"           :depends-on ("browser-view"))
+                 (:file "echelon"        :depends-on ("browser-view"))
                  (:file "location"       :depends-on ("browser-view"))
                  (:file "frame"          :depends-on ("browser-view"
                                                       "location"))
@@ -124,6 +124,7 @@
                  (:file "search-view"    :depends-on ("browser-view"
                                                       "location"))
                  (:file "settings-menu"  :depends-on ("context-menu"))
+                 (:file "menu-bar"       :depends-on ("context-menu"))
                  (:file "style")
                  (:file "welcome-view"   :depends-on ("browser-view"))
                  (:file "buffer-view"    :depends-on ("browser-view" "listing"
@@ -151,7 +152,7 @@
                                                       "buffer-view"
                                                       "basket-view"))
                  (:file "window"         :depends-on ("browser-view" "icons"
-                                                      "listing" "echo"
+                                                      "listing" "echelon"
                                                       "location" "basket-view"
                                                       "frame" "history-view"
                                                       "minibuffer" "dired"
@@ -202,13 +203,14 @@
       :depends-on ("suite" "harness")
       :components ((:file "config")
                    (:file "dired")
-                   (:file "echo")
+                   (:file "echelon")
                    (:file "editor")
                    (:file "icons")
                    (:file "listing")
                    (:file "lisp-mode")
                    (:file "lookup")
                    (:file "menu")
+                   (:file "menu-bar")
                    (:file "minibuffer")
                    (:file "palette")
                    (:file "slice")

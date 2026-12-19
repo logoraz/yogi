@@ -21,7 +21,7 @@
                 #:widget-margin-top
                 #:widget-visible-p)
   (:import-from :yogi/view/pane
-                #:refresh-echo
+                #:refresh-echelon
                 #:resolve-view)
   (:import-from :yogi/view/minibuffer
                 #:close-prompt
@@ -56,7 +56,7 @@ YOGI/VIEW/MINIBUFFER."))
 
 (defun fit-minibuffer (view)
   "Show the minibuffer of VIEW only while a question is being asked in
-it. What the status line says is said in the echo area."
+it. What the status line says is said in the echelon."
   (let ((stack (browser-view-minibuffer view)))
     (setf (widget-visible-p stack)
           (equal (stack-visible-child-name stack) "prompt"))))
@@ -87,7 +87,7 @@ until a question is asked."
       (connect (browser-view-status-label view) "notify::label"
                (lambda (&rest arguments)
                  (declare (ignore arguments))
-                 (refresh-echo view)))
+                 (refresh-echelon view)))
       (connect stack "notify::visible-child-name" #'fit))
     (fit-minibuffer view)
     (connect entry "activate"

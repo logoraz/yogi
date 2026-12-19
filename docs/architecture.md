@@ -63,7 +63,7 @@ load without GTK.
 | theme      | themes: colors by role, inheriting, extra CSS            |
 | pane       | state of one pane, its generics, the actions on it       |
 | frame      | panes, the active one, split, close, frame keys          |
-| echo       | the segments of the status line, as text                 |
+| echelon    | the segments of the echelon: file icon, access, name, cursor, lines on the left, jobs and modes on the right, as text and icon names, and the notices |
 | minibuffer | prompts and their completion, over generics              |
 | config     | `config.lisp` of the user, in `yogi-user`                |
 | icons      | the names and drawings of yogi's icons                   |
@@ -96,7 +96,8 @@ load without GTK.
 | history-view  | the controls button and the list under the address bar: favorites, history, `M-x` |
 | basket-view   | one renderer for every basket: list, tree, fields |
 | rail          | the view buttons beside the sidebar, one per basket |
-| echo          | the widgets of the status line                    |
+| echelon       | the widgets of the echelon, the bell and its notices |
+| menu-bar      | File, Edit, View and Help, with the keys of each item |
 | buffer-view   | the GtkSourceView of a buffer, shown in a pane; for a big text, the window and the scroll bar of the whole |
 | editor        | GTK methods of the editor generics, key hookup    |
 | coloring      | colors the lines on show, from lexer and decorations |
@@ -186,8 +187,8 @@ the window, edits go to the rope first as for any text, and the window moves
 as the pane scrolls near its edge, from an idle step, not in the signal
 of the scroll. The scroll bar counts the lines of the whole text, and floats
 over the editor, seen only while it scrolls. A window has no line numbers,
-as they would be those of the window; the echo area tells the line of the
-cursor. A window is colored as a whole text is, for the lines on show.
+as they would be those of the window; the echelon tells the line and
+the column of the cursor, as it does for any text. A window is colored as a whole text is, for the lines on show.
 
 A line over `*slice-line-limit*` characters is cut in the window: the view
 has its start and a marker, `...[N more characters]`, that cannot be edited,
@@ -237,7 +238,7 @@ the state in `view` and the widgets in `view/gtk`.
 | New file    | Emacs          | Takes from today                     |
 | ----------- | -------------- | ------------------------------------ |
 | `window`    | `window.c`     | `window`, `frame`, `browser-view`    |
-| `echo`      | `minibuf.c`    | `echo`, `minibuffer`                 |
+| `echelon`   | `minibuf.c`    | `echelon`, `minibuffer`              |
 | `faces`     | `faces.c`      | `palette`, `theme`, `style`, `icons` |
 | `menu`      | `menu.c`       | `context-menu`, `settings-menu`      |
 | `dired`     | `dired.el`     | `dired`, `listing`                   |

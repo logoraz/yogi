@@ -13,6 +13,10 @@
                 #:label-text
                 #:label-xalign
                 #:make-application-window
+                #:make-center-box
+                #:center-box-start-widget
+                #:center-box-center-widget
+                #:center-box-end-widget
                 #:make-box
                 #:make-window-controls
                 #:make-window-handle
@@ -80,7 +84,7 @@
                 #:pane-buffer
                 #:pane-directory
                 #:pane-mode
-                #:refresh-echo
+                #:refresh-echelon
                 #:show-browser
                 #:show-status
                 #:toggle-hidden-listing)
@@ -88,6 +92,7 @@
                 #:browser-view
                 #:browser-view-back-button
                 #:browser-view-bar
+                #:browser-view-nav
                 #:browser-view-entry-stack
                 #:browser-view-forward-button
                 #:browser-view-grid-view
@@ -106,11 +111,11 @@
                 #:toggle-doas)
   (:import-from :yogi/view/gtk/dired
                 #:connect-dired-keys)
-  (:import-from :yogi/view/gtk/echo
-                #:make-echo-area)
+  (:import-from :yogi/view/gtk/echelon
+                #:make-echelon)
   (:import-from :yogi/view/frame
                 #:frame-active
-                #:frame-echo
+                #:frame-echelon
                 #:frame-reset
                 #:frame-toggle
                 #:frame-views
@@ -123,6 +128,7 @@
                 #:frame-focusers
                 #:frame-shelf
                 #:frame-header
+                #:frame-nav
                 #:make-frame
                 #:start-frame)
   (:import-from :yogi/view/gtk/icons
@@ -161,6 +167,8 @@
   (:import-from :yogi/view/gtk/rail
                 #:make-logo
                 #:make-rail)
+  (:import-from :yogi/view/gtk/menu-bar
+                #:make-menu-bar)
   (:import-from :yogi/view/gtk/settings-menu
                 #:make-settings-button)
   (:import-from :yogi/view/gtk/style
@@ -195,7 +203,7 @@ result."
 
 (defmethod show-status ((view browser-view))
   (setf (label-text (browser-view-status-label view)) "")
-  (refresh-echo view))
+  (refresh-echelon view))
 
 (defmethod show-browser ((view browser-view))
   (let ((browser (pane-directory view)))
@@ -256,25 +264,32 @@ goes on to do inside it."
     (widget-add-controller widget gesture)))
 
 (defun make-bar (view)
-  "Return what goes in the header while VIEW is the active pane: the
-buttons to move about, and the address bar, a pill with the location in
-it and, at its end, the button of the controls."
-  (let ((box (make-box :orientation +orientation-horizontal+ :spacing 0))
-        (pill (make-box :orientation +orientation-horizontal+ :spacing 0)))
-    (setf (widget-hexpand-p box) t
-          (widget-hexpand-p pill) t
-          (widget-valign pill) +align-center+
+  "Return what goes in the middle of the header while VIEW is the active
+pane: the address bar, a pill of the width that the setting
+:ADDRESS-BAR-WIDTH says, with the location in it and, at its end, the
+button of the controls."
+  (let ((pill (make-box :orientation +orientation-horizontal+ :spacing 0)))
+    (setf (widget-valign pill) +align-center+
+          (widget-margin-top pill) 2
+          (widget-margin-bottom pill) 2
           (browser-view-pill view) pill)
+    (gir:invoke (pill 'set-size-request) (setting :address-bar-width) -1)
     (widget-add-css-class pill "location-pill")
     (connect-zone-click pill (lambda () (focus-zone view :bar)))
+    (box-append pill (make-location-bar view))
+    (box-append pill (make-controls-button view))
+    pill))
+
+(defun make-nav (view)
+  "Return the buttons to move about that go after the menus while VIEW is
+the active pane: back and forward, up, and reload."
+  (let ((box (make-box :orientation +orientation-horizontal+ :spacing 0)))
+    (widget-add-css-class box "nav-buttons")
     (box-append box (browser-view-back-button view))
     (box-append box (browser-view-forward-button view))
     (box-append box (browser-view-up-button view))
     (box-append box (make-tool-button view "view-refresh-symbolic"
                                       "Reload" #'refresh))
-    (box-append pill (make-location-bar view))
-    (box-append pill (make-controls-button view))
-    (box-append box pill)
     box))
 
 (defun make-pane-view (browser baskets mode)
@@ -284,15 +299,17 @@ and MODE, :LIST or :GRID, how the entries are shown to begin with."
   (let ((view (make-browser-view :directory browser :buffer browser
                                  :baskets baskets :mode mode)))
     (setf (browser-view-back-button view)
-          (make-tool-button view "go-previous-symbolic" "Back" #'go-back)
+          (make-tool-button view "yogi-arrow-left-symbolic" "Back" #'go-back)
           (browser-view-forward-button view)
-          (make-tool-button view "go-next-symbolic" "Forward" #'go-forward)
+          (make-tool-button view "yogi-arrow-right-symbolic" "Forward"
+                            #'go-forward)
           (browser-view-up-button view)
-          (make-tool-button view "go-up-symbolic" "Up" #'go-up)
+          (make-tool-button view "yogi-arrow-up-symbolic" "Up" #'go-up)
           (browser-view-list-view view) (make-entry-list view)
           (browser-view-grid-view view) (make-entry-grid view)
           (browser-view-status-label view) (make-label :str ""))
     (setf (browser-view-bar view) (make-bar view)
+          (browser-view-nav view) (make-nav view)
           (browser-view-pane view) (make-main-area view))
     (register-buffer browser)
     (watch-status view)
@@ -372,17 +389,6 @@ each pane shows its entries."
   (focus-entries (frame-active frame))
   (say frame "Layout reset"))
 
-(defun make-sidebar-button (toggle)
-  "Return a button that calls TOGGLE, a function with no arguments, to
-show or hide the sidebar."
-  (let ((button (make-button :icon-name "sidebar-show-symbolic")))
-    (setf (widget-tooltip-text button) "Show or hide the sidebar (F9)")
-    (connect button "clicked"
-             (lambda (button)
-               (declare (ignore button))
-               (funcall toggle)))
-    button))
-
 (defun make-split-button (frame)
   "Return a button that splits the window of FRAME in two, or closes the
 other pane when it is split."
@@ -438,14 +444,16 @@ runs the chosen one."
 
 (defun make-titlebar (frame toggle reset)
   "Return the title bar of the window of FRAME: the logo of yogi, which
-is over the rail, the button that calls TOGGLE to show or hide the
-sidebar, if there is one, the bar of the active pane, which takes all
-the room there is, the buttons to split and to switch between list and
-grid, the settings menu, which RESET is for, and the buttons to close
-the window. It is made of plain boxes, not a header bar, since that
-keeps the bar of a pane from the left."
+is over the rail, the menu bar, the buttons to move about
+of the active pane, the address bar of the active pane, in the middle of
+the window, the buttons to split and to switch between list and grid, the
+settings menu, which RESET is for, and the buttons to close the window.
+It is made of a center box, which keeps the address bar in the middle of
+the window whatever is at its sides, not a header bar."
   (let ((handle (make-window-handle))
-        (box (make-box :orientation +orientation-horizontal+ :spacing 0)))
+        (box (make-center-box))
+        (start (make-box :orientation +orientation-horizontal+ :spacing 0))
+        (end (make-box :orientation +orientation-horizontal+ :spacing 0)))
     (setf (widget-margin-top box) 4
           (widget-margin-bottom box) 4
           (widget-margin-start box) 6
@@ -455,26 +463,28 @@ keeps the bar of a pane from the left."
     (widget-add-css-class handle "yogi-header")
     (let ((logo (make-logo)))
       (when logo
-        (box-append box logo)))
-    (when toggle
-      (box-append box (make-sidebar-button toggle)))
-    (box-append box (frame-header frame))
+        (box-append start logo)))
+    (box-append start (make-menu-bar frame))
+    (box-append start (frame-nav frame))
     (let ((split (make-split-button frame)))
       (setf (widget-margin-start split) 10)
-      (box-append box split))
-    (box-append box (make-view-button frame))
-    (box-append box (make-settings-button
+      (box-append end split))
+    (box-append end (make-view-button frame))
+    (box-append end (make-settings-button
                      (lambda () (settings-items frame toggle reset))))
-    (box-append box (make-window-controls :side +pack-type-end+))
+    (box-append end (make-window-controls :side +pack-type-end+))
+    (setf (center-box-start-widget box) start
+          (center-box-center-widget box) (frame-header frame)
+          (center-box-end-widget box) end)
     handle))
 
-(defun make-shell (body echo)
+(defun make-shell (body echelon)
   "Return what fills the window: BODY, which takes the room there is,
-above ECHO, the echo area."
+above ECHELON, the echelon."
   (let ((shell (make-box :orientation +orientation-vertical+ :spacing 0)))
     (setf (widget-vexpand-p body) t)
     (box-append shell body)
-    (box-append shell echo)
+    (box-append shell echelon)
     shell))
 
 (defun make-browser-window (app browser &key baskets)
@@ -500,9 +510,9 @@ history."
         (connect-keys window
                       (lambda (keyval state)
                         (run-key :window keyval state frame)))
-        (multiple-value-bind (echo say) (make-echo-area source)
-          (setf (frame-echo frame) say
-                (window-child window) (make-shell body echo)
+        (multiple-value-bind (echelon say) (make-echelon source)
+          (setf (frame-echelon frame) say
+                (window-child window) (make-shell body echelon)
                 (window-titlebar window) (make-titlebar frame toggle
                                                         reset)))))
     (setf (window-title window) "Yogi"

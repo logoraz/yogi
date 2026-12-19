@@ -130,7 +130,49 @@ FILE-ICON-NAME says which a file has."))
                 (loop :for angle :from 0 :below 360 :by 45
                       :collect (format nil "<path d='M7 1h2v3H7z' ~
                                             transform='rotate(~D 8 8)'/>"
-                                       angle)))))
+                                       angle))))
+   (cons "yogi-bell-symbolic"
+         (concatenate
+          'string
+          "<path d='M8 1.5a.9.9 0 0 1 .9.9v.5A4.3 4.3 0 0 1 12.3 7v2.6"
+          "l1.2 1.7v.6H2.5v-.6l1.2-1.7V7a4.3 4.3 0 0 1 3.4-4.1v-.5A.9.9 "
+          "0 0 1 8 1.5z'/>"
+          "<path d='M6.4 12.6h3.2a1.6 1.6 0 0 1-3.2 0z'/>"))
+   (cons "yogi-bell-dot-symbolic"
+         (concatenate
+          'string
+          "<path d='M8 1.5a.9.9 0 0 1 .9.9v.5A4.3 4.3 0 0 1 12.3 7v2.6"
+          "l1.2 1.7v.6H2.5v-.6l1.2-1.7V7a4.3 4.3 0 0 1 3.4-4.1v-.5A.9.9 "
+          "0 0 1 8 1.5z'/>"
+          "<path d='M6.4 12.6h3.2a1.6 1.6 0 0 1-3.2 0z'/>"
+          "<circle cx='12.6' cy='3.4' r='2.4'/>"))
+   (cons "yogi-arrow-left-symbolic"
+         (concatenate
+          'string
+          "<path d='M7.2 3.2L2.4 8l4.8 4.8.9-.9L4.9 8.6h8.7V7.4H4.9l3.2"
+          "-3.3z'/>"))
+   (cons "yogi-arrow-right-symbolic"
+         (concatenate
+          'string
+          "<path d='M8.8 3.2L13.6 8l-4.8 4.8-.9-.9 3.2-3.3H2.4V7.4h8.7"
+          "L7.9 4.1z'/>"))
+   (cons "yogi-arrow-up-symbolic"
+         (concatenate
+          'string
+          "<path d='M3.2 7.2L8 2.4l4.8 4.8-.9.9L8.6 4.9v8.7H7.4V4.9L4.1 "
+          "8.1z'/>"))
+   (cons "yogi-lock-symbolic"
+         (concatenate
+          'string
+          "<path d='M4 7h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 "
+          "1-1-1V8a1 1 0 0 1 1-1z'/>"
+          "<path d='M5.2 7.2V5a2.8 2.8 0 0 1 5.6 0v2.2H9.6V5a1.6 1.6 0 "
+          "0 0-3.2 0v2.2z'/>"))
+   (cons "yogi-edit-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M11.3 1.8l2.9 2.9-8.2 8.2-3.6 "
+          ".7.7-3.6zm0 1.7L3.9 10.9l-.3 1.5 1.5-.3 7.4-7.4z'/>")))
   "The icons, as pairs of a name and what goes inside the SVG.")
 
 (defparameter *page*

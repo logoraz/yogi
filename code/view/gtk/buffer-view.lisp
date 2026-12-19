@@ -45,6 +45,8 @@
                 #:widget-margin-top
                 #:widget-parent
                 #:widget-vexpand-p)
+  (:import-from :yogi/view/echelon
+                #:note-notice)
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:add-change-hook
@@ -136,7 +138,7 @@
                 #:pane-editors
                 #:pane-frame
                 #:pane-mode
-                #:refresh-echo
+                #:refresh-echelon
                 #:show-browser
                 #:show-home)
   (:import-from :yogi/view/buffer
@@ -898,7 +900,7 @@ changed, as when the config file was read."
         :do (apply-editor-settings widget (editor-buffer state))))
 
 (defun watch-line (view sbuf)
-  "Have the echo area of VIEW say again where the cursor is, when the
+  "Have the echelon of VIEW say again where the cursor is, when the
 main loop is idle, as it moves in SBUF."
   (let ((pending nil))
     (connect sbuf "notify::cursor-position"
@@ -908,7 +910,7 @@ main loop is idle, as it moves in SBUF."
                  (setf pending t)
                  (glib:idle-add (lambda ()
                                   (setf pending nil)
-                                  (refresh-echo view)
+                                  (refresh-echelon view)
                                   nil)))))))
 
 (defun make-editor (view buffer)
@@ -946,7 +948,7 @@ and the messages are only read."
                       (unless (eq modified (buffer-modified-p buffer))
                         (setf modified (buffer-modified-p buffer))
                         (notify-buffers)
-                        (refresh-echo view))))))
+                        (refresh-echelon view))))))
         (editor-on-close state
                          (lambda () (remove-change-hook buffer hook)))))
     (dolist (function *editor-functions*)
@@ -989,7 +991,7 @@ the pane has none yet."
     (fit-bar view)
     (when focus
       (focus-entries view))
-    (refresh-echo view)))
+    (refresh-echelon view)))
 
 (defmethod forget-editor ((view browser-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
@@ -1008,8 +1010,9 @@ the pane has none yet."
 ;;; Files
 
 (defun watch-status (view)
-  "Put each thing the status line of VIEW says in the messages, except
-the keys of a prefix that are waited on, which end in -."
+  "Put each thing the status line of VIEW says in the messages, and
+make it a notice, which the echelon shows over its bell, except the
+keys of a prefix that are waited on, which end in -."
   (connect (browser-view-status-label view) "notify::label"
            (lambda (label pspec)
              (declare (ignore pspec))
@@ -1019,7 +1022,8 @@ the keys of a prefix that are waited on, which end in -."
                                     (string= " -" text
                                              :start2 (- (length text)
                                                         2)))))
-                 (log-message (the-messages-buffer) text))))))
+                 (log-message (the-messages-buffer) text)
+                 (note-notice text))))))
 
 (pushnew 'refresh-editor-settings
          yogi/view/config:*config-loaded-functions*)

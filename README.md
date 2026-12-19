@@ -27,7 +27,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Text editor with Emacs keys; Lisp colors, eval and completion
 - Projects, a scratch buffer and a messages buffer
 - Sidebar rail of baskets: places, search, buffers, project, extensions
-- Echo area with status segments
+- Echelon (echo line): the status bar, with segments and a bell
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`
 
@@ -123,7 +123,7 @@ sbcl
 
 `~/.config/yogi/config.lisp` is read at start, and again by the
 `reload-config` command, in the package `yogi-user`. A file with an error
-does not stop yogi; the error shows in the echo area and in `*messages*`.
+does not stop yogi; the error shows in the echelon and in `*messages*`.
 
 ```lisp
 ;; No keymap name: bound where the command's context is, :frame or :pane.
@@ -142,7 +142,7 @@ does not stop yogi; the error shows in the echo area and in `*messages*`.
 (define-theme dusk
   :inherit nord
   :colors (:accent :nord12 :focus "#d08770")
-  :css ".echo-area { font-style: italic; }"
+  :css ".echelon { font-style: italic; }"
   :enable t)
 
 ;; Settings of the kind :config

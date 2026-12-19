@@ -36,7 +36,7 @@
                 #:entry-at-point
                 #:pane-buffer
                 #:pane-directory
-                #:refresh-echo
+                #:refresh-echelon
                 #:say-pane
                 #:show-home)
   (:import-from :yogi/view/frame
@@ -125,7 +125,7 @@ for where to put it."
       (progn
         (save-buffer-text buffer (text-buffer-path buffer))
         (notify-buffers)
-        (refresh-echo view)
+        (refresh-echelon view)
         (say-pane view (format nil "Wrote ~A" (text-buffer-path buffer)))
         (dolist (function *saved-functions*)
           (funcall function view buffer)))

@@ -52,7 +52,7 @@
                 #:pane-directory
                 #:pane-editors
                 #:pane-listing-p
-                #:refresh-echo
+                #:refresh-echelon
                 #:show-home)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-entry-stack)
@@ -155,7 +155,7 @@ changes."
                (loop :for hit :across shown
                      :do (list-box-append list-box (make-hit-row hit)))
                (setf (label-text status) (status-text buffer))
-               (refresh-echo view))
+               (refresh-echelon view))
              (refresh ()
                (unless scheduled
                  (setf scheduled t)

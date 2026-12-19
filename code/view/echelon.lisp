@@ -1,0 +1,434 @@
+(defpackage :yogi/view/echelon
+  (:use :cl)
+  (:import-from :yogi/core/buffer
+                #:buffer-kind
+                #:buffer-name
+                #:buffer-store
+                #:editor-point
+                #:text-buffer-modified-p
+                #:text-buffer-path)
+  (:import-from :yogi/core/mode
+                #:buffer-mode
+                #:mode-label)
+  (:import-from :yogi/core/dired
+                #:directory-entries
+                #:directory-marks
+                #:directory-location
+                #:directory-show-hidden-p
+                #:human-size)
+  (:import-from :yogi/core/process
+                #:disable-doas
+                #:doas-active-p
+                #:job-name
+                #:running-jobs)
+  (:import-from :yogi/core/files
+                #:entry-directory-p
+                #:entry-size
+                #:free-space
+                #:writable-p)
+  (:import-from :yogi/core/text
+                #:store-length
+                #:store-line-count
+                #:store-line-start
+                #:store-offset-line)
+  (:import-from :yogi/view/editor
+                #:editor-state)
+  (:import-from :yogi/view/icons
+                #:file-icon-name)
+  (:import-from :yogi/view/pane
+                #:entry-at-point
+                #:pane-buffer
+                #:pane-directory
+                #:pane-editors
+                #:pane-listing-p
+                #:pane-mode
+                #:refresh-echelon
+                #:status-text
+                #:toggle-hidden-listing
+                #:toggle-view-mode)
+  (:export #:segment
+           #:segment-name
+           #:segment-side
+           #:segment-order
+           #:segment-say
+           #:segment-click
+           #:segment-tooltip
+           #:segment-icon
+           #:segment-icon-name
+           #:define-segment
+           #:side-segments
+           #:segment-names
+           #:segment-text
+           #:items-text
+           #:*notice-functions*
+           #:notice-text
+           #:notice-time
+           #:note-notice
+           #:notices
+           #:unread-notices
+           #:read-notices
+           #:pending-keys-text
+           #:processes-text
+           #:line-count
+           #:cursor-position
+           #:position-text
+           #:lines-text
+           #:name-text
+           #:kind-icon
+           #:access-icon)
+  (:documentation "What the echelon says: a line of small segments that
+say how things stand, as the mode line of Emacs does, and as a code
+editor has along the bottom of its window. It is one for the window, and
+says what is true of the pane that has the focus.
+
+The left side is about what the pane shows: the icon of the kind of file,
+whether it can be written, its name, where the cursor is in it, as a line
+and a column, and how many lines or entries it has. A directory has no
+cursor, and says how many entries it lists and how many of them are
+marked in place of the lines. The right side is about what is going on
+and in what mode: the jobs that run, the files that are marked or free
+room, how a directory is shown, doas, and the mode of a text, last. A
+segment is defined with DEFINE-SEGMENT, from a function that returns its
+text for a view, and none when it has nothing to say, and, if it has an
+icon, a function that returns its name. One that has a function to call
+when it is clicked is a button, so that a mode can be changed from where
+it is shown.
+
+What yogi says about what it did is not a segment but a notice: it is
+kept, newest first, for a toolkit to show for a while and to list, as the
+bell of a code editor does. The keys of a prefix that wait for the next
+one are a segment, as they are in Emacs.
+
+What a segment says comes from the active pane at that moment, so the
+window asks the echelon to say it again whenever that may have changed.
+A toolkit draws the segments."))
+
+(in-package :yogi/view/echelon)
+
+
+;;; Code:
+
+(defstruct (segment (:conc-name segment-) (:copier nil))
+  "One thing the echelon says. NAME is a keyword, SIDE :LEFT or :RIGHT,
+and ORDER puts it among the others of its side, the lowest first. SAY is
+a function of a view that returns the words, or NIL for none, CLICK a
+function of a view to call on a click, or NIL, TOOLTIP what a pointer
+resting on it is told, and ICON a function of a view that returns the
+name of the icon it shows before its words, or NIL for none."
+  (name nil :read-only t)
+  (side :left :read-only t)
+  (order 0 :read-only t)
+  (say nil :read-only t)
+  (click nil :read-only t)
+  (tooltip nil :read-only t)
+  (icon nil :read-only t))
+
+(defvar *segments* '()
+  "The segments that are defined, in no particular order.")
+
+(defun define-segment (name side order text &key click tooltip icon)
+  "Define the segment NAME, which goes on SIDE, :LEFT or :RIGHT, at
+ORDER. TEXT is a function of a view that returns what it says, or NIL.
+CLICK, a function of a view, makes it a button. ICON is a function of a
+view that returns the name of an icon, or NIL. A segment with an icon
+and no words is the icon alone. Defining a name again replaces it.
+Return NAME."
+  (check-type name keyword)
+  (check-type side (member :left :right))
+  (setf *segments* (remove name *segments* :key #'segment-name))
+  (push (make-segment :name name :side side :order order :say text
+                      :click click :tooltip tooltip :icon icon)
+        *segments*)
+  name)
+
+(defun side-segments (side)
+  "Return the segments on SIDE, :LEFT or :RIGHT, in the order they are
+shown."
+  (sort (remove side *segments* :key #'segment-side :test-not #'eq)
+        #'< :key #'segment-order))
+
+(defun segment-names (side)
+  "Return the names of the segments on SIDE, :LEFT or :RIGHT, in the
+order they are shown."
+  (mapcar #'segment-name (side-segments side)))
+
+(defun segment-text (name view)
+  "Return what the segment NAME says about VIEW, or NIL when it says
+nothing or an error stops it, which never reaches the window."
+  (let ((segment (find name *segments* :key #'segment-name)))
+    (and segment
+         (handler-case (funcall (segment-say segment) view)
+           (error () nil)))))
+
+(defun segment-icon-name (name view)
+  "Return the name of the icon that the segment NAME shows for VIEW, or
+NIL when it has none, or an error stops it."
+  (let ((segment (find name *segments* :key #'segment-name)))
+    (and segment
+         (segment-icon segment)
+         (handler-case (funcall (segment-icon segment) view)
+           (error () nil)))))
+
+
+;;; Notices
+
+(defstruct (notice (:copier nil) (:constructor make-notice (text time)))
+  "Something yogi said: its TEXT, and the universal TIME it was said."
+  (text "" :type string :read-only t)
+  (time 0 :type integer :read-only t))
+
+(defvar *notices* '()
+  "What yogi said, newest first, as notices. Not more than *NOTICE-LIMIT*.")
+
+(defvar *notice-limit* 50
+  "How many notices are kept.")
+
+(defvar *unread* 0
+  "How many notices came since they were last read.")
+
+(defvar *notice-functions* '()
+  "Functions called with each new notice, for a toolkit to show it.")
+
+(defun note-notice (text)
+  "Keep TEXT as a notice, and tell the *NOTICE-FUNCTIONS*. Return the
+notice."
+  (let ((notice (make-notice text (get-universal-time))))
+    (push notice *notices*)
+    (when (> (length *notices*) *notice-limit*)
+      (setf *notices* (subseq *notices* 0 *notice-limit*)))
+    (incf *unread*)
+    (dolist (function *notice-functions*)
+      (ignore-errors (funcall function notice)))
+    notice))
+
+(defun notices ()
+  "Return the notices, newest first."
+  (copy-list *notices*))
+
+(defun unread-notices ()
+  "Return how many notices came since they were last read."
+  *unread*)
+
+(defun read-notices ()
+  "Say that the notices were read."
+  (setf *unread* 0))
+
+
+;;; What the Segments Say
+
+(defun pending-keys-text (view)
+  "Return the keys of a prefix that wait for the next one, which the
+status line of VIEW says as they end in a dash, or NIL."
+  (let ((text (status-text view)))
+    (and (> (length text) 2)
+         (string= " -" text :start2 (- (length text) 2))
+         text)))
+
+(defun processes-text (jobs)
+  "Return what to say about JOBS, the jobs that run: the name of the one
+there is, or how many there are, or NIL for none."
+  (cond ((null jobs) nil)
+        ((null (rest jobs))
+         (format nil "~A..." (job-name (first jobs))))
+        (t (format nil "~D jobs..." (length jobs)))))
+
+(defun items-text (browser)
+  "Return how many entries BROWSER lists, and how many of them are
+marked."
+  (format nil "~D item~:P~@[, ~D marked~]"
+          (length (directory-entries browser))
+          (and (directory-marks browser) (length (directory-marks browser)))))
+
+(defvar *free-space* (make-hash-table :test #'equal)
+  "What FREE-TEXT knows: the time free space was asked for, and the
+answer, by place.")
+
+(defun cached-free-space (place)
+  "Return the free space where PLACE is, asking again only when the last
+answer is more than a few seconds old, since the echelon asks often."
+  (let ((known (gethash place *free-space*))
+        (now (get-universal-time)))
+    (if (and known (< (- now (car known)) 5))
+        (cdr known)
+        (cdr (setf (gethash place *free-space*)
+                   (cons now (free-space place)))))))
+
+(defun free-text (view)
+  "Return how much space is free where the browser of VIEW is."
+  (let ((bytes (cached-free-space
+                (directory-location (pane-directory view)))))
+    (and bytes (format nil "~A free" (human-size bytes)))))
+
+(defun selection-text (view)
+  "Return the size of the selected entry of VIEW, if it is a file."
+  (let ((entry (entry-at-point view)))
+    (and entry
+         (not (entry-directory-p entry))
+         (human-size (entry-size entry)))))
+
+(define-segment :pending :left 50
+  #'pending-keys-text
+  :tooltip "The keys typed so far")
+
+(define-segment :process :right 0
+  (lambda (view)
+    (declare (ignore view))
+    (processes-text (running-jobs)))
+  :tooltip "What yogi is working on")
+
+(define-segment :doas :right 40
+  (lambda (view)
+    (declare (ignore view))
+    (and (doas-active-p) "doas"))
+  :click (lambda (view)
+           (disable-doas)
+           (refresh-echelon view))
+  :tooltip "File operations are done as root; click to stop")
+
+(defun listing-only (function)
+  "Return a function of a view that says what FUNCTION says for it when
+the pane shows a directory, and nothing when it shows a text, which has
+no entries, no size and no hidden files."
+  (lambda (view)
+    (and (pane-listing-p view)
+         (funcall function view))))
+
+(define-segment :mode :right 110
+  (lambda (view)
+    (let ((buffer (pane-buffer view)))
+      (and (eq (buffer-kind buffer) :text)
+           (mode-label (buffer-mode buffer)))))
+  :tooltip "The mode of the text")
+
+(define-segment :view-mode :right 100
+  (listing-only
+   (lambda (view)
+     (if (eq (pane-mode view) :grid) "Grid" "List")))
+  :click #'toggle-view-mode
+  :tooltip "Switch between list and grid")
+
+(define-segment :hidden :right 30
+  (listing-only
+   (lambda (view)
+     (and (directory-show-hidden-p (pane-directory view))
+          "Hidden files shown")))
+  :click (lambda (view)
+           (toggle-hidden-listing view))
+  :tooltip "Hide the hidden files")
+
+(define-segment :selection :right 5 (listing-only #'selection-text)
+  :tooltip "Size of the selected file")
+
+(define-segment :free :right 20 (listing-only #'free-text)
+  :tooltip "Space free where this folder is")
+
+
+;;; The Left Side
+
+(defun line-count (store)
+  "Return the number of lines of the text in STORE, as an editor counts
+them: a line that ends the text and is empty is not one more."
+  (let ((count (store-line-count store)))
+    (if (and (> count 1)
+             (eql (store-line-start store (1- count))
+                  (store-length store)))
+        (1- count)
+        count)))
+
+(defun cursor-position (store offset)
+  "Return the line, counted from 1, and the column, counted from 0, of the
+character at OFFSET in STORE, as two values."
+  (let ((line (store-offset-line store offset)))
+    (values (1+ line)
+            (- offset (or (store-line-start store line) 0)))))
+
+(defun editor-of-text (view)
+  "Return the state of the editor of the text VIEW shows, or NIL when it
+shows no text or the editor is not there yet."
+  (let ((buffer (pane-buffer view)))
+    (and (eq (buffer-kind buffer) :text)
+         (let ((editor (gethash buffer (pane-editors view))))
+           (and editor (editor-state editor))))))
+
+(defun position-text (view)
+  "Return where the cursor of the text of VIEW is, as line:column, or NIL
+when it shows no text."
+  (let ((state (editor-of-text view)))
+    (and state
+         (multiple-value-bind (line column)
+             (cursor-position (buffer-store (pane-buffer view))
+                              (editor-point state))
+           (format nil "~:D:~D" line column)))))
+
+(defun lines-text (view)
+  "Return how many lines the text of VIEW has, or how many entries the
+directory it shows lists, or NIL for what is neither."
+  (let ((buffer (pane-buffer view)))
+    (case (buffer-kind buffer)
+      (:text (let ((count (line-count (buffer-store buffer))))
+               (format nil "~:D line~:P" count)))
+      (:directory (items-text (pane-directory view))))))
+
+(defun name-text (view)
+  "Return the name of what VIEW shows: the name of the file, with a star
+when it has changes that are not written, or the name of the folder."
+  (let ((buffer (pane-buffer view)))
+    (case (buffer-kind buffer)
+      (:directory
+       (let* ((place (string-right-trim "/"
+                                        (directory-location
+                                         (pane-directory view))))
+              (slash (position #\/ place :from-end t)))
+         (if (plusp (length place))
+             (subseq place (if slash (1+ slash) 0))
+             "/")))
+      (:text (format nil "~A~:[~;*~]" (buffer-name buffer)
+                     (text-buffer-modified-p buffer)))
+      (:search "Search")
+      (:welcome "Welcome")
+      (:messages "Messages")
+      (t ""))))
+
+(defun kind-icon (view)
+  "Return the name of the icon of the kind of what VIEW shows."
+  (let ((buffer (pane-buffer view)))
+    (case (buffer-kind buffer)
+      (:directory "yogi-folder-symbolic")
+      (:text (file-icon-name (buffer-name buffer)))
+      (:search "yogi-search-symbolic")
+      (:welcome "yogi-lambda-symbolic")
+      (:messages "yogi-buffers-symbolic")
+      (t nil))))
+
+(defun access-icon (view)
+  "Return the name of the icon that says whether the file or the folder
+that VIEW shows can be written: a lock when it cannot, a pencil when it
+can. A text that has no file yet can be written. NIL for what is neither
+a file nor a folder."
+  (let* ((buffer (pane-buffer view))
+         (place (case (buffer-kind buffer)
+                  (:directory (directory-location (pane-directory view)))
+                  (:text (text-buffer-path buffer)))))
+    (case (buffer-kind buffer)
+      ((:directory :text)
+       (if (or (null place) (not (probe-file place)) (writable-p place))
+           "yogi-edit-symbolic"
+           "yogi-lock-symbolic"))
+      (t nil))))
+
+(define-segment :kind :left 0 (constantly nil)
+  :icon #'kind-icon
+  :tooltip "The kind of file")
+
+(define-segment :access :left 5 (constantly nil)
+  :icon #'access-icon
+  :tooltip "Whether the file can be written")
+
+(define-segment :name :left 10 #'name-text
+  :tooltip "What the pane shows")
+
+(define-segment :position :left 20 #'position-text
+  :tooltip "The line and column of the cursor")
+
+(define-segment :lines :left 30 #'lines-text
+  :tooltip "How many lines or entries there are")

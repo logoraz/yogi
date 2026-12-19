@@ -42,7 +42,7 @@
                 #:pane-peer
                 #:pane-prompt
                 #:pane-typing-p
-                #:refresh-echo
+                #:refresh-echelon
                 #:refresh-marks
                 #:say-pane
                 #:shelf-list-focused-p
@@ -290,10 +290,10 @@ its program."
         :pass)))
 
 (defun say-doas (view text)
-  "Say TEXT on the status line of VIEW, and have the echo area show
+  "Say TEXT on the status line of VIEW, and have the echelon show
 whether doas is on."
   (say-pane view text)
-  (refresh-echo view))
+  (refresh-echelon view))
 
 (defun toggle-doas (view)
   "Turn doas off when it is on. Otherwise ask for the password in VIEW,

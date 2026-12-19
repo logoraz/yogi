@@ -16,6 +16,7 @@
            #:job-cancel
            #:job-wait
            #:job-post
+           #:running-jobs
            #:start-job)
   (:documentation "Work apart from the main thread: background jobs, and
 commands run as root.
@@ -259,6 +260,15 @@ FUNCTION with ARGUMENTS, unless JOB was cancelled by then."
                  (apply function arguments)))
              nil)))
 
+(defvar *jobs* '()
+  "The jobs that were started and that were not found over yet.")
+
+(defun running-jobs ()
+  "Return the jobs that are running, the first started first. The jobs
+that are over are forgotten here."
+  (setf *jobs* (remove-if-not #'job-running-p *jobs*))
+  (reverse *jobs*))
+
 (defun start-job (work &key (name "job") on-result on-done on-error)
   "Run WORK, a function of the job, on a thread of its own, and return
 the job. WORK may call JOB-POST to hand over pieces, which go to
@@ -267,6 +277,8 @@ ON-DONE, a function of one argument, and when it signals an error that
 goes to ON-ERROR, a function of the condition. All three are called
 where *DISPATCHER* says, and none of them after the job was cancelled."
   (let ((job (%make-job :name name :on-result on-result)))
+    (setf *jobs* (remove-if-not #'job-running-p *jobs*))
+    (push job *jobs*)
     (setf (job-thread job)
           (bt2:make-thread
            (lambda ()

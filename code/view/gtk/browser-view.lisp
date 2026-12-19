@@ -32,6 +32,7 @@
            #:browser-view-prompt-entry
            #:browser-view-pane
            #:browser-view-bar
+           #:browser-view-nav
            #:browser-view-pill
            #:browser-view-bookmark-button
            #:browser-view-history-popup)
@@ -62,6 +63,7 @@ together with the state of the pane, which is in YOGI/VIEW/PANE."))
    (prompt-entry :initform nil :accessor browser-view-prompt-entry)
    (pane :initform nil :accessor browser-view-pane)
    (bar :initform nil :accessor browser-view-bar)
+   (nav :initform nil :accessor browser-view-nav)
    (pill :initform nil :accessor browser-view-pill)
    (bookmark-button :initform nil :accessor browser-view-bookmark-button)
    (history-popup :initform nil :accessor browser-view-history-popup))
@@ -73,7 +75,8 @@ GRID-VIEW, one of the two in ENTRY-STACK, as the mode of the pane says,
 and both show SELECTION, the selection model of the entries, so the
 selected entry is the same in either. PANE is the widget of the pane, BAR
 the widget that goes in the header while it is the one the keys are for,
-and PILL the address bar itself. BOOKMARK-BUTTON is the star in the
+NAV the buttons to move about that go next to the menus, and PILL the
+address bar itself. BOOKMARK-BUTTON is the star in the
 address bar, and HISTORY-POPUP what shows the history under it, or NIL."))
 
 (defun make-browser-view (&rest initargs)

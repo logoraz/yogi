@@ -31,7 +31,7 @@
            #:frame-active
            #:frame-zone
            #:frame-prefix
-           #:frame-echo
+           #:frame-echelon
            #:frame-reset
            #:frame-toggle
            #:frame-rail
@@ -83,9 +83,9 @@ Control+X, while the key that goes with it is awaited, or NIL.")
    (zone :initform :pane :accessor frame-zone
          :documentation "The part of the window that has the focus:
 :PANE, :SHELF or :BAR.")
-   (echo :initform nil :accessor frame-echo
-         :documentation "A function with no arguments that makes the echo
-area say what it should of the active pane, or NIL.")
+   (echelon :initform nil :accessor frame-echelon
+            :documentation "A function with no arguments that makes the
+echelon say what it should of the active pane, or NIL.")
    (reset :initform nil :accessor frame-reset
           :documentation "A function with no arguments that puts the
 layout of the window back to its default, or NIL.")

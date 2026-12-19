@@ -38,6 +38,7 @@
            #:unreadable-directory-reason
            #:complete-path
            #:free-space
+           #:writable-p
            #:list-directory
            #:sort-entries
            #:perform
@@ -374,6 +375,14 @@ not there or the program df is not."
           (line (second (uiop:split-string
                          text :separator '(#\Newline)))))
      (parse-integer (string-trim " " line)))))
+
+(defun writable-p (path)
+  "True when the user can write to the file or folder at PATH. A path
+that is not there is not writable."
+  (and (ignore-errors
+        (sb-posix:access path sb-posix:w-ok)
+        t)
+       t))
 
 ;;; Operations
 

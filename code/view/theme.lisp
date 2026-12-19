@@ -33,7 +33,7 @@ USE-PACKAGE, as keyword and value:
     :documentation \"Nord, with a warmer accent.\"
     :inherit nord
     :colors (:accent :nord12 :focus \"#d08770\")
-    :css \".echo-area { font-style: italic; }\"
+    :css \".echelon { font-style: italic; }\"
     :enable t)"))
 
 (in-package :yogi/view/theme)

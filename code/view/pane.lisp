@@ -29,7 +29,7 @@
            #:pane-frame
            #:pane-zone-function
            #:pane-shelf-list-function
-           #:pane-echo-function
+           #:pane-echelon-function
            #:pane-buffer
            #:pane-editors
            #:pane-peer
@@ -41,7 +41,7 @@
            #:*saved-functions*
            #:shelf-list-focused-p
            #:focus-zone
-           #:refresh-echo
+           #:refresh-echelon
            #:resolve-view
            #:focus-entries
            #:say-pane
@@ -111,9 +111,9 @@ part of the window has the focus.")
    (shelf-list-function :initform nil :accessor pane-shelf-list-function
                         :documentation "What the frame sets, to say
 whether a list of the sidebar has the focus.")
-   (echo-function :initform nil :accessor pane-echo-function
-                  :documentation "What the frame sets, to have the echo
-area say it again.")
+   (echelon-function :initform nil :accessor pane-echelon-function
+                     :documentation "What the frame sets, to have the
+echelon say it again.")
    (buffer :initarg :buffer :initform nil :accessor pane-buffer
            :documentation "The buffer the pane shows, which is always
 one.")
@@ -164,10 +164,10 @@ frame."
     (when function
       (funcall function zone))))
 
-(defun refresh-echo (view)
-  "Have the echo area of the window of VIEW say again what it says about
+(defun refresh-echelon (view)
+  "Have the echelon of the window of VIEW say again what it says about
 the active pane. Do nothing when VIEW has no frame."
-  (let ((function (pane-echo-function view)))
+  (let ((function (pane-echelon-function view)))
     (when function
       (funcall function))))
 

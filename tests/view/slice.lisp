@@ -6,10 +6,6 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
-  (:import-from :yogi/tests/harness/pane
-                #:make-fake-pane)
-  (:import-from :yogi/view/echo
-                #:segment-text)
   (:import-from :yogi/core/buffer
                 #:buffer-delete
                 #:buffer-insert
@@ -330,8 +326,3 @@ the text of the new window has them."
                   (made (apply-plan text plan)))
               (is (string= (slice-text slice) made))
               (is (equal markers (slice-markers slice))))))))))
-
-(test the-line-segment-says-nothing-for-a-pane-without-a-big-text
-  "The echo area tells the line of the cursor only for a big text, which
-has no line numbers, and a pane that shows no text says nothing."
-  (is (null (segment-text :line (make-fake-pane)))))
