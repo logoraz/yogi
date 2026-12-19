@@ -240,7 +240,8 @@ follows the >, without the spaces around it."
 
 (defparameter *modal-keymaps*
   '(:prompt :location-entry :basket :shelf-list :history :editor :lisp
-    :auto-fill :search :search-list :search-panel :search-panel-list)
+    :auto-fill :search :search-list :search-panel :search-panel-list
+    :find-panel)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the
 palette.")

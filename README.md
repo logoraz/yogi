@@ -29,6 +29,8 @@ A configurable GTK4 File Manager in Common Lisp.
 - Address bar with completion and breadcrumbs; `M-x` palette
 - Search in the sidebar: text or regex in files, with replace, or
   file names
+- Find bar in the text (`C-s`, `C-r`, `M-%`): case, word, regex,
+  count, all matches shown, replace
 - Text editor with Emacs keys; Lisp colors, eval and completion
 - Projects, a scratch buffer and a messages buffer
 - Sidebar rail of baskets: places, search, buffers, project, extensions

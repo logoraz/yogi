@@ -44,6 +44,7 @@ load without GTK.
 | completion     | fuzzy matching and scoring                                 |
 | buffer         | what a pane shows: its text, markers, undo and work        |
 | kill           | the kill ring: kills, yanks, and the clipboard's copy      |
+| find           | matches of a query in a buffer; replace as one change      |
 | mode           | modes, and settings of a mode and of a buffer              |
 | history        | a tree of values: visited places, changes for undo         |
 | keymap         | keys, commands and named keymaps                           |
@@ -64,6 +65,7 @@ One package per file. For the Emacs file each one stands for, see
 | --------- | -------------------------------------------------------- |
 | window    | pane state and actions; frames: panes, split, close      |
 | echelon   | segments, echo and notices; prompts, completion          |
+| find      | find bar state: query, matches, replace; keys            |
 | faces     | Nord colors, themes, icons, token and decoration colors  |
 | startup   | user `config.lisp`; favorites, history, `M-x` lists      |
 | dired     | mark and file commands and keys; sizes, times, settings  |
@@ -88,6 +90,7 @@ One package per file. For the Emacs file each one stands for, see
 | history-view | favorites, history and `M-x` under the address bar       |
 | basket       | renderer of every basket: sections, rows, rail, new file |
 | echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
+| find         | the find bar widgets; match tags in the text             |
 | menu         | context, three dot and menu bar menus, with their keys   |
 | buffer       | GtkSourceView of a buffer; big text window, scroll bar   |
 | editor       | GTK methods of the editor generics; key hookup           |

@@ -56,6 +56,7 @@ are set in a Lisp config file.")
                  (:file "highlight" :depends-on ("lisp-lexer" "markdown-lexer"
                                                  "text" "buffer"))
                  (:file "kill"    :depends-on ("text" "buffer"))
+                 (:file "find"    :depends-on ("regex" "text" "buffer"))
                  (:file "mode"    :depends-on ("custom" "keymap" "buffer"))
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
@@ -78,6 +79,7 @@ are set in a Lisp config file.")
                  (:file "buffer" :depends-on ("window" "echelon"))
                  (:file "basket" :depends-on ("window" "echelon" "buffer"))
                  (:file "dired" :depends-on ("window" "echelon"))
+                 (:file "find" :depends-on ("window" "editor"))
                  (:file "lisp-mode" :depends-on ("window" "editor" "faces"))
                  (:file "location" :depends-on ("window" "echelon"))
                  (:file "menu" :depends-on ("window" "dired"))
@@ -119,6 +121,8 @@ are set in a Lisp config file.")
                  (:file "history-view" :depends-on ("browser-view"
                                                     "location" "dired"))
                  (:file "rect" :depends-on ("buffer"))
+                 (:file "find" :depends-on ("browser-view" "location"
+                                            "basket" "buffer"))
                  (:file "search-panel" :depends-on ("browser-view"
                                                     "location" "frame"
                                                     "echelon" "faces"
@@ -129,6 +133,7 @@ are set in a Lisp config file.")
                                               "faces" "buffer" "menu"
                                               "basket" "editor"
                                               "history-view"
+                                              "find"
                                               "search-panel"))))))
 
 (defsystem "yogi/tests"
@@ -154,6 +159,7 @@ are set in a Lisp config file.")
                    (:file "dired")
                    (:file "fill")
                    (:file "files")
+                   (:file "find")
                    (:file "highlight")
                    (:file "history")
                    (:file "keymap")
@@ -175,6 +181,7 @@ are set in a Lisp config file.")
                    (:file "echelon")
                    (:file "editor")
                    (:file "faces")
+                   (:file "find")
                    (:file "lisp-mode")
                    (:file "menu")
                    (:file "startup")

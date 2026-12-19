@@ -19,6 +19,7 @@
            #:glob-regex
            #:make-matcher
            #:matcher-regex-p
+           #:matcher-scan
            #:line-ranges
            #:line-hit
            #:line-hit-number

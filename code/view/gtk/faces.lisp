@@ -372,6 +372,34 @@ scrollbar.slice-bar {
 .location-pill button.controls-active {
   background-color: alpha(currentColor, 0.15);
 }
+.find-panel {
+  border-top: 1px solid alpha(currentColor, 0.12);
+  padding: 4px 8px;
+}
+.find-panel entry {
+  min-height: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: alpha(currentColor, 0.06);
+  border: 1px solid alpha(currentColor, 0.15);
+  box-shadow: none;
+  outline: none;
+}
+.find-panel entry:focus-within {
+  border-color: @accent_bg_color;
+}
+.find-panel button {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+}
+.find-count {
+  min-width: 72px;
+  font-size: 0.9em;
+}
+.find-count.error {
+  color: @error_color;
+}
 popover.history-panel > contents {
   padding: 4px;
 }

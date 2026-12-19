@@ -34,6 +34,7 @@
            #:pane-baskets
            #:pane-list-location
            #:pane-prompt
+           #:pane-find
            #:pane-frame
            #:pane-zone-function
            #:pane-shelf-list-function
@@ -161,6 +162,9 @@ finds its entry.")
 for.")
    (prompt :initform nil :accessor pane-prompt
            :documentation "The question being asked in the pane, or NIL.")
+   (finding :initform nil :accessor pane-find
+            :documentation "The find of the text in the pane, which is
+the state of YOGI/VIEW/FIND, or NIL when none was made.")
    (frame :initform nil :accessor pane-frame
           :documentation "The frame the pane is in, once it is in one.")
    (zone-function :initform nil :accessor pane-zone-function

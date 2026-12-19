@@ -126,6 +126,9 @@
                 #:make-entry-list
                 #:set-view-mode
                 #:show-entries)
+  (:import-from :yogi/view/gtk/find
+                #:connect-find-keys
+                #:make-find-panel)
   (:import-from :yogi/view/gtk/echelon
                 #:connect-minibuffer-keys
                 #:make-echelon
@@ -240,6 +243,7 @@ them the minibuffer."
     (widget-add-css-class status "dim-label")
     (widget-add-css-class box "pane")
     (box-append box stack)
+    (box-append box (make-find-panel view))
     (box-append box (make-minibuffer view))
     box))
 
@@ -518,6 +522,7 @@ history."
     (connect-history-keys source window)
     (connect-editor-keys source window)
     (connect-shelf-keys source window)
+    (connect-find-keys source window)
     (install-style)
     (show-browser view)
     (focus-entries view)

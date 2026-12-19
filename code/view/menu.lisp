@@ -203,6 +203,9 @@ window has no sidebar."
      ("Unmark" :unmark)
      ("Invert Marks" :invert-marks)
      nil
+     ("Find..." :find-forward)
+     ("Replace..." :find-replace)
+     nil
      ("Search in Text..." :search-text)
      ("Search Files..." :search-files))
     ("View"

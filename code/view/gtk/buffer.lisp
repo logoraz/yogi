@@ -79,6 +79,8 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
                 #:browser-view-entry-stack)
+  (:import-from :yogi/view/find
+                #:close-find)
   (:import-from :yogi/view/menu
                 #:*welcome-actions*)
   (:import-from :yogi/view/echelon
@@ -178,6 +180,7 @@
            #:emit
            #:refresh-editor-settings
            #:iter-at
+           #:offset-in-window-p
            #:document-offset
            #:document-line
            #:restore-markers
@@ -439,6 +442,13 @@ are the same when SBUF holds the whole text."
     (if slicing
         (slice-global-line (slicing-slice slicing) line)
         line)))
+
+(defun offset-in-window-p (sbuf offset)
+  "True when the OFFSET of the text of the buffer is in SBUF, which is
+always so unless it holds only a window of the text."
+  (let ((slicing (slicing-of sbuf)))
+    (or (null slicing)
+        (slice-contains-p (slicing-slice slicing) offset))))
 
 (defun iter-at (sbuf offset)
   "Return the iterator of SBUF at the OFFSET of the text of the buffer,
@@ -1049,6 +1059,8 @@ the pane has none yet."
               (t (make-editor view buffer))))))
 
 (defmethod show-buffer ((view browser-view) buffer &key (focus t))
+  (unless (eq buffer (pane-buffer view))
+    (close-find view))
   (let ((stack (browser-view-entry-stack view))
         (changed (and (eq (buffer-kind buffer) :directory)
                       (not (eq buffer (pane-directory view))))))

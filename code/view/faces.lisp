@@ -244,6 +244,11 @@ that and :BOLD or :ITALIC."
           'string
           "<path d='M3.2 7.2L8 2.4l4.8 4.8-.9.9L8.6 4.9v8.7H7.4V4.9L4.1 "
           "8.1z'/>"))
+   (cons "yogi-arrow-down-symbolic"
+         (concatenate
+          'string
+          "<path transform='rotate(180 8 8)' d='M3.2 7.2L8 2.4l4.8 "
+          "4.8-.9.9L8.6 4.9v8.7H7.4V4.9L4.1 8.1z'/>"))
    (cons "yogi-lock-symbolic"
          (concatenate
           'string

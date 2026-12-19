@@ -73,6 +73,27 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | ----------------- | --------------- |
 | `C-x C-s` `C-x s` | save the buffer |
 
+## Find in the text
+
+| Key                     | Does                                    |
+| ----------------------- | --------------------------------------- |
+| `C-s` `C-r`             | open the find bar, forward or backward  |
+| `M-%`                   | open it with the replace entry          |
+| `C-s` `Return`          | in the bar: next match                  |
+| `C-r` `S-Return`        | in the bar: previous match              |
+| `M-c` `M-w` `M-r`       | in the bar: case, whole word, regex     |
+| `Tab`                   | in the bar: between Find and Replace    |
+| `Return`                | in Replace: replace and go to the next  |
+| `C-M-Return`            | in the bar: replace all, one undo       |
+| `Escape`                | close, cursor left on the last match    |
+| `C-f` `C-b` `C-a` `C-e` | in the bar: move in the entry           |
+| `M-f` `M-b`             | in the bar: move by word                |
+| `C-d` `C-k` `M-d`       | in the bar: delete char, line, word     |
+| `C-SPC` `C-w` `C-y`     | in the bar: mark, kill the region, yank |
+| `C-g`                   | in the bar: drop the mark, or close     |
+| `C-/` `C-?`             | in the bar: undo, redo in the entry     |
+| `Up` `Down` `M-p` `M-n` | in the bar: older, newer queries        |
+
 ## Lisp editing
 
 | Key                         | Does                                 |

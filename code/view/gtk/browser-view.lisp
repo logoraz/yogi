@@ -35,6 +35,7 @@
            #:browser-view-bar
            #:browser-view-nav
            #:browser-view-pill
+           #:browser-view-find-panel
            #:browser-view-bookmark-button
            #:browser-view-history-popup)
   (:documentation "The widgets of one pane of the GTK window, kept
@@ -62,6 +63,7 @@ together with the state of the pane, which is in YOGI/VIEW/WINDOW."))
    (minibuffer :initform nil :accessor browser-view-minibuffer)
    (prompt-label :initform nil :accessor browser-view-prompt-label)
    (prompt-entry :initform nil :accessor browser-view-prompt-entry)
+   (find-panel :initform nil :accessor browser-view-find-panel)
    (pane :initform nil :accessor browser-view-pane)
    (bar :initform nil :accessor browser-view-bar)
    (nav :initform nil :accessor browser-view-nav)
@@ -71,7 +73,8 @@ together with the state of the pane, which is in YOGI/VIEW/WINDOW."))
   (:documentation "The widgets of one window, and the directory they show.
 BOUND holds the rows on screen by the name of their entry. MINIBUFFER is
 the line that shows the status or a question, which is asked with
-PROMPT-LABEL and PROMPT-ENTRY. The entries are shown in LIST-VIEW or in
+PROMPT-LABEL and PROMPT-ENTRY. FIND-PANEL is the find bar, which
+YOGI/VIEW/GTK/FIND makes, or NIL. The entries are shown in LIST-VIEW or in
 GRID-VIEW, one of the two in ENTRY-STACK, as the mode of the pane says,
 and both show SELECTION, the selection model of the entries, so the
 selected entry is the same in either. PANE is the widget of the pane, BAR
