@@ -11,6 +11,8 @@
                 #:item-action
                 #:item-heading-p
                 #:item-key
+                #:item-name
+                #:item-path
                 #:make-row
                 #:row-depth
                 #:row-item
@@ -29,7 +31,8 @@
                 #:hit-path
                 #:make-entry
                 #:normalize-path
-                #:parent-directory)
+                #:parent-directory
+                #:stat-entry)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
@@ -37,13 +40,18 @@
   (:import-from :yogi/view/window
                 #:act
                 #:act-load
+                #:*files-changed-functions*
                 #:frame-active
                 #:frame-rail
                 #:pane-baskets
                 #:pane-directory
+                #:pane-frame
                 #:rail-show
                 #:alert
                 #:show-home)
+  (:import-from :yogi/view/dired
+                #:ask-delete
+                #:ask-trash)
   (:import-from :yogi/view/buffer
                 #:go-to-buffer
                 #:open-text-file
@@ -58,7 +66,8 @@
                 #:set-project-root)
   (:import-from :yogi/view/echelon
                 #:ask-path)
-  (:export #:page
+  (:export #:project-item-menu
+           #:page
            #:page-frame
            #:page-name
            #:page-basket
@@ -317,6 +326,28 @@ input KEY changed, unless another change comes before it ends."
 (defun project-of (frame)
   "Return the project basket of the window FRAME, or NIL."
   (find-rail-basket (frame-rail frame) "project"))
+
+(defun project-item-menu (view item)
+  "Return the items of the menu of the file or directory ITEM of the
+project tree, as the context menu takes them, for the pane VIEW: to put
+it in the trash, or to delete it for good, each of which asks first."
+  (let ((entry (stat-entry (parent-directory (item-path item))
+                           (item-name item))))
+    (when entry
+      (list (cons "Move to Trash"
+                  (lambda () (ask-trash view (list entry))))
+            (cons "Delete..."
+                  (lambda () (ask-delete view (list entry))))))))
+
+(defun refresh-project (view)
+  "Make the project tree of the window of VIEW list what is on disk
+again, as files were made, copied, moved or removed."
+  (let* ((frame (pane-frame view))
+         (basket (and frame (project-of frame))))
+    (when basket
+      (basket-refresh basket))))
+
+(pushnew 'refresh-project *files-changed-functions*)
 
 (defun create-entry (frame basket kind directory name)
   "Make the file or directory called NAME, as KIND says, in DIRECTORY of

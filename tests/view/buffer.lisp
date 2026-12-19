@@ -12,7 +12,15 @@
                 #:buffer-size
                 #:buffer-string
                 #:make-text-buffer)
+  (:import-from :yogi/tests/harness/pane
+                #:make-fake-pane)
+  (:import-from :yogi/tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
+  (:import-from :yogi/view/window
+                #:*files-changed-functions*)
   (:import-from :yogi/view/buffer
+                #:write-buffer-file
                 #:*slice-guard*
                 #:*slice-margin*
                 #:*slice-threshold*
@@ -327,3 +335,20 @@ the text of the new window has them."
                   (made (apply-plan text plan)))
               (is (string= (slice-text slice) made))
               (is (equal markers (slice-markers slice))))))))))
+
+
+(test writing-a-new-file-tells-that-files-changed
+  "A file that was not there is a change of the files, and one that was
+there is not."
+  (with-temp-tree (root '(("old.txt" . "x")))
+    (let* ((calls 0)
+           (*files-changed-functions*
+             (list (lambda (view) (declare (ignore view)) (incf calls))))
+           (view (make-fake-pane :location root)))
+      (write-buffer-file view (make-text-buffer
+                               (tree-path root "old.txt")))
+      (is (= 0 calls))
+      (write-buffer-file view (make-text-buffer
+                               (tree-path root "locutus.txt")))
+      (is (= 1 calls))
+      (is (probe-file (tree-path root "locutus.txt"))))))

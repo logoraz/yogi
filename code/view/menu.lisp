@@ -73,7 +73,7 @@ which leaves room at its sides to take the window by.")
 
 (defparameter *welcome-actions*
   '(("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch)
-    ("yogi-folder-symbolic" "Open File" "C-x C-f" :find-file)
+    ("yogi-folder-symbolic" "Open File" "C-x C-f" :quick-open)
     ("yogi-folder-symbolic" "Open Directory" "C-x p d" :open-directory)
     ("yogi-folder-symbolic" "Open Project" "C-x p p" :open-project))
   "What the welcome page offers, each as an icon, a title, the keys that
@@ -175,7 +175,8 @@ window has no sidebar."
 
 (defparameter *menu-bar*
   '(("File"
-     ("Open File..." :find-file)
+     ("Open File..." :quick-open)
+     ("Open Path..." :open-path)
      ("Open Directory..." :open-directory)
      ("Open Project..." :open-project)
      ("Close Project" :close-project)

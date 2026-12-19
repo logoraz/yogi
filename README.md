@@ -27,6 +27,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - List or thumbnail grid (images, PDFs, videos)
 - Branching history tree, with fuzzy search
 - Address bar with completion and breadcrumbs; `M-x` palette
+- Quick Open (`C-x C-f`): recent files, project files by name, new files
 - Search in the sidebar: text or regex in files, with replace, or
   file names
 - Find bar in the text (`C-s`, `C-r`, `M-%`): case, word, regex,
@@ -80,6 +81,7 @@ sbcl
 | ----------- | -------------------------- |
 | `M-x`       | command palette            |
 | `C-l`       | type a location            |
+| `C-x C-f`   | Quick Open a file          |
 | `M-s g`     | search text in the project |
 | `M-s f`     | search for files by name   |
 | `C-x p p`   | open a project             |

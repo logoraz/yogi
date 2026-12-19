@@ -43,6 +43,7 @@
                 #:act-open
                 #:alert-pane
                 #:call-later
+                #:*files-changed-functions*
                 #:entry-at-point
                 #:move-point
                 #:pane-directory
@@ -163,6 +164,8 @@ listed again, the marks off what was done and a line about it."
     (act view (lambda () (refresh browser)))
     (when peer
       (act peer (lambda () (refresh (pane-directory peer)))))
+    (dolist (function *files-changed-functions*)
+      (funcall function view))
     (alert-pane view
                 (result-text (third (assoc operation *verbs*)) done failed))))
 

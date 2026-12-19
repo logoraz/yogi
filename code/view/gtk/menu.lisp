@@ -36,6 +36,7 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-pane)
   (:export #:fill-menu
+           #:popup-items
            #:make-menu-bar
            #:make-settings-button)
   (:documentation "The menus of yogi, drawn with GTK: the right click menu, the
@@ -103,13 +104,13 @@ function."
                 (widget-margin-bottom line) 4)
           (box-append box line)))))
 
-(defun make-menu-popover (view entry pane x y)
-  "Return a popover over PANE, at X and Y, with the menu of ENTRY. It is
-not put over the row, since a selected row gives its light text to what
-is inside it."
+(defun make-items-popover (items pane x y)
+  "Return a popover over PANE, at X and Y, with the menu of ITEMS, as
+FILL-MENU takes them. It is not put over the row, since a selected row
+gives its light text to what is inside it."
   (let ((popover (make-popover))
         (box (make-box :orientation +orientation-vertical+ :spacing 0)))
-    (fill-menu box (menu-items view entry) popover)
+    (fill-menu box items popover)
     (setf (widget-parent popover) pane
           (popover-child popover) box
           (popover-has-arrow-p popover) nil)
@@ -128,6 +129,20 @@ is inside it."
                                 (widget-unparent popover)
                                 nil))))
     popover))
+
+(defun make-menu-popover (view entry pane x y)
+  "Return a popover over PANE, at X and Y, with the menu of ENTRY."
+  (make-items-popover (menu-items view entry) pane x y))
+
+(defun popup-items (view items widget x y)
+  "Open a menu of ITEMS, as FILL-MENU takes them, at X and Y of WIDGET,
+over the pane of VIEW."
+  (let ((pane (browser-view-pane view)))
+    (multiple-value-bind (found pane-x pane-y)
+        (widget-translate-coordinates widget pane x y)
+      (popover-popup (if found
+                         (make-items-popover items pane pane-x pane-y)
+                         (make-items-popover items pane x y))))))
 
 (defmethod show-context-menu (view entry widget x y)
   (let ((pane (browser-view-pane view)))

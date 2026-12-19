@@ -32,6 +32,7 @@
                 #:make-button
                 #:make-entry
                 #:make-event-controller-focus
+                #:make-gesture-click
                 #:make-gesture-drag
                 #:make-image
                 #:make-label
@@ -48,6 +49,7 @@
                 #:scrolled-window-min-content-width
                 #:scrolled-window-policy
                 #:stack-visible-child-name
+                #:gesture-single-button
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-cursor-from-name
@@ -177,6 +179,7 @@
                 #:say
                 #:set-zone)
   (:import-from :yogi/view/basket
+                #:project-item-menu
                 #:activate-item
                 #:bookmarks
                 #:create-entry
@@ -221,7 +224,8 @@
   (:import-from :yogi/view/echelon
                 #:ask-path)
   (:import-from :yogi/view/gtk/menu
-                #:fill-menu)
+                #:fill-menu
+                #:popup-items)
   (:export #:page
            #:page-frame
            #:page-basket
@@ -613,11 +617,25 @@ basket when the user can, or to eject it when it is a drive."
       (box-append box (make-eject-button page item)))
     box))
 
+(defun connect-item-menu (page item widget)
+  "Make a click with the right button on WIDGET, which shows the file or
+directory ITEM in PAGE, open the menu of what can be done to it."
+  (let ((gesture (make-gesture-click)))
+    (setf (gesture-single-button gesture) 3)
+    (connect gesture "pressed"
+             (lambda (gesture presses x y)
+               (declare (ignore gesture presses))
+               (let* ((view (frame-active (page-frame page)))
+                      (items (and view (project-item-menu view item))))
+                 (when items
+                   (popup-items view items widget x y)))))
+    (widget-add-controller widget gesture)))
+
 (defmethod make-item-widget ((item file-item) page owner row)
   "A file of a tree, as in the explorer of VS Code: the arrow of a
 directory, which points down when it is open, or the icon of the kind of a
 file, in the same place, indented by how deep ROW is, and its name."
-  (declare (ignore page owner))
+  (declare (ignore owner))
   (let* ((box (make-box :orientation +orientation-horizontal+
                         :spacing 4))
          (directory-p (item-directory-p item))
@@ -636,6 +654,9 @@ file, in the same place, indented by how deep ROW is, and its name."
           (widget-margin-bottom box) 2)
     (when directory-p
       (widget-add-css-class icon "dim-label"))
+    (setf (gir:property name "ellipsize") 3
+          (widget-tooltip-text name) (item-name item))
+    (connect-item-menu page item box)
     (box-append box icon)
     (box-append box name)
     box))
@@ -1415,6 +1436,15 @@ the pane when that goes to a place, a file or a buffer."
                (focus-zone view :pane))
              t))))
 
+(define-command :shelf-refresh (view)
+  "Make the basket that has the focus in the sidebar work its rows out
+again, so that the tree shows what is on disk."
+  (let ((page (key-page view)))
+    (cond ((null page) :pass)
+          (t (basket-refresh (page-basket page))
+             t))))
+
+(bind-key :shelf-list "g" :shelf-refresh)
 (bind-key :shelf-list "n" :shelf-next)
 (bind-key :shelf-list "C-n" :shelf-next)
 (bind-key :shelf-list "p" :shelf-previous)

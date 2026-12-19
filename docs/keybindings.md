@@ -21,19 +21,23 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 
 ## Search
 
-| Key     | Does                          |
-| ------- | ----------------------------- |
-| `M-s g` | search text in the project    |
-| `M-s d` | search text in this directory |
-| `M-s f` | search for files by name      |
+| Key        | Does                                              |
+| ---------- | ------------------------------------------------- |
+| `M-s g`    | search text in the project                        |
+| `M-s d`    | search text in this directory                     |
+| `M-s f`    | search for files by name                          |
+| `C-x C-f`  | Quick Open: recent or project files, or a new one |
+| `C-x C-d`  | open a file by typing its path                    |
+| `C-Return` | in Quick Open: make the typed file                |
 
 ## Projects
 
-| Key       | Does                        |
-| --------- | --------------------------- |
-| `C-x p d` | open a directory as project |
-| `C-x p p` | open a project              |
-| `C-x p c` | close the project           |
+| Key       | Does                             |
+| --------- | -------------------------------- |
+| `C-x p d` | open a directory as project      |
+| `C-x p p` | open a project                   |
+| `C-x p c` | close the project                |
+| `g`       | in the sidebar: refresh the tree |
 
 ## Dired
 

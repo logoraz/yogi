@@ -33,6 +33,7 @@
                 #:listed-buffers)
   (:import-from :yogi/view/window
                 #:*file-opened-functions*
+                #:*files-changed-functions*
                 #:*saved-functions*
                 #:act
                 #:alert-pane
@@ -59,6 +60,7 @@
            #:peek-buffer
            #:open-text-file
            #:save-text-buffer
+           #:write-buffer-file
            #:close-text-buffer
            #:*slice-threshold*
            #:*slice-margin*
@@ -99,8 +101,9 @@ buffer, with methods of SHOW-BUFFER and FORGET-EDITOR.
 A buffer may be shown in more than one pane. The text is the buffer's,
 and each pane has an editor of its own on it.
 
-C-x C-f opens a file, C-x C-s or C-x s saves it and C-x k closes the
-buffer, which asks first when there is unsaved text. C-x d goes back to
+C-x C-f opens a file with Quick Open, C-x C-d asks for its path, C-x C-s
+or C-x s saves it and C-x k closes the buffer, which asks first when there
+is unsaved text. C-x d goes back to
 the directory and C-h e shows the messages. e, in a directory, opens the
 file at the point.
 
@@ -175,15 +178,19 @@ for where to put it."
                  (notify-buffers))))))
 
 (defun write-buffer-file (view buffer)
-  "Write the text of BUFFER to its file, and say so in the pane VIEW."
+  "Write the text of BUFFER to its file, and say so in the pane VIEW. A
+file that was not there yet is a change of the files."
   (handler-case
-      (progn
+      (let ((new-p (not (probe-file (text-buffer-path buffer)))))
         (save-buffer-text buffer (text-buffer-path buffer))
         (notify-buffers)
         (refresh-echelon view)
         (say-pane view (format nil "Wrote ~A" (text-buffer-path buffer)))
         (dolist (function *saved-functions*)
-          (funcall function view buffer)))
+          (funcall function view buffer))
+        (when new-p
+          (dolist (function *files-changed-functions*)
+            (funcall function view))))
     (error (condition)
       (alert-pane view (princ-to-string condition)))))
 
@@ -252,8 +259,8 @@ which is what C-x Right and C-x Left do."
                        (open-entry (pane-directory view) entry))))
           (t (open-text-file view (entry-path entry))))))
 
-(define-command :find-file (frame)
-  "Ask for a file, and edit it as text."
+(define-command :open-path (frame)
+  "Ask for the path of a file, with completion, and edit it as text."
   (let ((view (frame-active frame)))
     (ask-path view "Find file:"
               (format nil "~A/" (directory-location
@@ -314,7 +321,7 @@ show what is found, as it is found, in that pane."
   "Show the directory of the active pane again."
   (show-home (frame-active frame)))
 
-(bind-key :frame "C-x C-f" :find-file)
+(bind-key :frame "C-x C-d" :open-path)
 (bind-key :frame "C-x C-s" :save-buffer)
 (bind-key :frame "C-x s" :save-buffer)
 (bind-key :frame "C-x k" :close-buffer)

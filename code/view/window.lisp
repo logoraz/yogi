@@ -48,6 +48,7 @@
            #:*shelf-typing*
            #:*file-opened-functions*
            #:*saved-functions*
+           #:*files-changed-functions*
            #:shelf-list-focused-p
            #:focus-zone
            #:refresh-echelon
@@ -198,6 +199,10 @@ the keys of the list leave the keys alone.")
 (defvar *file-opened-functions* '()
   "Functions called with the path of a file that was opened in a pane,
 as the project follows the files that are opened.")
+
+(defvar *files-changed-functions* '()
+  "Functions called with a pane after files were made, copied, moved or
+removed from it, as the project tree shows what is there.")
 
 (defvar *saved-functions* '()
   "Functions called with a pane and the text buffer that was written from

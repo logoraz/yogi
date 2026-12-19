@@ -45,6 +45,7 @@ load without GTK.
 | buffer         | what a pane shows: its text, markers, undo and work        |
 | kill           | the kill ring: kills, yanks, and the clipboard's copy      |
 | find           | matches of a query in a buffer; replace as one change      |
+| quick-open     | recent files and project files for Quick Open, matched     |
 | mode           | modes, and settings of a mode and of a buffer              |
 | history        | a tree of values: visited places, changes for undo         |
 | keymap         | keys, commands and named keymaps                           |
@@ -61,22 +62,23 @@ load without GTK.
 One package per file. For the Emacs file each one stands for, see
 [Files and Emacs](#files-and-emacs).
 
-| File      | Holds                                                    |
-| --------- | -------------------------------------------------------- |
-| window    | pane state and actions; frames: panes, split, close      |
-| echelon   | segments, echo and notices; prompts, completion          |
-| find      | find bar state: query, matches, replace; keys            |
-| faces     | Nord colors, themes, icons, token and decoration colors  |
-| startup   | user `config.lisp`; favorites, history, `M-x` lists      |
-| dired     | mark and file commands and keys; sizes, times, settings  |
-| buffer    | show, open, save, close buffers; window of a big text    |
-| editor    | editor state, motions, edits, kills, fill, clipboard     |
-| lisp-mode | Lisp colors, eval, completion, indent; paredit, comments |
-| rect      | rectangle selection; the `C-x r` commands                |
-| menu      | menu items; the welcome page's actions                   |
-| basket    | basket pages as state; item actions; bookmarks; projects |
-| location  | address bar: typing, completion, going to a place        |
-| search    | commands of the Search view                              |
+| File       | Holds                                                    |
+| ---------- | -------------------------------------------------------- |
+| window     | pane state and actions; frames: panes, split, close      |
+| echelon    | segments, echo and notices; prompts, completion          |
+| find       | find bar state: query, matches, replace; keys            |
+| quick-open | Quick Open: root, list, `C-x C-f`, `C-x C-d`             |
+| faces      | Nord colors, themes, icons, token and decoration colors  |
+| startup    | user `config.lisp`; favorites, history, `M-x` lists      |
+| dired      | mark and file commands and keys; sizes, times, settings  |
+| buffer     | show, open, save, close buffers; window of a big text    |
+| editor     | editor state, motions, edits, kills, fill, clipboard     |
+| lisp-mode  | Lisp colors, eval, completion, indent; paredit, comments |
+| rect       | rectangle selection; the `C-x r` commands                |
+| menu       | menu items; the welcome page's actions                   |
+| basket     | basket pages as state; item actions; bookmarks; projects |
+| location   | address bar: typing, completion, going to a place        |
+| search     | commands of the Search view                              |
 
 ## View GTK
 

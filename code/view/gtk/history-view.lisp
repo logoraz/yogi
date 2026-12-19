@@ -103,13 +103,29 @@
                 #:pane-baskets
                 #:pane-directory
                 #:pane-frame
-                #:resolve-view)
+                #:resolve-view
+                #:say-pane)
   (:import-from :yogi/view/gtk/browser-view
+                #:browser-view
                 #:browser-view-history-popup
                 #:browser-view-location-entry
                 #:browser-view-pill)
   (:import-from :yogi/view/gtk/dired
                 #:make-icon-size-controls)
+  (:import-from :yogi/core/quick-open
+                #:candidate-path
+                #:candidate-places
+                #:candidate-recent-p
+                #:candidate-text
+                #:create-first-p
+                #:existing-file-path
+                #:new-file-path
+                #:quick-open-matches)
+  (:import-from :yogi/view/quick-open
+                #:open-quick-open
+                #:quick-open-choose
+                #:quick-open-list
+                #:quick-open-root)
   (:import-from :yogi/view/location
                 #:setting-bar-p
                 #:start-typing)
@@ -325,16 +341,104 @@ a vector, in the order of the rows."
             nil))
     (map 'vector #'first found)))
 
+(defun make-file-label (candidate)
+  "Return the row for the file of CANDIDATE: its name, and the directories
+before it in a lighter colour, with the letters that matched underlined,
+and a word for it at the end when it is one of the files opened last."
+  (let* ((text (candidate-text candidate))
+         (places (candidate-places candidate))
+         (slash (position #\/ text :from-end t))
+         (cut (if slash (1+ slash) 0))
+         (box (make-box :orientation +orientation-horizontal+ :spacing 8))
+         (name (make-label :str (subseq text cut)))
+         (directory (make-label :str (subseq text 0 cut))))
+    (setf (label-markup name)
+          (match-markup (subseq text cut)
+                        (loop :for place :in places
+                              :when (>= place cut) :collect (- place cut)))
+          (label-markup directory)
+          (match-markup (subseq text 0 cut)
+                        (loop :for place :in places
+                              :when (< place cut) :collect place)))
+    (setf (label-xalign name) 0.0
+          (label-xalign directory) 0.0
+          (widget-hexpand-p directory) t
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4)
+    (setf (gir:property directory "ellipsize") 1)
+    (widget-add-css-class directory "dim-label")
+    (box-append box name)
+    (box-append box directory)
+    (when (candidate-recent-p candidate)
+      (let ((label (make-label :str "recent")))
+        (widget-add-css-class label "dim-label")
+        (box-append box label)))
+    box))
+
+(defun make-create-label (path)
+  "Return the row that makes the new file at PATH: the word Create and
+its name, and a lighter word for what it is."
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 8))
+         (title (make-label :str (format nil "Create ~A"
+                                         (subseq path
+                                                 (1+ (position
+                                                      #\/ path
+                                                      :from-end t))))))
+         (about (make-label :str "new file")))
+    (setf (label-xalign title) 0.0
+          (label-xalign about) 0.0
+          (widget-hexpand-p about) t
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4)
+    (widget-add-css-class about "dim-label")
+    (box-append box title)
+    (box-append box about)
+    box))
+
+(defun fill-files (list-box candidates query root)
+  "Replace the rows of LIST-BOX with the files of CANDIDATES that QUERY
+matches, the best match first, or the files opened last when it is empty,
+and last a row that makes the new file QUERY names under ROOT, when it
+names one, which goes first when CREATE-FIRST-P says so. Return the rows
+as a vector, in their order: candidates, and the path of the new file as
+a string."
+  (list-box-remove-all list-box)
+  (let* ((found (quick-open-matches query candidates))
+         (new (new-file-path root query))
+         (first (and new (create-first-p query candidates))))
+    (when first
+      (list-box-append list-box (make-create-label new)))
+    (dolist (candidate found)
+      (list-box-append list-box (make-file-label candidate)))
+    (when (and new (not first))
+      (list-box-append list-box (make-create-label new)))
+    (unless (or found new)
+      (list-box-append list-box (make-no-match-label "No file matches"))
+      (setf (gir:property (list-box-get-row-at-index list-box 0)
+                          "selectable")
+            nil))
+    (coerce (cond ((null new) found)
+                  (first (cons new found))
+                  (t (append found (list new))))
+            'vector)))
+
 (defstruct (popup (:copier nil))
   "The history shown under the address bar of a VIEW: the POPOVER, with
 the LIST-BOX in the SCROLLER, which the BUTTON opens, and the PLACES, a
 vector, in the order of the rows. The BASE is the text of the address bar
 when the history opened, and the QUERY the text the places are for,
 which is empty while the text is still the base, or NIL when there is
-none yet. SECTION is what the button asked to be listed, :HISTORY or
-:FAVORITES, and MODE what is listed now: that, or :COMMANDS, when text that
-starts with > has made them the names of commands. The PLACES are history
-nodes, items of favorites, or names of commands, as MODE says."
+none yet. SECTION is what the button asked to be listed, :HISTORY,
+:FAVORITES or :FILES, which Quick Open asks for, and MODE what is listed
+now: that, or :COMMANDS, when text that starts with > has made them the
+names of commands. The PLACES are history nodes, items of favorites,
+names of commands or candidates of Quick Open, as MODE says, which are
+the CANDIDATES, with what is typed matched on them, and a new file as
+a path, for the ROOT."
   (view nil :read-only t)
   (button nil)
   (popover nil :read-only t)
@@ -344,7 +448,9 @@ nodes, items of favorites, or names of commands, as MODE says."
   (base "" :type string)
   (query nil)
   (section :history)
-  (mode :history))
+  (mode :history)
+  (candidates '())
+  (root nil))
 
 (defun popup-open-p (popup)
   "True when the history of POPUP is shown."
@@ -416,6 +522,7 @@ history are shown."
   (let* ((text (address-text popup))
          (mode (if (commands-text-p text) :commands (popup-section popup)))
          (query (cond ((eq mode :commands) (palette-query text))
+                      ((eq mode :files) (string-trim " " text))
                       ((string= text (popup-base popup)) "")
                       (t text))))
     (unless (and (eq mode (popup-mode popup))
@@ -432,6 +539,10 @@ history are shown."
                 (:favorites
                  (fill-favorites (pane-baskets view)
                                  (popup-list-box popup) query))
+                (:files
+                 (fill-files (popup-list-box popup)
+                             (popup-candidates popup) query
+                             (popup-root popup)))
                 (:history
                  (fill-history history (popup-list-box popup) query))))
         (widget-add-css-class (popup-button popup) "controls-active")
@@ -506,6 +617,11 @@ when it lists commands, run the command of the row, for what it is for."
        (run-command place (if (eq (command-context place) :frame)
                               (pane-frame view)
                               view)))
+      (:files
+       (run-command :stop-typing view)
+       (quick-open-choose view (if (stringp place)
+                                   place
+                                   (candidate-path place))))
       (:favorites
        (run-command :stop-typing view)
        (act-load view (item-path place)
@@ -524,6 +640,14 @@ when it lists commands, run the command of the row, for what it is for."
                (not (and (popup-open-p popup)
                          (eq (popup-section popup) :history))))
       (open-section popup :history))))
+
+(defmethod open-quick-open ((view browser-view))
+  (let ((popup (browser-view-history-popup view)))
+    (when popup
+      (setf (popup-candidates popup) (quick-open-list view)
+            (popup-root popup) (quick-open-root view))
+      (start-typing view "")
+      (open-section popup :files))))
 
 (define-command :show-favorites (view)
   "Show the favorites under the address bar, to choose a place from."
@@ -549,6 +673,24 @@ when it lists commands, run the command of the row, for what it is for."
   (choose-row popup (let ((index (chosen-index popup)))
                       (if index (1- index) 0))))
 
+(define-command :history-create (popup)
+  "While files are listed, make a new file of what is typed, whatever
+the list shows, or open the file when it is there."
+  (if (eq (popup-mode popup) :files)
+      (let* ((view (popup-view popup))
+             (root (popup-root popup))
+             (text (address-text popup))
+             (path (or (new-file-path root text)
+                       (existing-file-path root text))))
+        (cond (path
+               (close-history popup)
+               (run-command :stop-typing view)
+               (quick-open-choose view path))
+              (t
+               (say-pane view "Cannot make a file of that")))
+        t)
+      :pass))
+
 (define-command :history-jump (popup)
   "Go to the chosen place."
   (let ((index (chosen-index popup)))
@@ -557,9 +699,10 @@ when it lists commands, run the command of the row, for what it is for."
         :pass)))
 
 (define-command :history-close (popup)
-  "Hide the list, and give up what was typed if it was a command."
+  "Hide the list, and give up what was typed if it was a command or the
+name of a file."
   (close-history popup)
-  (when (eq (popup-mode popup) :commands)
+  (when (member (popup-mode popup) '(:commands :files))
     (run-command :stop-typing (popup-view popup))))
 
 (bind-key :history "Tab" :history-next)
@@ -568,6 +711,7 @@ when it lists commands, run the command of the row, for what it is for."
 (bind-key :history "C-p" :history-previous)
 (bind-key :history "Up" :history-previous)
 (bind-key :history "Return" :history-jump)
+(bind-key :history "C-Return" :history-create)
 (bind-key :history "Escape" :history-close)
 (bind-key :history "C-g" :history-close)
 
