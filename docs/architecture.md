@@ -184,7 +184,17 @@ a window of lines, the ones on show with `*slice-margin*` lines about them,
 and the rope stays the one store. Offsets are mapped between the text and
 the window, edits go to the rope first as for any text, and the window moves
 as the pane scrolls near its edge, from an idle step, not in the signal
-of the scroll. The scroll bar counts the lines of the whole text. A window has no line numbers and no coloring.
+of the scroll. The scroll bar counts the lines of the whole text, and floats
+over the editor, seen only while it scrolls. A window has no line numbers,
+as they would be those of the window; the echo area tells the line of the
+cursor. A window is colored as a whole text is, for the lines on show.
+
+A line over `*slice-line-limit*` characters is cut in the window: the view
+has its start and a marker, `...[N more characters]`, that cannot be edited,
+and the rest of the line stays in the rope. The offsets of the view are then
+not those of the text less where the window starts, so every offset goes
+through `slice-local` and `slice-global`, which know the cuts, and a change
+that touches a cut makes the window again.
 
 Hard wrapping is the setting `:auto-fill`, and soft wrapping `:word-wrap`.
 The `fill` file works on a string and says what to replace: a paragraph at

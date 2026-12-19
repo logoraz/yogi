@@ -28,7 +28,7 @@
   "The left segments are yogi's, the right ones the pane's."
   (is (equal '(:yogi :doas :message) (segment-names :left)))
   (is (equal '(:selection :items :free :hidden :buffer :view-mode
-               :mode)
+               :line :mode)
              (segment-names :right))))
 
 (test doas-segment-is-silent-while-doas-is-off

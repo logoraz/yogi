@@ -32,7 +32,10 @@
   (:import-from :yogi/view/gtk/buffer-view
                 #:*editor-functions*
                 #:*source-buffer-functions*
+                #:*window-functions*
+                #:document-line
                 #:iter-at
+                #:restore-markers
                 #:sliced-editor-p)
   (:export #:color-lines
            #:coloring-of
@@ -54,7 +57,7 @@ one DEFINE-DECORATION-FACE gives, both as the name of a color."))
 
 ;;; Code:
 
-(defvar *margin-lines* 60
+(defvar *margin-lines* 150
   "How many lines are colored above and below those on show, at least.")
 
 (defvar *first-lines* 200
@@ -139,6 +142,7 @@ the lines cannot be read yet because what comes before them is not."
         (highlight-window (coloring-highlighter coloring) first last)
       (gir:invoke (sbuf 'remove-all-tags) (iter-at sbuf 0)
                   (iter-at sbuf size))
+      (restore-markers sbuf)
       (setf (coloring-colored coloring) nil
             (coloring-stale coloring) nil)
       (when ready
@@ -157,15 +161,15 @@ the lines cannot be read yet because what comes before them is not."
 
 ;;; What is on show
 
-(defun line-at (editor y)
-  "Return the line of the text that is at the height Y of EDITOR, a
-GtkSource view, or NIL when that cannot be told."
+(defun line-at (editor y sbuf)
+  "Return the line of the text of the buffer that is at the height Y of
+EDITOR, a GtkSource view of SBUF, or NIL when that cannot be told."
   (handler-case
       (let* ((values (multiple-value-list
                       (gir:invoke (editor 'get-iter-at-location)
                                   0 (max 0 (round y)))))
              (iter (car (last values))))
-        (gir:invoke (iter 'get-line)))
+        (document-line sbuf (gir:invoke (iter 'get-line))))
     (error () nil)))
 
 (defun lines-on-show (coloring)
@@ -180,11 +184,13 @@ view of COLORING, or NIL when there is no view or it cannot be told."
              (upper (adjustment-upper adjustment))
              (count (store-line-count
                      (buffer-store (coloring-buffer coloring))))
-             (first (or (line-at editor top)
-                        (and (plusp upper)
+             (sbuf (coloring-sbuf coloring))
+             (whole (not (sliced-editor-p sbuf)))
+             (first (or (line-at editor top sbuf)
+                        (and whole (plusp upper)
                              (floor (* count top) upper))))
-             (last (or (line-at editor (+ top page))
-                       (and (plusp upper)
+             (last (or (line-at editor (+ top page) sbuf)
+                       (and whole (plusp upper)
                             (ceiling (* count (+ top page)) upper)))))
         (when last (setf last (min last (1- count))))
         (when (and first last)
@@ -248,7 +254,7 @@ of asks before then."
 (defun enter-coloring (buffer sbuf)
   "Color the text of BUFFER in SBUF, its GtkSource buffer, by the lexer of
 its mode, when it has one, and keep it colored as it changes."
-  (let* ((mode (and (not (sliced-editor-p sbuf)) (buffer-mode buffer)))
+  (let* ((mode (buffer-mode buffer))
          (name (and mode (mode-lexer mode)))
          (lexer (and name (find-lexer name))))
     (when lexer
@@ -269,17 +275,37 @@ its mode, when it has one, and keep it colored as it changes."
 
 (defun attach-coloring (buffer sbuf editor scroller)
   "Tell the coloring of SBUF, if it has one, which view and window show it,
-so that only what is on show is colored, and color when it scrolls."
+so that only what is on show is colored, and color when it scrolls, at
+once for a whole text, and when the size of the view is known."
   (declare (ignore buffer))
   (let ((coloring (coloring-of sbuf)))
     (when coloring
       (setf (coloring-editor coloring) editor
             (coloring-scroller coloring) scroller)
-      (connect (scrolled-window-vadjustment scroller) "value-changed"
-               (lambda (adjustment)
-                 (declare (ignore adjustment))
-                 (schedule coloring)))
+      (let ((adjustment (scrolled-window-vadjustment scroller))
+            (sbuf (coloring-sbuf coloring)))
+        (connect adjustment "value-changed"
+                 (lambda (adjustment)
+                   (declare (ignore adjustment))
+                   (if (sliced-editor-p sbuf)
+                       (schedule coloring)
+                       (when (recolor coloring)
+                         (schedule coloring)))))
+        (connect adjustment "changed"
+                 (lambda (adjustment)
+                   (declare (ignore adjustment))
+                   (schedule coloring))))
       (schedule coloring))))
 
+(defun window-changed (sbuf)
+  "Color again what is on show of SBUF, a window of a big text, which was
+given other text, so that nothing of it is colored."
+  (let ((coloring (coloring-of sbuf)))
+    (when coloring
+      (setf (coloring-colored coloring) nil
+            (coloring-stale coloring) t)
+      (schedule coloring))))
+
+(pushnew 'window-changed *window-functions*)
 (pushnew 'enter-coloring *source-buffer-functions*)
 (pushnew 'attach-coloring *editor-functions*)

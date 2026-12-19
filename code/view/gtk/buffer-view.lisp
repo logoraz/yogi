@@ -100,7 +100,7 @@
                 #:slice-adjust
                 #:slice-move
                 #:slice-needs-move-p
-                #:slice-plan
+                #:slice-markers
                 #:slice-start
                 #:slice-text
                 #:sliced-p)
@@ -171,6 +171,9 @@
            #:refresh-editor-settings
            #:iter-at
            #:document-offset
+           #:document-line
+           #:restore-markers
+           #:*window-functions*
            #:reveal-offset
            #:sliced-editor-p
            #:make-source-buffer
@@ -248,26 +251,44 @@ not a solid color, so that it is as see-through as the window is, and
 the gutter the same shade as the text, which the window paints twice.")
 
 (defvar *scheme-installed* nil
-  "True once the schemes of yogi were written and made known.")
+  "True once the schemes of yogi were made known to the scheme manager.")
+
+(defun write-scheme (path text)
+  "Write TEXT to the file PATH unless it holds it already. Return true when
+the file was written."
+  (unless (and (probe-file path)
+               (string= text (with-open-file (in path :external-format
+                                                 :utf-8)
+                               (let ((string (make-string
+                                              (file-length in))))
+                                 (subseq string 0 (read-sequence string
+                                                                 in))))))
+    (with-open-file (out path :direction :output :if-exists :supersede
+                              :external-format :utf-8)
+      (write-string text out))
+    t))
 
 (defun install-scheme (manager)
-  "Write the schemes of yogi under the cache, if that was not done, and
-tell the scheme MANAGER where to look for them. Return true when they are
-there."
-  (unless *scheme-installed*
-    (let ((directory (concatenate 'string (cache-directory) "/styles")))
-      (ensure-directories-exist
-       (sb-ext:parse-native-namestring (concatenate 'string directory "/")))
-      (loop :for (id . text) :in *schemes*
-            :do (with-open-file
-                    (out (sb-ext:parse-native-namestring
-                          (format nil "~A/~A.xml" directory id))
-                         :direction :output :if-exists :supersede
-                         :external-format :utf-8)
-                  (write-string text out)))
+  "Write the schemes of yogi under the cache, as they are now, and tell the
+scheme MANAGER where to look for them, and to read them again when one
+changed, as it can in a session that stays up while the code changes.
+Return true when they are there."
+  (let* ((directory (concatenate 'string (cache-directory) "/styles"))
+         (changed nil))
+    (ensure-directories-exist
+     (sb-ext:parse-native-namestring (concatenate 'string directory "/")))
+    (loop :for (id . text) :in *schemes*
+          :do (when (write-scheme
+                     (sb-ext:parse-native-namestring
+                      (format nil "~A/~A.xml" directory id))
+                     text)
+                (setf changed t)))
+    (unless *scheme-installed*
       (gir:invoke (manager 'append-search-path) directory)
-      (setf *scheme-installed* t)))
-  *scheme-installed*)
+      (setf *scheme-installed* t))
+    (when changed
+      (gir:invoke (manager 'force-rescan)))
+    *scheme-installed*))
 
 (defun style-scheme ()
   "Return the color scheme of the text, a dark one, or NIL when the
@@ -301,14 +322,14 @@ window SLICE of the BUFFER that SBUF holds, the editor STATE, and, once
 the editor is made, its VIEW and SCROLLER. BAR is the adjustment of the
 scroll bar, which counts the lines of the whole text. BUSY is true while
 we move things ourselves, so that the signals of that are not heeded.
-BOX is an overlay of the scroller with the SCROLLBAR, which is seen while the editor
-scrolls and while the pointer is on it, HOVERED, and SHOWN counts the
-times it was seen, to tell the last. PENDING is true while a step
-is waited for, and TARGET is the line that
-the scroll bar was moved to, if it was."
+BOX is an overlay of the scroller with the SCROLLBAR, which is seen while
+the editor scrolls and while the pointer is on it, HOVERED, and SHOWN
+counts the times it was seen, to tell the last. PENDING is true while a
+step is waited for, CUT-TAG is the tag of the markers of cut lines, and
+TARGET is the line that the scroll bar was moved to, if it was."
   (slice nil) (buffer nil) (state nil) (sbuf nil)
   (view nil) (scroller nil) (bar nil) (box nil) (busy nil) (pending nil)
-  (target nil) (scrollbar nil) (hovered nil) (shown 0))
+  (cut-tag nil) (target nil) (scrollbar nil) (hovered nil) (shown 0))
 
 (defvar *slicings* (make-hash-table)
   "The slicing of each GtkSource buffer that holds a window of a big text,
@@ -329,6 +350,18 @@ SBUF, which are the same when SBUF holds the whole text."
     (if slicing
         (slice-global (slicing-slice slicing) local)
         local)))
+
+(defvar *window-functions* '()
+  "Functions of a GtkSource buffer, called after the text of its window of
+a big text was changed other than by the user.")
+
+(defun document-line (sbuf line)
+  "Return the line of the text of the buffer for the LINE of SBUF, which
+are the same when SBUF holds the whole text."
+  (let ((slicing (slicing-of sbuf)))
+    (if slicing
+        (slice-global-line (slicing-slice slicing) line)
+        line)))
 
 (defun iter-at (sbuf offset)
   "Return the iterator of SBUF at the OFFSET of the text of the buffer,
@@ -466,6 +499,37 @@ known until they are laid out, and the view waits for that."
       (when view
         (gir:invoke (view 'scroll-to-mark) mark 0d0 t 0d0 0d0)))))
 
+(defun make-cut-tag (sbuf)
+  "Add to SBUF the tag of the markers that stand for the cut of a long
+line, which cannot be edited, and return it."
+  (let* ((gtk (gir:require-namespace "Gtk" "4.0"))
+         (tag (gir:invoke (gtk "TextTag" 'new) "yogi-cut")))
+    (setf (gir:property tag "editable") nil
+          (gir:property tag "foreground") "#888a85"
+          (gir:property tag "style") 2)
+    (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'add) tag)
+    tag))
+
+(defun tag-markers (slicing)
+  "Give the tag of the markers of cut lines to the markers of the window
+of SLICING, and to nothing else."
+  (let ((sbuf (slicing-sbuf slicing))
+        (tag (slicing-cut-tag slicing))
+        (slice (slicing-slice slicing)))
+    (when tag
+      (gir:invoke (sbuf 'remove-tag) tag (local-iter sbuf 0)
+                  (local-iter sbuf (slice-length slice)))
+      (loop :for (at size) :in (slice-markers slice)
+            :do (gir:invoke (sbuf 'apply-tag) tag (local-iter sbuf at)
+                            (local-iter sbuf (+ at size)))))))
+
+(defun restore-markers (sbuf)
+  "Give the markers of cut lines in SBUF their tag again, as when all
+tags were taken off."
+  (let ((slicing (slicing-of sbuf)))
+    (when slicing
+      (tag-markers slicing))))
+
 (defun remake-window (slicing line)
   "Make the window of SLICING again, round LINE of the whole text, and put
 its text in the GtkSource buffer, with the cursor where the editor has it."
@@ -477,27 +541,29 @@ its text in the GtkSource buffer, with the cursor where the editor has it."
     (unwind-protect
          (let ((*mirroring* t))
            (setf (gir:property sbuf "text") (slice-text slice))
+           (tag-markers slicing)
            (gir:invoke (sbuf 'place-cursor)
-                       (iter-at sbuf (editor-point (slicing-state slicing)))))
+                       (iter-at sbuf (editor-point (slicing-state slicing))))
+           (dolist (function *window-functions*)
+             (funcall function sbuf)))
       (setf (slicing-busy slicing) busy))))
 
 (defun apply-plan (slicing plan)
   "Make the text of the GtkSource buffer of SLICING that of its window
-again, from the PLAN of the changes that SLICE-PLAN gave."
+again, from the PLAN of the changes that SLICE-MOVE gave."
   (let ((sbuf (slicing-sbuf slicing))
-        (buffer (slicing-buffer slicing))
         (*mirroring* t))
     (dolist (step plan)
       (ecase (first step)
         (:delete (gir:invoke (sbuf 'delete) (local-iter sbuf (second step))
                              (local-iter sbuf (third step))))
         (:insert (gir:invoke (sbuf 'insert) (local-iter sbuf (second step))
-                             (buffer-string buffer (third step)
-                                            (fourth step))
-                             -1))
-        (:replace (setf (gir:property sbuf "text")
-                        (buffer-string buffer (second step)
-                                       (third step))))))))
+                             (third step) -1))
+        (:replace (setf (gir:property sbuf "text") (second step)))))
+    (tag-markers slicing)
+    (when (find :replace plan :key #'first)
+      (dolist (function *window-functions*)
+        (funcall function sbuf)))))
 
 (defun move-window (slicing line)
   "Move the window of SLICING to the margins about LINE, by deleting what
@@ -506,10 +572,7 @@ is no longer in it and adding what is new, far from what is on show."
          (busy (slicing-busy slicing)))
     (setf (slicing-busy slicing) t)
     (unwind-protect
-         (multiple-value-bind (old-start old-end) (slice-move slice line)
-           (apply-plan slicing
-                       (slice-plan old-start old-end (slice-start slice)
-                                   (slice-end slice))))
+         (apply-plan slicing (slice-move slice line))
       (setf (slicing-busy slicing) busy))))
 
 (defun show-bar-line (slicing line)
@@ -585,13 +648,12 @@ were made before are not good after this."
   "Keep SLICING true to a change of its buffer that put INSERTED in place
 of DELETED from START. OWN is true when the editor made it, which the
 GtkSource buffer does by itself."
-  (let ((slice (slicing-slice slicing)))
+  (let* ((slice (slicing-slice slicing))
+         (local (slice-local slice start)))
     (ecase (slice-adjust slice start (length deleted) (length inserted))
       ((:before :after) nil)
       (:inside (unless own
-                 (put-change (slicing-sbuf slicing)
-                             (- start (slice-start slice))
-                             deleted inserted)))
+                 (put-change (slicing-sbuf slicing) local deleted inserted)))
       (:overlap
        (flet ((remake ()
                 (remake-window
@@ -687,12 +749,15 @@ keeps what is to be undone, so the GtkSource buffer does not."
     (setf (gir:property sbuf "enable-undo") nil)
     (when slicing
       (setf (gethash (cffi:pointer-address (gir::this-of sbuf)) *slicings*)
-            slicing))
+            slicing
+            (slicing-cut-tag slicing) (make-cut-tag sbuf)))
     (let ((*mirroring* t))
       (setf (gir:property sbuf "text")
             (if slicing
                 (slice-text (slicing-slice slicing))
-                (buffer-string buffer))))
+                (buffer-string buffer)))
+      (when slicing
+        (tag-markers slicing)))
     (when (and text-p (null language) (null (text-buffer-path buffer)))
       (setf language (gir:invoke (manager 'get-language) "commonlisp")))
     (when language
@@ -832,6 +897,20 @@ changed, as when the config file was read."
   (loop :for (widget . state) :in (all-editor-states)
         :do (apply-editor-settings widget (editor-buffer state))))
 
+(defun watch-line (view sbuf)
+  "Have the echo area of VIEW say again where the cursor is, when the
+main loop is idle, as it moves in SBUF."
+  (let ((pending nil))
+    (connect sbuf "notify::cursor-position"
+             (lambda (&rest arguments)
+               (declare (ignore arguments))
+               (unless pending
+                 (setf pending t)
+                 (glib:idle-add (lambda ()
+                                  (setf pending nil)
+                                  (refresh-echo view)
+                                  nil)))))))
+
 (defun make-editor (view buffer)
   "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
 which is in a scrolled window in the stack of the pane. A text is edited,
@@ -872,6 +951,8 @@ and the messages are only read."
                          (lambda () (remove-change-hook buffer hook)))))
     (dolist (function *editor-functions*)
       (funcall function buffer sbuf editor scroller))
+    (when (slicing-of sbuf)
+      (watch-line view sbuf))
     (stack-add-named (browser-view-entry-stack view)
                      (let ((slicing (slicing-of sbuf)))
                        (or (and slicing (slicing-box slicing)) scroller))

@@ -50,14 +50,14 @@ the layers do not add up to more than what was asked for."
 listview,
 list,
 scrolledwindow,
-textview > gutter,
 textview > border,
 .pane,
 .shelf {
   background-color: transparent;
 }
 textview.view,
-textview.view > text {
+textview.view > text,
+textview.view > gutter {
   background-color: rgba(0, 0, 0, 0.25);
 }
 " (float opacity 1d0)))))

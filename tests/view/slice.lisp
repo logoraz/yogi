@@ -6,6 +6,10 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:view-suite)
+  (:import-from :yogi/tests/harness/pane
+                #:make-fake-pane)
+  (:import-from :yogi/view/echo
+                #:segment-text)
   (:import-from :yogi/core/buffer
                 #:buffer-delete
                 #:buffer-insert
@@ -22,11 +26,15 @@
                 #:slice-end
                 #:slice-end-line
                 #:slice-first-line
+                #:slice-length
                 #:slice-global
                 #:slice-local
                 #:slice-move
                 #:slice-needs-move-p
-                #:slice-plan
+                #:slice-markers
+                #:cut-marker
+                #:slice-cuts
+                #:*slice-line-limit*
                 #:slice-start
                 #:slice-text
                 #:sliced-p)
@@ -201,30 +209,18 @@ is to move, and nowhere else."
       (let ((top (make-slice buffer 2)))
         (is (null (slice-needs-move-p top 0 10)))))))
 
-(test moving-the-window-gives-a-plan-of-the-changes
-  "The plan to turn the old window into the new one takes the lines that
-are left out and puts in the ones that come, and the windows that share
-nothing are replaced."
-  (is (equal '((:insert 10 20 30) (:delete 0 5))
-             (slice-plan 10 20 15 30)))
-  (is (equal '((:delete 5 10) (:insert 0 5 10))
-             (slice-plan 10 20 5 15)))
-  (is (equal '((:replace 30 40)) (slice-plan 10 20 30 40)))
-  (is (equal '((:replace 0 5)) (slice-plan 10 20 0 5))))
-
-(defun apply-plan (buffer text plan old-start)
-  "Return TEXT, the text of the window that began at OLD-START, after
-the changes of PLAN, as a view makes them."
+(defun apply-plan (text plan)
+  "Return TEXT, the text of the view of the old window, after the changes
+of PLAN, as a view makes them."
   (dolist (step plan text)
     (ecase (first step)
-      (:replace (setf text (buffer-string buffer (second step)
-                                          (third step))))
+      (:replace (setf text (second step)))
       (:delete (setf text (concatenate 'string
                                        (subseq text 0 (second step))
                                        (subseq text (third step)))))
       (:insert (setf text (concatenate
                            'string (subseq text 0 (second step))
-                           (buffer-string buffer (third step) (fourth step))
+                           (third step)
                            (subseq text (second step))))))))
 
 (test a-moved-window-has-the-text-of-the-new-one
@@ -235,8 +231,107 @@ text of the window where it moved to, whichever way it went."
            (slice (make-slice buffer 100)))
       (dolist (line '(105 112 140 95 80 400 2 999 998))
         (let ((text (slice-text slice)))
-          (multiple-value-bind (old-start old-end) (slice-move slice line)
-            (let ((plan (slice-plan old-start old-end (slice-start slice)
-                                    (slice-end slice))))
-              (is (string= (slice-text slice)
-                           (apply-plan buffer text plan old-start))))))))))
+          (let ((plan (slice-move slice line)))
+            (is (string= (slice-text slice) (apply-plan text plan)))))))))
+
+
+;;; Long lines
+
+(defmacro with-limit ((limit) &body body)
+  "Do BODY with the lines of the windows cut after LIMIT characters."
+  `(let ((*slice-line-limit* ,limit))
+     ,@body))
+
+(defun cut-lines-buffer (count longs)
+  "Return a text buffer of COUNT lines like those of LINES-BUFFER, but
+for the lines numbered LONGS, which have forty more characters."
+  (let ((buffer (make-text-buffer "/nonexistent/locutus.txt")))
+    (buffer-insert buffer 0
+                   (with-output-to-string (out)
+                     (dotimes (n count)
+                       (format out "line ~D~:[~;~A~]~%" n (member n longs)
+                               (make-string 40 :initial-element #\x)))))
+    buffer))
+
+(test a-long-line-is-cut-in-the-text-of-the-view
+  "A line over the limit has its start and a marker in the view, and the
+view is shorter than the text of the window."
+  (with-limit (10)
+    (with-margins (10 3)
+      (let* ((buffer (cut-lines-buffer 30 '(12)))
+             (slice (make-slice buffer 12))
+             (text (slice-text slice)))
+        (is (search "line 12xxx...[" text))
+        (is (null (search "xxxxxxxx" text)))
+        (is (= (length text) (slice-length slice)))
+        (is (= 1 (length (slice-markers slice))))
+        (destructuring-bind (at size) (first (slice-markers slice))
+          (is (string= (cut-marker 37) (subseq text at (+ at size)))))))))
+
+(test offsets-go-both-ways-through-a-cut
+  "The offsets after a cut are shifted by the marker, a place in a cut
+is the start of its marker, and a place in a marker is the end of its
+cut."
+  (with-limit (10)
+    (with-margins (10 3)
+      (let* ((buffer (cut-lines-buffer 30 '(12)))
+             (slice (make-slice buffer 12))
+             (hidden-at (+ (search "line 12xxxx" (buffer-string buffer 0))
+                           10))
+             (after (+ hidden-at 37))
+             (size (length (cut-marker 37))))
+        (slice-text slice)
+        (is (= (- hidden-at (slice-start slice))
+               (slice-local slice hidden-at)))
+        (is (= (- hidden-at (slice-start slice))
+               (slice-local slice (+ hidden-at 5))))
+        (is (= (+ (- hidden-at (slice-start slice)) size)
+               (slice-local slice after)))
+        (is (= after (slice-global slice
+                                   (+ (- hidden-at (slice-start slice))
+                                      size))))
+        (is (= after (slice-global slice
+                                   (+ (- hidden-at (slice-start slice))
+                                      3))))
+        (is (= hidden-at (slice-global slice
+                                       (- hidden-at (slice-start slice)))))
+        (dolist (offset (list (slice-start slice) (+ (slice-start slice) 7)
+                              (+ after 5) (slice-end slice)))
+          (is (= offset (slice-global slice (slice-local slice offset)))))))))
+
+(test a-change-near-a-cut-keeps-it-or-makes-the-window-again
+  "A change before a cut or after it moves it, one in it makes the window
+again, and so does one that starts where it ends."
+  (with-limit (10)
+    (with-margins (10 3)
+      (let* ((buffer (cut-lines-buffer 30 '(12)))
+             (slice (make-slice buffer 12))
+             (hidden-at (+ (search "line 12xxxx" (buffer-string buffer 0))
+                           10)))
+        (slice-text slice)
+        (is (eq :inside (slice-adjust slice (- hidden-at 4) 0 3)))
+        (is (equal (list (cons (+ hidden-at 3) 37)) (slice-cuts slice)))
+        (is (eq :inside (slice-adjust slice (+ hidden-at 3 37 2) 0 5)))
+        (is (equal (list (cons (+ hidden-at 3) 37)) (slice-cuts slice)))
+        (is (eq :overlap (slice-adjust slice (+ hidden-at 10) 0 1)))
+        (is (eq :overlap (slice-adjust slice (+ hidden-at 3) 2 0)))))))
+
+(test a-window-that-moves-keeps-the-cuts-it-has
+  "The cuts of a window that moved are those of the lines it holds, as
+the text of the new window has them."
+  (with-limit (10)
+    (with-margins (10 3)
+      (let* ((buffer (cut-lines-buffer 400 '(100 105 130 131 300)))
+             (slice (make-slice buffer 100)))
+        (dolist (line '(105 112 135 95 80 300 150 2 399 100))
+          (let ((text (slice-text slice))
+                (plan (slice-move slice line)))
+            (let ((markers (slice-markers slice))
+                  (made (apply-plan text plan)))
+              (is (string= (slice-text slice) made))
+              (is (equal markers (slice-markers slice))))))))))
+
+(test the-line-segment-says-nothing-for-a-pane-without-a-big-text
+  "The echo area tells the line of the cursor only for a big text, which
+has no line numbers, and a pane that shows no text says nothing."
+  (is (null (segment-text :line (make-fake-pane)))))
