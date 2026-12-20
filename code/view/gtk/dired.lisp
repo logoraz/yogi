@@ -3,6 +3,7 @@
   (:import-from :yogi/view/window
                 #:act
                 #:act-open
+                #:entry-at-point
                 #:focus-entries
                 #:move-point
                 #:pane-by-name
@@ -16,7 +17,8 @@
                 #:resolve-view
                 #:show-background-menu
                 #:show-context-menu
-                #:start-inline-edit)
+                #:start-inline-edit
+                #:toggle-view-mode)
   (:import-from :yogi/view/dired
                 #:commit-inline-edit
                 #:dired-key
