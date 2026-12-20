@@ -46,6 +46,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `m` `u` | mark, unmark                        |
 | `C` `R` | copy, move marked                   |
 | `D` `X` | trash, delete marked                |
+| `+`     | make a directory                    |
 | `!`     | doas on or off, for file operations |
 | `.`     | show or hide hidden files           |
 | `(`     | list or thumbnails                  |

@@ -69,6 +69,7 @@
            #:show-home
            #:show-status
            #:show-context-menu
+           #:show-background-menu
            #:act
            #:act-load
            #:act-open
@@ -301,6 +302,15 @@ method."))
   (:documentation "Make the status line of VIEW say what the browser of
 VIEW holds now, without touching anything else. The window defines the
 method, since it knows how that is said."))
+
+(defgeneric show-background-menu (view widget x y)
+  (:documentation "Pop up the menu of the empty part of the listing of
+VIEW, which the user clicked the right button on, over WIDGET, the
+listing, at X and Y in WIDGET. The context menu defines the method; with it
+left out, nothing happens.")
+  (:method (view widget x y)
+    (declare (ignore view widget x y))
+    nil))
 
 (defgeneric show-context-menu (view entry widget x y)
   (:documentation "Pop up the menu of ENTRY, which the user clicked the

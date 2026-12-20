@@ -14,6 +14,7 @@
                 #:refresh-echelon
                 #:refresh-marks
                 #:resolve-view
+                #:show-background-menu
                 #:show-context-menu)
   (:import-from :yogi/view/dired
                 #:dired-key
@@ -368,6 +369,25 @@ last time, the selected row stays where it was."
     (when (and old entries)
       (set-point view (min old (1- (length entries)))))))
 
+(defvar *row-clicked* nil
+  "The view whose row got the right click that is being handled, so that
+the listing under it knows that the click was not on empty space.")
+
+(defun connect-background-click (view widget)
+  "Make a click with the right button on the empty part of WIDGET, the
+listing of VIEW, ask for the menu of the directory. A click on a row is
+handled by the row, which says so in *ROW-CLICKED* first, as the click
+reaches the row before it reaches WIDGET."
+  (let ((gesture (make-gesture-click)))
+    (setf (gesture-single-button gesture) 3)
+    (connect gesture "pressed"
+             (lambda (gesture presses x y)
+               (declare (ignore gesture presses))
+               (if (eq *row-clicked* view)
+                   (setf *row-clicked* nil)
+                   (show-background-menu view widget x y))))
+    (widget-add-controller widget gesture)))
+
 (defun connect-context-click (view row)
   "Make a click with the right button on ROW, a row of the list of VIEW,
 select the entry that it shows and ask for its context menu."
@@ -376,6 +396,7 @@ select the entry that it shows and ask for its context menu."
     (connect gesture "pressed"
              (lambda (gesture presses x y)
                (declare (ignore gesture presses))
+               (setf *row-clicked* view)
                (let ((entry (find (widget-name row)
                                   (pane-entries view)
                                   :key #'entry-path :test #'string=)))
@@ -497,6 +518,7 @@ it opens the entry."
                     :factory (make-entry-factory view #'make-row
                                                  #'fill-row))))
     (connect-open view list-view)
+    (connect-background-click view list-view)
     (pushnew view *listed-views*)
     list-view))
 
@@ -509,4 +531,5 @@ thumbnails with their names, which opens an entry as the list does."
                                             #'fill-cell))))
     (setf (gtk:grid-view-max-columns grid) 12)
     (connect-open view grid)
+    (connect-background-click view grid)
     grid))

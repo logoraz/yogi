@@ -42,6 +42,7 @@
            #:list-directory
            #:sort-entries
            #:perform
+           #:base-name
            #:transfer-command
            #:trash-directory
            #:in-trash-p
@@ -587,6 +588,23 @@ else the reason it did not."))
 (defmethod perform-one ((operation (eql :delete)) path destination)
   (declare (ignore destination))
   (delete-problem path))
+
+(defmethod perform-one ((operation (eql :make-directory)) path destination)
+  "Make the directory PATH, and the ones above it that are missing, unless
+there is something by that name already."
+  (declare (ignore destination))
+  (if (lstat-mode path)
+      "File exists"
+      (run (list "mkdir" "-p" "--" path))))
+
+(defmethod perform-one ((operation (eql :make-file)) path destination)
+  "Make the empty file PATH, and the directories above it that are
+missing, unless there is something by that name already."
+  (declare (ignore destination))
+  (if (lstat-mode path)
+      "File exists"
+      (or (run (list "mkdir" "-p" "--" (parent-directory path)))
+          (run (list "touch" "--" path)))))
 
 (defmethod perform-one ((operation (eql :rename)) path destination)
   "Give PATH the name DESTINATION, a full path, which may be in another

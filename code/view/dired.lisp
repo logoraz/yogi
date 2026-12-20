@@ -25,6 +25,7 @@
                 #:define-command
                 #:run-key)
   (:import-from :yogi/core/files
+                #:base-name
                 #:entry
                 #:entry-directory-p
                 #:entry-kind
@@ -70,6 +71,8 @@
            #:ask-rename
            #:ask-trash
            #:ask-delete
+           #:ask-make-directory
+           #:ask-make-file
            #:toggle-doas
            #:dired-key
            #:entry-icon-name
@@ -107,7 +110,9 @@ look."))
     (:move "Moving" "Moved")
     (:rename "Renaming" "Renamed")
     (:trash "Moving to the trash" "Moved to the trash")
-    (:delete "Deleting" "Deleted"))
+    (:delete "Deleting" "Deleted")
+    (:make-directory "Making a directory" "Made")
+    (:make-file "Making a file" "Made"))
   "What each operation is called while it is going on and when it is
 done.")
 
@@ -169,21 +174,27 @@ listed again, the marks off what was done and a line about it."
     (alert-pane view
                 (result-text (third (assoc operation *verbs*)) done failed))))
 
+(defun run-operation (view operation paths description destination)
+  "Do OPERATION to PATHS in the background, so that the window stays
+alive for a long copy, and show the result in VIEW when it is done.
+DESCRIPTION says what it is done to, in the line shown meanwhile."
+  (alert-pane view (format nil "~A ~A..."
+                           (second (assoc operation *verbs*))
+                           description))
+  (bt2:make-thread
+   (lambda ()
+     (multiple-value-bind (done failed)
+         (perform operation paths destination)
+       (call-later view 0
+                   (lambda ()
+                     (finish-operation view operation done failed)))))
+   :name "yogi-operation"))
+
 (defun start-operation (view operation entries destination)
   "Do OPERATION to ENTRIES in the background, so that the window stays
 alive for a long copy, and show the result in VIEW when it is done."
-  (let ((paths (mapcar #'entry-path entries)))
-    (alert-pane view (format nil "~A ~A..."
-                             (second (assoc operation *verbs*))
-                             (describe-entries entries)))
-    (bt2:make-thread
-     (lambda ()
-       (multiple-value-bind (done failed)
-           (perform operation paths destination)
-         (call-later view 0
-                     (lambda ()
-                       (finish-operation view operation done failed)))))
-     :name "yogi-operation")))
+  (run-operation view operation (mapcar #'entry-path entries)
+                 (describe-entries entries) destination))
 
 (defun ask-transfer (view operation verb &optional (entries (targets view)))
   "Ask where to take ENTRIES, which are the target entries of VIEW unless
@@ -237,18 +248,41 @@ typed in full, since there is no taking it back."
                     (say-pane view "Not deleted"))))))
 
 (defun ask-trash (view &optional (entries (targets view)))
-  "Ask whether to put ENTRIES, which are the target entries of VIEW
-unless given, in the trash, and do it if the answer is y. In the trash
+  "Put ENTRIES, which are the target entries of VIEW unless given, in the
+trash, with no question, since they can be taken out again. In the trash
 itself, ask to delete them instead."
   (cond ((null entries) nil)
         ((in-trash-p (directory-location (pane-directory view)))
          (ask-delete view entries))
-        (t
-         (ask-yes-or-no view
-                        (format nil "Move ~A to the trash?"
-                                (describe-entries entries))
-                        (lambda ()
-                          (start-operation view :trash entries nil))))))
+        (t (start-operation view :trash entries nil))))
+
+(defun ask-make (view operation question)
+  "Ask QUESTION in VIEW, to be answered with the name of what OPERATION,
+:MAKE-FILE or :MAKE-DIRECTORY, makes, in an entry that starts out with the
+directory of VIEW, and make it, in the background. A name with no slash is
+in that directory."
+  (let* ((location (directory-location (pane-directory view)))
+         (hint (if (string= location "/")
+                   location
+                   (concatenate 'string location "/"))))
+    (ask-path view question hint
+              (lambda (text)
+                (let ((name (string-trim " " text)))
+                  (if (or (string= name "") (string= name hint))
+                      (say-pane view "Nothing made")
+                      (let ((path (resolve-path name location)))
+                        (run-operation view operation (list path)
+                                       (base-name path) nil))))))))
+
+(defun ask-make-directory (view)
+  "Ask for the name of a directory to make in the directory of VIEW, and
+make it."
+  (ask-make view :make-directory "Make directory:"))
+
+(defun ask-make-file (view)
+  "Ask for the name of an empty file to make in the directory of VIEW, and
+make it."
+  (ask-make view :make-file "Make file:"))
 
 (defun mark-at-point (view function)
   "Call FUNCTION with the browser of VIEW and the entry at the point, then
@@ -367,6 +401,10 @@ back to doing them as the user when that is on."
   "Ask to delete the marked entries, or the one at the point, for good."
   (ask-delete view))
 
+(define-command :make-directory (view)
+  "Ask for the name of a directory to make in the directory shown."
+  (ask-make-directory view))
+
 (define-command :copy (view)
   "Ask where to copy the marked entries, or the one at the point."
   (ask-transfer view :copy "Copy"))
@@ -397,6 +435,7 @@ back to doing them as the user when that is on."
 (bind-key :dired "Delete" :trash)
 (bind-key :dired "X" :delete)
 (bind-key :dired "S-Delete" :delete)
+(bind-key :dired "+" :make-directory)
 (bind-key :dired "C" :copy)
 (bind-key :dired "R" :move)
 (bind-key :dired "!" :doas)

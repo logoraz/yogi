@@ -31,12 +31,15 @@
                 #:toggle-view-mode)
   (:import-from :yogi/view/dired
                 #:ask-delete
+                #:ask-make-directory
+                #:ask-make-file
                 #:ask-rename
                 #:ask-transfer
                 #:ask-trash
                 #:toggle-doas)
   (:export #:context-targets
            #:menu-items
+           #:background-items
            #:rail-user-items
            #:rail-settings-items
            #:settings-items
@@ -117,6 +120,15 @@ NIL is a line between two groups."
                      (lambda () (ask-trash view targets)))))
        (list (cons "Delete..."
                    (lambda () (ask-delete view targets))))))))
+
+(defun background-items (view)
+  "Return what the context menu of the empty part of the listing of VIEW
+offers, as a list of (LABEL . FUNCTION): a new file or directory in the
+directory shown."
+  (list (cons "New File..."
+              (lambda () (ask-make-file view)))
+        (cons "New Folder..."
+              (lambda () (ask-make-directory view)))))
 
 (defun rail-user-items (frame)
   "Return the items of the menu of the user button of the rail: the user

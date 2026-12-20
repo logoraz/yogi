@@ -29,9 +29,11 @@
                 #:widget-translate-coordinates
                 #:widget-unparent)
   (:import-from :yogi/view/menu
+                #:background-items
                 #:menu-bar-menus
                 #:menu-items)
   (:import-from :yogi/view/window
+                #:show-background-menu
                 #:show-context-menu)
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-pane)
@@ -151,6 +153,10 @@ over the pane of VIEW."
       (popover-popup (if found
                          (make-menu-popover view entry pane pane-x pane-y)
                          (make-menu-popover view entry pane x y))))))
+
+
+(defmethod show-background-menu (view widget x y)
+  (popup-items view (background-items view) widget x y))
 
 
 ;;; Menu Bar

@@ -306,6 +306,31 @@ note too."
         (is (not (exists-p (tree-path trash "files" "a.txt"))))
         (is (not (exists-p (tree-path trash "info" "a.txt.trashinfo"))))))))
 
+(test make-directory
+  "A directory is made with the ones above it, and not over what is there."
+  (with-temp-tree (root *operations-spec*)
+    (let ((new (tree-path root "dst" "x" "y"))
+          (taken (tree-path root "src" "a.txt")))
+      (multiple-value-bind (done failed)
+          (perform :make-directory (list new taken))
+        (is (equal (list new) done))
+        (is (equal (list taken) (mapcar #'car failed))))
+      (is (uiop:directory-exists-p
+           (sb-ext:parse-native-namestring (concatenate 'string new "/")))))))
+
+(test make-file
+  "A file is made empty, with the directories above it, and not over what
+is there."
+  (with-temp-tree (root *operations-spec*)
+    (let ((new (tree-path root "dst" "x" "n.lisp"))
+          (taken (tree-path root "src" "a.txt")))
+      (multiple-value-bind (done failed)
+          (perform :make-file (list new taken))
+        (is (equal (list new) done))
+        (is (equal (list taken) (mapcar #'car failed))))
+      (is (string= "" (text new)))
+      (is (string= "alpha" (text taken))))))
+
 (test eject-command
   "Ejecting a drive is udiskie unmounting its mount point."
   (is (equal '("udiskie-umount" "/run/media/locutus/My Disk")

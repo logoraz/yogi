@@ -14,7 +14,8 @@
                 #:command-item
                 #:context-targets
                 #:menu-bar-menus
-                #:menu-items)
+                #:menu-items
+                #:background-items)
   (:import-from :yogi/tests/harness/env
                 #:with-environment)
   (:import-from :yogi/tests/harness/tree
@@ -106,6 +107,13 @@ itself."
       (is (equal '("c.txt")
                  (mapcar #'entry-name
                          (context-targets browser (third entries))))))))
+
+(test background-items
+  "The empty part of the listing offers a new file or directory."
+  (with-temp-tree (root '(("a.txt" . "a")))
+    (let ((view (make-fake-pane :location root)))
+      (is (equal '("New File..." "New Folder...")
+                 (mapcar #'car (background-items view)))))))
 
 (test menu-items
   "The menu offers to mark or unmark, and to trash except in the trash."
