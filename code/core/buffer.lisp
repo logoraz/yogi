@@ -129,6 +129,7 @@
            #:unregister-buffer
            #:find-buffer
            #:find-text-buffer
+           #:rename-buffer-paths
            #:save-buffer-text
            #:buffer-reload-file)
   (:documentation "What a pane shows, as plain data with no GTK in sight.
@@ -988,12 +989,49 @@ step back. NIL when there are none."
                   (string= (text-buffer-path buffer) path)))
            *buffers*))
 
+(defun moved-path (path old new)
+  "Return where PATH is after OLD, a file or a directory, was moved to NEW,
+or NIL when PATH is not OLD or in it."
+  (cond ((string= path old) new)
+        ((and (> (length path) (length old))
+              (string= old path :end2 (length old))
+              (char= #\/ (char path (length old))))
+         (concatenate 'string new (subseq path (length old))))))
+
 (defun file-namestring-of (path)
   "Return the last part of PATH, a native name string."
   (let ((slash (position #\/ path :from-end t)))
     (if slash
         (subseq path (1+ slash))
         path)))
+
+(defun rename-buffer-paths (old new)
+  "Make the open text buffers of the file OLD, or of the files in it when
+it is a directory, those of NEW, as it was renamed or moved there. A
+buffer that was called by the name of its file, or by that and a number,
+is called by the new one.
+Return the buffers that changed."
+  (let ((changed '()))
+    (dolist (buffer *buffers*)
+      (let* ((was (and (eq (buffer-kind buffer) :text)
+                       (text-buffer-path buffer)))
+             (now (and was (moved-path was old new))))
+        (when now
+          (let* ((file (file-namestring-of was))
+                 (name (buffer-name buffer))
+                 (named (and (<= (length file) (length name))
+                             (string= file name :end2 (length file))
+                             (or (= (length file) (length name))
+                                 (char= #\< (char name (length file)))))))
+            (setf (text-buffer-path buffer) now)
+            (when named
+              (setf (buffer-name buffer)
+                    (let ((*buffers* (remove buffer *buffers*)))
+                      (unique-name (file-namestring-of now)))))
+            (push buffer changed)))))
+    (when changed
+      (notify-buffers))
+    (nreverse changed)))
 
 (defun make-text-buffer (path &optional
                                 (name (file-namestring-of path)))

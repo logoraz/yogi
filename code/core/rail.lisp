@@ -42,6 +42,7 @@
                 #:buffer-kind
                 #:buffer-label
                 #:buffer-name
+                #:rename-buffer-paths
                 #:watch-buffers)
   (:import-from :yogi/core/custom
                 #:define-setting
@@ -237,7 +238,8 @@ new path. Signal an error that says why not, as when the name is taken."
     (unless (string= new path)
       (let ((failed (nth-value 1 (perform :rename (list path) new))))
         (when failed
-          (error "~A" (cdr (first failed))))))
+          (error "~A" (cdr (first failed))))
+        (rename-buffer-paths path new)))
     (setf (project-basket-pending basket) nil)
     (notify-basket basket)
     new))

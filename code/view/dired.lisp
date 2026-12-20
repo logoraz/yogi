@@ -24,8 +24,11 @@
                 #:bind-key
                 #:define-command
                 #:run-key)
+  (:import-from :yogi/core/buffer
+                #:rename-buffer-paths)
   (:import-from :yogi/core/files
                 #:base-name
+                #:join-path
                 #:entry
                 #:entry-directory-p
                 #:entry-kind
@@ -161,9 +164,18 @@ slash after it."
         location
         (concatenate 'string location "/"))))
 
-(defun finish-operation (view operation done failed)
+(defun finish-operation (view operation done failed &optional destination)
   "Show the result of OPERATION, which is over, in VIEW: the directory
-listed again, the marks off what was done and a line about it."
+listed again, the marks off what was done, the open buffers of the files
+that were renamed or moved to DESTINATION on their new path, and a line
+about it."
+  (case operation
+    (:rename
+     (dolist (old done)
+       (rename-buffer-paths old destination)))
+    (:move
+     (dolist (old done)
+       (rename-buffer-paths old (join-path destination (base-name old))))))
   (let ((browser (pane-directory view))
         (peer (pane-peer view)))
     (setf (directory-marks browser)
@@ -189,7 +201,8 @@ DESCRIPTION says what it is done to, in the line shown meanwhile."
          (perform operation paths destination)
        (call-later view 0
                    (lambda ()
-                     (finish-operation view operation done failed)))))
+                     (finish-operation view operation done failed
+                                       destination)))))
    :name "yogi-operation"))
 
 (defun start-operation (view operation entries destination)

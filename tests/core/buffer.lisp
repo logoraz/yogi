@@ -70,6 +70,7 @@
                 #:notify-buffers
                 #:messages-lines
                 #:register-buffer
+                #:rename-buffer-paths
                 #:run-buffer-job
                 #:search-buffer-hits
                 #:search-buffer-query
@@ -618,3 +619,37 @@ are refused when the log no longer goes back so far."
     (is (eq :unknown (decorate-from-snapshot buffer 0 '((0 1 :hit)))))
     (is (= 3 (length (buffer-edits-since
                       buffer (- (buffer-version buffer) 3)))))))
+
+(test renaming-a-file-moves-its-buffer
+  "A buffer of a renamed file is on the new path and called by the new
+name, and so are the buffers of the files in a renamed directory. Others
+are left alone."
+  (let ((*buffers* '()))
+    (let ((file (register-buffer (make-text-buffer "/w/a/x.lisp")))
+          (inside (register-buffer (make-text-buffer "/w/a/b/y.lisp")))
+          (other (register-buffer (make-text-buffer "/w/ab/z.lisp")))
+          (given (register-buffer (make-text-buffer "/w/a/q.lisp" "notes"))))
+      (is (equal (list file) (rename-buffer-paths "/w/a/x.lisp"
+                                                  "/w/a/w.lisp")))
+      (is (string= "/w/a/w.lisp" (text-buffer-path file)))
+      (is (string= "w.lisp" (buffer-name file)))
+      (is (= 3 (length (rename-buffer-paths "/w/a" "/v/c"))))
+      (is (string= "/v/c/w.lisp" (text-buffer-path file)))
+      (is (string= "/v/c/b/y.lisp" (text-buffer-path inside)))
+      (is (string= "y.lisp" (buffer-name inside)))
+      (is (string= "/w/ab/z.lisp" (text-buffer-path other)))
+      (is (string= "notes" (buffer-name given)))
+      (is (string= "/v/c/q.lisp" (text-buffer-path given))))))
+
+(test a-renamed-buffer-name-stays-unique
+  "A buffer that has a number after its name is called by the new name, and
+one that moves to where another of the name is gets a name of its own."
+  (let ((*buffers* '()))
+    (let ((one (register-buffer (make-text-buffer "/w/x.lisp")))
+          (two (register-buffer (make-text-buffer "/v/x.lisp"))))
+      (is (string= "x.lisp<2>" (buffer-name two)))
+      (rename-buffer-paths "/v/x.lisp" "/v/y.lisp")
+      (is (string= "y.lisp" (buffer-name two)))
+      (rename-buffer-paths "/v/y.lisp" "/u/x.lisp")
+      (is (string= "x.lisp<2>" (buffer-name two)))
+      (is (string= "x.lisp" (buffer-name one))))))
