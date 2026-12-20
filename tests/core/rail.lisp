@@ -28,6 +28,7 @@
                 #:item-action
                 #:item-detail
                 #:item-name
+                #:item-path
                 #:item-peek
                 #:notify-basket
                 #:row-item
@@ -49,6 +50,7 @@
                 #:project-basket
                 #:project-basket-root
                 #:project-basket-start
+                #:rename-project-entry
                 #:rail-entry-basket
                 #:rail-entry-name
                 #:set-project-root)
@@ -210,6 +212,26 @@ chosen row, which is opened, and making it clears the wait."
                             "docs/notes")
       (is (probe-file (format nil "~A/" (tree-path root "app" "docs"
                                                    "notes")))))))
+
+(test project-rename-entry
+  "Asking to rename waits for the name of the chosen row, and giving it
+renames the file, in its directory, and clears the wait. A name that is
+taken is an error, and nothing is renamed."
+  (with-temp-tree (root *tree*)
+    (with-project (basket)
+      (set-project-root basket (tree-path root "app"))
+      (let* ((readme (tree-path root "app" "README"))
+             (item (find readme (basket-items basket)
+                         :key #'item-path :test #'string=)))
+        (basket-act basket :rename item)
+        (is (equal (list :rename readme) (basket-pending basket)))
+        (signals error (rename-project-entry basket readme "app.asd"))
+        (is (probe-file readme))
+        (is (equal (tree-path root "app" "NOTES")
+                   (rename-project-entry basket readme "NOTES")))
+        (is (null (basket-pending basket)))
+        (is (probe-file (tree-path root "app" "NOTES")))
+        (is (not (probe-file readme)))))))
 
 (test buffers-basket-lists-buffers
   "The buffers basket has an item for each buffer that is open, which

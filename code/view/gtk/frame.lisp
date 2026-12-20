@@ -130,7 +130,8 @@ function of a browser and a mode."
                                  :header header :nav nav)))
 
 (defmethod pane-typing-p ((view yogi/view/gtk/browser-view:browser-view))
-  (typing-p view))
+  (or (typing-p view)
+      (and (yogi/view/gtk/browser-view:browser-view-edit view) t)))
 
 (defmethod set-zone :after ((frame window-frame) zone)
   "Give the widget of the zone the focused class, which shows a border,

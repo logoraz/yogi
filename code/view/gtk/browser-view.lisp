@@ -28,6 +28,8 @@
            #:browser-view-forward-button
            #:browser-view-up-button
            #:browser-view-bound
+           #:browser-view-edit
+           #:browser-view-create-row
            #:browser-view-minibuffer
            #:browser-view-prompt-label
            #:browser-view-prompt-entry
@@ -58,6 +60,8 @@ together with the state of the pane, which is in YOGI/VIEW/WINDOW."))
    (back-button :initform nil :accessor browser-view-back-button)
    (forward-button :initform nil :accessor browser-view-forward-button)
    (up-button :initform nil :accessor browser-view-up-button)
+   (edit :initform nil :accessor browser-view-edit)
+   (create-row :initform nil :accessor browser-view-create-row)
    (bound :initform (make-hash-table :test #'equal)
           :accessor browser-view-bound)
    (minibuffer :initform nil :accessor browser-view-minibuffer)
@@ -71,7 +75,10 @@ together with the state of the pane, which is in YOGI/VIEW/WINDOW."))
    (bookmark-button :initform nil :accessor browser-view-bookmark-button)
    (history-popup :initform nil :accessor browser-view-history-popup))
   (:documentation "The widgets of one window, and the directory they show.
-BOUND holds the rows on screen by the name of their entry. MINIBUFFER is
+BOUND holds the rows on screen by the name of their entry. EDIT is NIL, or
+(KIND ENTRY ENTRY-WIDGET STOP) while a name is typed in the listing, and
+CREATE-ROW is the row for a new file or directory, a list of the box, the
+icon and the text entry. MINIBUFFER is
 the line that shows the status or a question, which is asked with
 PROMPT-LABEL and PROMPT-ENTRY. FIND-PANEL is the find bar, which
 YOGI/VIEW/GTK/FIND makes, or NIL. The entries are shown in LIST-VIEW or in

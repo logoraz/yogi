@@ -122,6 +122,7 @@
                 #:toggle-doas)
   (:import-from :yogi/view/gtk/dired
                 #:connect-dired-keys
+                #:make-create-row
                 #:make-entry-grid
                 #:make-entry-list
                 #:set-view-mode
@@ -242,6 +243,7 @@ them the minibuffer."
           (browser-view-entry-stack view) stack)
     (widget-add-css-class status "dim-label")
     (widget-add-css-class box "pane")
+    (box-append box (make-create-row view))
     (box-append box stack)
     (box-append box (make-find-panel view))
     (box-append box (make-minibuffer view))

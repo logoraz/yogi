@@ -438,7 +438,11 @@ rail.")
     (:danger-pressed "The close button, while it is pressed.")
     (:on-danger "What is written on the close button.")
     (:focus "The border that shows which part of the window has the keys.")
-    (:handle "A divider or a scroll bar, while it is held or hovered."))
+    (:handle "A divider or a scroll bar, while it is held or hovered.")
+    (:edit "The border of a name typed in the listing, and what is
+selected in it.")
+    (:on-edit "The text that is selected in a name typed in the
+listing."))
   "The roles a color has in the window, each with what it is for.")
 
 (defun theme-roles ()
@@ -601,4 +605,6 @@ unless given, after what the themes it started from add."
                           :danger-pressed "#a14f57"
                           :on-danger :nord6
                           :focus :nord10
-                          :handle :nord14))
+                          :handle :nord14
+                          :edit :nord14
+                          :on-edit :nord0))

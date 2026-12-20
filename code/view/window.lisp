@@ -70,6 +70,7 @@
            #:show-status
            #:show-context-menu
            #:show-background-menu
+           #:start-inline-edit
            #:act
            #:act-load
            #:act-open
@@ -302,6 +303,17 @@ method."))
   (:documentation "Make the status line of VIEW say what the browser of
 VIEW holds now, without touching anything else. The window defines the
 method, since it knows how that is said."))
+
+(defgeneric start-inline-edit (view kind entry)
+  (:documentation "Start typing a name in the listing of VIEW itself:
+KIND :RENAME edits the name of ENTRY in its row, and :MAKE-FILE or
+:MAKE-DIRECTORY adds a row for a new one, with ENTRY NIL. Return true when
+it started; what is typed is given to COMMIT-INLINE-EDIT. A toolkit
+defines the method; with it left out, nothing starts and the caller asks
+at the bottom instead.")
+  (:method (view kind entry)
+    (declare (ignore view kind entry))
+    nil))
 
 (defgeneric show-background-menu (view widget x y)
   (:documentation "Pop up the menu of the empty part of the listing of

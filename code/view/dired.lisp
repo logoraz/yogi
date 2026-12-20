@@ -57,6 +57,7 @@
                 #:say-pane
                 #:shelf-list-focused-p
                 #:show-status
+                #:start-inline-edit
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/view/echelon
@@ -73,6 +74,7 @@
            #:ask-delete
            #:ask-make-directory
            #:ask-make-file
+           #:commit-inline-edit
            #:toggle-doas
            #:dired-key
            #:entry-icon-name
@@ -213,25 +215,31 @@ starts the question."
                         (alert-pane view (format nil "Not a directory: ~A"
                                                  destination)))))))))
 
+(defun rename-to (view entry text)
+  "Rename ENTRY, an entry of VIEW, to TEXT, a name or a path, in the
+background. A name with no slash is in the same directory. Nothing is done
+for an empty TEXT or the name it has."
+  (let ((name (string-trim " " text)))
+    (if (or (string= name "")
+            (string= name (entry-name entry))
+            (string= name (entry-path entry)))
+        (say-pane view "Not renamed")
+        (start-operation
+         view :rename (list entry)
+         (resolve-path name (directory-location (pane-directory view)))))))
+
 (defun ask-rename (view &optional (entries (targets view)))
-  "Ask for a new name for the first of ENTRIES, which are the target
-entries of VIEW unless given, in an entry that starts out with its path,
-and rename it, in the background, to what is typed. A name with no
-slash is in the same directory."
+  "Rename the first of ENTRIES, which are the target entries of VIEW
+unless given. The name is edited in its row when the window can do that,
+else it is asked for at the bottom, in an entry that starts out with its
+path. A name with no slash is in the same directory."
   (let ((entry (first entries)))
     (when entry
-      (ask-path view (format nil "Rename ~A to:" (entry-name entry))
-                (entry-path entry)
-                (lambda (text)
-                  (let ((name (string-trim " " text)))
-                    (if (or (string= name "")
-                            (string= name (entry-path entry)))
-                        (say-pane view "Not renamed")
-                        (start-operation
-                         view :rename (list entry)
-                         (resolve-path name
-                                       (directory-location
-                                        (pane-directory view)))))))))))
+      (or (start-inline-edit view :rename entry)
+          (ask-path view (format nil "Rename ~A to:" (entry-name entry))
+                    (entry-path entry)
+                    (lambda (text)
+                      (rename-to view entry text)))))))
 
 (defun ask-delete (view &optional (entries (targets view)))
   "Ask whether to delete ENTRIES, which are the target entries of VIEW
@@ -256,23 +264,40 @@ itself, ask to delete them instead."
          (ask-delete view entries))
         (t (start-operation view :trash entries nil))))
 
+(defun make-named (view operation text)
+  "Make what OPERATION, :MAKE-FILE or :MAKE-DIRECTORY, makes, named TEXT,
+in the background. A name with no slash is in the directory of VIEW.
+Nothing is made for an empty TEXT."
+  (let ((name (string-trim " " text))
+        (location (directory-location (pane-directory view))))
+    (if (or (string= name "") (string= name location)
+            (string= name (concatenate 'string location "/")))
+        (say-pane view "Nothing made")
+        (let ((path (resolve-path name location)))
+          (run-operation view operation (list path)
+                         (base-name path) nil)))))
+
 (defun ask-make (view operation question)
-  "Ask QUESTION in VIEW, to be answered with the name of what OPERATION,
-:MAKE-FILE or :MAKE-DIRECTORY, makes, in an entry that starts out with the
-directory of VIEW, and make it, in the background. A name with no slash is
-in that directory."
+  "Make what OPERATION, :MAKE-FILE or :MAKE-DIRECTORY, makes, in the
+directory of VIEW. The name is typed in a new row of the listing when the
+window can do that, else it is asked for at the bottom with QUESTION, in
+an entry that starts out with the directory. A name with no slash is in
+that directory."
   (let* ((location (directory-location (pane-directory view)))
          (hint (if (string= location "/")
                    location
                    (concatenate 'string location "/"))))
-    (ask-path view question hint
-              (lambda (text)
-                (let ((name (string-trim " " text)))
-                  (if (or (string= name "") (string= name hint))
-                      (say-pane view "Nothing made")
-                      (let ((path (resolve-path name location)))
-                        (run-operation view operation (list path)
-                                       (base-name path) nil))))))))
+    (or (start-inline-edit view operation nil)
+        (ask-path view question hint
+                  (lambda (text)
+                    (make-named view operation text))))))
+
+(defun commit-inline-edit (view kind entry text)
+  "Do what the name TEXT, typed in the listing of VIEW, asks for: KIND
+:RENAME renames ENTRY, and :MAKE-FILE or :MAKE-DIRECTORY makes a new one."
+  (if (eq kind :rename)
+      (rename-to view entry text)
+      (make-named view kind text)))
 
 (defun ask-make-directory (view)
   "Ask for the name of a directory to make in the directory of VIEW, and

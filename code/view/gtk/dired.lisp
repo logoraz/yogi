@@ -15,8 +15,10 @@
                 #:refresh-marks
                 #:resolve-view
                 #:show-background-menu
-                #:show-context-menu)
+                #:show-context-menu
+                #:start-inline-edit)
   (:import-from :yogi/view/dired
+                #:commit-inline-edit
                 #:dired-key
                 #:entry-icon-name
                 #:entry-mtime-text
@@ -25,12 +27,17 @@
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
   (:import-from :gtk
+                #:+propagation-phase-capture+
                 #:+list-scroll-flags-none+
                 #:+justification-center+
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
                 #:box-append
                 #:connect
+                #:editable-position
+                #:editable-select-region
+                #:editable-text
+                #:event-controller-propagation-phase
                 #:image-from-file
                 #:image-from-icon-name
                 #:image-pixel-size
@@ -50,6 +57,8 @@
                 #:list-view-model
                 #:list-view-scroll-to
                 #:make-box
+                #:make-entry
+                #:make-event-controller-focus
                 #:make-gesture-click
                 #:make-image
                 #:make-label
@@ -62,6 +71,7 @@
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-first-child
+                #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-margin-bottom
                 #:widget-margin-end
@@ -69,7 +79,13 @@
                 #:widget-margin-top
                 #:widget-name
                 #:widget-next-sibling
-                #:widget-remove-css-class)
+                #:widget-parent
+                #:widget-height
+                #:widget-remove-controller
+                #:widget-remove-css-class
+                #:widget-translate-coordinates
+                #:widget-visible-p
+                #:widget-width)
   (:import-from :yogi/core/files
                 #:entry
                 #:entry-directory-p
@@ -94,6 +110,8 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view
                 #:browser-view-bound
+                #:browser-view-create-row
+                #:browser-view-edit
                 #:browser-view-entry-stack
                 #:browser-view-grid-view
                 #:browser-view-list-view
@@ -102,6 +120,9 @@
            #:make-icon-size-controls
            #:make-entry-list
            #:make-entry-grid
+           #:make-create-row
+           #:select-name
+           #:watch-outside-clicks
            #:set-view-mode
            #:show-entries
            #:point-on)
@@ -143,12 +164,23 @@ is open."
 which cl-gtk4 has no name for.")
 
 
+(defun make-editor ()
+  "Return the text entry that takes the place of a name while it is
+renamed, which is hidden until then."
+  (let ((editor (make-entry)))
+    (setf (widget-visible-p editor) nil
+          (widget-hexpand-p editor) t)
+    (widget-add-css-class editor "inline-edit")
+    editor))
+
 (defun make-row ()
   "Return a new, empty row for the list: an icon, then labels for the
-name, the size and the time of the last change."
+name, the size and the time of the last change, and, hidden, an entry to
+rename it in."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 12))
         (icon (make-image))
         (name (make-label :str ""))
+        (editor (make-editor))
         (size (make-label :str ""))
         (time (make-label :str "")))
     (setf (widget-margin-start row) 12
@@ -163,7 +195,7 @@ name, the size and the time of the last change."
           (image-pixel-size icon) (setting :list-icon-size))
     (widget-add-css-class size "dim-label")
     (widget-add-css-class time "dim-label")
-    (dolist (child (list icon name size time))
+    (dolist (child (list icon name editor size time))
       (box-append row child))
     row))
 
@@ -173,6 +205,12 @@ name, the size and the time of the last change."
           :then (widget-next-sibling child)
         :while child
         :collect child))
+
+(defun hide-editor (name editor)
+  "Show the label NAME of a row or a cell, and hide EDITOR, the entry
+that renames it, as a row that is shown again has no edit going on."
+  (setf (widget-visible-p name) t
+        (widget-visible-p editor) nil))
 
 (defun show-thumbnail (row icon entry size)
   "Put the thumbnail of ENTRY, made at SIZE, in ICON, in ROW, when it gets
@@ -197,8 +235,9 @@ rows."
 (defun fill-row (row entry)
   "Show ENTRY in ROW, a row made by MAKE-ROW. The icon of a directory
 has the folder-icon class, so the style can color it."
-  (destructuring-bind (icon name size time) (row-children row)
+  (destructuring-bind (icon name editor size time) (row-children row)
     (let ((icon (gobj:coerce icon 'gtk:image)))
+      (hide-editor name editor)
       (setf (widget-name row) (entry-path entry)
             (image-from-icon-name icon) (entry-icon-name entry)
             (label-text (gobj:coerce name 'gtk:label))
@@ -218,7 +257,8 @@ has the folder-icon class, so the style can color it."
   "Return a new, empty cell for the grid: an icon, and under it the name."
   (let ((cell (make-box :orientation +orientation-vertical+ :spacing 6))
         (icon (make-image))
-        (name (make-label :str "")))
+        (name (make-label :str ""))
+        (editor (make-editor)))
     (setf (widget-margin-start cell) 8
           (widget-margin-end cell) 8
           (widget-margin-top cell) 8
@@ -229,13 +269,15 @@ has the folder-icon class, so the style can color it."
           (label-justify name) +justification-center+)
     (box-append cell icon)
     (box-append cell name)
+    (box-append cell editor)
     cell))
 
 (defun fill-cell (cell entry)
   "Show ENTRY in CELL, a cell made by MAKE-CELL, with a thumbnail in
 place of the icon when it gets one."
-  (destructuring-bind (icon name) (row-children cell)
+  (destructuring-bind (icon name editor) (row-children cell)
     (let ((icon (gobj:coerce icon 'gtk:image)))
+      (hide-editor name editor)
       (setf (widget-name cell) (entry-path entry)
             (image-from-icon-name icon) (entry-icon-name entry)
             (label-text (gobj:coerce name 'gtk:label)) (entry-name entry))
@@ -369,6 +411,172 @@ last time, the selected row stays where it was."
     (when (and old entries)
       (set-point view (min old (1- (length entries)))))))
 
+;;; Inline Edit
+
+(defun toplevel (widget)
+  "Return the widget at the top of the widgets that WIDGET is in, which
+is the window, or WIDGET itself when it is in none."
+  (loop :for parent := (widget-parent widget)
+        :while parent
+        :do (setf widget parent))
+  widget)
+
+(defun watch-outside-clicks (editor function)
+  "Call FUNCTION, with no arguments, once, at the first click with any
+button anywhere in the window of EDITOR but on EDITOR itself, before the
+widget that is clicked sees it, and go on with the click. Return a
+function that stops the watch, which does no harm after it stopped."
+  (let ((root (toplevel editor))
+        (gesture (make-gesture-click))
+        (done nil))
+    (flet ((stop ()
+             (unless done
+               (setf done t)
+               (widget-remove-controller root gesture))))
+      (setf (gesture-single-button gesture) 0
+            (event-controller-propagation-phase gesture)
+            +propagation-phase-capture+)
+      (connect gesture "pressed"
+               (lambda (gesture presses x y)
+                 (declare (ignore gesture presses))
+                 (multiple-value-bind (found at-x at-y)
+                     (widget-translate-coordinates root editor x y)
+                   (unless (and found
+                                (<= 0 at-x (widget-width editor))
+                                (<= 0 at-y (widget-height editor)))
+                     (stop)
+                     (funcall function)))))
+      (widget-add-controller root gesture)
+      #'stop)))
+
+(defun end-edit (view)
+  "Stop the edit going on in the listing of VIEW, if there is one, hide
+what it showed and give the focus back to the entries. Return what the edit
+was, (KIND ENTRY WIDGET STOP), or NIL."
+  (let ((edit (browser-view-edit view)))
+    (when edit
+      (setf (browser-view-edit view) nil)
+      (when (fourth edit)
+        (funcall (fourth edit)))
+      (if (eq (first edit) :rename)
+          (let ((row (widget-parent (third edit))))
+            (when row
+              (destructuring-bind (icon name editor &rest more)
+                  (row-children row)
+                (declare (ignore icon more))
+                (hide-editor name editor))))
+          (setf (widget-visible-p (first (browser-view-create-row view)))
+                nil))
+      (focus-entries view)
+      edit)))
+
+(defun finish-edit (view text)
+  "End the edit going on in VIEW and do what the name TEXT asks for."
+  (let ((edit (end-edit view)))
+    (when edit
+      (commit-inline-edit view (first edit) (second edit) text))))
+
+(defun connect-editor (view editor)
+  "Make EDITOR, an entry of a row or of the row for a new name in VIEW,
+take its text when Enter is pressed and give it up when Escape is, or when
+the focus leaves it."
+  (let ((focus (make-event-controller-focus)))
+    (connect editor "activate"
+             (lambda (editor)
+               (finish-edit view (editable-text editor))))
+    (connect-keys editor
+                  (lambda (keyval state)
+                    (declare (ignore state))
+                    (when (= keyval 65307)
+                      (end-edit view)
+                      t)))
+    (connect focus "leave"
+             (lambda (controller)
+               (declare (ignore controller))
+               (end-edit view)))
+    (widget-add-controller editor focus)))
+
+(defun make-create-row (view)
+  "Return the row for a new file or directory, which is hidden until one
+is made: an icon and a text entry. It is kept in the view."
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 12))
+         (icon (make-image))
+         (editor (make-entry)))
+    (setf (widget-margin-start box) 12
+          (widget-margin-end box) 12
+          (widget-margin-top box) 6
+          (widget-margin-bottom box) 6
+          (widget-hexpand-p editor) t
+          (widget-visible-p box) nil
+          (image-pixel-size icon) (setting :list-icon-size))
+    (widget-add-css-class editor "inline-edit")
+    (box-append box icon)
+    (box-append box editor)
+    (connect-editor view editor)
+    (setf (browser-view-create-row view) (list box icon editor))
+    box))
+
+(defun focus-editor (editor &optional text)
+  "Give the focus to EDITOR once the window is drawn again, as it was
+only now shown. Then select in it the part of the file name TEXT before
+the extension, when TEXT is given, as the focus selects all of it."
+  (glib:idle-add (lambda ()
+                   (widget-grab-focus editor)
+                   (when text
+                     (select-name editor text))
+                   nil)))
+
+(defun select-name (editor text)
+  "Select in EDITOR, which holds the file name TEXT, the part of it before
+the extension."
+  (let ((dot (position #\. text :from-end t)))
+    (editable-select-region editor 0 (if (and dot (plusp dot))
+                                         dot
+                                         -1))))
+
+(defun start-rename (view entry)
+  "Show the name of ENTRY in its row as an entry, and take the focus to
+it. Return true, or NIL when the row is not on screen."
+  (let ((row (gethash (entry-name entry) (browser-view-bound view))))
+    (when row
+      (destructuring-bind (icon name editor &rest more) (row-children row)
+        (declare (ignore icon more))
+        (let ((editor (gobj:coerce editor 'gtk:entry)))
+          (setf (widget-visible-p name) nil
+                (editable-text editor) (entry-name entry)
+                (widget-visible-p editor) t
+                (browser-view-edit view)
+                (list :rename entry editor
+                      (watch-outside-clicks
+                       editor (lambda () (end-edit view)))))
+          (focus-editor editor (entry-name entry))
+          t)))))
+
+(defun start-create (view kind)
+  "Show the row for a new file, or directory when KIND is
+:MAKE-DIRECTORY, above the listing, and take the focus to its entry."
+  (destructuring-bind (box icon editor) (browser-view-create-row view)
+    (setf (image-from-icon-name icon)
+          (if (eq kind :make-directory)
+              "folder-symbolic"
+              "text-x-generic-symbolic")
+          (editable-text editor) ""
+          (widget-visible-p box) t
+          (browser-view-edit view)
+          (list kind nil editor
+                (watch-outside-clicks
+                 editor (lambda () (end-edit view)))))
+    (focus-editor editor)
+    t))
+
+(defmethod start-inline-edit ((view browser-view) kind entry)
+  (unless (browser-view-edit view)
+    (case kind
+      (:rename (and entry (pane-listing-p view) (start-rename view entry)))
+      ((:make-file :make-directory)
+       (and (pane-listing-p view) (start-create view kind))))))
+
+
 (defvar *row-clicked* nil
   "The view whose row got the right click that is being handled, so that
 the listing under it knows that the click was not on empty space.")
@@ -417,6 +625,7 @@ while it shows it."
                (declare (ignore factory))
                (let ((child (funcall make-child)))
                  (connect-context-click view child)
+                 (connect-editor view (third (row-children child)))
                  (setf (list-item-child item) child))))
     (connect factory "bind"
              (lambda (factory item)

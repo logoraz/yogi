@@ -8,7 +8,15 @@
                 #:view-suite)
   (:import-from :yogi/core/files
                 #:make-entry)
+  (:import-from :yogi/tests/harness/pane
+                #:fake-pane-said
+                #:fake-pane-typed
+                #:make-fake-pane)
+  (:import-from :yogi/view/window
+                #:pane-prompt)
   (:import-from :yogi/view/dired
+                #:ask-make-directory
+                #:commit-inline-edit
                 #:describe-entries
                 #:entry-icon-name
                 #:entry-mtime-text
@@ -64,3 +72,19 @@ display."))
   "The time of a change is shown with minutes."
   (is (= 16 (length (entry-mtime-text
                      (make-entry :name "f" :mtime 3900000000))))))
+
+(test without-inline-edit-the-bottom-asks
+  "A window that cannot edit in the listing asks for a new name at the
+bottom, with the directory to start."
+  (let ((view (make-fake-pane :location "/tmp")))
+    (ask-make-directory view)
+    (is (not (null (pane-prompt view))))
+    (is (string= "/tmp/" (fake-pane-typed view)))))
+
+(test an-empty-inline-name-does-nothing
+  "An empty name typed in the listing makes and renames nothing."
+  (let ((view (make-fake-pane :location "/tmp")))
+    (commit-inline-edit view :make-file nil "  ")
+    (is (string= "Nothing made" (first (fake-pane-said view))))
+    (commit-inline-edit view :make-directory nil "/tmp/")
+    (is (string= "Nothing made" (first (fake-pane-said view))))))

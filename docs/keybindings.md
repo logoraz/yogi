@@ -32,12 +32,13 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 
 ## Projects
 
-| Key       | Does                             |
-| --------- | -------------------------------- |
-| `C-x p d` | open a directory as project      |
-| `C-x p p` | open a project                   |
-| `C-x p c` | close the project                |
-| `g`       | in the sidebar: refresh the tree |
+| Key       | Does                              |
+| --------- | --------------------------------- |
+| `C-x p d` | open a directory as project       |
+| `C-x p p` | open a project                    |
+| `C-x p c` | close the project                 |
+| `g`       | in the sidebar: refresh the tree  |
+| `F2` `r`  | in the sidebar: rename in the row |
 
 ## Dired
 

@@ -155,6 +155,9 @@
                 #:run-key)
   (:import-from :yogi/view/faces
                 #:file-icon-name)
+  (:import-from :yogi/view/gtk/dired
+                #:select-name
+                #:watch-outside-clicks)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
   (:import-from :yogi/view/window
@@ -183,6 +186,7 @@
                 #:activate-item
                 #:bookmarks
                 #:create-entry
+                #:rename-entry
                 #:do-action
                 #:fill-page
                 #:find-page
@@ -1444,7 +1448,17 @@ again, so that the tree shows what is on disk."
           (t (basket-refresh (page-basket page))
              t))))
 
+(define-command :shelf-rename (view)
+  "Type a new name for the chosen row of the project tree, in the row."
+  (let* ((page (key-page view))
+         (item (and page (selected-item page))))
+    (cond ((not (typep item 'file-item)) :pass)
+          (t (basket-act (page-basket page) :rename item)
+             t))))
+
 (bind-key :shelf-list "g" :shelf-refresh)
+(bind-key :shelf-list "F2" :shelf-rename)
+(bind-key :shelf-list "r" :shelf-rename)
 (bind-key :shelf-list "n" :shelf-next)
 (bind-key :shelf-list "C-n" :shelf-next)
 (bind-key :shelf-list "p" :shelf-previous)
@@ -1564,19 +1578,24 @@ bookmarks, or takes it off."
 
 ;;; Making files
 
-(defun make-name-row (frame basket pending depth)
+(defun make-name-row (frame basket pending depth &optional item)
   "Return the row of the tree in which the name of the new entry that
 PENDING says, of the project BASKET, is typed, DEPTH levels in: an icon
 and a text entry, where Enter makes it, and Escape, or leaving the entry,
-gives up."
+gives up. For a rename, ITEM is the file or directory, and its name is
+what the entry holds to begin with."
   (let* ((box (make-box :orientation +orientation-horizontal+
                         :spacing 4))
          (entry (make-entry))
          (focus (make-event-controller-focus))
          (icon (make-image
-                :icon-name (if (eq (first pending) :directory)
-                               "yogi-chevron-right-symbolic"
-                               "yogi-file-symbolic"))))
+                :icon-name (cond ((null item)
+                                  (if (eq (first pending) :directory)
+                                      "yogi-chevron-right-symbolic"
+                                      "yogi-file-symbolic"))
+                                 ((item-directory-p item)
+                                  "yogi-chevron-right-symbolic")
+                                 (t (file-icon-name (item-name item)))))))
     (flet ((give-up ()
              (when (eq (basket-pending basket) pending)
                (basket-act basket :give-up))))
@@ -1587,16 +1606,23 @@ gives up."
             (widget-margin-top box) 2
             (widget-margin-bottom box) 2)
       (widget-add-css-class entry "tree-name")
+      (widget-add-css-class entry "inline-edit")
+      (when item
+        (setf (editable-text entry) (item-name item)))
       (box-append box icon)
       (box-append box entry)
       (connect entry "activate"
                (lambda (entry)
                  (let ((name (string-trim " " (editable-text entry))))
                    (when (eq (basket-pending basket) pending)
-                     (if (string= name "")
-                         (give-up)
-                         (create-entry frame basket (first pending)
-                                       (second pending) name))))))
+                     (cond ((string= name "")
+                            (give-up))
+                           ((eq (first pending) :rename)
+                            (rename-entry frame basket (second pending)
+                                          name))
+                           (t
+                            (create-entry frame basket (first pending)
+                                          (second pending) name)))))))
       (connect-keys entry
                     (lambda (keyval state)
                       (declare (ignore state))
@@ -1610,25 +1636,50 @@ gives up."
       (widget-add-controller entry focus))
     (values box entry)))
 
+(defvar *name-row-watch* nil
+  "The function that stops the watch for a click outside the entry of the
+row of the tree in which a name is typed, or NIL.")
+
 (defmethod after-fill ((basket project-basket) page)
   (let ((pending (basket-pending basket)))
+    (when *name-row-watch*
+      (funcall *name-row-watch*)
+      (setf *name-row-watch* nil))
     (setf *shelf-typing* (and pending t))
     (when pending
       (let* ((rows (page-rows page))
              (list-box (page-list-box page))
+             (rename-p (eq (first pending) :rename))
              (at (position (second pending) rows
                            :key (lambda (pair)
                                   (item-path (row-item (car pair))))
                            :test #'string=))
-             (depth (if at
-                        (1+ (row-depth (car (aref rows at))))
-                        0))
+             (item (and rename-p at (row-item (car (aref rows at)))))
+             (depth (cond ((null at) 0)
+                          (rename-p (row-depth (car (aref rows at))))
+                          (t (1+ (row-depth (car (aref rows at)))))))
              (index (if at (1+ at) 0)))
-        (multiple-value-bind (box entry)
-            (make-name-row (yogi/view/gtk/basket::page-frame page)
-                           basket pending depth)
-          (gir:invoke (list-box 'insert) box index)
-          (widget-grab-focus entry))))))
+        (when (or item (not rename-p))
+          (multiple-value-bind (box entry)
+              (make-name-row (yogi/view/gtk/basket::page-frame page)
+                             basket pending depth item)
+            (if rename-p
+                (let ((row (list-box-get-row-at-index list-box at)))
+                  (setf (list-box-row-child row) box))
+                (gir:invoke (list-box 'insert) box index))
+            (setf *name-row-watch*
+                  (watch-outside-clicks
+                   entry
+                   (lambda ()
+                     (when (eq (basket-pending basket) pending)
+                       (basket-act basket :give-up)))))
+            (widget-grab-focus entry)
+            (when item
+              (glib:idle-add
+               (lambda ()
+                 (widget-grab-focus entry)
+                 (select-name entry (item-name item))
+                 nil)))))))))
 
 (defmethod after-make-page ((basket project-basket) page)
   (declare (ignore page))

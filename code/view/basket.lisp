@@ -61,12 +61,14 @@
                 #:the-welcome-buffer)
   (:import-from :yogi/core/rail
                 #:create-project-entry
+                #:rename-project-entry
                 #:find-rail-basket
                 #:project-root
                 #:set-project-root)
   (:import-from :yogi/view/echelon
                 #:ask-path)
   (:export #:project-item-menu
+           #:rename-entry
            #:page
            #:page-frame
            #:page-name
@@ -330,14 +332,21 @@ input KEY changed, unless another change comes before it ends."
 (defun project-item-menu (view item)
   "Return the items of the menu of the file or directory ITEM of the
 project tree, as the context menu takes them, for the pane VIEW: to put
-it in the trash, or to delete it for good, each of which asks first."
+it, which is typed in its row, to put it in the trash, or to delete it for
+good, which asks first."
   (let ((entry (stat-entry (parent-directory (item-path item))
                            (item-name item))))
     (when entry
-      (list (cons "Move to Trash"
-                  (lambda () (ask-trash view (list entry))))
-            (cons "Delete..."
-                  (lambda () (ask-delete view (list entry))))))))
+      (let* ((frame (pane-frame view))
+             (basket (and frame (project-of frame))))
+        (append
+         (when basket
+           (list (cons "Rename..."
+                       (lambda () (basket-act basket :rename item)))))
+         (list (cons "Move to Trash"
+                     (lambda () (ask-trash view (list entry))))
+               (cons "Delete..."
+                     (lambda () (ask-delete view (list entry))))))))))
 
 (defun refresh-project (view)
   "Make the project tree of the window of VIEW list what is on disk
@@ -357,6 +366,13 @@ why when it cannot be done."
       (let ((path (create-project-entry basket kind directory name)))
         (when (eq kind :file)
           (open-text-file (frame-active frame) path)))
+    (error (condition)
+      (alert frame (princ-to-string condition)))))
+
+(defun rename-entry (frame basket path name)
+  "Rename PATH, a file or directory of the project BASKET, to NAME, in the
+directory it is in. Say why in FRAME when it cannot be done."
+  (handler-case (rename-project-entry basket path name)
     (error (condition)
       (alert frame (princ-to-string condition)))))
 

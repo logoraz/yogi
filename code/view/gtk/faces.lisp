@@ -516,6 +516,18 @@ scrollbar slider:active {
 .shelf .project-tree row:focus-visible {
   outline: none;
 }
+entry.inline-edit,
+entry.inline-edit:focus-within {
+  border: 1px solid ~A;
+  box-shadow: none;
+  outline: 1px solid ~A;
+  outline-offset: -2px;
+}
+entry.inline-edit > text > selection,
+entry.inline-edit > text > selection:focus-within {
+  background-color: ~A;
+  color: ~A;
+}
 ~A"
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent-text)
@@ -528,6 +540,8 @@ scrollbar slider:active {
           (theme-color :handle) (theme-color :handle)
           (theme-color :handle) (theme-color :handle)
           (theme-color :accent) (theme-color :on-accent)
+          (theme-color :edit) (theme-color :edit)
+          (theme-color :edit) (theme-color :on-edit)
           (concatenate 'string (opacity-css) (theme-css))))
 
 (defvar *provider* nil

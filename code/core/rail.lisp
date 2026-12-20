@@ -3,7 +3,8 @@
   (:import-from :yogi/core/files
                 #:join-path
                 #:normalize-path
-                #:parent-directory)
+                #:parent-directory
+                #:perform)
   (:import-from :yogi/core/basket
                 #:basket
                 #:basket-actions
@@ -54,6 +55,7 @@
            #:restore-project-root
            #:note-opened-file
            #:create-project-entry
+           #:rename-project-entry
            #:buffers-basket
            #:buffer-item
            #:buffer-item-buffer
@@ -208,8 +210,17 @@ directory is opened to show the row for the name."
       (setf (project-basket-pending basket) (list kind directory))
       (notify-basket basket))))
 
+(defun start-rename (basket item)
+  "Begin the new name of ITEM, a file or directory of the tree of BASKET,
+which is shown in its row."
+  (when (and item (project-basket-root basket))
+    (setf (project-basket-pending basket)
+          (list :rename (item-path item)))
+    (notify-basket basket)))
+
 (defmethod basket-act ((basket project-basket) key &rest arguments)
   (case key
+    (:rename (start-rename basket (first arguments)))
     (:new-file (start-entry basket :file (first arguments)))
     (:new-folder (start-entry basket :directory (first arguments)))
     (:refresh (notify-basket basket))
@@ -217,6 +228,19 @@ directory is opened to show the row for the name."
     (:give-up (when (project-basket-pending basket)
                 (setf (project-basket-pending basket) nil)
                 (notify-basket basket)))))
+
+(defun rename-project-entry (basket path name)
+  "Rename PATH, a file or directory of the tree of BASKET, to NAME, which
+is in the directory it is in. Show the tree as it is then, and return the
+new path. Signal an error that says why not, as when the name is taken."
+  (let ((new (normalize-path (join-path (parent-directory path) name))))
+    (unless (string= new path)
+      (let ((failed (nth-value 1 (perform :rename (list path) new))))
+        (when failed
+          (error "~A" (cdr (first failed))))))
+    (setf (project-basket-pending basket) nil)
+    (notify-basket basket)
+    new))
 
 (defun create-project-entry (basket kind directory name)
   "Make the file or directory called NAME, as KIND, :FILE or :DIRECTORY,
