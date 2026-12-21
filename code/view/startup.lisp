@@ -9,6 +9,8 @@
                 #:setting)
   (:import-from :yogi/core/extension
                 #:use-extension)
+  (:import-from :yogi/core/mrepl
+                #:gui)
   (:import-from :yogi/core/undo
                 #:add-hook)
   (:import-from :yogi/core/mode
@@ -35,7 +37,8 @@ extension, and ADD-HOOK puts a function on a list of hooks. MODE-SETTING sets a
 setting for the texts of a mode, as (setf (mode-setting :text :word-wrap)
 t), BUFFER-SETTING for one text, DEFINE-MODE makes a mode, ADD-MODE-HOOK
 adds a function to call after each change of the texts of one, and
-SET-BUFFER-MODE chooses the mode of a text."))
+SET-BUFFER-MODE chooses the mode of a text. GUI runs its body on the
+thread of the window, for what is evaluated in the MREPL."))
 
 (defpackage :yogi/view/startup
   (:use :cl)

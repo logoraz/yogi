@@ -22,7 +22,7 @@ tab was chosen last, in the state file, and not in the config.
 | ------------- | -------------------------------------------------- |
 | Output        | nothing yet                                        |
 | Messages      | what yogi said, the oldest first                   |
-| MREPL         | nothing yet                                        |
+| MREPL         | a REPL for this image, see mrepl.md                |
 | Terminal      | nothing until the terminal extension is on         |
 
 ## Adding a tab

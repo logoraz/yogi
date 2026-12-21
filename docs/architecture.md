@@ -53,6 +53,7 @@ load without GTK.
 | extension      | the registry: define, use, switch on and off, fetch        |
 | layout         | where yogi writes: data, state, cache, never config        |
 | logfile        | the messages, written to a rotated log file                |
+| mrepl          | REPL engine: backends, worker thread, debugger, history    |
 | custom         | every setting, state or config                             |
 | lisp           | Lisp scan, eval, completion; paredit, comments as edits    |
 | rect           | rectangles of text, as spans and edits                     |
@@ -99,6 +100,7 @@ One package per file. For the Emacs file each one stands for, see
 | basket       | renderer of every basket: sections, rows, rail, new file |
 | echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
 | dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
+| mrepl        | the MREPL tab: transcript, prompt, keys, the debugger    |
 | find         | the find bar widgets; match tags in the text             |
 | menu         | context, three dot and menu bar menus, with their keys   |
 | buffer       | GtkSourceView of a buffer; big text window, scroll bar   |

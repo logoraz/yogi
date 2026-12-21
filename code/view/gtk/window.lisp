@@ -510,7 +510,8 @@ history."
         (setf (frame-toggle frame) toggle)
         (connect-keys window
                       (lambda (keyval state)
-                        (run-key :window keyval state frame)))
+                        (run-key :window keyval state frame))
+                      :owned nil)
         (multiple-value-bind (echelon say) (make-echelon source)
           (setf (frame-echelon frame) say
                 (window-child window) (make-shell body echelon)

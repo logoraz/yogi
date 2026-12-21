@@ -82,6 +82,7 @@
                 #:browser-view-status-label)
   (:export #:make-location-bar
            #:show-crumbs
+           #:claim-keys
            #:connect-keys
            #:connect-pane-keys)
   (:documentation "The location bar: buttons for the places on the way to
@@ -201,17 +202,42 @@ shows."
                 (widget-add-css-class button "crumb-current"))
               (box-append box button))))
 
-(defun connect-keys (widget handler)
+(defvar *key-owners* (make-hash-table :test #'eq :weakness :key)
+  "The widgets that claimed their keys and have the focus now.")
+
+(defun claim-keys (widget)
+  "Have the keys typed while WIDGET has the focus be its own: the key
+handlers of a window that are connected with CONNECT-KEYS do not see
+them, so that what WIDGET takes as text is not taken for commands."
+  (let ((focus (make-event-controller-focus)))
+    (connect focus "enter"
+             (lambda (controller)
+               (declare (ignore controller))
+               (setf (gethash widget *key-owners*) t)))
+    (connect focus "leave"
+             (lambda (controller)
+               (declare (ignore controller))
+               (remhash widget *key-owners*)))
+    (widget-add-controller widget focus)))
+
+(defun keys-claimed-p ()
+  "True when a widget that claimed its keys has the focus."
+  (plusp (hash-table-count *key-owners*)))
+
+(defun connect-keys (widget handler &key (owned t))
   "Call HANDLER with the key value and modifiers of each key pressed on
 WIDGET, before the widgets inside it see it. The key is used up when
-HANDLER returns true."
+HANDLER returns true. No key goes to HANDLER while a widget that claimed
+its keys has the focus, unless OWNED is NIL."
   (let ((keys (make-event-controller-key)))
     (setf (event-controller-propagation-phase keys)
           +propagation-phase-capture+)
     (connect keys "key-pressed"
              (lambda (controller keyval keycode state)
                (declare (ignore controller keycode))
-               (and (funcall handler keyval state) t)))
+               (and (not (and owned (keys-claimed-p)))
+                    (funcall handler keyval state)
+                    t)))
     (widget-add-controller widget keys)))
 
 (defun make-location-bar (view)

@@ -119,6 +119,7 @@ are set in a Lisp config file.")
                  (:file "about" :depends-on ("frame"))
                  (:file "echelon" :depends-on ("browser-view" "location"))
                  (:file "dock" :depends-on ("frame"))
+                 (:file "mrepl" :depends-on ("location" "dock"))
                  (:file "dired" :depends-on ("browser-view" "location"
                                              "echelon"))
                  (:file "faces")
@@ -150,7 +151,7 @@ are set in a Lisp config file.")
                                               "history-view"
                                               "find"
                                               "search-panel"
-                                              "dock"))))))
+                                              "dock" "mrepl"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
