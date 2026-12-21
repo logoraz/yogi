@@ -297,7 +297,7 @@ buffer first, so the project can be changed from it.
 The rail down the left of the window, as in VS Code:
 at the top the logo of yogi, under it a button for each of the views of
 the sidebar, one for each basket on the rail, Dired, Search, Buffers,
-Lambda and Extensions, and at the bottom the buttons for the user and for
+Scribe and Extensions, and at the bottom the buttons for the user and for
 the settings of yogi. A button of a view shows that view in the sidebar;
 the button of the view that is shown hides the sidebar."))
 
@@ -845,7 +845,9 @@ over it."
       (setf (widget-visible-p (page-scroller page)) nil))
     (when (page-heading page)
       (setf (label-text (page-heading page))
-            (string-upcase (basket-title basket))))
+            (string-upcase (if (and note (not any))
+                               note
+                               (basket-title basket)))))
     (when (page-status page)
       (let ((status (basket-status basket)))
         (setf (label-text (page-status page)) (or status "")
@@ -863,9 +865,11 @@ over it."
       (let ((filled (fill-page footer))
             (open (footer-open-p page footer)))
         (when (page-show footer)
-          (funcall (page-show footer) open))
+          (funcall (page-show footer)
+                   (if (page-members-p page) (and open filled t) open)))
         (when (page-members-p page)
-          (setf (widget-visible-p (page-widget footer)) (and filled t)))
+          (setf (widget-visible-p (page-widget footer))
+                (and (or filled (basket-note (page-basket footer))) t)))
         (setf (widget-vexpand-p (page-widget footer))
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
@@ -1023,23 +1027,6 @@ the text of each line, when it differs, and which toggles can be used."
                                  (and (basket-field-enabled-p basket field)
                                       t)))))))))
 
-(defun make-title-row (page)
-  "Return the title of PAGE as VS Code has it, with the buttons of the
-basket at its end."
-  (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
-        (title (make-label :str (string-upcase
-                                 (basket-title (page-basket page))))))
-    (setf (label-xalign title) 0.0
-          (widget-hexpand-p title) t
-          (widget-margin-start row) 12
-          (widget-margin-end row) 4
-          (widget-margin-top row) 4)
-    (widget-add-css-class title "caption-heading")
-    (box-append row title)
-    (dolist (spec (basket-actions (page-basket page)))
-      (box-append row (field-button page spec)))
-    row))
-
 (defun fields-where (fields predicate)
   "Return those of FIELDS that PREDICATE, a function of one, is true of."
   (remove-if-not predicate fields))
@@ -1186,12 +1173,27 @@ both."
          (widget-add-css-class status "dim-label")
          (widget-add-css-class status "caption")
          (widget-add-css-class (page-list-box page) "search-results")
-         (box-append box (make-title-row page))
-         (box-append box (make-query-row page fields))
-         (box-append box (make-mode-row page fields))
-         (box-append box (make-details page fields))
-         (box-append box status)
-         (box-append box scroller)))
+         (let ((body (make-box :orientation +orientation-vertical+
+                               :spacing 0)))
+           (setf (widget-vexpand-p body) t)
+           (box-append body (make-query-row page fields))
+           (box-append body (make-mode-row page fields))
+           (box-append body (make-details page fields))
+           (box-append body status)
+           (box-append body scroller)
+           (box-append box
+                       (make-section
+                        (string-upcase (basket-title basket)) body t
+                        :grow t
+                        :actions (mapcar (lambda (spec)
+                                           (field-button page spec))
+                                         (basket-actions basket)))))
+         ;; The history of searches has no rows yet.
+         (box-append box (make-section
+                          "HISTORY"
+                          (make-box :orientation +orientation-vertical+
+                                    :spacing 0)
+                          t))))
       ((typep basket 'nested-basket)
        (box-append box scroller))
       (t
@@ -1240,8 +1242,8 @@ whether the user has it open, for a basket that has no state of that."
                                    (when remember
                                      (setf (page-open page) open))
                                    (basket-toggled basket open)))
-      (declare (ignore heading))
-      (setf (widget-vexpand-p (page-scroller page)) nil
+      (setf (page-heading page) heading
+            (widget-vexpand-p (page-scroller page)) nil
             (scrolled-window-policy (page-scroller page))
             (list +policy-type-never+ +policy-type-never+)
             (page-widget page) section
@@ -1293,16 +1295,35 @@ frame notes, and which is made again whenever the basket changes."
     (after-make-page basket page)
     page))
 
+(defun make-sidebar-view (title widget)
+  "Return WIDGET, a page of the sidebar, under a header that says TITLE
+in capitals, as the sidebar of VS Code says EXPLORER."
+  (let ((view (make-box :orientation +orientation-vertical+ :spacing 0))
+        (header (make-label :str (string-upcase title))))
+    (setf (label-xalign header) 0.0
+          (widget-margin-start header) 12
+          (widget-margin-end header) 12
+          (widget-margin-top header) 10
+          (widget-margin-bottom header) 6
+          (widget-vexpand-p widget) t)
+    (widget-add-css-class header "caption-heading")
+    (widget-add-css-class header "sidebar-title")
+    (box-append view header)
+    (box-append view widget)
+    view))
+
 (defun make-sidebar (frame entries)
   "Return the stack of the views of the sidebar of FRAME, a page for the
 basket of each of ENTRIES, the rail entries of the core, which FRAME
-keeps. It shows the first."
+keeps, each under a header of its title. It shows the first."
   (let ((stack (gtk:make-stack)))
     (setf (frame-rail frame) entries)
     (dolist (entry entries)
       (let ((page (make-basket-page frame (rail-entry-name entry)
                                     (rail-entry-basket entry))))
-        (gtk:stack-add-named stack (page-widget page)
+        (gtk:stack-add-named stack
+                             (make-sidebar-view (rail-entry-title entry)
+                                                (page-widget page))
                              (rail-entry-name entry))))
     (setf (stack-visible-child-name stack)
           (rail-entry-name (first entries)))

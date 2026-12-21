@@ -269,7 +269,7 @@ first.")
    (limited-p :initform nil :accessor search-limited-p)
    (problem :initform nil :accessor search-problem)
    (job :initform nil :accessor search-job))
-  (:default-initargs :title "Search")
+  (:default-initargs :title "Advanced Search")
   (:documentation "A search of the files of a project, for text or for
 names."))
 

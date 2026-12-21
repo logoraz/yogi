@@ -303,8 +303,10 @@ as what a search found, or NIL.")
     nil))
 
 (defgeneric basket-note (basket)
-  (:documentation "Return what to say when BASKET has no items, or NIL
-for nothing, which leaves the basket out.")
+  (:documentation "Return what to say when BASKET has no items, such as
+No favorites added, or NIL for nothing, which leaves the basket out. A
+section of a nested basket that has no items shows it, in capitals, in
+place of its title, as the explorer of VS Code does.")
   (:method ((basket basket))
     nil))
 
@@ -635,6 +637,9 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
                                     "user-dirs.dirs"))))
     (and text (parse-user-dirs text (home-directory)))))
 
+(defmethod basket-note ((basket favorites))
+  "No favorites added")
+
 (defmethod basket-items ((basket favorites))
   (let* ((home (home-directory))
          (set (user-dirs))
@@ -714,6 +719,9 @@ are mounted and are under a place for drives, in the order listed."
 (defmethod basket-ejectable-p ((basket drives))
   t)
 
+(defmethod basket-note ((basket drives))
+  "No drives mounted")
+
 (defmethod basket-items ((basket drives))
   (mapcar (lambda (place)
             (make-item :name (base-name place) :path place
@@ -734,6 +742,9 @@ time one is added or removed."))
 
 (defmethod basket-items ((basket shelf))
   (copy-list (shelf-items basket)))
+
+(defmethod basket-note ((basket shelf))
+  "No bookmarks added")
 
 (defmethod basket-editable-p ((basket shelf))
   t)

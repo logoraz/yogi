@@ -497,6 +497,10 @@ scrollbar slider:active {
 .section-header label {
   font-size: 0.8em;
   font-weight: bold;
+  color: #88c0d0;
+}
+.sidebar-title {
+  color: #a3be8c;
 }
 .shelf .project-tree row {
   min-height: 0;

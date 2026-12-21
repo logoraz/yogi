@@ -66,6 +66,28 @@ switched off, for commands, keys, keymaps, modes, mode hooks, lexers,
 settings, and functions put on a hook with `add-hook`. `:disable` is only
 for what that cannot undo.
 
+## The sidebar
+
+The Extensions view of the sidebar has two sections.
+
+| Section      | Holds                                                    |
+| ------------ | -------------------------------------------------------- |
+| `Extensions` | the ones that are on                                     |
+| `Disabled`   | the others: off, not yet on, `missing` and `failed` ones |
+
+Each row has buttons.
+
+| Button  | On                                  | Does                      |
+| ------- | ----------------------------------- | ------------------------- |
+| pause   | an extension that is on             | switches it off           |
+| play    | one that is off or `failed`         | switches it on            |
+| install | one that is `missing`               | fetches it                |
+| trash   | one that does not come with yogi    | removes it                |
+
+The line under the name says the version and why an extension is not on.
+The sections change when an extension does, whether the change came from
+the buttons, a command or the config.
+
 ## Commands
 
 | Command                | Does                                         |

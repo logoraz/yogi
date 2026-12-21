@@ -70,7 +70,8 @@ are set in a Lisp config file.")
                                                      "custom" "files"
                                                      "process"))
                  (:file "rail"    :depends-on ("basket" "buffer" "custom"
-                                               "files" "search-basket"))))))
+                                               "files" "search-basket"
+                                               "extension"))))))
 
 (defsystem "yogi/view"
   :description "What a window needs, whatever draws it."

@@ -15,6 +15,7 @@
                 #:basket-editable-p
                 #:basket-ejectable-p
                 #:basket-items
+                #:basket-note
                 #:basket-title
                 #:drives
                 #:favorites
@@ -438,3 +439,11 @@ that is in two of them once."
     (is (equal "Sample" (item-name item)))
     (is (item-branch-p item))
     (is (equal '("a") (names (item-children item))))))
+
+(test empty-baskets-say-so
+  "The baskets of the places each say what to show when they are empty."
+  (is (string= "No favorites added"
+               (basket-note (make-instance 'favorites))))
+  (is (string= "No bookmarks added" (basket-note (make-instance 'shelf))))
+  (is (string= "No drives mounted"
+               (basket-note (make-instance 'drives)))))

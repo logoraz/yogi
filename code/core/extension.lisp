@@ -43,7 +43,8 @@
            #:uninstall-extension
            #:extension-override
            #:load-extension-state
-           #:save-extension-state)
+           #:save-extension-state
+           #:watch-extensions)
   (:documentation "The extensions of yogi, and what they are in one place.
 
 An extension is a piece of yogi that can be switched on and off, and
@@ -117,6 +118,22 @@ said what it is, and UNDO what takes it back."
 (defvar *starting* '()
   "The names of the extensions being switched on, to see a cycle.")
 
+(defvar *watchers* '()
+  "The functions to call when an extension was defined, switched on or
+off, fetched or removed, or did not work, the last put there first.")
+
+(defun watch-extensions (function)
+  "Have FUNCTION, with no arguments, called whenever the extensions
+change, so that a list of them can be drawn again. Return FUNCTION."
+  (push function *watchers*)
+  function)
+
+(defun changed ()
+  "Tell those who watch the extensions that they changed. What goes wrong
+in a watcher is not for the extensions to mind."
+  (dolist (watcher (reverse *watchers*))
+    (ignore-errors (funcall watcher))))
+
 (defun find-extension (name)
   "Return the extension called NAME, or NIL."
   (find name *extensions* :key #'extension-name))
@@ -155,6 +172,14 @@ ARGUMENTS, say so, and return NIL and the reason. An extension that is
       (setf (extension-status extension) :failed))
     (setf (extension-problem extension) reason)
     (said "Extension ~A: ~A" (lower (extension-name extension)) reason)
+    (changed)
+    (values nil reason)))
+
+(defun refused (control &rest arguments)
+  "Say the reason that CONTROL makes of ARGUMENTS for not doing what was
+asked, and return NIL and the reason."
+  (let ((reason (apply #'format nil control arguments)))
+    (said "~A" reason)
     (values nil reason)))
 
 
@@ -177,6 +202,7 @@ Defining a name again changes what was said. Return NAME."
           (extension-enable extension) enable
           (extension-disable extension) disable
           (extension-defined extension) t))
+  (changed)
   name)
 
 
@@ -274,6 +300,7 @@ and note that it is on. When it fails, take back what it did."
                 (extension-status extension) :enabled
                 (extension-problem extension) nil)
           (said "Extension ~A enabled" (lower (extension-name extension)))
+          (changed)
           (values t nil))
       (error (condition)
         (undo-log-run log)
@@ -323,11 +350,10 @@ left as it is."
           ((not (eq (extension-status extension) :enabled))
            (values t nil))
           ((dependents extension)
-           (values nil (format nil "~A is needed by ~{~A~^, ~}."
-                               (lower name)
-                               (mapcar (lambda (other)
-                                         (lower (extension-name other)))
-                                       (dependents extension)))))
+           (refused "~A is needed by ~{~A~^, ~}." (lower name)
+                    (mapcar (lambda (other)
+                              (lower (extension-name other)))
+                            (dependents extension))))
           (t
            (handler-case
                (when (extension-disable extension)
@@ -341,6 +367,7 @@ left as it is."
            (setf (extension-undo extension) nil
                  (extension-status extension) :disabled)
            (said "Extension ~A disabled" (lower name))
+           (changed)
            (values t nil)))))
 
 (defun start-extensions ()
@@ -355,6 +382,7 @@ list of the reasons the ones that did not work did not."
                 (start-extension (extension-name extension))
               (unless ok (push reason problems)))
             (setf (extension-status extension) :disabled))))
+    (changed)
     (nreverse problems)))
 
 (defun enable-extension (name)
@@ -479,6 +507,7 @@ with no arguments, after. Return the extension."
                (run-config extension)))
             ((eq (extension-status extension) :available)
              (setf (extension-status extension) :disabled))))
+    (changed)
     extension))
 
 (defmacro use-extension (name &rest options)
@@ -532,15 +561,13 @@ reason."
            (values nil (format nil "No extension is called ~A."
                                (lower name))))
           ((not (extension-repo extension))
-           (values nil (format nil "~A has no repository to fetch it from."
-                               (lower name))))
+           (refused "~A has no repository to fetch it from." (lower name)))
           ((directory-exists-p (extension-directory extension))
-           (values nil (format nil "~A is installed already."
-                               (lower name))))
+           (refused "~A is installed already." (lower name)))
           (t
            (let ((reason (fetch extension)))
              (if reason
-                 (values nil reason)
+                 (refused "Could not fetch ~A: ~A" (lower name) reason)
                  (progn
                    (setf (extension-status extension) :available
                          (extension-problem extension) nil)
@@ -553,6 +580,7 @@ reason."
                               (values ok why)))
                            (t
                             (setf (extension-status extension) :disabled)
+                            (changed)
                             (values t nil)))))))))))
 
 (defun uninstall-extension (name)
@@ -565,8 +593,8 @@ extension is not removed. Return true, or NIL and the reason."
            (values nil (format nil "No extension is called ~A."
                                (lower name))))
           ((extension-core-p extension)
-           (values nil (format nil "~A comes with yogi, so it can only be ~
-                                    disabled." (lower name))))
+           (refused "~A comes with yogi, so it can only be disabled."
+                    (lower name)))
           (t
            (multiple-value-bind (ok reason) (stop-extension name)
              (if (not ok)
@@ -579,11 +607,13 @@ extension is not removed. Return true, or NIL and the reason."
                            (values '() '()))
                      (declare (ignore done))
                      (if failed
-                         (values nil (cdr (first failed)))
+                         (refused "Could not remove ~A: ~A" (lower name)
+                                  (cdr (first failed)))
                          (progn
                            (setf *extensions*
                                  (remove extension *extensions*))
                            (setf (extension-override name) nil)
                            (save-extension-state)
                            (said "Extension ~A removed" (lower name))
+                           (changed)
                            (values t nil)))))))))))

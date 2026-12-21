@@ -7,6 +7,8 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:core-suite)
+  (:import-from :yogi/tests/harness/env
+                #:with-environment)
   (:import-from :yogi/tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
@@ -25,7 +27,9 @@
                 #:basket-shape
                 #:basket-title
                 #:basket-toggled
+                #:basket-members
                 #:item-action
+                #:item-buttons
                 #:item-detail
                 #:item-name
                 #:item-path
@@ -39,10 +43,19 @@
                 #:unregister-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi/core/extension
+                #:*extensions*
+                #:*overrides*
+                #:define-extension
+                #:extension-origin
+                #:find-extension
+                #:start-extension
+                #:stop-extension)
   (:import-from :yogi/core/rail
                 #:buffer-item-buffer
                 #:buffers-basket
                 #:create-project-entry
+                #:extension-item-extension
                 #:extensions-basket
                 #:find-rail-basket
                 #:make-rail-entries
@@ -258,11 +271,97 @@ shows it, and looks at it when it is passed over, and follows them."
     (is (not (find buffer (basket-items basket)
                    :key #'buffer-item-buffer)))))
 
-(test extensions-basket-says-so
-  "The extensions have nothing yet, and say what they will hold."
-  (let ((basket (make-instance 'extensions-basket)))
-    (is (null (basket-items basket)))
-    (is (stringp (basket-note basket)))))
+(defmacro with-extensions ((basket) &body body)
+  "Run BODY with BASKET an extensions basket, over no extensions, and
+with the choices of the user kept in a directory of their own."
+  `(with-temp-tree (root '())
+     (with-environment ("XDG_STATE_HOME" (tree-path root "state"))
+       (let ((*extensions* '())
+             (*overrides* '())
+             (,basket (make-instance 'extensions-basket)))
+         ,@body))))
+
+(defun section-names (basket index)
+  "Return the names of the extensions in the section INDEX of BASKET."
+  (mapcar #'item-path
+          (basket-items (nth index (basket-members basket)))))
+
+(test extensions-basket-has-two-sections
+  "The extensions are in two sections, the ones that are on and the
+others, and a section with none says so in place of its title."
+  (with-extensions (basket)
+    (is (equal '("Extensions" "Disabled")
+               (mapcar #'basket-title (basket-members basket))))
+    (is (null (section-names basket 0)))
+    (is (null (section-names basket 1)))
+    (is (equal '("No extensions" nil)
+               (mapcar #'basket-note (basket-members basket))))
+    (is (null (basket-note basket)))
+    (define-extension :rail-on :title "On" :version "1.0")
+    (define-extension :rail-off :title "Off")
+    (is (equal '("No extensions enabled" "No disabled extensions")
+               (mapcar #'basket-note (basket-members basket))))
+    (start-extension :rail-on)
+    (is (equal '("rail-on") (section-names basket 0)))
+    (is (equal '("rail-off") (section-names basket 1)))
+    (is (string= "On" (item-name (first (basket-items
+                                         (first (basket-members
+                                                 basket)))))))))
+
+(test extension-items-say-what-they-are
+  "The line under an extension says its version and why it is off."
+  (with-extensions (basket)
+    (define-extension :rail-a :version "2.1")
+    (define-extension :rail-b)
+    (define-extension :rail-c :enable (lambda () (error "it broke")))
+    (start-extension :rail-a)
+    (start-extension :rail-c)
+    (let ((on (first (basket-items (first (basket-members basket)))))
+          (others (basket-items (second (basket-members basket)))))
+      (is (string= "2.1, Comes with yogi" (item-detail on)))
+      (is (string= "Not switched on yet" (item-detail (first others))))
+      (is (search "it broke" (item-detail (second others)))))))
+
+(test extension-buttons
+  "An extension that is on can be switched off, and one that is not can
+be switched on; only one that does not come with yogi can be removed."
+  (with-extensions (basket)
+    (define-extension :rail-core)
+    (define-extension :rail-user)
+    (setf (extension-origin (find-extension :rail-user)) :path)
+    (start-extension :rail-core)
+    (start-extension :rail-user)
+    (flet ((buttons (index)
+             (mapcar (lambda (button) (third button))
+                     (item-buttons
+                      (first (basket-items
+                              (nth index (basket-members basket))))))))
+      (is (equal '((:basket :disable)) (buttons 0)))
+      (stop-extension :rail-core)
+      (is (equal '((:basket :enable)) (buttons 1)))
+      (setf (extension-origin (find-extension :rail-core)) :path)
+      (is (equal '((:basket :enable) (:basket :uninstall)) (buttons 1))))))
+
+(test extensions-move-between-sections
+  "Switching one off from the basket moves it to the other section and
+tells those who watch the basket."
+  (with-extensions (basket)
+    (define-extension :rail-move)
+    (start-extension :rail-move)
+    (let ((told 0))
+      (dolist (section (basket-members basket))
+        (watch-basket section (lambda () (incf told))))
+      (basket-act basket :disable
+                  (first (basket-items (first (basket-members basket)))))
+      (is (equal '("rail-move") (section-names basket 1)))
+      (is (null (section-names basket 0)))
+      (is (< 0 told))
+      (basket-act basket :enable
+                  (first (basket-items (second (basket-members basket)))))
+      (is (equal '("rail-move") (section-names basket 0)))
+      (is (eq (find-extension :rail-move)
+              (extension-item-extension
+               (first (basket-items (first (basket-members basket))))))))))
 
 (test rail-entries
   "The rail has the places, a search, the buffers, the project and the
