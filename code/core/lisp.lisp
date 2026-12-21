@@ -12,6 +12,7 @@
            #:toplevel-form
            #:eval-text
            #:complete-symbol
+           #:input-complete-p
            #:common-prefix
            #:indentation
            #:line-indents
@@ -809,6 +810,12 @@ a string and 6 the one that closes it."
   (and (member (kind-at kinds (1- point)) '(1 5))
        (or (>= point (length kinds))
            (member (kind-at kinds point) '(1 6)))))
+
+(defun input-complete-p (text)
+  "True when TEXT has no list and no string left open, so that it can be
+read as whole forms."
+  (and (null (nth-value 2 (scan-forms text (length text))))
+       (not (in-string-p (classify text) (length text)))))
 
 (defun in-comment-p (text kinds point)
   "True when POINT is in a comment."
