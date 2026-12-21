@@ -3,6 +3,7 @@
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+policy-type-automatic+
+                #:connect
                 #:make-scrolled-window
                 #:make-text-view
                 #:scrolled-window-child
@@ -15,10 +16,35 @@
                 #:log-message
                 #:the-messages-buffer)
   (:import-from :yogi/core/keymap
-                #:chord-string)
+                #:chord-string
+                #:command-keys)
+  (:import-from :yogi/core/kill
+                #:kill-new)
   (:import-from :yogi/core/lisp
+                #:backspace
+                #:backward-down-list
+                #:backward-sexp
+                #:backward-up-list
+                #:barf-backward
+                #:barf-forward
+                #:bracket-partner
+                #:close-paren
+                #:delete-forward
+                #:double-quote
+                #:down-list
+                #:forward-sexp
+                #:forward-up-list
                 #:indentation
-                #:input-complete-p)
+                #:input-complete-p
+                #:kill-line-region
+                #:kill-sexp-region
+                #:open-paren
+                #:raise
+                #:slurp-backward
+                #:slurp-forward
+                #:wrap-round)
+  (:import-from :yogi/core/lisp-lexer
+                #:lex-text)
   (:import-from :yogi/core/mrepl
                 #:*gui-runner*
                 #:completion-start
@@ -36,6 +62,7 @@
   (:import-from :yogi/view/dock
                 #:define-dock-tab)
   (:import-from :yogi/view/faces
+                #:*palettes*
                 #:nord-color)
   (:import-from :yogi/view/gtk/location
                 #:claim-keys
@@ -49,7 +76,11 @@ What is above the prompt cannot be changed. Return sends the input when it
 is whole forms, and starts a new line, indented, when it is not; Tab
 completes the symbol before the cursor, M-p and M-n step through the lines
 that were sent, which begin with what was typed, C-c C-c stops what is being
-evaluated, and C-a goes to the start of the input.
+evaluated, and C-a goes to the start of the input. The input is edited as
+Lisp is in the editor: the keys of paredit, as the editor has them, keep
+the parentheses balanced, C-k and C-M-k kill, the colors are those of the
+editor, and the parenthesis next to the cursor and the one that goes with
+it are marked.
 
 When the evaluation stops on an error, the transcript lists the restarts
 and the first frames, and the prompt becomes DEBUG n>: a number takes that
@@ -80,6 +111,14 @@ frames that the debugger told last."
   (restarts '())
   (frames '()))
 
+(defvar *quiet* nil
+  "True while the text is changed by the page itself, which is not what
+is typed, so that the input is not colored again for it.")
+
+(defvar *lisp-kinds* '()
+  "The kinds of token that have a tag, which the tags of the input are
+named after.")
+
 (defparameter *tag-colors*
   '(("prompt" :nord8 t) ("input" nil nil) ("output" :nord4 nil)
     ("value" :nord14 nil) ("error" :nord11 nil) ("debug" :nord13 nil)
@@ -108,7 +147,24 @@ style each."
         :when color
           :do (make-tag sbuf name
                         (append (list "foreground" (nord-color color))
-                                (and bold (list "weight" 700))))))
+                                (and bold (list "weight" 700)))))
+  (setf *lisp-kinds* '())
+  (loop :for (kind . spec) :in (gethash :lisp *palettes*)
+        :for color := (if (consp spec) (first spec) spec)
+        :for words := (and (consp spec) (rest spec))
+        :do (push kind *lisp-kinds*)
+            (make-tag sbuf (lisp-tag-name kind)
+                      (append (list "foreground" color)
+                              (and (member :bold words) (list "weight" 700))
+                              (and (member :italic words)
+                                   (list "style" 2)))))
+  ;; Made last, so that it wins over the colors.
+  (make-tag sbuf "bracket"
+            (list "foreground" (nord-color :nord12) "weight" 700)))
+
+(defun lisp-tag-name (kind)
+  "Return the name of the tag for the tokens of KIND."
+  (format nil "lisp-~(~A~)" kind))
 
 (defun iter-at (rv offset)
   "Return the iterator of the text of RV at OFFSET."
@@ -148,7 +204,8 @@ style each."
 (defun append-text (rv text tag)
   "Add TEXT, locked and in the style TAG, at the end of the text of RV."
   (let ((start (end-offset rv))
-        (sbuf (rv-sbuf rv)))
+        (sbuf (rv-sbuf rv))
+        (*quiet* t))
     (gir:invoke (sbuf 'insert) (iter-at rv start) text -1)
     (let ((end (end-offset rv)))
       (lock-text rv start end)
@@ -165,7 +222,8 @@ style each."
 (defun insert-above-prompt (rv text tag)
   "Add TEXT, locked and in the style TAG, before the prompt of RV."
   (let ((start (rv-prompt-start rv))
-        (sbuf (rv-sbuf rv)))
+        (sbuf (rv-sbuf rv))
+        (*quiet* t))
     (gir:invoke (sbuf 'insert) (iter-at rv start) text -1)
     (let ((end (+ start (length text))))
       (lock-text rv start end)
@@ -389,6 +447,159 @@ prompt."
   "True when some of the text of RV is selected."
   (gir:invoke ((rv-sbuf rv) 'get-has-selection)))
 
+(defun remove-named-tag (rv name start end)
+  "Take the tag NAME off the text of RV from START to END."
+  (let* ((sbuf (rv-sbuf rv))
+         (tag (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'lookup)
+                          name)))
+    (when tag
+      (gir:invoke (sbuf 'remove-tag) tag (iter-at rv start)
+                  (iter-at rv end)))))
+
+(defun recolor-input (rv)
+  "Color the input of RV as the editor colors Lisp."
+  (let ((start (rv-input-start rv))
+        (end (end-offset rv)))
+    (when (< start end)
+      (dolist (kind *lisp-kinds*)
+        (remove-named-tag rv (lisp-tag-name kind) start end))
+      (loop :for (from to kind) :in (lex-text (input-text rv))
+            :when (member kind *lisp-kinds*)
+              :do (apply-named-tag rv (lisp-tag-name kind)
+                                   (+ start from) (+ start to))))))
+
+(defun mark-brackets (rv)
+  "Mark the parenthesis of the input of RV that the cursor is next to, and
+the one that goes with it, and no other."
+  (let ((start (rv-input-start rv))
+        (end (end-offset rv)))
+    (when (<= start end)
+      (remove-named-tag rv "bracket" start end)
+      (when (gir:property (rv-view rv) "editable")
+        (let ((pair (bracket-partner (input-text rv) (cursor-in-input rv))))
+          (dolist (offset pair)
+            (apply-named-tag rv "bracket" (+ start offset)
+                             (+ start offset 1))))))))
+
+(defun watch-input (rv)
+  "Color the input of RV, and mark the parentheses, as it is typed in and
+the cursor moves."
+  (let ((sbuf (rv-sbuf rv)))
+    (connect sbuf "changed"
+             (lambda (sbuf)
+               (declare (ignore sbuf))
+               (unless *quiet*
+                 (recolor-input rv)
+                 (mark-brackets rv))))
+    (connect sbuf "notify::cursor-position"
+             (lambda (sbuf pspec)
+               (declare (ignore sbuf pspec))
+               (unless *quiet*
+                 (mark-brackets rv))))))
+
+(defun apply-edits (text edits)
+  "Return TEXT with EDITS, each (AT DELETE INSERT) as places of TEXT, made."
+  (let ((result text))
+    (dolist (edit (sort (copy-list edits) #'> :key #'first) result)
+      (destructuring-bind (at delete insert) edit
+        (setf result (concatenate 'string (subseq result 0 at) insert
+                                  (subseq result (+ at delete))))))))
+
+(defun replace-input (rv text cursor)
+  "Put TEXT in the place of the input of RV, with the cursor at CURSOR in
+it."
+  (set-input rv text)
+  (gir:invoke ((rv-sbuf rv) 'place-cursor)
+              (iter-at rv (+ (rv-input-start rv)
+                             (max 0 (min cursor (length text)))))))
+
+(defparameter *structural*
+  (list (list :lisp-open-paren #'open-paren nil)
+        (list :lisp-close-paren #'close-paren nil)
+        (list :lisp-double-quote #'double-quote nil)
+        (list :lisp-backspace #'backspace nil)
+        (list "C-d" #'delete-forward nil)
+        (list :lisp-slurp-forward #'slurp-forward t)
+        (list :lisp-barf-forward #'barf-forward t)
+        (list :lisp-slurp-backward #'slurp-backward t)
+        (list :lisp-barf-backward #'barf-backward t)
+        (list :lisp-wrap-round #'wrap-round t)
+        (list :lisp-raise #'raise t)
+        (list :lisp-forward-sexp #'forward-sexp t)
+        (list :lisp-backward-sexp #'backward-sexp t)
+        (list :lisp-backward-up-list #'backward-up-list t)
+        (list :lisp-forward-up-list #'forward-up-list t)
+        (list :lisp-down-list #'down-list t)
+        (list :lisp-backward-down-list #'backward-down-list t))
+  "The keys that edit the input as Lisp: a command of the :LISP keymap,
+whose keys are used, or the keys themselves, the function of the text and
+the point that says what to do, and whether it is done with text
+selected.")
+
+(defun structural-key (rv chord)
+  "Edit the input of RV as the keys of Lisp in the editor do, when CHORD is
+one of them and there is something to do. Return true if it did."
+  (dolist (entry *structural*)
+    (destructuring-bind (key function selected) entry
+      (when (equal chord (if (stringp key) key (command-keys key)))
+        (when (or selected (not (selection-p rv)))
+          (let* ((text (input-text rv))
+                 (answer (funcall function text
+                                  (min (length text)
+                                       (cursor-in-input rv)))))
+            (when answer
+              (destructuring-bind (edits cursor) answer
+                (replace-input rv (apply-edits text edits) cursor))
+              (return t))))))))
+
+(defun kill-input (rv function)
+  "Kill the part of the input of RV that FUNCTION, of the text and the
+point, gives the start and end of, onto the kill ring. Return true if it
+did."
+  (let* ((text (input-text rv))
+         (point (min (length text) (cursor-in-input rv)))
+         (region (funcall function text point)))
+    (when region
+      (destructuring-bind (start end) region
+        (kill-new (subseq text start end))
+        (replace-input rv (concatenate 'string (subseq text 0 start)
+                                       (subseq text end))
+                       start)
+        t))))
+
+(defun move-in-input (rv function)
+  "Move the cursor of RV in the input to the place FUNCTION gives for its
+place in it and its length."
+  (let* ((text (input-text rv))
+         (to (funcall function (cursor-in-input rv) (length text))))
+    (gir:invoke ((rv-sbuf rv) 'place-cursor)
+                (iter-at rv (+ (rv-input-start rv)
+                               (max 0 (min to (length text))))))))
+
+(defun edit-key (rv chord)
+  "Do what CHORD does to the input of RV when it is a key that edits Lisp
+or moves in a line, and return true. Nothing is done while the page does
+not take input."
+  (when (gir:property (rv-view rv) "editable")
+    (cond ((structural-key rv chord) t)
+          ((string= chord "C-k") (kill-input rv #'kill-line-region))
+          ((equal chord "C-M-k") (kill-input rv #'kill-sexp-region))
+          ((string= chord "C-e")
+           (move-in-input rv (lambda (point size)
+                               (declare (ignore point))
+                               size))
+           t)
+          ((string= chord "C-f")
+           (move-in-input rv (lambda (point size)
+                               (declare (ignore size))
+                               (1+ point)))
+           t)
+          ((string= chord "C-b")
+           (move-in-input rv (lambda (point size)
+                               (declare (ignore size))
+                               (1- point)))
+           t))))
+
 (defun handle-key (rv keyval state)
   "Do what the key with KEYVAL and STATE means in the page of RV. Return
 true when it is used up."
@@ -417,7 +628,7 @@ true when it is used up."
                        (iter-at rv (rv-input-start rv)))
            t)
           (t (history-reset (rv-mrepl rv))
-             nil))))
+             (edit-key rv chord)))))
 
 
 ;;; The page
@@ -458,6 +669,7 @@ evaluates in this image, with its transcript."
 M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
                  "note")
     (show-prompt rv)
+    (watch-input rv)
     (claim-keys view)
     (connect-keys view (lambda (keyval state)
                          (handle-key rv keyval state))

@@ -14,6 +14,16 @@ runs in, on a thread of its own, so the window is never held up.
 | Stop an evaluation    | `C-c C-c`                                    |
 | Start of the input    | `C-a`                                        |
 
+## Editing Lisp
+
+The input is edited as Lisp is in the editor, with the same keys: the
+paredit keys that keep parentheses balanced (`(`, `)`, `"`, `BackSpace`,
+`C-d`, slurp, barf, wrap, raise and the motions over forms), `C-k` and
+`C-M-k` to kill, `C-e`, `C-f` and `C-b` to move. The keys are those that
+the `:lisp` keymap gives, so a change there shows here. The colors are
+those of the editor, and the parenthesis next to the cursor and the one
+that goes with it are marked.
+
 What is above the prompt cannot be changed. `M-p` and `M-n` stop at the
 lines that begin with what was typed. The history keeps 500 lines, in
 `mrepl-history.sexp` in the state directory.

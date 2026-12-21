@@ -9,6 +9,7 @@
                 #:whitespace-p)
   (:export #:lisp-initial-state
            #:lex-lisp-line
+           #:lex-text
            #:*skip-lookahead*)
   (:documentation "Lisp read one line at a time, from the state the line
 before left, so that a window of a large text can be colored without
@@ -88,6 +89,23 @@ Return the place after it when it closes, or NIL, and the depth at the end."
                      (incf depth))
                     (t (incf i))))
     (values nil depth)))
+
+(defun lex-text (text)
+  "Return the tokens of TEXT, all of it Lisp, as a list of (START END KIND)
+in order, line by line from the state a text begins in."
+  (let ((state (lisp-initial-state))
+        (tokens '())
+        (start 0)
+        (size (length text)))
+    (loop
+      (let ((end (or (position #\Newline text :start start) size)))
+        (multiple-value-bind (line next)
+            (lex-lisp-line text start end 0 state)
+          (setf tokens (nconc tokens line)
+                state next))
+        (when (>= end size)
+          (return tokens))
+        (setf start (1+ end))))))
 
 (defun lex-lisp-line (text start end base state)
   "Read the line of TEXT from START up to END, which is not at a newline.

@@ -8,6 +8,7 @@
                 #:core-suite)
   (:import-from :yogi/core/lisp
                 #:*eval-package*
+                #:bracket-partner
                 #:common-prefix
                 #:complete-symbol
                 #:eval-text
@@ -360,3 +361,15 @@ the two lines go when asked again, from inside, or from around."
   (let ((text (format nil "#|~%(a)~%(b)~%|#~%(c)")))
     (is (string= (format nil "(a)~%(b)~%(c)")
                  (apply-edits text (block-comment-edits text 5 5))))))
+
+(test bracket-partner-of-parentheses
+  "A parenthesis next to the point has the one that goes with it, the one
+after the point first."
+  (is (equal '(0 6) (bracket-partner "(a (b))" 0)))
+  (is (equal '(6 0) (bracket-partner "(a (b))" 7)))
+  (is (equal '(3 5) (bracket-partner "(a (b))" 3)))
+  (is (equal '(1 0) (bracket-partner "()" 2)))
+  (is (null (bracket-partner "(a" 0)))
+  (is (null (bracket-partner "(a b)" 2)))
+  (is (null (bracket-partner "\"(\" x" 1)))
+  (is (null (bracket-partner "" 0))))

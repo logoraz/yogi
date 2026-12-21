@@ -13,6 +13,7 @@
            #:eval-text
            #:complete-symbol
            #:input-complete-p
+           #:bracket-partner
            #:common-prefix
            #:indentation
            #:line-indents
@@ -858,6 +859,20 @@ not closed. Return NIL when POINT is in no list."
             ((code-is text kinds i #\)) (pop stack))))
     (when stack
       (values (first stack) (matching-close text kinds (first stack))))))
+
+(defun bracket-partner (text point)
+  "Return the offsets of a parenthesis that POINT is next to and of the
+one that goes with it, as a list, or NIL. The one after POINT is looked at
+first, then the one before it. A parenthesis in a string, a comment or
+after a backslash is none, and one that is not closed has no partner."
+  (let ((kinds (classify text)))
+    (dolist (i (list point (1- point)))
+      (let ((partner (cond ((code-is text kinds i #\()
+                            (matching-close text kinds i))
+                           ((code-is text kinds i #\))
+                            (matching-open text kinds i)))))
+        (when partner
+          (return (list i partner)))))))
 
 (defun skip-blank (text kinds i)
   "Return the first offset from I on that is not a blank or in a comment."

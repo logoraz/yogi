@@ -10,6 +10,7 @@
                 #:scan)
   (:import-from :yogi/core/lisp-lexer
                 #:lex-lisp-line
+                #:lex-text
                 #:lisp-initial-state)
   (:documentation "Tests for YOGI/CORE/LISP-LEXER."))
 
@@ -125,3 +126,11 @@ from the start gives for the same lines."
                                           all)
                            (lex-lisp-line text start end 0
                                           (nth line states))))))))
+
+(test lex-text-reads-lines
+  "The tokens of a text of several lines are those of its lines, a string
+that goes over a line end being one token on each."
+  (is (equal '((3 5 :string) (6 8 :string) (10 13 :comment))
+             (lex-text "(a \"b
+c\") ; d")))
+  (is (null (lex-text ""))))
