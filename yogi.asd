@@ -85,7 +85,8 @@ are set in a Lisp config file.")
                  (:file "editor" :depends-on ("window"))
                  (:file "faces")
                  (:file "echelon" :depends-on ("window" "editor" "faces"))
-                 (:file "buffer" :depends-on ("window" "echelon"))
+                 (:file "dock")
+                 (:file "buffer" :depends-on ("window" "echelon" "dock"))
                  (:file "basket" :depends-on ("window" "echelon" "buffer"
                                               "dired"))
                  (:file "dired" :depends-on ("window" "echelon"))
@@ -116,6 +117,7 @@ are set in a Lisp config file.")
                  (:file "frame" :depends-on ("browser-view" "location"))
                  (:file "about" :depends-on ("frame"))
                  (:file "echelon" :depends-on ("browser-view" "location"))
+                 (:file "dock" :depends-on ("frame"))
                  (:file "dired" :depends-on ("browser-view" "location"
                                              "echelon"))
                  (:file "faces")
@@ -146,7 +148,8 @@ are set in a Lisp config file.")
                                               "basket" "editor"
                                               "history-view"
                                               "find"
-                                              "search-panel"))))))
+                                              "search-panel"
+                                              "dock"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -196,6 +199,7 @@ are set in a Lisp config file.")
       :components ((:file "basket")
                    (:file "buffer")
                    (:file "dired")
+                   (:file "dock")
                    (:file "echelon")
                    (:file "editor")
                    (:file "extensions")

@@ -502,6 +502,31 @@ scrollbar slider:active {
 .sidebar-title {
   color: #a3be8c;
 }
+.dock {
+  border-top: 1px solid alpha(currentColor, 0.12);
+}
+.dock-header {
+  padding: 0 4px;
+}
+.dock-tab {
+  min-height: 0;
+  padding: 5px 10px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  font-size: 0.8em;
+  font-weight: bold;
+  opacity: 0.6;
+}
+.dock-tab:hover {
+  opacity: 1;
+}
+.dock-tab-active {
+  opacity: 1;
+  border-bottom-color: #88c0d0;
+}
+.dock-text {
+  font-size: 0.9em;
+}
 .shelf .project-tree row {
   min-height: 0;
   margin: 0;

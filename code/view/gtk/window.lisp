@@ -111,6 +111,9 @@
                 #:browser-view-status-label
                 #:browser-view-up-button
                 #:make-browser-view)
+  (:import-from :yogi/view/gtk/dock
+                #:apply-dock-settings
+                #:wrap-dock)
   (:import-from :yogi/view/gtk/basket
                 #:connect-shelf-keys
                 #:focus-page
@@ -325,7 +328,7 @@ BASKETS. The sidebar, the stack of its views, is the second value, and
 the paned that holds it and the panes the third, or NIL for both. The
 sidebar is as the settings say, and the width the user gives it with the
 mouse is put in them."
-  (let ((holder (frame-holder frame)))
+  (let ((holder (wrap-dock frame (frame-holder frame))))
     (if baskets
         (let* ((paned (make-paned :orientation +orientation-horizontal+))
                (body (make-box :orientation +orientation-horizontal+
@@ -380,6 +383,7 @@ each pane shows its entries."
   (reset-settings :state)
   (when sidebar
     (apply-sidebar-settings sidebar paned))
+  (apply-dock-settings frame)
   (loop :for view :in (frame-views frame)
         :for name :in '(:left-view-mode :right-view-mode)
         :do (set-view-mode view (setting name)))

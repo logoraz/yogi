@@ -84,6 +84,7 @@ One package per file. For the Emacs file each one stands for, see
 | location   | address bar: typing, completion, going to a place        |
 | search     | commands of the Search view                              |
 | extensions | commands that list, switch, fetch and remove extensions  |
+| dock       | the tabs of the bottom panel; `` C-` `` shows or hides it    |
 
 ## View GTK
 
@@ -97,6 +98,7 @@ One package per file. For the Emacs file each one stands for, see
 | history-view | favorites, history and `M-x` under the address bar       |
 | basket       | renderer of every basket: sections, rows, rail, new file |
 | echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
+| dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
 | find         | the find bar widgets; match tags in the text             |
 | menu         | context, three dot and menu bar menus, with their keys   |
 | buffer       | GtkSourceView of a buffer; big text window, scroll bar   |

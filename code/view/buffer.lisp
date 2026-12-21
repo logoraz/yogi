@@ -31,6 +31,8 @@
                 #:open-entry)
   (:import-from :yogi/core/rail
                 #:listed-buffers)
+  (:import-from :yogi/view/dock
+                #:show-dock)
   (:import-from :yogi/view/window
                 #:*file-opened-functions*
                 #:*files-changed-functions*
@@ -314,8 +316,10 @@ show what is found, as it is found, in that pane."
   (show-buffer (frame-active frame) (the-scratch-buffer)))
 
 (define-command :show-messages (frame)
-  "Show what yogi has said, in the active pane."
-  (show-buffer (frame-active frame) (the-messages-buffer)))
+  "Show what yogi has said, in the Messages tab of the dock, or in the
+active pane when the window has no dock."
+  (or (show-dock frame :messages)
+      (show-buffer (frame-active frame) (the-messages-buffer))))
 
 (define-command :show-directory (frame)
   "Show the directory of the active pane again."

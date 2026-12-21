@@ -227,6 +227,7 @@ window has no sidebar."
      ("Close Pane" :close-pane)
      nil
      ("Sidebar" :toggle-sidebar)
+     ("Panel" :toggle-dock)
      ("List or Grid" :toggle-view-mode)
      ("Hidden Files" :toggle-hidden)
      ("Line Numbers" :toggle-line-numbers)

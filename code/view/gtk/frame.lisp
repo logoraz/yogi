@@ -78,6 +78,7 @@
            #:frame-nav
            #:frame-paned
            #:frame-shelf
+           #:frame-dock
            #:frame-focusers
            #:frame-lists
            #:connect-frame-keys)
@@ -107,6 +108,9 @@ views, and the one of the active view shows.")
    (paned :initform nil :accessor frame-paned)
    (shelf :initform nil :accessor frame-shelf
           :documentation "The sidebar, if there is one.")
+   (dock :initform nil :accessor frame-dock
+         :documentation "The widgets of the dock along the bottom of the
+window, if it has one.")
    (focusers :initform '() :accessor frame-focusers
              :documentation "The pages of the sidebar that can take the
 focus, as a list of the name of the page and a function with no

@@ -1,0 +1,380 @@
+(defpackage :yogi/view/gtk/dock
+  (:use :cl)
+  (:import-from :gtk
+                #:+align-center+
+                #:+orientation-horizontal+
+                #:+orientation-vertical+
+                #:+policy-type-automatic+
+                #:+propagation-phase-capture+
+                #:adjustment-upper
+                #:adjustment-value
+                #:box-append
+                #:box-remove
+                #:connect
+                #:event-controller-propagation-phase
+                #:make-box
+                #:make-button
+                #:make-event-controller-motion
+                #:make-gesture-click
+                #:make-label
+                #:make-scrolled-window
+                #:make-stack
+                #:make-text-view
+                #:scrolled-window-child
+                #:scrolled-window-policy
+                #:scrolled-window-vadjustment
+                #:stack-add-named
+                #:stack-remove
+                #:stack-visible-child-name
+                #:text-buffer-text
+                #:text-view-buffer
+                #:widget-add-controller
+                #:widget-add-css-class
+                #:widget-cursor-from-name
+                #:widget-halign
+                #:widget-height
+                #:widget-hexpand-p
+                #:widget-remove-css-class
+                #:widget-tooltip-text
+                #:widget-valign
+                #:widget-vexpand-p
+                #:widget-visible-p)
+  (:import-from :yogi/core/buffer
+                #:messages-buffer
+                #:messages-lines
+                #:watch-messages)
+  (:import-from :yogi/core/custom
+                #:setting)
+  (:import-from :yogi/core/undo
+                #:add-hook)
+  (:import-from :yogi/view/dock
+                #:*dock-tabs*
+                #:*dock-watchers*
+                #:dock-tab-buffer-function
+                #:dock-tab-name
+                #:dock-tab-note
+                #:dock-tab-title
+                #:dock-tab-widget-function
+                #:dock-visible-p
+                #:find-dock-tab
+                #:hide-dock
+                #:show-dock)
+  (:import-from :yogi/view/gtk/frame
+                #:frame-dock
+                #:window-frame)
+  (:export #:wrap-dock
+           #:apply-dock-settings)
+  (:documentation "The dock drawn with GTK: under the panes of the window
+a line to drag, with a row of tabs, in capitals, and a button to close it,
+over the page of the tab that is chosen.
+
+The page of a tab is made the first time the tab is shown. A tab with a
+buffer of messages shows its lines, the oldest first, and follows them as
+they are said; a tab that has a widget function shows what it makes; any
+other says what its note says."))
+
+(in-package :yogi/view/gtk/dock)
+
+
+;;; Code:
+
+(defstruct (dock-view (:copier nil))
+  "The widgets of the dock of one window: BOX, which holds the SASH, the
+line that is dragged, and the PANEL, whose height is the height of the
+dock; the BAR of the buttons of the tabs, as an alist of the name of a tab
+and its button, in BUTTONS; the STACK of the pages, which PAGES has as an
+alist of the name of a tab, the tab that the page was made for and the
+page; and DRAGGING, which is the distance from the top of the line to the
+pointer while it is dragged, or NIL."
+  (box nil)
+  (sash nil)
+  (panel nil)
+  (bar nil)
+  (stack nil)
+  (buttons '())
+  (pages '())
+  (dragging nil))
+
+(defconstant +dock-minimum-height+ 80
+  "The least height, in pixels, that the dock can be dragged to.")
+
+(defun page-name (tab)
+  "Return the name that the stack of the dock calls the page of TAB by."
+  (string-downcase (symbol-name (dock-tab-name tab))))
+
+
+;;; Pages
+
+(defun make-note-page (text)
+  "Return a page that says TEXT, in the middle of it."
+  (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
+        (label (make-label :str text)))
+    (setf (widget-halign label) +align-center+
+          (widget-valign label) +align-center+
+          (widget-hexpand-p label) t
+          (widget-vexpand-p label) t)
+    (widget-add-css-class label "dim-label")
+    (box-append box label)
+    box))
+
+(defun make-messages-page (buffer)
+  "Return a page that shows the lines of the messages BUFFER, the oldest
+first, and has them again, scrolled to the last, when one is said."
+  (let ((view (make-text-view))
+        (scroller (make-scrolled-window))
+        (pending nil))
+    (setf (gir:property view "editable") nil
+          (gir:property view "cursor-visible") nil
+          (gir:property view "monospace") t
+          (gir:property view "left-margin") 8
+          (gir:property view "top-margin") 4
+          (widget-hexpand-p scroller) t
+          (widget-vexpand-p scroller) t
+          (scrolled-window-policy scroller)
+          (list +policy-type-automatic+ +policy-type-automatic+)
+          (scrolled-window-child scroller) view)
+    (widget-add-css-class view "dock-text")
+    (labels ((to-end ()
+               (let ((adjustment (scrolled-window-vadjustment scroller)))
+                 (setf (adjustment-value adjustment)
+                       (adjustment-upper adjustment)))
+               nil)
+             (refill ()
+               (setf pending nil
+                     (text-buffer-text (text-view-buffer view))
+                     (format nil "~{~A~^~%~}" (messages-lines buffer)))
+               ;; The size of the text is known after it is laid out.
+               (glib:idle-add (lambda () (glib:idle-add #'to-end) nil))
+               nil))
+      (refill)
+      (watch-messages buffer
+                      (lambda (line)
+                        (declare (ignore line))
+                        (unless pending
+                          (setf pending t)
+                          (glib:idle-add #'refill)))))
+    scroller))
+
+(defun make-tab-page (frame tab)
+  "Return the page of TAB for FRAME: what its widget function makes, else
+the lines of its messages buffer, else its note."
+  (let* ((buffer-function (dock-tab-buffer-function tab))
+         (buffer (and buffer-function (funcall buffer-function)))
+         (widget-function (dock-tab-widget-function tab)))
+    (cond ((and widget-function (funcall widget-function frame)))
+          ((typep buffer 'messages-buffer) (make-messages-page buffer))
+          (t (make-note-page (or (dock-tab-note tab) "Nothing to show."))))))
+
+(defun ensure-page (frame dock tab)
+  "Make the page of TAB in the stack of DOCK, if it has none that is of
+this tab, and return it."
+  (let ((entry (assoc (dock-tab-name tab) (dock-view-pages dock))))
+    (if (and entry (eq (second entry) tab))
+        (third entry)
+        (progn
+          (when entry
+            (stack-remove (dock-view-stack dock) (third entry))
+            (setf (dock-view-pages dock)
+                  (remove entry (dock-view-pages dock))))
+          (let ((page (make-tab-page frame tab)))
+            (stack-add-named (dock-view-stack dock) page (page-name tab))
+            (push (list (dock-tab-name tab) tab page)
+                  (dock-view-pages dock))
+            page)))))
+
+(defun drop-stale-pages (dock)
+  "Take the pages out of the stack of DOCK that are of tabs that are no
+longer there or that were defined again."
+  (dolist (entry (copy-list (dock-view-pages dock)))
+    (unless (eq (second entry) (find-dock-tab (first entry)))
+      (stack-remove (dock-view-stack dock) (third entry))
+      (setf (dock-view-pages dock)
+            (remove entry (dock-view-pages dock))))))
+
+
+;;; Tabs
+
+(defun current-tab ()
+  "Return the tab that the setting :DOCK-TAB names, or the first one when
+there is no such tab, or NIL when there are none."
+  (or (find-dock-tab (setting :dock-tab))
+      (first *dock-tabs*)))
+
+(defun mark-buttons (dock)
+  "Give the button of the tab that is shown the class of the one that is
+chosen, and the others lose it."
+  (let ((tab (current-tab)))
+    (loop :for (name . button) :in (dock-view-buttons dock)
+          :do (if (and tab (eq name (dock-tab-name tab)))
+                  (widget-add-css-class button "dock-tab-active")
+                  (widget-remove-css-class button "dock-tab-active")))))
+
+(defun show-tab (frame dock)
+  "Show the page of the current tab in DOCK, which is made if need be."
+  (let ((tab (current-tab)))
+    (when tab
+      (ensure-page frame dock tab)
+      (setf (stack-visible-child-name (dock-view-stack dock))
+            (page-name tab)))
+    (mark-buttons dock)))
+
+(defun choose-tab (frame name)
+  "Choose the tab NAME in the dock of FRAME, and keep it for next time."
+  (let ((dock (frame-dock frame)))
+    (when (and dock (find-dock-tab name))
+      (setf (setting :dock-tab) name)
+      (show-tab frame dock))))
+
+(defun fill-bar (frame dock)
+  "Make the buttons of the tabs again, one for each, with its title in
+capitals."
+  (dolist (entry (dock-view-buttons dock))
+    (box-remove (dock-view-bar dock) (cdr entry)))
+  (setf (dock-view-buttons dock) '())
+  (dolist (tab *dock-tabs*)
+    (let ((name (dock-tab-name tab))
+          (button (make-button :label (string-upcase (dock-tab-title tab)))))
+      (widget-add-css-class button "flat")
+      (widget-add-css-class button "dock-tab")
+      (connect button "clicked"
+               (lambda (button)
+                 (declare (ignore button))
+                 (choose-tab frame name)))
+      (box-append (dock-view-bar dock) button)
+      (push (cons name button) (dock-view-buttons dock))))
+  (setf (dock-view-buttons dock) (nreverse (dock-view-buttons dock))))
+
+(defun refresh-dock (frame)
+  "Draw the dock of FRAME again after its tabs changed."
+  (let ((dock (frame-dock frame)))
+    (when dock
+      (drop-stale-pages dock)
+      (fill-bar frame dock)
+      (show-tab frame dock))))
+
+
+;;; Size
+
+(defun apply-height (dock)
+  "Give the panel of DOCK the height that the setting :DOCK-HEIGHT says."
+  (gir:invoke ((dock-view-panel dock) 'set-size-request)
+              -1 (setting :dock-height)))
+
+(defun apply-dock-settings (frame)
+  "Show or hide the dock of FRAME, give it its height and its tab, as the
+settings say."
+  (let ((dock (frame-dock frame)))
+    (when dock
+      (apply-height dock)
+      (refresh-dock frame)
+      (setf (widget-visible-p (dock-view-box dock))
+            (and (setting :dock-visible) t)))))
+
+(defun drag-height (outer dock y)
+  "Return the height of the dock that puts the top of its line at Y, a
+distance from the top of OUTER, which holds it, less the distance that the
+pointer was from that top when it took hold of it."
+  (let* ((line (widget-height (dock-view-sash dock)))
+         (wanted (- (widget-height outer)
+                    (- y (dock-view-dragging dock))
+                    line))
+         (most (max +dock-minimum-height+ (- (widget-height outer) 120))))
+    (max +dock-minimum-height+ (min most (round wanted)))))
+
+(defun connect-sash (outer dock)
+  "Let the line of DOCK be dragged with the mouse, which sets the height
+in the settings. The motion is taken from OUTER, which does not move
+while the dock grows, so that the line follows the pointer."
+  (let ((sash (dock-view-sash dock))
+        (click (make-gesture-click))
+        (motion (make-event-controller-motion)))
+    (connect click "pressed"
+             (lambda (gesture presses x y)
+               (declare (ignore gesture presses x))
+               (setf (dock-view-dragging dock) y)))
+    (connect click "released"
+             (lambda (gesture presses x y)
+               (declare (ignore gesture presses x y))
+               (setf (dock-view-dragging dock) nil)))
+    (widget-add-controller sash click)
+    (setf (event-controller-propagation-phase motion)
+          +propagation-phase-capture+)
+    (connect motion "motion"
+             (lambda (controller x y)
+               (declare (ignore controller x))
+               (when (dock-view-dragging dock)
+                 (setf (setting :dock-height) (drag-height outer dock y))
+                 (apply-height dock))))
+    (widget-add-controller outer motion)))
+
+
+;;; The dock
+
+(defun make-close-button (frame)
+  "Return the button that hides the dock of FRAME."
+  (let ((button (make-button :icon-name "window-close-symbolic")))
+    (setf (widget-tooltip-text button) "Close the panel (C-`)")
+    (widget-add-css-class button "flat")
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (hide-dock frame)))
+    button))
+
+(defun wrap-dock (frame holder)
+  "Return what holds HOLDER, the panes of FRAME, with the dock under it,
+and keep the widgets of the dock in FRAME. The dock starts as the settings
+say, and follows the tabs as they change."
+  (let* ((outer (make-box :orientation +orientation-vertical+ :spacing 0))
+         (box (make-box :orientation +orientation-vertical+ :spacing 0))
+         (sash (make-box :orientation +orientation-vertical+ :spacing 0))
+         (panel (make-box :orientation +orientation-vertical+ :spacing 0))
+         (header (make-box :orientation +orientation-horizontal+
+                           :spacing 0))
+         (bar (make-box :orientation +orientation-horizontal+ :spacing 0))
+         (stack (make-stack))
+         (dock (make-dock-view :box box :sash sash :panel panel :bar bar
+                               :stack stack)))
+    (setf (widget-hexpand-p outer) t
+          (widget-vexpand-p outer) t
+          (widget-hexpand-p bar) t
+          (widget-vexpand-p stack) t
+          (widget-hexpand-p stack) t
+          (widget-vexpand-p box) nil
+          (widget-cursor-from-name sash) "ns-resize")
+    (widget-add-css-class sash "section-sash")
+    (widget-add-css-class panel "dock")
+    (widget-add-css-class header "dock-header")
+    (box-append header bar)
+    (box-append header (make-close-button frame))
+    (box-append panel header)
+    (box-append panel stack)
+    (box-append box sash)
+    (box-append box panel)
+    (box-append outer holder)
+    (box-append outer box)
+    (setf (frame-dock frame) dock)
+    (connect-sash outer dock)
+    (add-hook *dock-watchers* (lambda () (refresh-dock frame)))
+    (apply-dock-settings frame)
+    outer))
+
+(defmethod dock-visible-p ((frame window-frame))
+  (let ((dock (frame-dock frame)))
+    (and dock (widget-visible-p (dock-view-box dock)) t)))
+
+(defmethod show-dock ((frame window-frame) &optional tab)
+  (let ((dock (frame-dock frame)))
+    (when dock
+      (when (and tab (find-dock-tab tab))
+        (setf (setting :dock-tab) tab))
+      (setf (setting :dock-visible) t)
+      (apply-dock-settings frame)
+      t)))
+
+(defmethod hide-dock ((frame window-frame))
+  (let ((dock (frame-dock frame)))
+    (when dock
+      (setf (setting :dock-visible) nil)
+      (apply-dock-settings frame)
+      t)))
