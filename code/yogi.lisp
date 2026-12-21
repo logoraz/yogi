@@ -15,6 +15,13 @@
                 #:the-scratch-buffer)
   (:import-from :yogi/core/files
                 #:unreadable-directory)
+  (:import-from :yogi/core/extension
+                #:load-extension-state
+                #:start-extensions)
+  (:import-from :yogi/core/layout
+                #:ensure-yogi-directories)
+  (:import-from :yogi/core/logfile
+                #:start-logging)
   (:import-from :yogi/core/history
                 #:history-file
                 #:load-history
@@ -115,10 +122,20 @@ not a backtrace, when that directory cannot be read."
                                :flags gio:+application-flags-flags-none+))
         (frame nil)
         (summary nil))
-    (log-message (the-messages-buffer) "Yogi started")
+    (let ((failed (ensure-yogi-directories)))
+      (start-logging (the-messages-buffer))
+      (log-message (the-messages-buffer) "Yogi started")
+      (dolist (problem failed)
+        (log-message (the-messages-buffer)
+                     (format nil "Could not make ~A: ~A"
+                             (car problem) (cdr problem)))))
     (the-scratch-buffer)
     (load-state)
     (restore-command-usage (setting :command-usage))
+    (load-extension-state)
+    (dolist (problem (start-extensions))
+      (log-message (the-messages-buffer)
+                   (format nil "Extension: ~A" problem)))
     (multiple-value-bind (loaded problems) (load-config)
       (setf summary (and problems (config-summary loaded problems))))
     (setf *dispatcher* #'post-to-main)

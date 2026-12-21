@@ -1,6 +1,8 @@
 (defpackage :yogi/core/custom
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
+  (:import-from :yogi/core/undo
+                #:record-undo)
   (:import-from :yogi/core/files
                 #:state-directory)
   (:export #:define-setting
@@ -60,6 +62,14 @@ keeps its value. Return NAME."
   (check-type kind (member :state :config))
   (unless (typep default type)
     (error "The default ~S of ~S is not of type ~S." default name type))
+  (let ((old (gethash name *definitions*)))
+    (record-undo (lambda ()
+                   (cond (old
+                          (setf (gethash name *definitions*) old))
+                         (t
+                          (remhash name *definitions*)
+                          (remhash name *values*)
+                          (setf *names* (remove name *names*)))))))
   (unless (gethash name *definitions*)
     (setf *names* (append *names* (list name))))
   (setf (gethash name *definitions*)

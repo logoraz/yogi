@@ -7,6 +7,10 @@
                 #:unbind-key)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi/core/extension
+                #:use-extension)
+  (:import-from :yogi/core/undo
+                #:add-hook)
   (:import-from :yogi/core/mode
                 #:add-mode-hook
                 #:buffer-setting
@@ -26,7 +30,8 @@ defines there stays apart from yogi.
 
 DEFINE-KEY binds keys, DEFINE-COMMAND makes a command that the keys and
 the palette can run, SETTING reads or, with SETF, changes a setting,
-and DEFINE-THEME and USE-THEME choose the colors. MODE-SETTING sets a
+and DEFINE-THEME and USE-THEME choose the colors. USE-EXTENSION uses an
+extension, and ADD-HOOK puts a function on a list of hooks. MODE-SETTING sets a
 setting for the texts of a mode, as (setf (mode-setting :text :word-wrap)
 t), BUFFER-SETTING for one text, DEFINE-MODE makes a mode, ADD-MODE-HOOK
 adds a function to call after each change of the texts of one, and

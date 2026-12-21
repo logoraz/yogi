@@ -49,6 +49,10 @@ load without GTK.
 | mode           | modes, and settings of a mode and of a buffer              |
 | history        | a tree of values: visited places, changes for undo         |
 | keymap         | keys, commands and named keymaps                           |
+| undo           | what a piece of code did, kept so it can be taken back     |
+| extension      | the registry: define, use, switch on and off, fetch        |
+| layout         | where yogi writes: data, state, cache, never config        |
+| logfile        | the messages, written to a rotated log file                |
 | custom         | every setting, state or config                             |
 | lisp           | Lisp scan, eval, completion; paredit, comments as edits    |
 | rect           | rectangles of text, as spans and edits                     |
@@ -79,6 +83,7 @@ One package per file. For the Emacs file each one stands for, see
 | basket     | basket pages as state; item actions; bookmarks; projects |
 | location   | address bar: typing, completion, going to a place        |
 | search     | commands of the Search view                              |
+| extensions | commands that list, switch, fetch and remove extensions  |
 
 ## View GTK
 

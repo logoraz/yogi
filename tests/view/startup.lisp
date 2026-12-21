@@ -104,6 +104,23 @@ loader logged, so they do not show up in a running yogi."
       (is (eq :test-config (current-theme)))
       (is (string= "Config loaded" (config-summary loaded problems))))))
 
+(test config-uses-an-extension
+  "USE-EXTENSION is in YOGI-USER, so the config can switch an extension
+on and give it a config of its own."
+  (let ((yogi/core/extension:*extensions* '())
+        (yogi/core/extension:*overrides* '()))
+    (yogi/core/extension:define-extension :config-ext)
+    (with-config ("(use-extension :config-ext
+  :config (define-key \"s-j\" :split-pane))")
+      (multiple-value-bind (loaded problems) (load-config)
+        (is (eq t loaded))
+        (is (null problems))
+        (is (eq :enabled (yogi/core/extension:extension-status
+                          (yogi/core/extension:find-extension
+                           :config-ext))))
+        (is (eq :split-pane (lookup-key :frame (parse-keys "s-j"))))
+        (yogi/core/extension:stop-extension :config-ext)))))
+
 (test config-error-stops-the-file-and-is-said
   "What came before an error stays, what follows is not read, and the
 error is returned, not signalled."

@@ -1,5 +1,7 @@
 (defpackage :yogi/core/mode
   (:use :cl)
+  (:import-from :yogi/core/undo
+                #:record-undo)
   (:import-from :yogi/core/custom
                 #:check-setting
                 #:define-setting
@@ -183,6 +185,15 @@ the mode."
 of the pane." label)))
   (let ((old (find-mode name)))
     (cond (old
+           (let ((was (list (mode-label old) (%mode-parent old)
+                            (mode-match old) (mode-keymap old)
+                            (%mode-lexer old))))
+             (record-undo (lambda ()
+                            (setf (mode-label old) (first was)
+                                  (%mode-parent old) (second was)
+                                  (mode-match old) (third was)
+                                  (mode-keymap old) (fourth was)
+                                  (%mode-lexer old) (fifth was)))))
            (setf (mode-label old) label
                  (%mode-parent old) parent
                  (mode-match old) match
@@ -194,6 +205,8 @@ of the pane." label)))
                                             :parent parent :match match
                                             :keymap keymap :lexer lexer)))
              (push mode *modes*)
+             (record-undo (lambda ()
+                            (setf *modes* (remove mode *modes*))))
              mode)))))
 
 (defun mode-parent (mode)
@@ -233,7 +246,11 @@ was taken out, the text that was put in and the origin, as the hooks of a
 buffer are. Return FUNCTION."
   (let ((mode (find-mode mode)))
     (check-type mode mode)
-    (pushnew function (mode-hooks mode))
+    (unless (member function (mode-hooks mode))
+      (push function (mode-hooks mode))
+      (record-undo (lambda ()
+                     (setf (mode-hooks mode)
+                           (remove function (mode-hooks mode))))))
     function))
 
 (defun remove-mode-hook (mode function)

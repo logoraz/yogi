@@ -1,5 +1,7 @@
 (defpackage :yogi/core/keymap
   (:use :cl)
+  (:import-from :yogi/core/undo
+                #:record-undo)
   (:export #:*recent-commands*
            #:*before-command-functions*
            #:command-count
@@ -189,8 +191,10 @@ what its context is, unless there is one. A keymap that is there keeps
 its bindings. Return it."
   (check-type name keyword)
   (or (gethash name *keymaps*)
-      (setf (gethash name *keymaps*)
-            (make-keymap :name name :documentation documentation))))
+      (progn
+        (record-undo (lambda () (remhash name *keymaps*)))
+        (setf (gethash name *keymaps*)
+              (make-keymap :name name :documentation documentation)))))
 
 (defun find-keymap (keymap)
   "Return KEYMAP, or the keymap it names. Signal a KEYMAP-ERROR if there
@@ -239,6 +243,14 @@ BINDING."
     (loop :for (chord . more) :on chords
           :for entry := (gethash chord (keymap-table map))
           :do (cond ((null more)
+                     (let ((table (keymap-table map))
+                           (key chord)
+                           (old entry))
+                       (record-undo
+                        (lambda ()
+                          (if old
+                              (setf (gethash key table) old)
+                              (remhash key table)))))
                      (setf (gethash chord (keymap-table map)) binding))
                     ((keymap-p entry)
                      (setf map entry))
@@ -348,7 +360,12 @@ keymap or its name. Return true if there was one."
         (if (keymap-p entry)
             (setf map entry)
             (return-from unbind-key nil))))
-    (and (remhash (car (last chords)) (keymap-table map)) t)))
+    (let* ((table (keymap-table map))
+           (key (car (last chords)))
+           (old (gethash key table)))
+      (when old
+        (record-undo (lambda () (setf (gethash key table) old))))
+      (and (remhash key table) t))))
 
 (defun keymap-bindings (keymap)
   "Return the bindings of KEYMAP, a keymap or its name, as a list of
@@ -385,6 +402,11 @@ says what the function is given, as :VIEW or :FRAME."
   "Make FUNCTION the command NAME, a keyword, which DOCUMENTATION says
 the use of, and which takes what CONTEXT, a keyword, says. Return NAME."
   (check-type name keyword)
+  (let ((old (gethash name *commands*)))
+    (record-undo (lambda ()
+                   (if old
+                       (setf (gethash name *commands*) old)
+                       (remhash name *commands*)))))
   (setf (gethash name *commands*)
         (make-command :name name :function function
                       :documentation documentation :context context))

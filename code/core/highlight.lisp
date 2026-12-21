@@ -1,5 +1,7 @@
 (defpackage :yogi/core/highlight
   (:use :cl)
+  (:import-from :yogi/core/undo
+                #:record-undo)
   (:import-from :yogi/core/buffer
                 #:buffer-edits-since
                 #:buffer-store
@@ -79,6 +81,11 @@ and the state, and returns the tokens of the line and the next state."
 
 (defun define-lexer (name initial-state lex-line)
   "Make a lexer called NAME, a keyword, and return it."
+  (let ((old (gethash name *lexers*)))
+    (record-undo (lambda ()
+                   (if old
+                       (setf (gethash name *lexers*) old)
+                       (remhash name *lexers*)))))
   (setf (gethash name *lexers*) (make-lexer name initial-state lex-line)))
 
 (defun find-lexer (name)
