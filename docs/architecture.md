@@ -54,6 +54,7 @@ load without GTK.
 | layout         | where yogi writes: data, state, cache, never config        |
 | logfile        | the messages, written to a rotated log file                |
 | mrepl          | REPL engine: backends, worker thread, debugger, history    |
+| terminal       | terminal screen: cells, scrollback, escape sequences       |
 | custom         | every setting, state or config                             |
 | lisp           | Lisp scan, eval, completion; paredit, comments as edits    |
 | rect           | rectangles of text, as spans and edits                     |
