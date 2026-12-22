@@ -117,6 +117,7 @@
   (:import-from :yogi/view/gtk/basket
                 #:connect-shelf-keys
                 #:focus-page
+                #:make-bookmark-button
                 #:make-logo
                 #:make-rail
                 #:make-sidebar
@@ -268,7 +269,7 @@ goes on to do inside it."
   "Return what goes in the middle of the header while VIEW is the active
 pane: the address bar, a pill of the width that the setting
 :ADDRESS-BAR-WIDTH says, with the location in it and, at its end, the
-button of the controls."
+button of the controls, whose panel has the star that bookmarks the place."
   (let ((pill (make-box :orientation +orientation-horizontal+ :spacing 0)))
     (setf (widget-valign pill) +align-center+
           (widget-margin-top pill) 2
@@ -278,7 +279,8 @@ button of the controls."
     (widget-add-css-class pill "location-pill")
     (connect-zone-click pill (lambda () (focus-zone view :bar)))
     (box-append pill (make-location-bar view))
-    (box-append pill (make-controls-button view))
+    (box-append pill (make-controls-button
+                      view (list (make-bookmark-button view))))
     pill))
 
 (defun make-nav (view)

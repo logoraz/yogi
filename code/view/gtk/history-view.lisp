@@ -743,13 +743,24 @@ lighter colour. A click closes the popover MENU and calls FUNCTION."
                (funcall function)))
     button))
 
-(defun make-controls-menu (view button)
+(defun make-controls-menu (view button actions)
   "Return the panel that BUTTON opens, as the icon of a site opens one in
-a browser: a row for each thing the address bar can list. Favorites and
-History list their places under the address bar, and Commands starts the
-palette. The panel belongs to BUTTON, of VIEW."
+a browser: a row of the buttons ACTIONS, as the one that bookmarks, then a
+row for each thing the address bar can list. Favorites and History list
+their places under the address bar, and Commands starts the palette. The
+panel belongs to BUTTON, of VIEW."
   (let ((popover (make-popover))
         (box (make-box :orientation +orientation-vertical+ :spacing 2)))
+    (when actions
+      (let ((strip (make-box :orientation +orientation-horizontal+
+                             :spacing 6)))
+        (widget-add-css-class strip "controls-actions")
+        (dolist (action actions)
+          (widget-add-css-class action "controls-action")
+          (box-append strip action))
+        (box-append box strip)
+        (box-append box (make-separator :orientation
+                                        +orientation-horizontal+))))
     (flet ((row (icon title hint command)
              (box-append box
                          (make-section-row
@@ -775,12 +786,13 @@ palette. The panel belongs to BUTTON, of VIEW."
     (widget-add-css-class popover "controls-panel")
     popover))
 
-(defun make-controls-button (view)
+(defun make-controls-button (view &optional actions)
   "Return the button at the start of the address bar of VIEW, which opens
-a panel to choose what to list under the bar: the favorites, the history
-of its browser, or the commands. The list is made again each time it is
-shown, with the current place chosen in the history, and a click on a
-place goes there. Tab or Control+L, in the bar, show the history at once."
+a panel with the buttons ACTIONS on top, to choose what to list under the
+bar: the favorites, the history of its browser, or the commands. The list
+is made again each time it is shown, with the current place chosen in the
+history, and a click on a place goes there. Tab or Control+L, in the bar,
+show the history at once."
   (let* ((button (make-button :icon-name "yogi-controls-symbolic"))
          (menu nil)
          (popover (make-popover))
@@ -803,7 +815,7 @@ place goes there. Tab or Control+L, in the bar, show the history at once."
           (popover-has-arrow-p popover) nil
           (widget-parent popover) (browser-view-pill view)
           (browser-view-history-popup view) popup
-          menu (make-controls-menu view button))
+          menu (make-controls-menu view button actions))
     (setf (gir:property popover "autohide") nil)
     (connect popover "closed"
              (lambda (popover)

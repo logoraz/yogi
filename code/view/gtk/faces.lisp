@@ -372,6 +372,19 @@ scrollbar.slice-bar {
 .location-pill button.controls-active {
   background-color: alpha(currentColor, 0.15);
 }
+.controls-actions {
+  padding: 2px 0 4px 0;
+}
+button.controls-action {
+  min-width: 36px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: alpha(currentColor, 0.08);
+}
+button.controls-action:hover {
+  background: alpha(currentColor, 0.16);
+}
 .find-panel {
   border-top: 1px solid alpha(currentColor, 0.12);
   padding: 4px 8px;

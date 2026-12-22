@@ -1506,7 +1506,7 @@ SOURCE stands for, while a list of the sidebar has the focus."
 ;;; Bookmarks
 
 (defun show-star (view)
-  "Fill the star of VIEW when its location is among the bookmarks."
+  "Fill the ribbon of VIEW when its location is among the bookmarks."
   (let ((button (browser-view-bookmark-button view))
         (shelf (bookmarks view)))
     (when (and button shelf)
@@ -1514,7 +1514,7 @@ SOURCE stands for, while a list of the sidebar has the focus."
                       shelf (directory-location
                              (pane-directory view)))))
         (setf (button-icon-name button)
-              (if starred "starred-symbolic" "non-starred-symbolic")
+              (if starred "yogi-bookmarked-symbolic" "yogi-bookmark-symbolic")
               (widget-tooltip-text button)
               (if starred
                   "Remove this folder from the bookmarks (Ctrl+D)"
@@ -1555,9 +1555,9 @@ filled if that is a bookmark."
                            (pane-directory view))))))
 
 (defun make-bookmark-button (view)
-  "Return a button, a star, that puts the current place of VIEW among the
+  "Return a button, a ribbon, that puts the current place of VIEW among the
 bookmarks, or takes it off."
-  (let ((button (make-button :icon-name "non-starred-symbolic")))
+  (let ((button (make-button :icon-name "yogi-bookmark-symbolic")))
     (widget-add-css-class button "flat")
     (setf (browser-view-bookmark-button view) button
           (widget-tooltip-text button) "Bookmark this folder (Ctrl+D)")

@@ -140,6 +140,16 @@ that and :BOLD or :ITALIC."
           'string
           "<path d='M3.5 2.6L8 7.1l4.5-4.5.9.9L8.9 8l4.5 4.5-.9.9L8 "
           "8.9l-4.5 4.5-.9-.9L7.1 8 2.6 3.5z'/>"))
+   (cons "yogi-bookmark-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M4 1.5h8a1 1 0 0 1 1 1v12.2L8 "
+          "11.2 3 14.7V2.5a1 1 0 0 1 1-1zM4.2 2.7v9.6L8 9.7l3.8 2.6V2.7z'/>"))
+   (cons "yogi-bookmarked-symbolic"
+         (concatenate
+          'string
+          "<path d='M4 1.5h8a1 1 0 0 1 1 1v12.2L8 11.2 3 14.7V2.5a1 1 0 "
+          "0 1 1-1z'/>"))
    (cons "yogi-maximize-symbolic"
          (concatenate
           'string
