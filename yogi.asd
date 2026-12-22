@@ -30,6 +30,7 @@ are set in a Lisp config file.")
   :license "MIT"
   :depends-on ("sb-posix"
                "sb-md5"
+               "sb-bsd-sockets"
                "bordeaux-threads")
   :components
   ((:module "core"
@@ -56,6 +57,8 @@ are set in a Lisp config file.")
                  (:file "dired"   :depends-on ("files" "history" "buffer"))
                  (:file "logfile" :depends-on ("buffer" "files" "layout"))
                  (:file "mrepl"   :depends-on ("files" "lisp"))
+                 (:file "agent"   :pathname "../agent/agent")
+                 (:file "mrepl-remote" :depends-on ("mrepl" "agent"))
                  (:file "terminal")
                  (:file "terminal-keys")
                  (:file "pty")
@@ -203,6 +206,7 @@ are set in a Lisp config file.")
                    (:file "text")
                    (:file "undo")
                    (:file "mrepl")
+                   (:file "mrepl-remote")
                    (:file "terminal")
                    (:file "terminal-keys")
                    (:file "terminal-session")))

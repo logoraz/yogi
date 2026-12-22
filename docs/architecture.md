@@ -54,6 +54,8 @@ load without GTK.
 | layout         | where yogi writes: data, state, cache, never config        |
 | logfile        | the messages, written to a rotated log file                |
 | mrepl          | REPL engine: backends, worker thread, debugger, history    |
+| mrepl-remote   | a backend that evaluates in another SBCL, spawned or not   |
+| agent          | code/agent: the wire and the server the other SBCL runs    |
 | terminal       | terminal screen: cells, scrollback, escape sequences       |
 | terminal-keys  | keys and pastes as a terminal sends them (xterm)           |
 | pty            | a program on a pseudo terminal: spawn, size, hang up       |

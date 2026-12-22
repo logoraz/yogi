@@ -56,7 +56,32 @@ An error in the body comes back as `gui-error`, with the frames it was in.
 ## Backends
 
 The engine, `yogi/core/mrepl`, is toolkit free. A backend evaluates the
-forms and tells a listener what comes of them. The one there is,
-`local-backend`, is this image. A backend for a Lisp that is elsewhere,
-over slynk, is a class with the same generic functions, and is not there
-yet.
+forms and tells a listener what comes of them. A backend is a class with
+`backend-eval`, `backend-interrupt`, `backend-choose-restart` and
+`backend-complete`. There are two.
+
+| Backend          | Evaluates in                        |
+| ---------------- | ----------------------------------- |
+| `local-backend`  | the image yogi runs in              |
+| `remote-backend` | another SBCL, through its agent     |
+
+## Another Lisp
+
+`code/agent/agent.lisp` stands alone and needs only SBCL. Loaded in a
+Lisp, `(yogi-agent:serve)` listens on the loopback address and prints
+`YOGI-AGENT` and the port. A client has to give the token first; it is
+`YOGI_AGENT_TOKEN`, or made up and printed after the port.
+
+| Function                      | Does                                  |
+| ----------------------------- | ------------------------------------- |
+| `spawn-backend`               | starts an SBCL, loads the agent       |
+| `connect-backend host port token` | connects to one that is running   |
+| `close-backend`               | ends the session, and a spawned Lisp  |
+
+A spawned Lisp loads its own init files. Output, values, errors and the
+debugger come back as the same events as for the local backend, and the
+prompt shows the package of the other Lisp. The agent has no `gui`.
+
+The wire is printed data, keywords, strings, integers, NIL, T and lists,
+framed by 8 hexadecimal digits of length. It is described in the
+documentation string of the package `yogi-agent`.

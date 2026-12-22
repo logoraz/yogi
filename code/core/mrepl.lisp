@@ -21,6 +21,12 @@
            #:mrepl-prompt
            #:mrepl-eval
            #:mrepl-choose-restart
+           #:backend-eval
+           #:backend-interrupt
+           #:backend-choose-restart
+           #:backend-complete
+           #:mrepl-debugs
+           #:mrepl-lock
            #:mrepl-interrupt
            #:mrepl-wait
            #:mrepl-notify
@@ -225,6 +231,11 @@ and MREPL-FINISH is called when it is over."))
   (:documentation "Stop what BACKEND is evaluating for MREPL, into the
 debugger."))
 
+(defgeneric backend-choose-restart (backend mrepl number)
+  (:documentation "Go on from the innermost stop of MREPL by the restart
+that has NUMBER in the list that was told. Return true, or NIL when there
+is no stop or no such restart."))
+
 (defgeneric backend-complete (backend mrepl prefix)
   (:documentation "Return the names that PREFIX may be made into, in the
 package of MREPL, sorted."))
@@ -295,9 +306,13 @@ there are none."
   (length (mrepl-debugs mrepl)))
 
 (defun package-label (package)
-  "Return the shortest name of PACKAGE."
-  (let ((names (cons (package-name package) (package-nicknames package))))
-    (first (sort (copy-list names) #'< :key #'length))))
+  "Return the shortest name of PACKAGE, or PACKAGE itself when it is a
+name, as that of a package in another Lisp is."
+  (if (stringp package)
+      package
+      (let ((names (cons (package-name package)
+                         (package-nicknames package))))
+        (first (sort (copy-list names) #'< :key #'length)))))
 
 (defun mrepl-prompt (mrepl)
   "Return the prompt to show: the package, or the level of the debugger."
@@ -487,6 +502,9 @@ chosen with MREPL-CHOOSE-RESTART, and go on by it."
   "Go on from the innermost stop of MREPL by the restart that has NUMBER
 in the list that was told. Return true, or NIL when there is no stop or
 no such restart."
+  (backend-choose-restart (mrepl-backend mrepl) mrepl number))
+
+(defmethod backend-choose-restart ((backend local-backend) mrepl number)
   (let ((stop (first (mrepl-debugs mrepl))))
     (when stop
       (let ((restart (nth number (stop-restarts stop))))
