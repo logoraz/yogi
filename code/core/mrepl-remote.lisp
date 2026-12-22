@@ -18,6 +18,8 @@
            #:remote-backend-process
            #:remote-backend-open-p
            #:connect-backend
+           #:spawn-agent
+           #:kill-agent
            #:spawn-backend
            #:close-backend
            #:agent-file
@@ -255,11 +257,11 @@ held up by a pipe that nobody empties."
         (loop :while (read-line stream nil nil)))))
    :name "mrepl remote output"))
 
-(defun spawn-backend (&key (program *agent-program*) directory
-                           (name "SBCL"))
+(defun spawn-agent (&key (program *agent-program*) directory)
   "Start a Lisp, PROGRAM, in DIRECTORY, that loads the agent and serves
-it, and return a backend that is connected to it, called NAME. The Lisp
-loads its own init files, as it does when you start it."
+it. Return the port it listens on, the token it wants and the process.
+The Lisp loads its own init files, as it does when you start it. Any
+number of sessions can be connected to it, with CONNECT-BACKEND."
   (let* ((token (agent:random-token))
          (process
            (sb-ext:run-program
@@ -276,16 +278,36 @@ loads its own init files, as it does when you start it."
         (let* ((deadline (+ (get-internal-real-time)
                             (* *start-timeout*
                                internal-time-units-per-second)))
-               (words (read-agent-line process deadline))
-               (backend (connect-backend "127.0.0.1"
-                                         (parse-integer (first words))
-                                         token :name name
-                                               :process process)))
+               (words (read-agent-line process deadline)))
           (drain process)
-          backend)
+          (values (parse-integer (first words)) token process))
       (error (condition)
-        (ignore-errors (sb-ext:process-kill process 9))
-        (ignore-errors (sb-ext:process-wait process))
+        (kill-agent process)
+        (error condition)))))
+
+(defun kill-agent (process)
+  "End PROCESS, a Lisp that SPAWN-AGENT started."
+  (when process
+    (ignore-errors (sb-ext:process-kill process 15))
+    (loop :repeat 50
+          :while (sb-ext:process-alive-p process)
+          :do (sleep 0.02))
+    (when (sb-ext:process-alive-p process)
+      (ignore-errors (sb-ext:process-kill process 9)))
+    (ignore-errors (sb-ext:process-wait process))))
+
+(defun spawn-backend (&key (program *agent-program*) directory
+                           (name "SBCL"))
+  "Start a Lisp, PROGRAM, in DIRECTORY, that loads the agent and serves
+it, and return a backend that is connected to it, called NAME. Closing
+the backend ends the Lisp."
+  (multiple-value-bind (port token process)
+      (spawn-agent :program program :directory directory)
+    (handler-case
+        (connect-backend "127.0.0.1" port token :name name
+                                                :process process)
+      (error (condition)
+        (kill-agent process)
         (error condition)))))
 
 (defun close-backend (backend)
@@ -295,13 +317,5 @@ loads its own init files, as it does when you start it."
   (setf (remote-backend-open-p backend) nil)
   (ignore-errors (close (backend-stream backend)))
   (ignore-errors (sb-bsd-sockets:socket-close (backend-socket backend)))
-  (let ((process (remote-backend-process backend)))
-    (when process
-      (ignore-errors (sb-ext:process-kill process 15))
-      (loop :repeat 50
-            :while (sb-ext:process-alive-p process)
-            :do (sleep 0.02))
-      (when (sb-ext:process-alive-p process)
-        (ignore-errors (sb-ext:process-kill process 9)))
-      (ignore-errors (sb-ext:process-wait process))))
+  (kill-agent (remote-backend-process backend))
   nil)

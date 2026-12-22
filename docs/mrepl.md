@@ -75,8 +75,28 @@ Lisp, `(yogi-agent:serve)` listens on the loopback address and prints
 | Function                      | Does                                  |
 | ----------------------------- | ------------------------------------- |
 | `spawn-backend`               | starts an SBCL, loads the agent       |
+| `spawn-agent`                 | the same, for any number of sessions  |
+| `kill-agent`                  | ends a Lisp that was started          |
 | `connect-backend host port token` | connects to one that is running   |
 | `close-backend`               | ends the session, and a spawned Lisp  |
+
+### In the dock
+
+The menu of the arrow beside **+** in the MREPL tab lists the groups: "yogi
+(inferior)", which is this image, and each Lisp that is connected. Choosing
+one marks it, and **+** then adds a REPL to it. The same menu has:
+
+| Entry          | Does                                                   |
+| -------------- | ------------------------------------------------------ |
+| New SBCL       | starts an SBCL in the directory of the active pane     |
+| Connect...     | asks for a name, host, port and token, and connects    |
+
+A Lisp has a group of its own in the list, which is shut or opened by a
+click on its heading, and each REPL of it is a session of its own, in the
+one Lisp. The group is gone, and a Lisp that yogi started is ended, when
+the last REPL of it is closed. To connect to one you started, such as
+Nyxt, load `code/agent/agent.lisp` in it, run `(yogi-agent:serve)`, and
+give the port and the token that it prints.
 
 A spawned Lisp loads its own init files. Output, values, errors and the
 debugger come back as the same events as for the local backend, and the

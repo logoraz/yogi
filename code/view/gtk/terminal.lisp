@@ -632,7 +632,7 @@ and the widget that has the keyboard."
 with one of them made, or NIL, with the reason in the messages, when it
 cannot be made."
   (make-instances frame #'make-page "Terminal" "No terminal is running."
-                  '("shell")))
+                  :groups (constantly '("shell"))))
 
 (define-dock-tab :terminal "Terminal" :widget #'make-terminal-page
   :note "No terminal is running.")

@@ -32,7 +32,7 @@ of VS Code do. A list on the right of the tab names them, by group.
 
 | Part         | Is                                                      |
 | ------------ | ------------------------------------------------------- |
-| Group        | a heading in capitals; the MREPL has "yogi (inferior)"  |
+| Group        | a heading in capitals; a click shuts or opens it        |
 | Row          | the title, "mREPL 2"; a click shows it                  |
 | Split        | on a row, under the pointer; adds one beside it         |
 | Trash        | on a row, under the pointer; ends it                    |
@@ -41,8 +41,9 @@ On the right of the row of tabs, while such a tab is chosen:
 
 | Button       | Does                                                    |
 | ------------ | ------------------------------------------------------- |
-| **+**        | adds one to the group of the one that is current        |
-| arrow        | lists the groups; choosing one adds an instance there   |
+| **+**        | adds one to the target group                            |
+| arrow        | lists the groups, with the target marked; choosing one  |
+|              | makes it the target; below are the other things to add  |
 | `...`        | more; for now, close all                                |
 
 The dock always has, on the far right, a button that makes the panel as

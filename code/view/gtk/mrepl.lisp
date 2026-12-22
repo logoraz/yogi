@@ -2,12 +2,21 @@
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
+                #:+orientation-horizontal+
+                #:+orientation-vertical+
                 #:+policy-type-automatic+
+                #:box-append
                 #:connect
+                #:editable-text
+                #:make-box
+                #:make-button
+                #:make-entry
+                #:make-label
                 #:make-scrolled-window
                 #:make-text-view
                 #:scrolled-window-child
                 #:scrolled-window-policy
+                #:popover-popdown
                 #:text-view-buffer
                 #:widget-add-css-class
                 #:widget-hexpand-p
@@ -15,6 +24,8 @@
   (:import-from :yogi/core/buffer
                 #:log-message
                 #:the-messages-buffer)
+  (:import-from :yogi/core/dired
+                #:directory-location)
   (:import-from :yogi/core/keymap
                 #:chord-string
                 #:command-keys)
@@ -61,8 +72,20 @@
                 #:mrepl-prompt)
   (:import-from :yogi/view/dock
                 #:define-dock-tab)
+  (:import-from :yogi/core/mrepl-remote
+                #:close-backend
+                #:connect-backend
+                #:kill-agent
+                #:spawn-agent)
   (:import-from :yogi/view/gtk/instances
-                #:make-instances)
+                #:add-page
+                #:log-problem
+                #:make-instances
+                #:pane-frame
+                #:set-target)
+  (:import-from :yogi/view/window
+                #:frame-active
+                #:pane-directory)
   (:import-from :yogi/view/faces
                 #:*palettes*
                 #:nord-color)
@@ -642,14 +665,71 @@ true when it is used up."
                            (glib:idle-add (lambda () (funcall function) nil)))
                          (bt2:current-thread))))
 
+(defparameter +local-group+ "yogi (inferior)"
+  "The group of the REPLs that evaluate in this image, which is yogi.")
+
+(defstruct (link (:copier nil))
+  "A Lisp that REPLs are connected to, other than this one: its NAME, which
+is the group it is listed under, where its agent listens, with the HOST,
+PORT and TOKEN, the PROCESS when yogi started it, and how many REPLs of
+it there are, as COUNT. It is ended when the last of them is closed."
+  name host port token process (count 0))
+
+(defvar *links* (make-hash-table :test 'eq :weakness :key)
+  "The links of each window, a list for each frame.")
+
+(defun frame-links (frame)
+  "Return the links that are made in the window of FRAME."
+  (gethash frame *links*))
+
+(defun find-link (frame name)
+  "Return the link of FRAME that is called NAME, or NIL."
+  (find name (frame-links frame) :key #'link-name :test #'string=))
+
+(defun unique-name (frame base)
+  "Return BASE, or BASE and a number, so that no link of FRAME has it, and
+it is not the name of the group of this image."
+  (loop :for n :from 1
+        :for name := (if (= n 1) base (format nil "~A ~D" base n))
+        :unless (or (string-equal name +local-group+)
+                    (find-link frame name))
+          :return name))
+
+(defun add-link (frame link)
+  "Keep LINK among the links of FRAME."
+  (setf (gethash frame *links*)
+        (append (frame-links frame) (list link))))
+
+(defun drop-link (frame link)
+  "Forget LINK of FRAME, and end the Lisp that yogi started for it."
+  (setf (gethash frame *links*) (remove link (frame-links frame)))
+  (kill-agent (link-process link)))
+
+(defun release-link (frame link)
+  "Note that a REPL of LINK was closed, and drop it with the last one."
+  (when (<= (decf (link-count link)) 0)
+    (drop-link frame link)))
+
+(defun frame-directory (frame)
+  "Return the directory of the active pane of FRAME, as a string, or NIL."
+  (ignore-errors
+   (let ((location (directory-location
+                    (pane-directory (frame-active frame)))))
+     (and (stringp location)
+          (probe-file location)
+          location))))
+
 (defun make-page (frame &optional group)
   "Return the page of one REPL for the window of FRAME: a REPL that
-evaluates in this image, with its transcript. GROUP, a group that the REPL
-is to be added to, is not looked at yet, as there is one. The other
-values are the group it is listed under, the function that ends it, and
-the widget that has the keyboard."
-  (declare (ignore frame group))
-  (let* ((view (make-text-view))
+evaluates in this image, or in the Lisp that the link called GROUP is of.
+The other values are the group it is listed under, the function that ends
+it, and the widget that has the keyboard."
+  (let* ((link (and group (find-link frame group)))
+         (backend (and link
+                       (connect-backend (link-host link) (link-port link)
+                                        (link-token link)
+                                        :name (link-name link))))
+         (view (make-text-view))
          (scroller (make-scrolled-window))
          (sbuf (text-view-buffer view))
          (rv (make-repl-view :view view :sbuf sbuf)))
@@ -664,11 +744,17 @@ the widget that has the keyboard."
           (scrolled-window-child scroller) view)
     (widget-add-css-class view "dock-text")
     (make-tags sbuf)
-    (setf (rv-mrepl rv)
-          (make-mrepl :package (or (find-package :yogi-user)
-                                   (find-package :cl-user))
-                      :history-file (history-file-name)
-                      :listener (lambda (event) (post-event rv event))))
+    (flet ((listener (event) (post-event rv event)))
+      (setf (rv-mrepl rv)
+            (if link
+                (make-mrepl :backend backend :package "COMMON-LISP-USER"
+                            :listener #'listener)
+                (make-mrepl :package (or (find-package :yogi-user)
+                                         (find-package :cl-user))
+                            :history-file (history-file-name)
+                            :listener #'listener))))
+    (when link
+      (incf (link-count link)))
     (install-gui-runner)
     (append-text rv (format nil "; Return sends whole forms, Tab completes, ~
 M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
@@ -679,15 +765,122 @@ M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
     (connect-keys view (lambda (keyval state)
                          (handle-key rv keyval state))
                   :owned nil)
-    (values scroller "yogi (inferior)"
-            (lambda () (mrepl-interrupt (rv-mrepl rv)))
+    (values scroller (if link (link-name link) +local-group+)
+            (lambda ()
+              (ignore-errors (mrepl-interrupt (rv-mrepl rv)))
+              (when link
+                (ignore-errors (close-backend backend))
+                (release-link frame link)))
             view)))
+
+
+;;; Other Lisps
+
+(defun adopt-link (pane link)
+  "Add a REPL of LINK to PANE, in a group of its own, and make that the one
+that the button adds to. When that cannot be done the link is dropped."
+  (let ((frame (pane-frame pane)))
+    (add-link frame link)
+    (if (add-page pane :group (link-name link))
+        (set-target pane (link-name link))
+        (drop-link frame link))))
+
+(defun start-sbcl (pane)
+  "Start an SBCL for PANE, in the directory of the active pane, and add a
+REPL of it. Starting takes some seconds, which are spent in a thread of
+its own, so that the window goes on."
+  (let* ((frame (pane-frame pane))
+         (directory (frame-directory frame)))
+    (log-message (the-messages-buffer) "mrepl: starting an SBCL")
+    (bt2:make-thread
+     (lambda ()
+       (handler-case
+           (multiple-value-bind (port token process)
+               (spawn-agent :directory directory)
+             (glib:idle-add
+              (lambda ()
+                (adopt-link pane
+                            (make-link
+                             :name (unique-name frame "sbcl")
+                             :host "127.0.0.1" :port port :token token
+                             :process process))
+                nil)))
+         (error (condition)
+           (glib:idle-add
+            (lambda ()
+              (log-problem "mrepl: ~A" condition)
+              nil)))))
+     :name "mrepl spawn")))
+
+(defun connect-to (pane name host port-text token)
+  "Connect PANE to the agent of another Lisp at HOST and the port that
+PORT-TEXT says, with TOKEN, and add a REPL of it, in a group called NAME,
+or the host and port when that is empty."
+  (let ((port (ignore-errors (parse-integer port-text :junk-allowed nil))))
+    (if (and port (plusp port))
+        (let ((frame (pane-frame pane)))
+          (adopt-link pane (make-link
+                            :name (unique-name
+                                   frame
+                                   (if (string= name "")
+                                       (format nil "~A:~D" host port)
+                                       name))
+                            :host host :port port :token token)))
+        (log-problem "mrepl: ~S is not a port" port-text))))
+
+(defun connect-form (pane box popover)
+  "Fill BOX, the menu of POPOVER, with the entries that say what to
+connect to, and a button that connects PANE."
+  (let ((entries '()))
+    (flet ((field (label text)
+             (let ((row (make-box :orientation +orientation-horizontal+
+                                  :spacing 6))
+                   (name (make-label :str label))
+                   (entry (make-entry)))
+               (setf (gir:property name "xalign") 0.0
+                     (editable-text entry) text
+                     (gir:property entry "width-chars") 24
+                     (gtk:widget-hexpand-p entry) t)
+               (gir:invoke (name 'set-size-request) 52 -1)
+               (box-append row name)
+               (box-append row entry)
+               (box-append box row)
+               (push entry entries)
+               entry)))
+      (let* ((name (field "Name" ""))
+             (host (field "Host" "127.0.0.1"))
+             (port (field "Port" ""))
+             (token (field "Token" ""))
+             (button (make-button :label "Connect")))
+        (widget-add-css-class button "suggested-action")
+        (flet ((finish ()
+                 (popover-popdown popover)
+                 (connect-to pane (editable-text name)
+                             (editable-text host) (editable-text port)
+                             (editable-text token))))
+          (connect button "clicked"
+                   (lambda (button) (declare (ignore button)) (finish)))
+          (dolist (entry entries)
+            (connect entry "activate"
+                     (lambda (entry) (declare (ignore entry)) (finish)))))
+        (box-append box button)
+        (glib:idle-add (lambda ()
+                         (ignore-errors (gtk:widget-grab-focus port))
+                         nil))))))
+
+(defun mrepl-groups (frame)
+  "Return the names of the groups that a REPL can be added to in the window
+of FRAME: this image, then the Lisps that are connected."
+  (cons +local-group+ (mapcar #'link-name (frame-links frame))))
 
 (defun make-mrepl-page (frame)
   "Return the page of the MREPL tab for FRAME: its REPLs, in a list, with
 one of them made, or NIL, with the reason in the messages, when it cannot
-be made."
+be made. The menu of its button adds an SBCL that yogi starts, or connects
+to a Lisp that has the agent."
   (make-instances frame #'make-page "mREPL" "No REPL is running."
-                  '("yogi (inferior)")))
+                  :groups #'mrepl-groups
+                  :extras (list (list "New SBCL" #'start-sbcl)
+                                (list "Connect..." :form #'connect-form))))
 
 (define-dock-tab :mrepl "MREPL" :widget #'make-mrepl-page)

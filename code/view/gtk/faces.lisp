@@ -553,8 +553,11 @@ scrollbar slider:active {
   opacity: 0.6;
 }
 .instance-row {
-  padding: 1px 2px 1px 8px;
+  padding: 1px 2px 1px 0;
   font-size: 0.85em;
+}
+.instance-row label {
+  padding: 0 0 0 8px;
 }
 .instance-row:hover {
   background: alpha(currentColor, 0.08);

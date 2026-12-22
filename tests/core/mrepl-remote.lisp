@@ -26,8 +26,10 @@
   (:import-from :yogi/core/mrepl-remote
                 #:close-backend
                 #:connect-backend
+                #:kill-agent
                 #:remote-backend-open-p
                 #:remote-backend-process
+                #:spawn-agent
                 #:spawn-backend)
   (:documentation "Tests for YOGI/CORE/MREPL-REMOTE and the agent."))
 
@@ -235,3 +237,24 @@ and is idle."
              (is (wait-for :error events))
              (is (not (remote-backend-open-p backend)))))
       (close-backend backend))))
+
+(test sessions-share-the-lisp-that-was-started
+  "Two sessions connected to a Lisp that was started are in the same Lisp,
+and it is gone when it is killed."
+  (multiple-value-bind (port token process) (spawn-agent)
+    (let ((one (connect-backend "127.0.0.1" port token))
+          (two (connect-backend "127.0.0.1" port token)))
+      (unwind-protect
+           (flet ((pid (backend)
+                    (multiple-value-bind (listener events) (recorder)
+                      (let ((mrepl (make-mrepl :backend backend
+                                               :package "COMMON-LISP-USER"
+                                               :listener listener)))
+                        (evaluate mrepl "(sb-unix:unix-getpid)")
+                        (second (first (events-of
+                                        :value (funcall events))))))))
+             (is (string= (pid one) (pid two))))
+        (close-backend one)
+        (close-backend two)
+        (kill-agent process)))
+    (is (not (sb-ext:process-alive-p process)))))

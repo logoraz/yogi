@@ -8,15 +8,19 @@
                 #:+policy-type-never+
                 #:box-append
                 #:box-remove
+                #:button-child
                 #:connect
                 #:make-box
                 #:make-button
                 #:make-menu-button
                 #:make-popover
                 #:make-gesture-click
+                #:make-image
                 #:make-label
                 #:make-scrolled-window
+                #:make-separator
                 #:make-stack
+                #:image-pixel-size
                 #:menu-button-icon-name
                 #:menu-button-popover
                 #:popover-child
@@ -31,9 +35,11 @@
                 #:widget-grab-focus
                 #:widget-halign
                 #:widget-hexpand-p
+                #:widget-margin-start
                 #:widget-remove-css-class
                 #:widget-tooltip-text
-                #:widget-vexpand-p)
+                #:widget-vexpand-p
+                #:widget-visible-p)
   (:import-from :yogi/core/buffer
                 #:log-message
                 #:the-messages-buffer)
@@ -52,7 +58,12 @@
                 #:make-instance-set
                 #:remove-instance
                 #:select-instance)
-  (:export #:make-instances)
+  (:export #:make-instances
+           #:pane
+           #:pane-frame
+           #:add-page
+           #:set-target
+           #:log-problem)
   (:documentation "A page that holds several of a kind, as the terminals
 of VS Code are held: the page of the current instance, and on its right a
 list of them, by group, each with a button that closes it, over a button
@@ -64,11 +75,20 @@ one. It returns the widget of the instance, the name of its group, a
 function that ends it, and the widget to give the keyboard to, or NIL when
 it cannot make one.
 
-The buttons that add an instance, with a menu of the groups to add it to,
-and a menu of what else can be done, are not in the page but are its
-actions, which the dock shows on the right of its tabs. Each row of the
-list shows, when the pointer is over it, a button that splits, which adds
-an instance beside it, and one that closes it."))
+The buttons that add an instance, with a menu of the groups to add it to
+and of what else can be added, and a menu of what else can be done, are
+not in the page but are its actions, which the dock shows on the right of
+its tabs. The button adds to the group that was chosen in the menu, its
+target. A group of the list can be shut, as the sections of the sidebar
+can, by a click on its heading. Each row of the list shows, when the
+pointer is over it, a button that splits, which adds an instance beside
+it, and one that closes it.
+
+The groups that the menu offers come from a function of the frame, the
+ones that can always be added to and the connections that are made; the
+extras of the menu are entries that do something else, which are a label
+and a function of the pane, or a label, :FORM and a function that fills
+the menu with a form."))
 
 (in-package :yogi/view/gtk/instances)
 
@@ -78,9 +98,12 @@ an instance beside it, and one that closes it."))
   "The widgets and the state of a page of instances: the SET of them, the
 CONTENT box that holds the pages that are shown, the LIST box that names
 the instances, the FRAME, the MAKER, the PREFIX of their titles, the
-GROUPS that are always offered, the CHILDREN that the list holds now, and
-the pages DISPLAYED now."
-  set content stack list frame maker prefix groups
+function GROUPS that says which can be added to, the EXTRAS of the menu,
+the TARGET group that the button adds to, the groups that are SHUT, the
+ADD button, the CHILDREN that the list holds now, and the pages
+DISPLAYED now."
+  set content stack list frame maker prefix groups extras target add
+  (shut (make-hash-table :test 'equal))
   (children '())
   (displayed '()))
 
@@ -88,6 +111,35 @@ the pages DISPLAYED now."
   "Say what went wrong in the messages."
   (log-message (the-messages-buffer)
                (apply #'format nil control arguments)))
+
+(defun offered (pane)
+  "Return the names of the groups that can be added to in PANE: the ones
+that its function says, then the others that the list has."
+  (let ((names (copy-list (funcall (pane-groups pane) (pane-frame pane)))))
+    (dolist (group (instance-groups (pane-set pane)))
+      (unless (member (car group) names :test #'string=)
+        (setf names (append names (list (car group))))))
+    names))
+
+(defun target (pane)
+  "Return the group that the button of PANE adds to: the one that was
+chosen, if it is still there, else the first that is offered."
+  (let ((names (offered pane)))
+    (if (and (pane-target pane)
+             (member (pane-target pane) names :test #'string=))
+        (pane-target pane)
+        (first names))))
+
+(defun set-target (pane name)
+  "Make the button of PANE add to the group NAME."
+  (setf (pane-target pane) name)
+  (show-target pane))
+
+(defun show-target (pane)
+  "Say on the button of PANE where it adds."
+  (when (pane-add pane)
+    (setf (widget-tooltip-text (pane-add pane))
+          (format nil "New in ~A" (or (target pane) "the list")))))
 
 (defun focus-current (pane)
   "Give the keyboard to the widget of the current instance of PANE."
@@ -134,7 +186,8 @@ only seen while the pointer is over its row."
 (defun make-row (pane instance)
   "Return the row of INSTANCE in the list of PANE: its title, and, while
 the pointer is over it, buttons that split and close it. A click on the row
-chooses the instance."
+chooses the instance, which is taken from the title, so that the list is
+not made again under a button that is being pressed."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
         (label (make-label :str (instance-title instance)))
         (click (make-gesture-click))
@@ -151,7 +204,7 @@ chooses the instance."
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x y))
                (choose-instance pane instance)))
-    (widget-add-controller row click)
+    (widget-add-controller label click)
     (box-append row label)
     (box-append row (make-hover-button
                      "view-dual-symbolic" "Split"
@@ -163,28 +216,61 @@ chooses the instance."
                      (lambda () (close-instance pane instance))))
     row))
 
+(defun make-heading (pane name)
+  "Return the heading of the group NAME in the list of PANE, as that of a
+section of the sidebar: its name in capitals with an arrow that points
+down while the group is open and right while it is shut. A click shuts it
+or opens it."
+  (let* ((header (make-button))
+         (row (make-box :orientation +orientation-horizontal+ :spacing 6))
+         (shut (gethash name (pane-shut pane)))
+         (down (make-image :icon-name "yogi-chevron-down-symbolic"))
+         (right (make-image :icon-name "yogi-chevron-right-symbolic"))
+         (label (make-label :str (string-upcase name))))
+    (setf (image-pixel-size down) 12
+          (image-pixel-size right) 12
+          (widget-visible-p down) (not shut)
+          (widget-visible-p right) (and shut t)
+          (gir:property label "xalign") 0.0
+          (gir:property label "ellipsize") 3
+          (widget-margin-start row) 6
+          (button-child header) row)
+    (widget-add-css-class header "flat")
+    (widget-add-css-class header "section-header")
+    (widget-add-css-class label "caption-heading")
+    (box-append row down)
+    (box-append row right)
+    (box-append row label)
+    (connect header "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (if (gethash name (pane-shut pane))
+                   (remhash name (pane-shut pane))
+                   (setf (gethash name (pane-shut pane)) t))
+               (fill-list pane)))
+    header))
+
 (defun fill-list (pane)
-  "Make the list of PANE again: a heading for each group, then a row for
-each of its instances."
+  "Make the list of PANE again: a heading for each group, then, unless the
+group is shut, a row for each of its instances."
   (dolist (child (pane-children pane))
     (box-remove (pane-list pane) child))
   (setf (pane-children pane) '())
   (dolist (group (instance-groups (pane-set pane)))
-    (let ((heading (make-label :str (string-upcase (car group)))))
-      (setf (gir:property heading "xalign") 0.0
-            (gir:property heading "ellipsize") 3)
-      (widget-add-css-class heading "instance-group")
+    (let ((heading (make-heading pane (car group))))
       (box-append (pane-list pane) heading)
       (push heading (pane-children pane))
-      (dolist (instance (cdr group))
-        (let ((row (make-row pane instance)))
-          (box-append (pane-list pane) row)
-          (push row (pane-children pane)))))))
+      (unless (gethash (car group) (pane-shut pane))
+        (dolist (instance (cdr group))
+          (let ((row (make-row pane instance)))
+            (box-append (pane-list pane) row)
+            (push row (pane-children pane))))))))
 
 (defun refresh (pane)
   "Draw the list and the pages of PANE again after the instances changed."
   (fill-list pane)
   (show-pages pane)
+  (show-target pane)
   (focus-current pane))
 
 (defun choose-instance (pane instance)
@@ -202,15 +288,15 @@ each of its instances."
     (refresh pane)))
 
 (defun add-page (pane &key group split)
-  "Make an instance with the maker of PANE, in GROUP, which is that of the
-current instance when it is NIL, and show it, beside the ones that are
-shown when SPLIT is true. Return true when there was one made."
+  "Make an instance with the maker of PANE, in GROUP, which is the target
+of PANE when it is NIL, and show it, beside the ones that are shown when
+SPLIT is true. Return true when there was one made."
   (handler-case
-      (let ((current (instance-set-current (pane-set pane))))
+      (let ((group (or group (target pane))))
         (multiple-value-bind (page made close focus)
-            (funcall (pane-maker pane) (pane-frame pane)
-                     (or group (and current (instance-group current))))
+            (funcall (pane-maker pane) (pane-frame pane) group)
           (when page
+            (remhash made (pane-shut pane))
             (add-instance (pane-set pane) made (pane-prefix pane)
                           (list page close focus) :split split)
             (refresh pane)
@@ -221,6 +307,12 @@ shown when SPLIT is true. Return true when there was one made."
 
 
 ;;; The actions
+
+(defun clear-box (box)
+  "Take everything out of BOX."
+  (loop :for child := (gtk:widget-first-child box)
+        :while child
+        :do (box-remove box child)))
 
 (defun make-popover-menu (pane fill)
   "Return a menu button, with the icon of a menu, whose popover is filled by
@@ -234,17 +326,24 @@ calling FILL with PANE and the box of the popover each time it is shown."
     (connect popover "show"
              (lambda (widget)
                (declare (ignore widget))
-               (loop :for child := (gtk:widget-first-child box)
-                     :while child
-                     :do (box-remove box child))
+               (clear-box box)
                (funcall fill pane box popover)))
     button))
 
-(defun menu-item (box popover text function)
+(defun menu-item (box popover text function &optional (mark nil))
   "Add an entry to BOX, the content of POPOVER, that says TEXT and calls
-FUNCTION, after the menu is closed."
-  (let ((item (make-button :label text)))
+FUNCTION, after the menu is closed. It has a check when MARK is true."
+  (let* ((item (make-button))
+         (row (make-box :orientation +orientation-horizontal+ :spacing 6))
+         (check (make-image :icon-name "object-select-symbolic"))
+         (label (make-label :str text)))
+    (setf (gir:property check "opacity") (if mark 1.0 0.0)
+          (gir:property label "xalign") 0.0
+          (widget-hexpand-p label) t
+          (button-child item) row)
     (widget-add-css-class item "flat")
+    (box-append row check)
+    (box-append row label)
     (connect item "clicked"
              (lambda (item)
                (declare (ignore item))
@@ -253,20 +352,31 @@ FUNCTION, after the menu is closed."
     (box-append box item)))
 
 (defun fill-groups (pane box popover)
-  "Fill BOX with an entry for each group that an instance can be added to:
-those that are always offered, then those that the list has."
-  (let ((names (copy-list (pane-groups pane))))
-    (dolist (group (instance-groups (pane-set pane)))
-      (pushnew (car group) names :test #'string=))
-    (dolist (name (sort names (lambda (a b)
-                                (< (or (position a (pane-groups pane)
-                                                 :test #'string=)
-                                       most-positive-fixnum)
-                                   (or (position b (pane-groups pane)
-                                                  :test #'string=)
-                                       most-positive-fixnum)))))
-      (menu-item box popover (format nil "New in ~A" name)
-                 (lambda () (add-page pane :group name))))))
+  "Fill BOX with an entry for each group that can be added to, the one
+that the button adds to marked, choosing which sets it, and then the
+extras, which are what else can be added."
+  (let ((target (target pane)))
+    (dolist (name (offered pane))
+      (menu-item box popover name
+                 (let ((name name)) (lambda () (set-target pane name)))
+                 (string= name target))))
+  (when (pane-extras pane)
+    (box-append box (make-separator :orientation +orientation-horizontal+))
+    (dolist (extra (pane-extras pane))
+      (destructuring-bind (label kind &optional form) extra
+        (if (eq kind :form)
+            (let ((item (make-button :label label)))
+              (setf (gir:property (button-child item) "xalign") 0.0)
+              (widget-add-css-class item "flat")
+              (connect item "clicked"
+                       (lambda (item)
+                         (declare (ignore item))
+                         (clear-box box)
+                         (funcall form pane box popover)))
+              (box-append box item))
+            (menu-item box popover label
+                       (let ((function kind))
+                         (lambda () (funcall function pane)))))))))
 
 (defun fill-more (pane box popover)
   "Fill BOX with the entries of the menu of the other things to do."
@@ -278,9 +388,9 @@ those that are always offered, then those that the list has."
 
 (defun make-actions (pane)
   "Return the buttons that go on the right of the tabs for PANE: one that
-adds an instance to the group of the current one, a menu of the groups to
-add one to, which are drawn as one button, and a menu of what else
-there is."
+adds an instance to the target group, a menu of the groups and of what
+else can be added, which are drawn as one button, and a menu of what else
+there is to do."
   (let ((actions (make-box :orientation +orientation-horizontal+
                            :spacing 0))
         (joined (make-box :orientation +orientation-horizontal+
@@ -288,7 +398,7 @@ there is."
         (add (make-button :icon-name "list-add-symbolic"))
         (groups (make-popover-menu pane #'fill-groups))
         (more (make-popover-menu pane #'fill-more)))
-    (setf (widget-tooltip-text add) "New"
+    (setf (pane-add pane) add
           (menu-button-icon-name groups) "yogi-chevron-down-symbolic"
           (widget-tooltip-text groups) "Where to add"
           (menu-button-icon-name more) "yogi-more-symbolic"
@@ -308,11 +418,16 @@ there is."
 
 ;;; The page
 
-(defun make-instances (frame maker prefix empty groups)
+(defun make-instances (frame maker prefix empty &key (groups
+                                                      (constantly '()))
+                                                     extras)
   "Return a page for FRAME that holds instances made by MAKER, titled with
 PREFIX and a number, with one made already, or NIL when that cannot be.
-When none is left it says EMPTY. GROUPS are the names of the groups that
-can always be added to."
+When none is left it says EMPTY. GROUPS is a function of the frame that
+returns the names of the groups that can be added to, and EXTRAS are the
+other entries of the menu: each a label and a function of the pane, or a
+label, :FORM and a function of the pane, the box of the menu and its
+popover that fills the box with a form."
   (let* ((outer (make-box :orientation +orientation-horizontal+ :spacing 0))
          (side (make-box :orientation +orientation-vertical+ :spacing 0))
          (list (make-box :orientation +orientation-vertical+ :spacing 0))
@@ -323,7 +438,8 @@ can always be added to."
          (note (make-label :str empty))
          (pane (make-pane :set (make-instance-set) :content content
                           :stack stack :list list :frame frame
-                          :maker maker :prefix prefix :groups groups)))
+                          :maker maker :prefix prefix :groups groups
+                          :extras extras)))
     (setf (gir:property content "homogeneous") t
           (widget-hexpand-p stack) t
           (widget-vexpand-p stack) t
