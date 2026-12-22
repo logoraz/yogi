@@ -100,6 +100,13 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-/` `C-?`             | in the bar: undo, redo in the entry     |
 | `Up` `Down` `M-p` `M-n` | in the bar: older, newer queries        |
 
+## Markdown editing
+
+| Key         | Does                                               |
+| ----------- | -------------------------------------------------- |
+| `Tab`       | in a table: lay it out, next cell, add a last row  |
+| `S-Tab`     | in a table: lay it out, the cell before            |
+
 ## Lisp editing
 
 | Key                         | Does                                 |

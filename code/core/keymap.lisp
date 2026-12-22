@@ -80,6 +80,7 @@ CONTROL makes of ARGUMENTS."
 (defparameter *named-keys*
   (append '((32 . "SPC") (65289 . "Tab") (65307 . "Escape")
             (65293 . "Return") (65421 . "Return") (65288 . "BackSpace")
+            (65056 . "Tab")
             (65535 . "Delete") (65439 . "Delete") (65379 . "Insert")
             (65360 . "Home") (65367 . "End") (65361 . "Left")
             (65362 . "Up") (65363 . "Right") (65364 . "Down")

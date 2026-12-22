@@ -390,7 +390,8 @@ that it has the one of its mode, or the one for all."
 (defvar *markdown-types* '("md" "markdown" "mkd")
   "The file types, without the dot, of Markdown.")
 
-(define-mode :markdown :label "Markdown" :parent :text :lexer :markdown
+(define-mode :markdown :label "Markdown" :parent :text :keymap :markdown
+  :lexer :markdown
   :match (lambda (buffer)
            (and (eq (buffer-kind buffer) :text)
                 (let ((path (text-buffer-path buffer)))
