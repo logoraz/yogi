@@ -69,7 +69,8 @@
   (:import-from :yogi/view/location
                 #:typing-p)
   (:import-from :yogi/view/gtk/location
-                #:connect-keys)
+                #:connect-keys
+                #:keys-claimed-p)
   (:export #:window-frame
            #:make-frame
            #:start-frame
@@ -195,8 +196,14 @@ click in its pane gives the pane the keys, and the focus."
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x y))
                (if (eq view (frame-active frame))
-                   (progn (set-zone frame :pane)
-                          (pane-selected frame))
+                   (progn
+                     ;; The click may be on no row, which takes no focus
+                     ;; of its own, while the keys are another's.
+                     (when (or (not (eq (frame-zone frame) :pane))
+                               (keys-claimed-p))
+                       (focus-entries view))
+                     (set-zone frame :pane)
+                     (pane-selected frame))
                    (select-view frame view))))
     (widget-add-controller (browser-view-pane view) gesture)))
 

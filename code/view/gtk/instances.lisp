@@ -266,12 +266,14 @@ group is shut, a row for each of its instances."
             (box-append (pane-list pane) row)
             (push row (pane-children pane))))))))
 
-(defun refresh (pane)
-  "Draw the list and the pages of PANE again after the instances changed."
+(defun refresh (pane &optional (grab t))
+  "Draw the list and the pages of PANE again after the instances changed,
+and give the keyboard to the current one, unless GRAB is false."
   (fill-list pane)
   (show-pages pane)
   (show-target pane)
-  (focus-current pane))
+  (when grab
+    (focus-current pane)))
 
 (defun choose-instance (pane instance)
   "Make INSTANCE the one that PANE shows."
@@ -287,10 +289,11 @@ group is shut, a row for each of its instances."
     (remove-instance (pane-set pane) instance)
     (refresh pane)))
 
-(defun add-page (pane &key group split)
+(defun add-page (pane &key group split (grab t))
   "Make an instance with the maker of PANE, in GROUP, which is the target
 of PANE when it is NIL, and show it, beside the ones that are shown when
-SPLIT is true. Return true when there was one made."
+SPLIT is true. The keyboard goes to it, unless GRAB is false. Return true
+when there was one made."
   (handler-case
       (let ((group (or group (target pane))))
         (multiple-value-bind (page made close focus)
@@ -299,7 +302,7 @@ SPLIT is true. Return true when there was one made."
             (remhash made (pane-shut pane))
             (add-instance (pane-set pane) made (pane-prefix pane)
                           (list page close focus) :split split)
-            (refresh pane)
+            (refresh pane grab)
             t)))
     (error (condition)
       (log-problem "~A: ~A" (pane-prefix pane) condition)
@@ -463,4 +466,4 @@ popover that fills the box with a form."
     (box-append outer stack)
     (box-append outer side)
     (setf (page-actions outer) (make-actions pane))
-    (and (add-page pane) outer)))
+    (and (add-page pane :grab nil) outer)))

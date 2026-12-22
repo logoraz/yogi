@@ -22,7 +22,9 @@
                 #:*dock-watchers*
                 #:define-dock-tab
                 #:dock-tab-buffer-function
+                #:dock-focused-p
                 #:dock-tab-names
+                #:focus-dock
                 #:dock-tab-note
                 #:dock-tab-title
                 #:dock-visible-p
@@ -109,3 +111,13 @@ log puts the old one back."
   "The command that shows the dock is for the window, and has a key."
   (is (eq :frame (command-context :toggle-dock)))
   (is (equal "C-`" (command-keys :toggle-dock))))
+
+(test focusing-the-dock
+  "C-x l gives the focus to the dock, C-x o goes round, and a window with
+no dock does not have the focus there."
+  (is (equal "C-x l" (command-keys :focus-dock)))
+  (is (equal "C-x o" (command-keys :cycle-focus)))
+  (is (equal "C-x w" (command-keys :focus-pane))
+  (is (equal "C-x b" (command-keys :focus-sidebar))))
+  (is (null (dock-focused-p :frame)))
+  (is (null (focus-dock :frame))))

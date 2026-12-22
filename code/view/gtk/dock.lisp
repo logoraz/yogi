@@ -32,14 +32,18 @@
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-cursor-from-name
+                #:widget-grab-focus
                 #:widget-halign
                 #:widget-height
                 #:widget-hexpand-p
                 #:widget-remove-css-class
                 #:widget-tooltip-text
+                #:widget-is-ancestor
+                #:widget-root
                 #:widget-valign
                 #:widget-vexpand-p
-                #:widget-visible-p)
+                #:widget-visible-p
+                #:window-focus)
   (:import-from :yogi/core/buffer
                 #:messages-buffer
                 #:messages-lines
@@ -56,10 +60,14 @@
                 #:dock-tab-note
                 #:dock-tab-title
                 #:dock-tab-widget-function
+                #:dock-focused-p
                 #:dock-visible-p
                 #:find-dock-tab
+                #:focus-dock
                 #:hide-dock
                 #:show-dock)
+  (:import-from :yogi/view/window
+                #:set-zone)
   (:import-from :yogi/view/gtk/frame
                 #:frame-dock
                 #:window-frame)
@@ -436,6 +444,14 @@ say, and follows the tabs as they change."
     (box-append outer holder)
     (box-append outer box)
     (setf (frame-dock frame) dock)
+    (let ((gesture (make-gesture-click)))
+      (setf (event-controller-propagation-phase gesture)
+            +propagation-phase-capture+)
+      (connect gesture "pressed"
+               (lambda (gesture presses x y)
+                 (declare (ignore gesture presses x y))
+                 (set-zone frame :dock)))
+      (widget-add-controller panel gesture))
     (connect-sash outer dock)
     (add-hook *dock-watchers* (lambda () (refresh-dock frame)))
     (apply-dock-settings frame)
@@ -459,4 +475,28 @@ say, and follows the tabs as they change."
     (when dock
       (setf (setting :dock-visible) nil)
       (apply-dock-settings frame)
+      t)))
+
+(defmethod dock-focused-p ((frame window-frame))
+  (let* ((dock (frame-dock frame))
+         (panel (and dock (dock-view-panel dock)))
+         (root (and panel (widget-root panel)))
+         (focus (and root (window-focus root))))
+    (and focus (widget-is-ancestor focus panel) t)))
+
+(defmethod focus-dock ((frame window-frame))
+  (let ((dock (frame-dock frame)))
+    (when dock
+      (unless (dock-visible-p frame)
+        (show-dock frame))
+      (set-zone frame :dock)
+      (let ((tab (current-tab)))
+        (when tab
+          (let ((page (ensure-page frame dock tab)))
+            (glib:idle-add
+             (lambda ()
+               (unless (ignore-errors
+                        (gir:invoke (page 'child-focus) 0))
+                 (ignore-errors (widget-grab-focus page)))
+               nil)))))
       t)))

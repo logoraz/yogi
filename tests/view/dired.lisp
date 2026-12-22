@@ -8,6 +8,8 @@
                 #:view-suite)
   (:import-from :yogi/core/files
                 #:make-entry)
+  (:import-from :yogi/core/keymap
+                #:lookup-key)
   (:import-from :yogi/tests/harness/pane
                 #:fake-pane-said
                 #:fake-pane-typed
@@ -88,3 +90,9 @@ bottom, with the directory to start."
     (is (string= "Nothing made" (first (fake-pane-said view))))
     (commit-inline-edit view :make-directory nil "/tmp/")
     (is (string= "Nothing made" (first (fake-pane-said view))))))
+
+(test c-x-o-moves-the-focus-and-tab-goes-to-the-other-pane
+  "C-x o goes round the sidebar and the panes, and Tab is still for the
+other pane only."
+  (is (eq :cycle-focus (lookup-key :frame (list "C-x" "o"))))
+  (is (eq :other-pane (lookup-key :frame (list "Tab")))))

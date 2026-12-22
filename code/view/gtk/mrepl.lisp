@@ -91,6 +91,7 @@
                 #:nord-color)
   (:import-from :yogi/view/gtk/location
                 #:claim-keys
+                #:cycle-key-handler
                 #:connect-keys)
   (:export #:make-mrepl-page)
   (:documentation "The page of the MREPL tab of the dock, drawn with GTK:
@@ -762,9 +763,11 @@ M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
     (show-prompt rv)
     (watch-input rv)
     (claim-keys view)
-    (connect-keys view (lambda (keyval state)
-                         (handle-key rv keyval state))
-                  :owned nil)
+    (let ((cycle (cycle-key-handler view frame)))
+      (connect-keys view (lambda (keyval state)
+                           (or (funcall cycle keyval state)
+                               (handle-key rv keyval state)))
+                    :owned nil))
     (values scroller (if link (link-name link) +local-group+)
             (lambda ()
               (ignore-errors (mrepl-interrupt (rv-mrepl rv)))

@@ -6,9 +6,20 @@
                 #:define-setting)
   (:import-from :yogi/core/keymap
                 #:bind-key
-                #:define-command)
+                #:define-command
+                #:run-command)
   (:import-from :yogi/core/undo
                 #:record-undo)
+  (:import-from :yogi/view/window
+                #:focus-entries
+                #:frame-active
+                #:frame-views
+                #:frame-zone
+                #:other-view
+                #:pane-selected
+                #:say
+                #:select-view
+                #:set-zone)
   (:export #:*dock-tabs*
            #:*dock-watchers*
            #:dock-tab
@@ -23,6 +34,8 @@
            #:dock-tab-names
            #:notify-dock
            #:dock-visible-p
+           #:dock-focused-p
+           #:focus-dock
            #:show-dock
            #:hide-dock)
   (:documentation "The dock, the panel along the bottom of the window, as
@@ -157,6 +170,19 @@ or NIL when the window has no dock.")
     (declare (ignore tab))
     nil))
 
+(defgeneric dock-focused-p (frame)
+  (:documentation "True when the focus is in the dock of the window of
+FRAME.")
+  (:method ((frame t))
+    nil))
+
+(defgeneric focus-dock (frame)
+  (:documentation "Show the dock of the window of FRAME, if it is hidden,
+and give the focus to the page of its tab. Return true, or NIL when the
+window has no dock.")
+  (:method ((frame t))
+    nil))
+
 (defgeneric hide-dock (frame)
   (:documentation "Hide the dock of the window of FRAME. Return true, or
 NIL when the window has no dock.")
@@ -173,3 +199,36 @@ NIL when the window has no dock.")
         (t :pass)))
 
 (bind-key :window "C-`" :toggle-dock)
+
+(define-command :focus-dock (frame)
+  "Give the focus to the dock, showing it first if it is hidden."
+  (unless (focus-dock frame)
+    (say frame "There is no dock")))
+
+(bind-key :frame "C-x l" :focus-dock)
+
+(define-command :focus-pane (frame)
+  "Give the focus to the active pane, from the sidebar or the dock."
+  (focus-entries (frame-active frame))
+  (set-zone frame :pane)
+  (pane-selected frame))
+
+(bind-key :frame "C-x w" :focus-pane)
+
+(define-command :cycle-focus (frame)
+  "Move the focus on: from a pane to the other one when there are two,
+then to the dock when it is shown, then to the sidebar, and from the
+sidebar back to the active pane."
+  (let ((zone (if (dock-focused-p frame) :dock (frame-zone frame))))
+    (case zone
+      (:dock (run-command :focus-sidebar frame))
+      (:shelf (run-command :focus-pane frame))
+      (t
+       (let ((other (other-view frame)))
+         (cond ((and other
+                     (eq (frame-active frame) (first (frame-views frame))))
+                (select-view frame other))
+               ((dock-visible-p frame) (focus-dock frame))
+               (t (run-command :focus-sidebar frame))))))))
+
+(bind-key :frame "C-x o" :cycle-focus)

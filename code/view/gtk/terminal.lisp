@@ -17,6 +17,7 @@
                 #:text-view-buffer
                 #:widget-add-controller
                 #:widget-add-css-class
+                #:make-event-controller-focus
                 #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-vexpand-p)
@@ -64,6 +65,7 @@
                 #:emit)
   (:import-from :yogi/view/gtk/location
                 #:claim-keys
+                #:cycle-key-handler
                 #:connect-keys)
   (:import-from :yogi/view/terminal
                 #:attr-style)
@@ -99,7 +101,7 @@ of the lines that scrolled off and are in the text, the number of lines that
 DROPPED that the text was told of, the VERSION of the screen last shown, the
 TAGS made for the attributes, whether a call to show the screen is
 SCHEDULED, the LOCK for that, the FRAME, and the CELL, the size in pixels of
-a cell."
+a cell, and whether the page is FOCUSED."
   view sbuf scroller session
   (size nil)
   (lengths (make-array 0 :adjustable t :fill-pointer 0))
@@ -111,6 +113,7 @@ a cell."
   frame
   (cell '(8.0d0 16.0d0))
   (syncing nil)
+  (focused nil)
   (follow t))
 
 (defconstant +minimum-rows+ 2 "The fewest lines the screen is made.")
@@ -296,7 +299,28 @@ its end, as a list, and the place of the cursor, if it is in them."
                                        (nord-color :nord4)))))))
     (when (< offset (char-count tv))
       (gir:invoke (sbuf 'apply-tag) tag (offset-iter tv offset)
-                  (offset-iter tv (1+ offset))))))
+                  (offset-iter tv (1+ offset))))
+    (unless (tv-focused tv)
+      (set-cursor-look tv nil))))
+
+(defun set-cursor-look (tv focused)
+  "Draw the cursor of TV as a filled cell when FOCUSED, and as an outline,
+an underline and an overline, when the terminal does not have the focus,
+as the terminal of VS Code does."
+  (let ((tag (gethash :cursor (tv-tags tv))))
+    (when tag
+      (if focused
+          (progn
+            (setf (gir:property tag "underline") 0
+                  (gir:property tag "overline") 0
+                  (gir:property tag "foreground") (nord-color :nord0)
+                  (gir:property tag "background") (nord-color :nord4)))
+          (progn
+            (setf (gir:property tag "background-set") nil
+                  (gir:property tag "foreground") (nord-color :nord3)
+                  (gir:property tag "underline") 1
+                  (gir:property tag "underline-rgba-set") nil
+                  (gir:property tag "overline") 1))))))
 
 (defun show-snapshot (tv snapshot)
   "Change the text of TV to show SNAPSHOT."
@@ -617,10 +641,30 @@ and the widget that has the keyboard."
                                 (widget-grab-focus (tv-view tv))
                                 nil))))
     (follow-bottom tv)
+    (let ((focus (make-event-controller-focus)))
+      (connect focus "enter"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (setf (tv-focused tv) t)
+                 (set-cursor-look tv t)))
+      (connect focus "leave"
+               (lambda (controller)
+                 (declare (ignore controller))
+                 (setf (tv-focused tv) nil)
+                 (set-cursor-look tv nil)))
+      (widget-add-controller view focus))
     (claim-keys view)
-    (connect-keys view (lambda (keyval state)
-                         (handle-key tv keyval state))
-                  :owned nil)
+    (let ((cycle (cycle-key-handler
+                  view frame
+                  (lambda ()
+                    (when (and (tv-session tv)
+                               (session-alive-p (tv-session tv)))
+                      (session-write (tv-session tv)
+                                     (string (code-char 24))))))))
+      (connect-keys view (lambda (keyval state)
+                           (or (funcall cycle keyval state)
+                               (handle-key tv keyval state)))
+                    :owned nil))
     (values scroller "shell"
             (lambda ()
               (when (tv-session tv)

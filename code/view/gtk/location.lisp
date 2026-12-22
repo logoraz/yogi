@@ -42,6 +42,7 @@
                 #:navigate)
   (:import-from :yogi/core/keymap
                 #:bind-key
+                #:chord-string
                 #:define-command
                 #:run-command
                 #:run-key)
@@ -83,7 +84,9 @@
   (:export #:make-location-bar
            #:show-crumbs
            #:claim-keys
+           #:keys-claimed-p
            #:connect-keys
+           #:cycle-key-handler
            #:connect-pane-keys)
   (:documentation "The location bar: buttons for the places on the way to
 the current directory, with a mark between them, and a text entry, with
@@ -239,6 +242,37 @@ its keys has the focus, unless OWNED is NIL."
                     (funcall handler keyval state)
                     t)))
     (widget-add-controller widget keys)))
+
+(defvar *cycle-pending* (make-hash-table :test #'eq :weakness :key)
+  "The widgets that have had C-x typed on them, and nothing since.")
+
+(defparameter *jump-keys*
+  '(("o" . :cycle-focus) ("b" . :focus-sidebar) ("w" . :focus-pane)
+    ("l" . :focus-dock))
+  "The keys that go after C-x, in a widget that takes its own keys, with
+the command of each.")
+
+(defun cycle-key-handler (widget frame &optional replay)
+  "Return a key handler, for CONNECT-KEYS, for WIDGET, which takes its own
+keys: C-x and a key of *JUMP-KEYS* run the command of FRAME for it, as
+anywhere else in the window, and the handler returns true for them and
+for the C-x that it held back. Any other key after C-x is not used up,
+after REPLAY, a function, was called to give the widget the C-x."
+  (lambda (keyval state)
+    (let ((chord (chord-string keyval state))
+          (pending (gethash widget *cycle-pending*)))
+      (remhash widget *cycle-pending*)
+      (cond ((and pending (cdr (assoc chord *jump-keys* :test #'equal)))
+             (run-command (cdr (assoc chord *jump-keys* :test #'equal))
+                          frame)
+             t)
+            ((and (not pending) (equal chord "C-x"))
+             (setf (gethash widget *cycle-pending*) t)
+             t)
+            (t
+             (when (and pending replay)
+               (funcall replay))
+             nil)))))
 
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to

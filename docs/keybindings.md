@@ -13,7 +13,10 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `Tab`                  | other pane; history in the address bar |
 | `C-x 3`                | split into two panes                   |
 | `C-x 0`                | close the pane                         |
-| `C-c o`                | focus the sidebar                      |
+| `C-x o`                | focus: pane, dock, sidebar (also in the dock) |
+| `C-x l`                | focus the dock                         |
+| `C-x b`                | focus the sidebar (basket)             |
+| `C-x w`                | focus the active pane                  |
 | `F9`                   | toggle the sidebar                     |
 | `C-x Right` `C-x Left` | next, previous buffer of its kind      |
 | `C-x x s`              | the scratch buffer                     |

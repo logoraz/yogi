@@ -600,7 +600,6 @@ default."
   (say frame "Quit"))
 
 (bind-key :frame "Tab" :other-pane)
-(bind-key :frame "C-x o" :other-pane)
 (bind-key :frame "C-x 3" :split-pane)
 (bind-key :frame "C-x 0" :close-pane)
 (bind-key :frame "C-x 1" :keep-pane)

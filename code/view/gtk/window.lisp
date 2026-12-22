@@ -435,7 +435,7 @@ the view that is shown in it."
            (unless (focus-page frame (stack-visible-child-name shelf))
              (say frame "Nothing to focus here"))))))
 
-(bind-key :frame "C-c o" :focus-sidebar)
+(bind-key :frame "C-x b" :focus-sidebar)
 
 (define-command :command-palette (frame)
   "Type a command in the address bar of the active pane, as in M-x: the
