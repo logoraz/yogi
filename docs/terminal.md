@@ -55,4 +55,24 @@ is cut or filled with blanks on a resize, not made again.
 
 - Alternate screen, mouse, application keypad, full screen programs
 - Reflow of wrapped lines on a resize
-- The shell, the window, the keys, the selection with the mouse
+
+## The shell
+
+| Layer              | Package                     | Does                   |
+| ------------------ | --------------------------- | ---------------------- |
+| pty                | `yogi/core/pty`             | spawn, size, hang up   |
+| terminal-session   | `yogi/core/terminal-session`| reader thread, screen  |
+| terminal-keys      | `yogi/core/terminal-keys`   | keys and pastes        |
+| view/terminal      | `yogi/view/terminal`        | cell colors as styles  |
+| view/gtk/terminal  | `yogi/view/gtk/terminal`    | the Terminal tab       |
+
+The tab starts `$SHELL` in the directory of the active pane when it first
+has a size, as `xterm-256color`. The text view shows the lines that scrolled
+off and the screen; the mouse selects as in any text view.
+
+| Key                        | Does                      |
+| -------------------------- | ------------------------- |
+| `C-S-c`, `C-c` with a selection | copy                 |
+| `C-S-v`, `S-Insert`        | paste, bracketed if asked |
+| `Return` after the shell ended | start another         |
+| every other key            | goes to the shell         |

@@ -57,6 +57,9 @@ are set in a Lisp config file.")
                  (:file "logfile" :depends-on ("buffer" "files" "layout"))
                  (:file "mrepl"   :depends-on ("files" "lisp"))
                  (:file "terminal")
+                 (:file "terminal-keys")
+                 (:file "pty")
+                 (:file "terminal-session" :depends-on ("pty" "terminal"))
                  (:file "extension" :depends-on ("buffer" "files" "layout"
                                                  "undo"))
                  (:file "markdown-lexer")
@@ -88,6 +91,7 @@ are set in a Lisp config file.")
                  (:file "faces")
                  (:file "echelon" :depends-on ("window" "editor" "faces"))
                  (:file "dock")
+                 (:file "terminal")
                  (:file "buffer" :depends-on ("window" "echelon" "dock"))
                  (:file "basket" :depends-on ("window" "echelon" "buffer"
                                               "dired"))
@@ -121,6 +125,7 @@ are set in a Lisp config file.")
                  (:file "echelon" :depends-on ("browser-view" "location"))
                  (:file "dock" :depends-on ("frame"))
                  (:file "mrepl" :depends-on ("location" "dock"))
+                 (:file "terminal" :depends-on ("location" "dock" "buffer"))
                  (:file "dired" :depends-on ("browser-view" "location"
                                              "echelon"))
                  (:file "faces")
@@ -152,7 +157,7 @@ are set in a Lisp config file.")
                                               "history-view"
                                               "find"
                                               "search-panel"
-                                              "dock" "mrepl"))))))
+                                              "dock" "mrepl" "terminal"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -198,13 +203,16 @@ are set in a Lisp config file.")
                    (:file "text")
                    (:file "undo")
                    (:file "mrepl")
-                   (:file "terminal")))
+                   (:file "terminal")
+                   (:file "terminal-keys")
+                   (:file "terminal-session")))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
                    (:file "buffer")
                    (:file "dired")
                    (:file "dock")
+                   (:file "terminal")
                    (:file "echelon")
                    (:file "editor")
                    (:file "extensions")

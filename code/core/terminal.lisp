@@ -13,6 +13,7 @@
            #:terminal-version
            #:terminal-mode-p
            #:terminal-scrollback-count
+           #:terminal-dropped
            #:terminal-line-count
            #:terminal-line
            #:terminal-screen-lines
@@ -196,7 +197,8 @@ whether the graphic character set is on; what the PARSER is reading, the
 PARAMS it has so far and the PARAM it is reading, the PRIVATE character
 and the INTERMEDIATES, and the STRING-BUFFER of a string that is read; and
 what is told outside, the RESPONDER, the title function and the bell
-function, the TITLE, and the VERSION, which grows with each change."
+function, the TITLE, the number of lines that DROPPED off the oldest end of
+the lines that are kept, and the VERSION, which grows with each change."
   (rows 24)
   (cols 80)
   (lines (vector))
@@ -223,6 +225,7 @@ function, the TITLE, and the VERSION, which grows with each change."
   (title-function nil)
   (bell-function nil)
   (title "")
+  (dropped 0)
   (version 0))
 
 (defun default-tabs (cols)
@@ -317,7 +320,8 @@ strings without the blanks at their ends."
   (map 'list #'tline-text (terminal-lines terminal)))
 
 (defun terminal-clear-scrollback (terminal)
-  "Forget the lines that scrolled off TERMINAL."
+  "Forget the lines that scrolled off TERMINAL, and count them as dropped."
+  (incf (terminal-dropped terminal) (length (terminal-scrollback terminal)))
   (setf (fill-pointer (terminal-scrollback terminal)) 0)
   (incf (terminal-version terminal)))
 
@@ -402,6 +406,7 @@ is current."
       (vector-push-extend line back)
       (when (> (length back) (+ limit slack))
         (let ((drop (- (length back) limit)))
+          (incf (terminal-dropped terminal) drop)
           (replace back back :start2 drop)
           (setf (fill-pointer back) limit))))))
 
@@ -626,7 +631,7 @@ characters."
       ((2 3) (loop :for line :across lines
                    :do (erase-cells terminal line 0 cols))
        (when (= how 3)
-         (setf (fill-pointer (terminal-scrollback terminal)) 0))))))
+         (terminal-clear-scrollback terminal))))))
 
 (defun erase-line (terminal how)
   "Erase part of the line of the cursor of TERMINAL as EL does: HOW 0 from

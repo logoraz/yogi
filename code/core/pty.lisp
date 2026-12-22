@@ -1,0 +1,141 @@
+(defpackage :yogi/core/pty
+  (:use :cl)
+  (:export #:pty
+           #:spawn-pty
+           #:pty-stream
+           #:pty-process
+           #:pty-write
+           #:pty-resize
+           #:pty-alive-p
+           #:pty-exit-status
+           #:pty-wait
+           #:pty-hangup
+           #:default-shell
+           #:*launcher*
+           #:*prepare*)
+  (:documentation "A program run on a terminal of its own, which yogi holds
+the other end of: what the program writes to its terminal is read from
+PTY-STREAM, and what is typed is written with PTY-WRITE. The size of the
+terminal is told with PTY-RESIZE, which the program is told of by the
+system, as it is of a window that changed size.
+
+The program is started through setsid, which makes the terminal the one
+the program sees as its own, so that a shell can control its jobs."))
+
+(in-package :yogi/core/pty)
+
+;;; Code:
+
+(defvar *launcher* '("setsid" "-c" "-w")
+  "The program, and its arguments, that the program that is run on the
+terminal is started through, so that it has the terminal for its own. Set
+it to NIL to run the program directly, in which case a shell has no job
+control.")
+
+(defvar *prepare* "stty sane iutf8 2>/dev/null; exec \"$@\""
+  "A shell script that is run first, with the program and its arguments as
+its own, so that the terminal is as a terminal is expected to be, with the
+characters typed echoed and UTF-8 known, and then the program is run. It is
+what the terminal of the system is made by, which is not that. Set it to NIL
+to run the program as it is.")
+
+(defconstant +tiocswinsz+ #x5414
+  "The request of ioctl that sets the size of a terminal, on Linux.")
+
+(defstruct (pty (:copier nil))
+  "A program on a terminal: its PROCESS and the STREAM of the terminal."
+  process stream)
+
+(defun default-shell ()
+  "Return the shell of the user, as $SHELL has it, or /bin/sh."
+  (let ((shell (sb-ext:posix-getenv "SHELL")))
+    (if (and shell (plusp (length shell)))
+        shell
+        "/bin/sh")))
+
+(defun terminal-environment (extra)
+  "Return the environment of the program: that of yogi, with the kind of
+terminal it is told it has, and EXTRA, a list of NAME=VALUE strings."
+  (let ((names (list* "TERM=" "COLORTERM=" (mapcar (lambda (entry)
+                                                    (subseq entry 0
+                                                            (1+ (position
+                                                                 #\= entry))))
+                                                  extra))))
+    (append (list "TERM=xterm-256color" "COLORTERM=truecolor")
+            extra
+            (remove-if (lambda (entry)
+                         (some (lambda (name)
+                                 (eql 0 (search name entry)))
+                               names))
+                       (sb-ext:posix-environ)))))
+
+(defun set-window-size (stream rows cols)
+  "Tell the terminal that has STREAM that it is ROWS lines of COLS cells.
+Return true when the system took it."
+  (sb-alien:with-alien ((size (array sb-alien:unsigned-short 4)))
+    (setf (sb-alien:deref size 0) rows
+          (sb-alien:deref size 1) cols
+          (sb-alien:deref size 2) 0
+          (sb-alien:deref size 3) 0)
+    (zerop (sb-alien:alien-funcall
+            (sb-alien:extern-alien "ioctl"
+                                   (function sb-alien:int sb-alien:int
+                                             sb-alien:unsigned-long
+                                             (* t)))
+            (sb-sys:fd-stream-fd stream) +tiocswinsz+
+            (sb-alien:alien-sap size)))))
+
+(defun spawn-pty (program arguments &key directory (rows 24) (cols 80)
+                                      environment)
+  "Run PROGRAM, with ARGUMENTS, on a terminal of ROWS lines of COLS cells,
+in DIRECTORY, a string, when given. ENVIRONMENT is a list of NAME=VALUE
+strings that are added to the environment. Return the PTY."
+  (let* ((command (if *prepare*
+                      (append (list "/bin/sh" "-c" *prepare* "sh" program)
+                              arguments)
+                      (cons program arguments)))
+         (process (sb-ext:run-program
+                   (or (first *launcher*) (first command))
+                   (if *launcher*
+                       (append (rest *launcher*) command)
+                       (rest command))
+                   :search t :pty t :wait nil
+                   :directory directory
+                   :environment (terminal-environment environment)
+                   :external-format '(:utf-8 :replacement #\?)))
+         (stream (sb-ext:process-pty process)))
+    (set-window-size stream rows cols)
+    (make-pty :process process :stream stream)))
+
+(defun pty-write (pty string)
+  "Write STRING, what is typed, to the program on PTY."
+  (let ((stream (pty-stream pty)))
+    (ignore-errors
+     (write-string string stream)
+     (finish-output stream))))
+
+(defun pty-resize (pty rows cols)
+  "Tell the program on PTY that its terminal is ROWS lines of COLS cells."
+  (set-window-size (pty-stream pty) rows cols))
+
+(defun pty-alive-p (pty)
+  "True when the program on PTY is running."
+  (and (sb-ext:process-alive-p (pty-process pty)) t))
+
+(defun pty-exit-status (pty)
+  "Return the exit code of the program on PTY, or NIL while it runs. A
+program that was killed gives the number of the signal."
+  (let ((process (pty-process pty)))
+    (unless (sb-ext:process-alive-p process)
+      (sb-ext:process-exit-code process))))
+
+(defun pty-wait (pty)
+  "Wait until the program on PTY has ended, and return its exit code."
+  (sb-ext:process-wait (pty-process pty))
+  (pty-exit-status pty))
+
+(defun pty-hangup (pty)
+  "Hang up the terminal of the program on PTY, as closing a window does,
+and close it on this side."
+  (ignore-errors (sb-ext:process-kill (pty-process pty) 1))
+  (ignore-errors (close (pty-stream pty) :abort t)))

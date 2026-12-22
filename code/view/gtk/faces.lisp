@@ -510,9 +510,9 @@ scrollbar slider:active {
 }
 .dock-tab {
   min-height: 0;
-  padding: 5px 10px;
+  padding: 5px 10px 6px 10px;
   border-radius: 0;
-  border-bottom: 2px solid transparent;
+  border-bottom: 1px solid transparent;
   font-size: 0.8em;
   font-weight: bold;
   opacity: 0.6;
@@ -526,6 +526,9 @@ scrollbar slider:active {
 }
 .dock-text {
   font-size: 0.9em;
+}
+.terminal-page {
+  padding-top: 6px;
 }
 .shelf .project-tree row {
   min-height: 0;

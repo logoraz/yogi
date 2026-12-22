@@ -139,7 +139,7 @@ one, that it is to be put back. Return true when there was such a tab."
   :note "No REPL is connected.")
 
 (define-dock-tab :terminal "Terminal"
-  :note "The terminal is an extension, which is not on.")
+  :note "No terminal is running.")
 
 
 ;;; What a toolkit draws

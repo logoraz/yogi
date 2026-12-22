@@ -55,6 +55,9 @@ load without GTK.
 | logfile        | the messages, written to a rotated log file                |
 | mrepl          | REPL engine: backends, worker thread, debugger, history    |
 | terminal       | terminal screen: cells, scrollback, escape sequences       |
+| terminal-keys  | keys and pastes as a terminal sends them (xterm)           |
+| pty            | a program on a pseudo terminal: spawn, size, hang up       |
+| terminal-session | a shell, its reader thread and its screen                |
 | custom         | every setting, state or config                             |
 | lisp           | Lisp scan, eval, completion; paredit, comments as edits    |
 | rect           | rectangles of text, as spans and edits                     |
@@ -102,6 +105,7 @@ One package per file. For the Emacs file each one stands for, see
 | echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
 | dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
 | mrepl        | the MREPL tab: transcript, prompt, keys, the debugger    |
+| terminal     | the Terminal tab: screen, colors, keys, copy and paste   |
 | find         | the find bar widgets; match tags in the text             |
 | menu         | context, three dot and menu bar menus, with their keys   |
 | buffer       | GtkSourceView of a buffer; big text window, scroll bar   |

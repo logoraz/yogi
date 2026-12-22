@@ -17,6 +17,7 @@
                 #:make-terminal
                 #:terminal-clear-scrollback
                 #:terminal-cursor-col
+                #:terminal-dropped
                 #:terminal-cursor-row
                 #:terminal-feed
                 #:terminal-line
@@ -121,6 +122,18 @@ character, so that a line that fills the screen does not scroll it."
                                          2)))))
     (terminal-clear-scrollback terminal)
     (is (zerop (terminal-scrollback-count terminal)))))
+
+(test erasing-the-scrollback-counts-it-as-dropped
+  "ED 3 forgets the lines that scrolled off, and says how many."
+  (let ((terminal (make-terminal 2 4)))
+    (dotimes (i 5)
+      (feed terminal (format nil "~D~C~C" i #\Return #\Newline)))
+    (let ((kept (terminal-scrollback-count terminal))
+          (before (terminal-dropped terminal)))
+      (is (plusp kept))
+      (feed terminal (format nil "~C[3J" #\Escape))
+      (is (zerop (terminal-scrollback-count terminal)))
+      (is (= (+ before kept) (terminal-dropped terminal))))))
 
 (test cursor-moves
   "The sequences that move the cursor do, and it stays on the screen."
