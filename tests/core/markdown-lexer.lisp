@@ -7,6 +7,7 @@
   (:import-from :yogi/tests/suite
                 #:core-suite)
   (:import-from :yogi/core/markdown-lexer
+                #:fence-dialect
                 #:lex-markdown-line
                 #:markdown-initial-state)
   (:documentation "Tests for YOGI/CORE/MARKDOWN-LEXER."))
@@ -64,8 +65,8 @@ underscores in it is not emphasis."
 
 (test a-fence-opens-a-block-of-code-over-the-lines
   "The lines between fences are code, and the state says so."
-  (multiple-value-bind (tokens state) (lex-line "```lisp")
-    (is (equal '(("```lisp" :fence)) tokens))
+  (multiple-value-bind (tokens state) (lex-line "```c")
+    (is (equal '(("```c" :fence)) tokens))
     (multiple-value-bind (tokens state) (lex-line "# not a heading" state)
       (is (equal '(("# not a heading" :code)) tokens))
       (multiple-value-bind (tokens state) (lex-line "~~~" state)
@@ -82,3 +83,40 @@ underscores in it is not emphasis."
     (is (eq state (nth-value 1 (lex-line "just words" state))))
     (is (eq (nth-value 1 (lex-line "```" state))
             (nth-value 1 (lex-line "```c" state))))))
+
+(test the-fence-says-which-lisp-the-block-is-of
+  "The first word after a fence names the Lisp, in the ways it is written."
+  (flet ((dialect (line) (fence-dialect line 0 (length line))))
+    (is (eq :cl (dialect "```lisp")))
+    (is (eq :cl (dialect "```Common-Lisp title=x")))
+    (is (eq :elisp (dialect "~~~emacs-lisp")))
+    (is (eq :elisp (dialect "``` {.elisp}")))
+    (is (eq :scheme (dialect "```scheme")))
+    (is (eq :scheme (dialect "```guile")))
+    (is (null (dialect "```c")))
+    (is (null (dialect "```")))
+    (is (null (dialect "no fence")))))
+
+(test a-block-of-lisp-is-colored-as-lisp
+  "The lines of a block of Lisp have the tokens of the Lisp lexer, and the
+state goes from line to line, so that a string that is open stays open."
+  (multiple-value-bind (tokens state) (lex-line "```elisp")
+    (declare (ignore tokens))
+    (multiple-value-bind (tokens state)
+        (lex-line "(defun locutus (&optional a) \"x" state)
+      (is (equal '(("defun" :definer) ("locutus" :defined)
+                   ("&optional" :lambda-keyword) ("\"x" :string))
+                 tokens))
+      (multiple-value-bind (tokens state) (lex-line "y\" ?a)" state)
+        (is (equal '(("y\"" :string) ("?a" :character)) tokens))
+        (multiple-value-bind (tokens state) (lex-line "```" state)
+          (is (equal '(("```" :fence)) tokens))
+          (is (eq state (markdown-initial-state))))))))
+
+(test a-block-of-scheme-has-its-own-forms
+  "A block of Scheme has the definers and the literals of Scheme."
+  (let ((state (nth-value 1 (lex-line "```scheme"))))
+    (is (equal '(("define" :definer) ("locutus" :defined) ("#t" :number))
+               (lex-line "(define locutus #t)" state)))
+    (is (equal '(("#;(a b)" :comment) ("#:key" :keyword))
+               (lex-line "#;(a b) #:key" state)))))

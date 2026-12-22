@@ -134,3 +134,40 @@ that goes over a line end being one token on each."
              (lex-text "(a \"b
 c\") ; d")))
   (is (null (lex-text ""))))
+
+(defun dialect-tokens (text dialect)
+  "Return the tokens of the line TEXT in DIALECT as (TEXT KIND)."
+  (mapcar (lambda (token)
+            (list (subseq text (first token) (second token)) (third token)))
+          (lex-lisp-line text 0 (length text) 0 (lisp-initial-state)
+                         dialect)))
+
+(test elisp-has-its-own-characters-and-forms
+  "Emacs Lisp writes a character with a question mark, and has its own
+special forms; what Common Lisp knows is not asked."
+  (is (equal '(("defun" :definer) ("locutus" :defined)
+               ("&rest" :lambda-keyword) ("?a" :character)
+               ("?\\C-x" :character))
+             (dialect-tokens "(defun locutus &rest ?a ?\\C-x)" :elisp)))
+  (is (equal '(("when-let" :special) ("save-excursion" :special))
+             (dialect-tokens "(when-let (save-excursion" :elisp)))
+  (is (null (dialect-tokens "(loop do" :elisp))))
+
+(test scheme-has-its-own-literals-and-comments
+  "Scheme writes booleans with a hash, keywords with #:, and comments out a
+datum with #;."
+  (is (equal '(("define" :definer) ("f" :defined) ("lambda" :special)
+               ("#t" :number) ("#:key" :keyword))
+             (dialect-tokens "(define f (lambda #t #:key" :scheme)))
+  (is (equal '(("#;(skipped (datum))" :comment) ("lambda" :special))
+             (dialect-tokens "#;(skipped (datum)) (lambda" :scheme))))
+
+(test common-lisp-is-as-it-was
+  "The default dialect is Common Lisp, which knows the special operators
+of the image and does not read #;."
+  (is (equal (dialect-tokens "(let ((x 1)) #+sbcl 2)" :cl)
+             (mapcar (lambda (token)
+                       (list (subseq "(let ((x 1)) #+sbcl 2)"
+                                     (first token) (second token))
+                             (third token)))
+                     (lex-text "(let ((x 1)) #+sbcl 2)")))))

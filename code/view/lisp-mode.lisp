@@ -63,6 +63,7 @@
                 #:place-point
                 #:selection-offsets)
   (:import-from :yogi/view/faces
+                #:*palettes*
                 #:define-palette)
   (:export #:lisp-buffer-p)
   (:documentation "The Lisp mode: its colors, evaluation, completion and
@@ -122,6 +123,12 @@ it, as the scratch buffer and the config file have."
 ;;; Colors
 
 (define-palette :lisp *palette*)
+
+;; The blocks of Lisp in Markdown are colored as Lisp is.
+(define-palette
+    :markdown
+  (remove-duplicates (append (gethash :markdown *palettes*) *palette*)
+                     :key #'car :from-end t))
 
 
 ;;; Evaluating

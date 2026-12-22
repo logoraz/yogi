@@ -7,6 +7,8 @@
            #:atom-end
            #:number-token-p
            #:symbol-kind
+           #:dialect-kind
+           #:form-end
            #:skipped-form-end
            #:last-sexp
            #:toplevel-form
@@ -176,6 +178,68 @@ AFTER-DEFINER is true for what the definer names."
           ((and head-p symbol (special-operator-p symbol)) :special)
           ((and head-p symbol (macro-function symbol)) :special)
           (t nil))))
+
+(defparameter *elisp-forms*
+  '("if" "when" "unless" "cond" "and" "or" "not" "let" "let*" "letrec"
+    "progn" "prog1" "prog2" "setq" "setq-local" "setq-default" "lambda"
+    "function" "quote" "while" "dolist" "dotimes" "catch" "throw"
+    "condition-case" "unwind-protect" "save-excursion" "save-restriction"
+    "save-match-data" "with-current-buffer" "with-temp-buffer"
+    "with-eval-after-load" "use-package" "require" "provide"
+    "declare-function" "eval-when-compile" "eval-and-compile" "pcase"
+    "pcase-let" "pcase-let*" "cl-loop" "cl-flet" "cl-labels" "cl-case"
+    "cl-letf" "interactive" "add-hook" "remove-hook" "define-key"
+    "global-set-key" "ignore-errors" "if-let" "when-let" "and-let*")
+  "The names that are colored as special at the head of a form of Emacs
+Lisp, besides the definers.")
+
+(defparameter *scheme-forms*
+  '("lambda" "let" "let*" "letrec" "letrec*" "let-values" "let*-values"
+    "begin" "if" "cond" "case" "when" "unless" "do" "and" "or" "set!"
+    "quote" "quasiquote" "unquote" "unquote-splicing" "syntax-rules"
+    "syntax-case" "let-syntax" "letrec-syntax" "case-lambda" "delay"
+    "force" "guard" "parameterize" "match" "match-lambda" "use-modules"
+    "import" "export" "library" "else" "=>" "with-syntax" "receive"
+    "lambda*" "begin0" "when-let" "assert")
+  "The names that are colored as special at the head of a form of Scheme,
+besides the definers.")
+
+(defun dialect-definer-p (dialect name)
+  "True when NAME, in lower case, defines something in DIALECT: :ELISP or
+:SCHEME."
+  (flet ((starts (prefix)
+           (and (> (length name) (length prefix))
+                (string= prefix name :end2 (length prefix)))))
+    (ecase dialect
+      (:elisp (or (starts "def") (starts "cl-def")
+                  (member name '("define-minor-mode" "define-derived-mode"
+                                 "define-globalized-minor-mode"
+                                 "define-error")
+                          :test #'string=)))
+      (:scheme (or (starts "define") (string= name "define"))))))
+
+(defun dialect-kind (dialect name head-p after-definer)
+  "Return the kind of the symbol written NAME as SYMBOL-KIND does, when
+the Lisp is of DIALECT: :CL, :ELISP or :SCHEME. For the others it is what
+the names of that Lisp say, not what this image knows."
+  (if (eq dialect :cl)
+      (symbol-kind name head-p after-definer)
+      (let ((lower (string-downcase name)))
+        (cond ((zerop (length name)) nil)
+              ((char= (char name 0) #\:) :keyword)
+              ((and (eq dialect :scheme) (> (length name) 2)
+                    (string= "#:" name :end2 2))
+               :keyword)
+              ((and (eq dialect :elisp) (char= (char name 0) #\&))
+               :lambda-keyword)
+              (after-definer :defined)
+              ((and head-p (dialect-definer-p dialect lower)) :definer)
+              ((and head-p (member lower (if (eq dialect :elisp)
+                                             *elisp-forms*
+                                             *scheme-forms*)
+                                   :test #'string=))
+               :special)
+              (t nil)))))
 
 (defun form-end (text start)
   "Return the end of the form of TEXT that starts at or after START,

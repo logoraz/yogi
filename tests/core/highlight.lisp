@@ -172,10 +172,19 @@ more, and a window far off waits for it when it is past the limit."
 (test a-window-in-a-fenced-block-is-code
   "A window that starts inside a fence is colored as code, and the lines
 after the fence closes are Markdown again."
-  (let* ((text (format nil "# t~%```lisp~%(a)~%# no~%```~%# yes~%"))
+  (let* ((text (format nil "# t~%```c~%(a)~%# no~%```~%# yes~%"))
          (buffer (buffer-with text))
          (highlighter (make-highlighter buffer (find-lexer :markdown))))
-    (is (equal '((12 15 :code) (16 20 :code) (21 24 :fence))
+    (is (equal '((9 12 :code) (13 17 :code) (18 21 :fence))
                (highlight-window highlighter 2 4)))
-    (is (equal '((25 30 :heading))
+    (is (equal '((22 27 :heading))
                (highlight-window highlighter 5 5)))))
+
+(test a-window-in-a-block-of-lisp-keeps-the-state-of-the-lisp
+  "A window that starts inside a block of Emacs Lisp, in a string that the
+block has open, colors the string and the code after it."
+  (let* ((text (format nil "```elisp~%(setq x \"a~%b\" ?c)~%```~%"))
+         (buffer (buffer-with text))
+         (highlighter (make-highlighter buffer (find-lexer :markdown))))
+    (is (equal '((20 22 :string) (23 25 :character))
+               (highlight-window highlighter 2 2)))))

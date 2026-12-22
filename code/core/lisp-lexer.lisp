@@ -3,8 +3,9 @@
   (:import-from :yogi/core/lisp
                 #:line-end
                 #:number-token-p
+                #:dialect-kind
+                #:form-end
                 #:skipped-form-end
-                #:symbol-kind
                 #:terminating-p
                 #:whitespace-p)
   (:export #:lisp-initial-state
@@ -16,7 +17,8 @@ before left, so that a window of a large text can be colored without
 reading what comes before it, once the state at its first line is known.
 
 LEX-LISP-LINE takes a line, the state it starts in, and returns its tokens,
-as SCAN of YOGI/CORE/LISP does, and the state of the next line. A state is a
+as SCAN of YOGI/CORE/LISP does, and the state of the next line. It reads
+the Lisp of the dialect it is given, :CL, :ELISP or :SCHEME. A state is a
 list of what is open at the end of a line: a string, a block comment of
 some depth, the end of a form that #+ or #- makes the reader skip, and
 whether a form has just been opened and whether a definer has just been
@@ -107,16 +109,30 @@ in order, line by line from the state a text begins in."
           (return tokens))
         (setf start (1+ end))))))
 
-(defun lex-lisp-line (text start end base state)
+(defun lex-lisp-line (text start end base state &optional (dialect :cl))
   "Read the line of TEXT from START up to END, which is not at a newline.
 The place I of TEXT is the place BASE+I of the whole text, and TEXT goes on
 after END, as far as it is to be looked at for a skipped form. STATE is the
-state the line starts in. Return a list of the tokens of the line, (START
-END KIND) as places of the whole text, and the state of the next line."
+state the line starts in, and DIALECT the Lisp it is of: :CL, :ELISP or
+:SCHEME. Return a list of the tokens of the line, (START END KIND) as
+places of the whole text, and the state of the next line."
   (destructuring-bind (mode depth head-p after-definer skip-end) state
     (let ((i start) (tokens '()))
       (labels ((emit (from to kind)
                  (push (list (+ base from) (+ base to) kind) tokens))
+               (limited-text (text from)
+                 (subseq text 0 (min (length text)
+                                     (+ from *skip-lookahead*))))
+               (skip-form (to)
+                 (when to
+                   (let ((line-to (min to end)))
+                     (emit i line-to :comment)
+                     (setf head-p nil)
+                     (cond ((> to end)
+                            (setf skip-end (+ base to)
+                                  i end))
+                           (t (setf i to))))
+                   t))
                (finish ()
                  (return-from lex-lisp-line
                    (values (nreverse tokens)
@@ -182,19 +198,20 @@ END KIND) as places of the whole text, and the state of the next line."
                          (emit i to :character)
                          (setf i to head-p nil)))
                       ((and (char= c #\#) (member next '(#\+ #\-))
-                            (let* ((limit (min (length text)
-                                               (+ i *skip-lookahead*)))
-                                   (to (skipped-form-end
-                                        (subseq text 0 limit) i)))
-                              (when to
-                                (let ((line-to (min to end)))
-                                  (emit i line-to :comment)
-                                  (setf head-p nil)
-                                  (cond ((> to end)
-                                         (setf skip-end (+ base to)
-                                               i end))
-                                        (t (setf i to))))
-                                t))))
+                            (eq dialect :cl)
+                            (skip-form (skipped-form-end
+                                        (limited-text text i) i))))
+                      ((and (char= c #\#) (eql next #\;)
+                            (eq dialect :scheme)
+                            (skip-form (form-end (limited-text text i)
+                                                 (+ i 2)))))
+                      ((and (eq dialect :elisp) (char= c #\?) next)
+                       (let ((to (if (char= next #\\)
+                                     (let ((from (min end (+ i 3))))
+                                       (atom-stop text from end))
+                                     (+ i 2))))
+                         (emit i to :character)
+                         (setf i to head-p nil)))
                       ((and (char= c #\#) (member next '(#\' #\+ #\-)))
                        (emit i (+ i 2) (if (eql next #\') :reader
                                            :feature-test))
@@ -209,9 +226,13 @@ END KIND) as places of the whole text, and the state of the next line."
                                  (char/= (char name 0) #\#))
                             (emit i (+ i colon 1) :namespace))
                            ((number-token-p name) (emit i to :number))
+                           ((and (eq dialect :scheme)
+                                 (member name '("#t" "#f" "#true" "#false")
+                                         :test #'string=))
+                            (emit i to :number))
                            (t
-                            (let ((kind (symbol-kind name head-p
-                                                     after-definer)))
+                            (let ((kind (dialect-kind dialect name head-p
+                                                      after-definer)))
                               (when kind (emit i to kind))
                               (setf after-definer (eq kind :definer)))))
                          (setf head-p nil

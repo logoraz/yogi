@@ -1,15 +1,23 @@
 (defpackage :yogi/core/markdown-lexer
   (:use :cl)
+  (:import-from :yogi/core/lisp-lexer
+                #:lex-lisp-line
+                #:lisp-initial-state)
   (:export #:markdown-initial-state
-           #:lex-markdown-line)
+           #:lex-markdown-line
+           #:fence-dialect)
   (:documentation "Markdown read one line at a time, as LEX-LISP-LINE of
 YOGI/CORE/LISP-LEXER reads Lisp, so that a window of a large text can be
-colored from the state at its first line. The only state is whether a fenced
-block of code is open, and by which fence.
+colored from the state at its first line. The state is whether a fenced
+block of code is open, by which fence, and, for a block of Lisp, the
+dialect it is in and the state of the Lisp lexer at the line.
 
 The tokens are (START END KIND) as places of the text, of the kinds
-:HEADING, :FENCE, :CODE, :MARKUP, :STRONG, :EMPHASIS, :LINK and :URL.
-Spans of emphasis, code and links stay on their line, and do not nest."))
+:HEADING, :FENCE, :CODE, :MARKUP, :STRONG, :EMPHASIS, :LINK and :URL, and
+for the lines of a block of Common Lisp, Emacs Lisp or Scheme those of
+YOGI/CORE/LISP-LEXER, which the fence names: lisp, elisp or scheme and
+their usual other names. Spans of emphasis, code and links stay on their
+line, and do not nest."))
 
 (in-package :yogi/core/markdown-lexer)
 
@@ -18,16 +26,24 @@ Spans of emphasis, code and links stay on their line, and do not nest."))
 (defvar *states* (make-hash-table :test 'equal)
   "The states there are, by what they are made of.")
 
-(defun intern-state (fence char count)
+(defun intern-state (fence char count &optional dialect inner)
   "Return the state that the arguments make, the same one each time. FENCE
-is true in a fenced block that CHAR, repeated COUNT times or more, closes."
-  (let ((key (list fence char count)))
+is true in a fenced block that CHAR, repeated COUNT times or more, closes.
+DIALECT is the Lisp the block is of, or NIL, and INNER the state of the
+Lisp lexer at the line."
+  (let ((key (list fence char count dialect inner)))
     (or (gethash key *states*)
         (setf (gethash key *states*) key))))
 
 (defun markdown-initial-state ()
   "Return the state of the first line of a text."
   (intern-state nil nil 0))
+
+(defparameter *dialect-names*
+  '((:cl "lisp" "common-lisp" "commonlisp" "cl" "lsp" "asd")
+    (:elisp "elisp" "emacs-lisp" "emacs" "el")
+    (:scheme "scheme" "scm" "guile" "guile-scheme" "ss" "sld"))
+  "The Lisp each name of a language on a fence stands for.")
 
 (defun blank-char-p (char)
   "True when CHAR is a space or a tab."
@@ -47,6 +63,27 @@ from START up to END begins with, or NIL."
                        end)))
         (when (>= (- stop at) 3)
           (values char (- stop at) stop))))))
+
+(defun fence-dialect (text start end)
+  "Return the Lisp, :CL, :ELISP or :SCHEME, that the fence on the line of
+TEXT from START up to END says the block is of, or NIL. The language is
+the first word after the fence, with a brace or a dot before it allowed, as
+{.lisp} has it."
+  (multiple-value-bind (char count stop) (fence-of text start end)
+    (declare (ignore char count))
+    (when stop
+      (let* ((from (or (position-if-not
+                        (lambda (c) (or (blank-char-p c) (find c "{.")))
+                        text :start stop :end end)
+                       end))
+             (to (or (position-if
+                      (lambda (c) (or (blank-char-p c) (find c "},")))
+                      text :start from :end end)
+                     end))
+             (word (string-downcase (subseq text from to))))
+        (car (find-if (lambda (entry)
+                        (member word (cdr entry) :test #'string=))
+                      *dialect-names*))))))
 
 (defun heading-p (text start end)
   "True when the line of TEXT from START up to END is a heading."
@@ -209,7 +246,7 @@ it has them, and return where to go on."
 break. The place I of TEXT is the place BASE+I of the whole text. STATE is
 the state the line starts in. Return the list of its tokens, (START END
 KIND) as places of the whole text, and the state of the next line."
-  (destructuring-bind (fence char count) state
+  (destructuring-bind (fence char count dialect inner) state
     (let ((tokens '()))
       (flet ((emit (from to kind)
                (when (> to from)
@@ -222,6 +259,11 @@ KIND) as places of the whole text, and the state of the next line."
                          (= stop (skip-blanks text stop end)))
                     (emit start end :fence)
                     (values (nreverse tokens) (markdown-initial-state)))
+                   (dialect
+                    (multiple-value-bind (lisp next)
+                        (lex-lisp-line text start end base inner dialect)
+                      (values lisp (intern-state t char count dialect
+                                                 next))))
                    (t (emit start end :code)
                       (values (nreverse tokens) state)))))
           (t
@@ -229,8 +271,11 @@ KIND) as places of the whole text, and the state of the next line."
              (cond
                (found
                 (emit start end :fence)
-                (values (nreverse tokens)
-                        (intern-state t found found-count)))
+                (let ((dialect (fence-dialect text start end)))
+                  (values (nreverse tokens)
+                          (intern-state t found found-count dialect
+                                        (and dialect
+                                             (lisp-initial-state))))))
                ((heading-p text start end)
                 (emit start end :heading)
                 (values (nreverse tokens) state))
