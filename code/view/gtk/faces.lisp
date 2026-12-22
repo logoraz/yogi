@@ -530,6 +530,65 @@ scrollbar slider:active {
 .terminal-page {
   padding-top: 6px;
 }
+.instances {
+  border-left: 1px solid alpha(currentColor, 0.15);
+}
+.instance-group {
+  padding: 6px 8px 2px 8px;
+  font-size: 0.7em;
+  font-weight: bold;
+  opacity: 0.6;
+}
+.instance-row {
+  padding: 1px 2px 1px 8px;
+  font-size: 0.85em;
+}
+.instance-row:hover {
+  background: alpha(currentColor, 0.08);
+}
+.instance-active {
+  background: alpha(currentColor, 0.15);
+}
+.add-split {
+  border-radius: 6px;
+}
+.add-split:hover {
+  background: alpha(currentColor, 0.1);
+}
+.add-split button {
+  background: none;
+  border-radius: 6px;
+}
+.add-split button:hover {
+  background: alpha(currentColor, 0.12);
+}
+.add-split > button {
+  padding-right: 2px;
+}
+.add-split menubutton > button {
+  min-width: 0;
+  padding-left: 2px;
+  padding-right: 5px;
+}
+.instance-shown {
+  background: alpha(currentColor, 0.08);
+}
+.instance-action {
+  min-height: 0;
+  min-width: 0;
+  padding: 1px 3px;
+  opacity: 0;
+}
+.instance-row:hover .instance-action {
+  opacity: 1;
+}
+.instance-action:hover {
+  background: alpha(currentColor, 0.15);
+  border-radius: 4px;
+}
+.instance-split {
+  border-left: 1px solid alpha(currentColor, 0.15);
+}
 .shelf .project-tree row {
   min-height: 0;
   margin: 0;

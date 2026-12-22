@@ -10,6 +10,7 @@
                 #:adjustment-value
                 #:box-append
                 #:box-remove
+                #:button-icon-name
                 #:connect
                 #:event-controller-propagation-phase
                 #:make-box
@@ -63,7 +64,8 @@
                 #:frame-dock
                 #:window-frame)
   (:export #:wrap-dock
-           #:apply-dock-settings)
+           #:apply-dock-settings
+           #:page-actions)
   (:documentation "The dock drawn with GTK: under the panes of the window
 a line to drag, with a row of tabs, in capitals, and a button to close it,
 over the page of the tab that is chosen.
@@ -71,7 +73,13 @@ over the page of the tab that is chosen.
 The page of a tab is made the first time the tab is shown. A tab with a
 buffer of messages shows its lines, the oldest first, and follows them as
 they are said; a tab that has a widget function shows what it makes; any
-other says what its note says."))
+other says what its note says.
+
+A page may have actions, which are shown on the right of the row of tabs
+for as long as its tab is chosen, as the buttons of the terminals of VS
+Code are; they are kept with PAGE-ACTIONS. On their right the dock has a
+button that makes it as high as the window allows, and the one that closes
+it."))
 
 (in-package :yogi/view/gtk/dock)
 
@@ -84,9 +92,17 @@ line that is dragged, and the PANEL, whose height is the height of the
 dock; the BAR of the buttons of the tabs, as an alist of the name of a tab
 and its button, in BUTTONS; the STACK of the pages, which PAGES has as an
 alist of the name of a tab, the tab that the page was made for and the
-page; and DRAGGING, which is the distance from the top of the line to the
-pointer while it is dragged, or NIL."
+page; DRAGGING, which is the distance from the top of the line to the
+pointer while it is dragged, or NIL; the OUTER box that holds the panes
+over the dock; the SLOT that holds the actions of the page that is shown,
+which are ACTIONS; and the button that MAXIMIZES the dock, with whether
+it is MAXIMIZED."
   (box nil)
+  (outer nil)
+  (slot nil)
+  (actions nil)
+  (maximize nil)
+  (maximized nil)
   (sash nil)
   (panel nil)
   (bar nil)
@@ -97,6 +113,18 @@ pointer while it is dragged, or NIL."
 
 (defconstant +dock-minimum-height+ 80
   "The least height, in pixels, that the dock can be dragged to.")
+
+(defvar *page-actions* (make-hash-table :test 'eq :weakness :key)
+  "The actions of pages, a widget for each page that has them.")
+
+(defun page-actions (page)
+  "Return the widget that holds the actions of PAGE, which the dock shows
+on the right of its tabs while the page is shown, or NIL."
+  (gethash page *page-actions*))
+
+(defun (setf page-actions) (widget page)
+  "Keep WIDGET as the actions of PAGE."
+  (setf (gethash page *page-actions*) widget))
 
 (defun page-name (tab)
   "Return the name that the stack of the dock calls the page of TAB by."
@@ -209,13 +237,26 @@ chosen, and the others lose it."
                   (widget-add-css-class button "dock-tab-active")
                   (widget-remove-css-class button "dock-tab-active")))))
 
+(defun show-actions (dock widget)
+  "Show WIDGET, or nothing, in the slot for actions of DOCK."
+  (let ((old (dock-view-actions dock)))
+    (unless (eq old widget)
+      (when old
+        (box-remove (dock-view-slot dock) old))
+      (when widget
+        (box-append (dock-view-slot dock) widget))
+      (setf (dock-view-actions dock) widget))))
+
 (defun show-tab (frame dock)
-  "Show the page of the current tab in DOCK, which is made if need be."
+  "Show the page of the current tab in DOCK, which is made if need be, and
+its actions."
   (let ((tab (current-tab)))
-    (when tab
-      (ensure-page frame dock tab)
-      (setf (stack-visible-child-name (dock-view-stack dock))
-            (page-name tab)))
+    (if tab
+        (let ((page (ensure-page frame dock tab)))
+          (setf (stack-visible-child-name (dock-view-stack dock))
+                (page-name tab))
+          (show-actions dock (page-actions page)))
+        (show-actions dock nil))
     (mark-buttons dock)))
 
 (defun choose-tab (frame name)
@@ -255,10 +296,30 @@ capitals."
 
 ;;; Size
 
+(defun most-height (outer)
+  "Return the greatest height that the dock can have in OUTER, which holds
+it."
+  (max +dock-minimum-height+ (- (widget-height outer) 120)))
+
 (defun apply-height (dock)
-  "Give the panel of DOCK the height that the setting :DOCK-HEIGHT says."
-  (gir:invoke ((dock-view-panel dock) 'set-size-request)
-              -1 (setting :dock-height)))
+  "Give the panel of DOCK the height that the setting :DOCK-HEIGHT says,
+or the greatest there is room for while it is maximized."
+  (let ((outer (dock-view-outer dock)))
+    (gir:invoke ((dock-view-panel dock) 'set-size-request)
+                -1 (if (and (dock-view-maximized dock) outer
+                            (plusp (widget-height outer)))
+                       (most-height outer)
+                       (setting :dock-height)))))
+
+(defun set-maximized (dock flag)
+  "Make the dock as high as it can be when FLAG is true, else as high as
+the setting says, and show it on the button."
+  (setf (dock-view-maximized dock) (and flag t))
+  (setf (button-icon-name (dock-view-maximize dock))
+        (if flag "yogi-restore-symbolic" "yogi-maximize-symbolic")
+        (widget-tooltip-text (dock-view-maximize dock))
+        (if flag "Restore the panel size" "Maximize the panel"))
+  (apply-height dock))
 
 (defun apply-dock-settings (frame)
   "Show or hide the dock of FRAME, give it its height and its tab, as the
@@ -278,7 +339,7 @@ pointer was from that top when it took hold of it."
          (wanted (- (widget-height outer)
                     (- y (dock-view-dragging dock))
                     line))
-         (most (max +dock-minimum-height+ (- (widget-height outer) 120))))
+         (most (most-height outer)))
     (max +dock-minimum-height+ (min most (round wanted)))))
 
 (defun connect-sash (outer dock)
@@ -291,6 +352,10 @@ while the dock grows, so that the line follows the pointer."
     (connect click "pressed"
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x))
+               (when (dock-view-maximized dock)
+                 (setf (setting :dock-height)
+                       (widget-height (dock-view-panel dock)))
+                 (set-maximized dock nil))
                (setf (dock-view-dragging dock) y)))
     (connect click "released"
              (lambda (gesture presses x y)
@@ -321,6 +386,18 @@ while the dock grows, so that the line follows the pointer."
                (hide-dock frame)))
     button))
 
+(defun make-maximize-button (dock)
+  "Return the button that makes the dock as high as the window allows, and
+back."
+  (let ((button (make-button :icon-name "yogi-maximize-symbolic")))
+    (setf (widget-tooltip-text button) "Maximize the panel")
+    (widget-add-css-class button "flat")
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (set-maximized dock (not (dock-view-maximized dock)))))
+    button))
+
 (defun wrap-dock (frame holder)
   "Return what holds HOLDER, the panes of FRAME, with the dock under it,
 and keep the widgets of the dock in FRAME. The dock starts as the settings
@@ -332,8 +409,10 @@ say, and follows the tabs as they change."
          (header (make-box :orientation +orientation-horizontal+
                            :spacing 0))
          (bar (make-box :orientation +orientation-horizontal+ :spacing 0))
+         (slot (make-box :orientation +orientation-horizontal+ :spacing 0))
          (stack (make-stack))
-         (dock (make-dock-view :box box :sash sash :panel panel :bar bar
+         (dock (make-dock-view :box box :outer outer :sash sash
+                               :panel panel :bar bar :slot slot
                                :stack stack)))
     (setf (widget-hexpand-p outer) t
           (widget-vexpand-p outer) t
@@ -345,7 +424,10 @@ say, and follows the tabs as they change."
     (widget-add-css-class sash "section-sash")
     (widget-add-css-class panel "dock")
     (widget-add-css-class header "dock-header")
+    (setf (dock-view-maximize dock) (make-maximize-button dock))
     (box-append header bar)
+    (box-append header slot)
+    (box-append header (dock-view-maximize dock))
     (box-append header (make-close-button frame))
     (box-append panel header)
     (box-append panel stack)

@@ -61,6 +61,8 @@
                 #:mrepl-prompt)
   (:import-from :yogi/view/dock
                 #:define-dock-tab)
+  (:import-from :yogi/view/gtk/instances
+                #:make-instances)
   (:import-from :yogi/view/faces
                 #:*palettes*
                 #:nord-color)
@@ -640,10 +642,13 @@ true when it is used up."
                            (glib:idle-add (lambda () (funcall function) nil)))
                          (bt2:current-thread))))
 
-(defun make-page (frame)
-  "Return the page of the MREPL tab for the window of FRAME: a REPL that
-evaluates in this image, with its transcript."
-  (declare (ignore frame))
+(defun make-page (frame &optional group)
+  "Return the page of one REPL for the window of FRAME: a REPL that
+evaluates in this image, with its transcript. GROUP, a group that the REPL
+is to be added to, is not looked at yet, as there is one. The other
+values are the group it is listed under, the function that ends it, and
+the widget that has the keyboard."
+  (declare (ignore frame group))
   (let* ((view (make-text-view))
          (scroller (make-scrolled-window))
          (sbuf (text-view-buffer view))
@@ -674,15 +679,15 @@ M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
     (connect-keys view (lambda (keyval state)
                          (handle-key rv keyval state))
                   :owned nil)
-    scroller))
+    (values scroller "yogi (inferior)"
+            (lambda () (mrepl-interrupt (rv-mrepl rv)))
+            view)))
 
 (defun make-mrepl-page (frame)
-  "Return the page of the MREPL tab for FRAME, or NIL, with the reason in
-the messages, when it cannot be made."
-  (handler-case (make-page frame)
-    (error (condition)
-      (log-message (the-messages-buffer)
-                   (format nil "mrepl: ~A" condition))
-      nil)))
+  "Return the page of the MREPL tab for FRAME: its REPLs, in a list, with
+one of them made, or NIL, with the reason in the messages, when it cannot
+be made."
+  (make-instances frame #'make-page "mREPL" "No REPL is running."
+                  '("yogi (inferior)")))
 
 (define-dock-tab :mrepl "MREPL" :widget #'make-mrepl-page)

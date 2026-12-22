@@ -47,6 +47,7 @@
                 #:paste-string)
   (:import-from :yogi/core/terminal-session
                 #:session-alive-p
+                #:session-close
                 #:session-resize
                 #:session-status
                 #:session-terminal
@@ -55,6 +56,8 @@
                 #:with-session-terminal)
   (:import-from :yogi/view/dock
                 #:define-dock-tab)
+  (:import-from :yogi/view/gtk/instances
+                #:make-instances)
   (:import-from :yogi/view/faces
                 #:nord-color)
   (:import-from :yogi/view/gtk/buffer
@@ -571,9 +574,13 @@ true when it is used up."
 
 ;;; The page
 
-(defun make-page (frame)
-  "Return the page of the Terminal tab for the window of FRAME: a shell, in
-the directory of its active pane, with its screen."
+(defun make-page (frame &optional group)
+  "Return the page of one terminal for the window of FRAME: a shell, in the
+directory of its active pane, with its screen. GROUP, a group that the
+terminal is to be added to, is not looked at yet, as there is one. The
+other values are the group it is listed under, the function that ends it,
+and the widget that has the keyboard."
+  (declare (ignore group))
   (let* ((view (make-text-view))
          (scroller (make-scrolled-window))
          (tv (make-term-view :view view :sbuf (text-view-buffer view)
@@ -614,16 +621,18 @@ the directory of its active pane, with its screen."
     (connect-keys view (lambda (keyval state)
                          (handle-key tv keyval state))
                   :owned nil)
-    scroller))
+    (values scroller "shell"
+            (lambda ()
+              (when (tv-session tv)
+                (session-close (tv-session tv))))
+            view)))
 
 (defun make-terminal-page (frame)
-  "Return the page of the Terminal tab for FRAME, or NIL, with the reason in
-the messages, when it cannot be made."
-  (handler-case (make-page frame)
-    (error (condition)
-      (log-message (the-messages-buffer)
-                   (format nil "terminal: ~A" condition))
-      nil)))
+  "Return the page of the Terminal tab for FRAME: its terminals, in a list,
+with one of them made, or NIL, with the reason in the messages, when it
+cannot be made."
+  (make-instances frame #'make-page "Terminal" "No terminal is running."
+                  '("shell")))
 
 (define-dock-tab :terminal "Terminal" :widget #'make-terminal-page
   :note "No terminal is running.")

@@ -25,6 +25,39 @@ tab was chosen last, in the state file, and not in the config.
 | MREPL         | a REPL for this image, see mrepl.md                |
 | Terminal      | a shell, see terminal.md                           |
 
+## Several of a kind
+
+The MREPL and Terminal tabs hold several of their kind, as the terminals
+of VS Code do. A list on the right of the tab names them, by group.
+
+| Part         | Is                                                      |
+| ------------ | ------------------------------------------------------- |
+| Group        | a heading in capitals; the MREPL has "yogi (inferior)"  |
+| Row          | the title, "mREPL 2"; a click shows it                  |
+| Split        | on a row, under the pointer; adds one beside it         |
+| Trash        | on a row, under the pointer; ends it                    |
+
+On the right of the row of tabs, while such a tab is chosen:
+
+| Button       | Does                                                    |
+| ------------ | ------------------------------------------------------- |
+| **+**        | adds one to the group of the one that is current        |
+| arrow        | lists the groups; choosing one adds an instance there   |
+| `...`        | more; for now, close all                                |
+
+The dock always has, on the far right, a button that makes the panel as
+high as the window allows, and back, and the one that closes it. Dragging
+the line restores the height.
+
+A split shows the instances side by side, as wide as each other; choosing a
+row that is not shown shows it alone. A title is a prefix and a number that
+is not used again once the instance is closed. Closing an MREPL stops an
+evaluation that is running; closing a terminal hangs up on its shell. The
+groups come from the tab: a Lisp that is spawned or connected will have a
+group of its own. The list is made by `make-instances` in
+`yogi/view/gtk/instances`, from a function that makes one instance, and
+the model, which has no toolkit in it, is `yogi/view/instances`.
+
 ## Adding a tab
 
 An extension adds a tab as it adds a command, with `define-dock-tab`, in

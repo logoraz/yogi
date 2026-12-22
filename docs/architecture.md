@@ -92,6 +92,7 @@ One package per file. For the Emacs file each one stands for, see
 | search     | commands of the Search view                              |
 | extensions | commands that list, switch, fetch and remove extensions  |
 | dock       | the tabs of the bottom panel; `` C-` `` shows or hides it    |
+| instances  | the several of a kind in a tab: titles, groups, the current  |
 
 ## View GTK
 
@@ -106,6 +107,7 @@ One package per file. For the Emacs file each one stands for, see
 | basket       | renderer of every basket: sections, rows, rail, new file |
 | echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
 | dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
+| instances    | the list of instances beside a tab, with + and close     |
 | mrepl        | the MREPL tab: transcript, prompt, keys, the debugger    |
 | terminal     | the Terminal tab: screen, colors, keys, copy and paste   |
 | find         | the find bar widgets; match tags in the text             |
