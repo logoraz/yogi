@@ -15,7 +15,7 @@ A configurable GTK4 File Manager in Common Lisp.
 </p>
 
 <p align="center">
-  <img src="docs/images/lisp-editor.png"
+  <img src="docs/images/scribe.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
 

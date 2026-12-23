@@ -115,3 +115,43 @@ indented block is code too."
   (let ((page (markdown-document "# Locutus" :background "#123456")))
     (is (has page "<!DOCTYPE html>" "#123456" "<h1>Locutus</h1>"))
     (is (has page "Content-Security-Policy" "default-src 'none'"))))
+
+(test html-pictures-pass
+  "A picture in a p, div or center is passed on, with its size and place,
+and the rest of the HTML stays text."
+  (let ((html (markdown-html
+               (format nil "<p align=\"center\">~%  <img src=\"a/b.png\"~
+                            ~%   width=\"85%\" height=150 align=absmiddle ~
+                            />~%</p>~%~%<center><img src='c.png' alt='x'>~
+                            </center>~%~%<img src=\"d.png\">"))))
+    (is (has html "<p style=\"text-align: center\">"
+             "<img src=\"a/b.png\" alt=\"\" width=\"85%\" height=\"150\" "
+             "style=\"vertical-align: middle\">" "</p>"))
+    (is (has html "<div style=\"text-align: center\">"
+             "<img src=\"c.png\" alt=\"x\">" "</div>"))
+    (is (has html "<img src=\"d.png\" alt=\"\">"))))
+
+(test html-pictures-are-checked
+  "A picture with an unsafe source or size, a tag that is not passed on,
+and an attribute that is not placed are all kept out."
+  (let ((html (markdown-html
+               (format nil "<p onclick=\"bad()\" align=\"right\">~
+                            <img src=\"javascript:bad()\" alt=\"a\">~
+                            <b>hi</b></p>~%~%<img src=\"p.png\" ~
+                            width=\"9x\" onerror=\"bad()\">~%~%~
+                            <script>bad()</script>"))))
+    (is (not (has html "javascript")))
+    (is (not (has html "onclick")))
+    (is (not (has html "onerror")))
+    (is (not (has html "width")))
+    (is (has html "<p style=\"text-align: right\">"))
+    (is (has html "&lt;b&gt;" "&lt;/b&gt;"))
+    (is (has html "&lt;script&gt;"))))
+
+(test html-picture-tags-balance
+  "A tag that is never closed is closed, and one that was not opened is
+dropped."
+  (let ((html (markdown-html (format nil "<div><p>~%<img src=\"a.png\">"))))
+    (is (has html "<div>" "<p>" "<img" "</p>" "</div>")))
+  (is (not (has (markdown-html "<img src=\"a.png\"></p>") "</p>"))))
+

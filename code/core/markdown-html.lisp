@@ -10,9 +10,11 @@ It reads the Markdown that people write for notes and documents: headings
 of both kinds, paragraphs, lists of bullets, numbers and tasks that nest,
 quotes, fenced and indented code, tables with their alignment, rules,
 emphasis, strong text, struck text, code, links, images and autolinks,
-and the backslash. HTML that is typed in a text is shown as text and not
-passed on, and a link to a script is dropped, since the preview is of a
-file that nobody has checked.
+and the backslash. Of the HTML that is typed in a text, only a few tags
+are passed on, those that README files use to show pictures: <img>, and
+<p>, <div> and <center> around it, with the attributes that place it.
+The rest is shown as text, and a link to a script is dropped, since the
+preview is of a file that nobody has checked.
 
 Nothing of the toolkit is here, so what it does is checked by tests."))
 
@@ -77,6 +79,173 @@ they are written as a newline or as a return and a newline."
 (defun trim (text)
   "Return TEXT without the spaces and tabs at its ends."
   (string-trim '(#\Space #\Tab) text))
+
+
+;;; Raw HTML
+
+(defun parse-tag (text start)
+  "Read the HTML tag that begins at START in TEXT, where the < is. Return
+its name in lower case, true when it is a closing tag, the list of its
+attributes as (name . value) with the names in lower case, and the place
+after the >, or NIL when what is there is no tag."
+  (let ((index (1+ start))
+        (size (length text))
+        (closing nil)
+        (attributes '()))
+    (flet ((here () (and (< index size) (char text index)))
+           (name-char-p (char)
+             (or (alphanumericp char) (find char "-_:"))))
+      (when (eql (here) #\/)
+        (setf closing t)
+        (incf index))
+      (let ((begin index))
+        (loop :while (and (here) (alphanumericp (here))) :do (incf index))
+        (when (= begin index)
+          (return-from parse-tag nil))
+        (let ((name (string-downcase (subseq text begin index))))
+          (loop
+            (loop :while (and (here) (member (here) '(#\Space #\Tab
+                                                      #\Newline #\Return)))
+                  :do (incf index))
+            (let ((char (here)))
+              (cond
+                ((null char) (return-from parse-tag nil))
+                ((char= char #\>)
+                 (return (values name closing (nreverse attributes)
+                                 (1+ index))))
+                ((char= char #\/) (incf index))
+                ((name-char-p char)
+                 (let ((from index))
+                   (loop :while (and (here) (name-char-p (here)))
+                         :do (incf index))
+                   (let ((attribute (string-downcase
+                                     (subseq text from index)))
+                         (value ""))
+                     (when (eql (here) #\=)
+                       (incf index)
+                       (let ((quote (here)))
+                         (if (member quote '(#\" #\'))
+                             (let ((close (position quote text
+                                                    :start (1+ index))))
+                               (unless close
+                                 (return-from parse-tag nil))
+                               (setf value (subseq text (1+ index) close)
+                                     index (1+ close)))
+                             (let ((from index))
+                               (loop :while (and (here)
+                                                 (not (member (here)
+                                                              '(#\Space #\Tab
+                                                                #\Newline
+                                                                #\>))))
+                                     :do (incf index))
+                               (setf value (subseq text from index))))))
+                     (push (cons attribute value) attributes))))
+                (t (return-from parse-tag nil))))))))))
+
+(defun dimension-p (text)
+  "True when TEXT is a size for a picture: digits, and % or px after."
+  (let* ((end (or (position-if-not #'digit-char-p text) (length text)))
+         (unit (subseq text end)))
+    (and (< 0 end 6)
+         (member unit '("" "%" "px") :test #'string=))))
+
+(defun image-tag (attributes)
+  "Return the <img> that the ATTRIBUTES of an img tag make, with the ones
+that place the picture, src, alt, width, height and align, or the alt text
+alone when it has no source that is safe."
+  (flet ((attribute (name) (cdr (assoc name attributes :test #'string=))))
+    (let ((src (attribute "src"))
+          (alt (or (attribute "alt") ""))
+          (width (attribute "width"))
+          (height (attribute "height"))
+          (align (and (attribute "align")
+                      (string-downcase (attribute "align")))))
+      (if (and src (plusp (length (trim src))) (safe-url-p (trim src)))
+          (format nil "<img src=\"~A\" alt=\"~A\"~@[ width=\"~A\"~]~
+                       ~@[ height=\"~A\"~]~@[ style=\"~A\"~]>"
+                  (escape-html (trim src))
+                  (escape-html alt)
+                  (and width (dimension-p width) width)
+                  (and height (dimension-p height) height)
+                  (cond ((member align '("left" "right") :test #'equal)
+                         (format nil "float: ~A" align))
+                        ((member align '("middle" "absmiddle")
+                                 :test #'equal)
+                         "vertical-align: middle")))
+          (escape-html alt)))))
+
+(defun html-block-start-p (line)
+  "True when LINE starts a block of the HTML that is passed on: it begins
+with the tag img, p, div or center."
+  (let ((text (trim line)))
+    (and (> (length text) 1)
+         (char= (char text 0) #\<)
+         (let* ((end (or (position-if-not #'alpha-char-p text :start 1)
+                         (length text)))
+                (name (string-downcase (subseq text 1 end))))
+           (and (member name '("img" "p" "div" "center") :test #'string=)
+                (or (= end (length text))
+                    (member (char text end) '(#\Space #\Tab #\/ #\>))))))))
+
+(defun render-html-block (text)
+  "Return the HTML for the lines of TEXT, a block that starts with a tag
+that is passed on. The tags img, p, div and center are kept, with the
+attributes that place them, and the rest, tags and text, is shown as
+text."
+  (with-output-to-string (out)
+    (let ((open '())
+          (index 0)
+          (size (length text)))
+      (flet ((words (from to)
+               (let ((words (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                         (subseq text from to))))
+                 (when (plusp (length words))
+                   (write-string (escape-html words) out)
+                   (write-char #\Space out)))))
+        (loop
+          :while (< index size)
+          :do
+             (let ((tag (position #\< text :start index)))
+               (words index (or tag size))
+               (unless tag
+                 (return))
+               (multiple-value-bind (name closing attributes after)
+                   (parse-tag text tag)
+                 (let ((kind (cond ((null name) nil)
+                                   ((string= name "center") "div")
+                                   ((member name '("p" "div")
+                                            :test #'string=)
+                                    name)
+                                   (t nil))))
+                   (cond
+                     ((and name (string= name "img") (not closing))
+                      (write-string (image-tag attributes) out)
+                      (setf index after))
+                     ((and kind closing)
+                      (when (member kind open :test #'string=)
+                        (loop :for top := (pop open)
+                              :do (format out "</~A>" top)
+                              :until (string= top kind)))
+                      (setf index after))
+                     ((and kind (not closing))
+                      (let ((align (string-downcase
+                                    (or (cdr (assoc "align" attributes
+                                                    :test #'string=))
+                                        (and (string= name "center")
+                                             "center")
+                                        ""))))
+                        (format out "<~A~@[ style=\"text-align: ~A\"~]>"
+                                kind
+                                (and (member align '("left" "center" "right"
+                                                     "justify")
+                                             :test #'string=)
+                                     align)))
+                      (push kind open)
+                      (setf index after))
+                     (t (write-string "&lt;" out)
+                        (setf index (1+ tag))))))))
+        (dolist (kind open)
+          (format out "</~A>" kind))))))
 
 
 ;;; Inline
@@ -603,6 +772,14 @@ is written without the <p> around it, as in a tight list."
              (let ((line (pop lines)))
                (cond
                  ((blank-p line) (flush))
+                 ;; Raw HTML for a picture, to the next blank line.
+                 ((and (null paragraph) (html-block-start-p line))
+                  (let ((body (list line)))
+                    (loop :while (and lines (not (blank-p (first lines))))
+                          :do (push (pop lines) body))
+                    (format out "~A~%"
+                            (render-html-block
+                             (format nil "~{~A~^~%~}" (nreverse body))))))
                  ;; Fenced code.
                  ((fence-start line)
                   (flush)

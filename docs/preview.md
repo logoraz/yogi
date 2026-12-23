@@ -38,8 +38,10 @@ the theme. A text that is in no file cannot be printed.
 ## What draws it
 
 WebKitGTK draws the page and prints it. Without it the pane says so, and
-nothing else changes. In Guix, add `webkitgtk` to the manifest. HTML typed
-in the text is shown as text, and scripts do not run.
+nothing else changes. In Guix, add `webkitgtk` to the manifest. The only
+HTML typed in the text that is passed on is a picture, `<img>`, alone or
+in `<p>`, `<div>` or `<center>`, with `src`, `alt`, `width`, `height` and
+`align`; the rest is shown as text, and scripts do not run.
 
 ## Adding a preview
 
