@@ -184,7 +184,8 @@ listview > row:selected {
   color: ~A;
 }
 .marked {
-  background-color: alpha(~A, 0.3);
+  background-color: alpha(~A, 0.45);
+  box-shadow: inset 3px 0 0 ~A;
 }
 windowcontrols button.close:hover,
 windowcontrols button.close:active {
@@ -704,7 +705,7 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent-text)
           (theme-color :accent) (theme-color :on-accent)
-          (theme-color :folder) (theme-color :marked)
+          (theme-color :folder) (theme-color :marked) (theme-color :marked)
           (theme-color :danger) (theme-color :on-danger)
           (theme-color :danger-pressed) (theme-color :on-danger)
           (theme-color :focus) (theme-color :focus)

@@ -2,7 +2,10 @@
   (:use :cl)
   (:import-from :yogi/core/files
                 #:complete-path
+                #:directory-matches
                 #:resolve-path)
+  (:import-from :yogi/core/completion
+                #:fuzzy-filter)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:navigate)
@@ -12,15 +15,18 @@
                 #:run-command
                 #:run-key)
   (:import-from :yogi/view/echelon
+                #:ask-in-bar
                 #:matches-text)
   (:import-from :yogi/view/window
                 #:act-load
                 #:alert-pane
                 #:focus-entries
                 #:focus-zone
+                #:frame-active
                 #:pane-directory
                 #:pane-listing-p
                 #:pane-prompt
+                #:say-pane
                 #:shelf-list-focused-p)
   (:export #:address-text
            #:address-kind
@@ -34,6 +40,12 @@
            #:set-bar-text
            #:command-bar-p
            #:typing-p
+           #:hide-address-list
+           #:show-address-list
+           #:begin-bar-task
+           #:bar-task-p
+           #:destination-matches
+           #:finish-bar-task
            #:start-typing
            #:stop-typing
            #:complete-location
@@ -91,6 +103,76 @@ not a directory, which a path is no use for.")
   "True when the address bar of VIEW is for commands, not for places."
   (gethash view *command-bars*))
 
+(defgeneric show-address-list (view kind)
+  (:documentation "List what KIND says under the address bar of VIEW, as
+the folders that match what is typed when it is :DIRECTORIES.")
+  (:method (view kind)
+    (declare (ignore view kind))
+    nil))
+
+(defgeneric hide-address-list (view)
+  (:documentation "Shut the list under the address bar of VIEW, if it is
+shown.")
+  (:method (view)
+    (declare (ignore view))
+    nil))
+
+(defvar *bar-tasks* (make-hash-table :test #'eq :weakness :key)
+  "For each view that has a question in its address bar, the function that
+takes the answer.")
+
+(defun bar-task-p (view)
+  "True when the address bar of VIEW holds a question, not a place."
+  (and (gethash view *bar-tasks*) t))
+
+(defun begin-bar-task (view question text function)
+  "Ask QUESTION in the address bar of VIEW, which holds TEXT, with the
+folders that match listed under it, and have FUNCTION called with the
+text typed when Enter is pressed. The question is said on the status line.
+Escape, or any other way of leaving the bar, drops the question."
+  (setf (gethash view *bar-tasks*) function)
+  (edit-address view text)
+  (focus-zone view :bar)
+  (say-pane view question)
+  (show-address-list view :directories)
+  t)
+
+(defun finish-bar-task (view text)
+  "Answer the question in the address bar of VIEW with TEXT, changing the
+bar back, and return true. Nothing is done, and NIL is returned, when it
+holds no question. An empty answer drops the question. What goes wrong is
+said on the status line."
+  (let ((function (gethash view *bar-tasks*)))
+    (when function
+      (let ((answer (string-trim " " text)))
+        (stop-typing view)
+        (when (plusp (length answer))
+          (handler-case (funcall function answer)
+            (error (condition)
+              (alert-pane view (princ-to-string condition))))))
+      t)))
+
+(defun destination-matches (text base)
+  "Return the folders that the location TEXT, a path being typed, may be
+completed to, with BASE for a path that is not absolute: the text up to
+and with its last slash, and a list of (NAME POSITIONS) for the folders
+there, the ones that the rest of TEXT fuzzy matches, the best first, or
+all of them when nothing follows the slash. POSITIONS are the places of
+the letters of NAME that matched."
+  (let* ((slash (position #\/ text :from-end t))
+         (head (if slash (subseq text 0 (1+ slash)) ""))
+         (fragment (if slash (subseq text (1+ slash)) text))
+         (names (directory-matches (resolve-path head base)
+                                   (if (and (plusp (length fragment))
+                                            (char= (char fragment 0) #\.))
+                                       "."
+                                       ""))))
+    (values head
+            (if (string= fragment "")
+                (mapcar (lambda (name) (list name '())) names)
+                (mapcar (lambda (match) (list (first match) (third match)))
+                        (fuzzy-filter fragment names))))))
+
 (defun set-bar-text (view text)
   "Put TEXT in the address bar of VIEW, as the program and not the user
 typing it, so that nothing reacts to it."
@@ -124,6 +206,7 @@ has the focus."
   "Change the location bar of VIEW into a text entry holding TEXT, which
 defaults to the location with a slash after it, and put the cursor at
 its end."
+  (remhash view *bar-tasks*)
   (let ((location (directory-location (pane-directory view))))
     (edit-address view
                   (or text (if (string= location "/")
@@ -135,6 +218,10 @@ its end."
   "Change the location bar of VIEW back into the path buttons, or when it
 is for commands, to the empty entry for them, and give the focus to the
 list."
+  (when (gethash view *bar-tasks*)
+    (remhash view *bar-tasks*)
+    (say-pane view ""))
+  (hide-address-list view)
   (if (command-bar-p view)
       (set-bar-text view ">")
       (show-address view :crumbs))
@@ -158,6 +245,8 @@ left to the list of commands."
   (let* ((browser (pane-directory view))
          (text (string-trim " " (address-text view))))
     (cond
+      ((finish-bar-task view text)
+       nil)
       ((and (plusp (length text)) (char= (char text 0) #\>))
        nil)
       ((string= text "")
@@ -202,6 +291,14 @@ typed."
   (if (typing-p view)
       :pass
       (start-typing view "~/")))
+
+(define-command :focus-address (frame)
+  "Go to the address bar of the active pane, to type a place, or, in a
+pane that shows text, a command."
+  (let ((view (frame-active frame)))
+    (start-typing view (and (not (pane-listing-p view)) ">"))))
+
+(bind-key :frame "C-x a" :focus-address)
 
 (bind-key :location-entry "Tab" :complete-location)
 (bind-key :location-entry "Escape" :stop-typing)

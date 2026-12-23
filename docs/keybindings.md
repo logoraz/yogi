@@ -17,6 +17,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x l`                | focus the dock                                |
 | `C-x b`                | focus the sidebar (basket)                    |
 | `C-x w`                | focus the active pane                         |
+| `C-x a`                | focus the address bar                         |
 | `F9`                   | toggle the sidebar                            |
 | `C-x Right` `C-x Left` | next, previous buffer of its kind             |
 | `C-x x s`              | the scratch buffer                            |
@@ -45,16 +46,19 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 
 ## Dired
 
-| Key     | Does                                |
-| ------- | ----------------------------------- |
-| `m` `u` | mark, unmark                        |
-| `C` `R` | copy, move marked                   |
-| `D` `X` | trash, delete marked                |
-| `+`     | make a directory                    |
-| `!`     | doas on or off, for file operations |
-| `.`     | show or hide hidden files           |
-| `(`     | list or thumbnails                  |
-| `C-d`   | bookmark this place                 |
+| Key             | Does                                              |
+| --------------- | ------------------------------------------------- |
+| `m` `u`         | mark, unmark, and go down a line                  |
+| `S-Down` `S-Up` | mark a range from where it began                  |
+| `Ctrl` click    | mark or unmark the entry                          |
+| `Shift` click   | mark from the last click to this one              |
+| `C` `R`         | copy, move marked; place typed in the address bar |
+| `D` `X`         | trash, delete marked                              |
+| `+`             | make a directory                                  |
+| `!`             | doas on or off, for file operations               |
+| `.`             | show or hide hidden files                         |
+| `(`             | list or thumbnails                                |
+| `C-d`           | bookmark this place                               |
 
 ## Moving and killing
 

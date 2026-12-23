@@ -75,9 +75,9 @@ are set in a Lisp config file.")
                  (:file "find"       :depends-on ("regex" "text" "buffer"))
                  (:file "quick-open" :depends-on ("completion" "custom"
                                                   "files"))
-                 (:file "mode"        :depends-on ("custom" "keymap" "buffer"
-                                                   "undo"))
-                 (:file "viewer"  :depends-on ("buffer" "custom" "files"))
+                 (:file "mode"       :depends-on ("custom" "keymap" "buffer"
+                                                  "undo"))
+                 (:file "viewer"     :depends-on ("buffer" "custom" "files"))
                  (:file "pdf-viewer" :depends-on ("viewer"))
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
@@ -192,11 +192,11 @@ are set in a Lisp config file.")
   ((:module "library"
     :pathname "code/library"
     :components ((:file "matrix")
-                 (:file "path"   :depends-on ("matrix"))
-                 (:file "canvas" :depends-on ("matrix" "path"))
+                 (:file "path"    :depends-on ("matrix"))
+                 (:file "canvas"  :depends-on ("matrix" "path"))
                  (:file "stroker" :depends-on ("path"))
-                 (:file "raster" :depends-on ("matrix" "path" "canvas"
-                                              "stroker"))
+                 (:file "raster"  :depends-on ("matrix" "path" "canvas"
+                                               "stroker"))
                  (:file "inflate")
                  (:file "pdf-object" :depends-on ("inflate"))
                  (:file "pdf-filter" :depends-on ("inflate"))
@@ -236,11 +236,12 @@ are set in a Lisp config file.")
                                                     "cff" "type1" "glyphlist"
                                                     "pdf-encoding"
                                                     "pdf-object" "pdf-file"))
-                 (:file "pdf-content"  :depends-on ("matrix" "path" "canvas" "stroker"
-                                                    "raster" "pdf-function"
-                                                    "pdf-object" "pdf-file"
-                                                    "pdf-page" "pdf-color"
-                                                    "pdf-image" "pdf-font"
+                 (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
+                                                    "stroker" "raster" 
+                                                    "pdf-function" "pdf-object" 
+                                                    "pdf-file" "pdf-page" 
+                                                    "pdf-color" "pdf-image" 
+                                                    "pdf-font" 
                                                     "pdf-shading"))))))
 
 (defsystem "yogi/tests"
@@ -338,6 +339,7 @@ are set in a Lisp config file.")
                    (:file "extensions")
                    (:file "faces")
                    (:file "find")
+                   (:file "location")
                    (:file "lisp-mode")
                    (:file "markdown-mode")
                    (:file "menu")

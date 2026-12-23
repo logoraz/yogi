@@ -25,7 +25,11 @@
                 #:entry-icon-name
                 #:entry-mtime-text
                 #:entry-size-text
-                #:thumbnail-size)
+                #:anchor-entry
+                #:mark-between
+                #:set-anchor
+                #:thumbnail-size
+                #:toggle-mark-at)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
   (:import-from :gtk
@@ -615,6 +619,43 @@ select the entry that it shows and ask for its context menu."
                    (show-context-menu view entry row x y)))))
     (widget-add-controller row gesture)))
 
+(defun connect-select-click (view row)
+  "Make a click with the left button on ROW, a row of the list of VIEW,
+with Control held, mark or unmark the entry that it shows, and with Shift
+held, mark the entries from where the last click was to it. A click with
+neither held is left to the list, and only makes where a range starts."
+  (let ((gesture (make-gesture-click)))
+    (setf (gesture-single-button gesture) 1
+          (event-controller-propagation-phase gesture)
+          +propagation-phase-capture+)
+    (connect gesture "pressed"
+             (lambda (gesture presses x y)
+               (declare (ignore presses x y))
+               (let* ((state (gir:invoke
+                              (gesture 'get-current-event-state)))
+                      (control (if (integerp state)
+                                   (logtest state 4)
+                                   (member :control-mask state)))
+                      (shift (if (integerp state)
+                                 (logtest state 1)
+                                 (member :shift-mask state)))
+                      (entry (find (widget-name row) (pane-entries view)
+                                   :key #'entry-path :test #'string=)))
+                 (when (and entry (not control) (not shift))
+                   (set-anchor view entry))
+                 (when (and entry (or control shift))
+                   (setf *row-clicked* view)
+                   (gir:invoke (gesture 'set-state) 1)
+                   (cond (shift
+                          (mark-between view (or (anchor-entry view)
+                                                 entry)
+                                        entry))
+                         (t (toggle-mark-at view entry)))
+                   (unless shift
+                     (set-anchor view entry))
+                   (point-on view entry)))))
+    (widget-add-controller row gesture)))
+
 (defun make-entry-factory (view make-child fill-child)
   "Return a factory for the rows of a list, or the cells of a grid, of
 VIEW. MAKE-CHILD makes an empty one, with no arguments; FILL-CHILD shows
@@ -627,6 +668,7 @@ while it shows it."
                (declare (ignore factory))
                (let ((child (funcall make-child)))
                  (connect-context-click view child)
+                 (connect-select-click view child)
                  (connect-editor view (third (row-children child)))
                  (setf (list-item-child item) child))))
     (connect factory "bind"

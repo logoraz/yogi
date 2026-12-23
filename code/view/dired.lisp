@@ -13,6 +13,7 @@
                 #:marked-entries
                 #:open-entry
                 #:refresh
+                #:toggle-mark
                 #:unmark-all
                 #:unmark-entry)
   (:import-from :yogi/core/process
@@ -49,6 +50,7 @@
                 #:call-later
                 #:*files-changed-functions*
                 #:entry-at-point
+                #:pane-entries
                 #:move-point
                 #:pane-directory
                 #:pane-listing-p
@@ -70,6 +72,10 @@
   (:import-from :yogi/core/custom
                 #:define-setting)
   (:export #:describe-entries
+           #:toggle-mark-at
+           #:anchor-entry
+           #:mark-between
+           #:set-anchor
            #:result-text
            #:ask-transfer
            #:ask-rename
@@ -339,6 +345,64 @@ show what it did."
   (refresh-marks view)
   (show-status view))
 
+(defvar *anchors* (make-hash-table :test #'eq :weakness :key)
+  "For each view, the path of the entry that a range of marks starts at.")
+
+(defun set-anchor (view entry)
+  "Make ENTRY the one that a range of marks in VIEW starts at."
+  (setf (gethash view *anchors*) (and entry (entry-path entry))))
+
+(defun anchor-entry (view)
+  "Return the entry that a range of marks in VIEW starts at: the one set
+last, if the listing still has it, else the one at the point."
+  (let ((path (gethash view *anchors*)))
+    (or (and path (find path (pane-entries view)
+                        :key #'entry-path :test #'string=))
+        (entry-at-point view))))
+
+(defun toggle-mark-at (view entry)
+  "Mark ENTRY in VIEW if it is not marked, else take its mark off, and
+make it where a range of marks starts."
+  (toggle-mark (pane-directory view) entry)
+  (set-anchor view entry)
+  (refresh-marks view)
+  (show-status view))
+
+(defun mark-between (view from to)
+  "Mark the entries of VIEW from FROM to TO, both included, whichever of
+them comes first, and keep the marks it has."
+  (let* ((entries (pane-entries view))
+         (start (position (entry-path from) entries
+                          :key #'entry-path :test #'string=))
+         (end (position (entry-path to) entries
+                        :key #'entry-path :test #'string=)))
+    (when (and start end)
+      (loop :for place :from (min start end) :to (max start end)
+            :do (mark-entry (pane-directory view) (aref entries place)))
+      (refresh-marks view)
+      (show-status view))))
+
+(defun extend-marks (view delta)
+  "Go DELTA lines on from the point, and mark the entries from where a
+range of marks starts to there."
+  (let ((anchor (anchor-entry view)))
+    (when anchor
+      (set-anchor view anchor)
+      (move-point view delta)
+      (let ((entry (entry-at-point view)))
+        (when entry
+          (mark-between view anchor entry))))))
+
+(define-command :extend-marks-down (view)
+  "Move the point down a line, and mark the entries from where a range
+of marks starts to there."
+  (extend-marks view 1))
+
+(define-command :extend-marks-up (view)
+  "Move the point up a line, and mark the entries from where a range of
+marks starts to there."
+  (extend-marks view -1))
+
 (define-command :mark (view)
   "Mark the entry at the point, and go down a line."
   (mark-at-point view #'mark-entry))
@@ -459,6 +523,8 @@ back to doing them as the user when that is on."
 (bind-key :dired "F2" :rename)
 (bind-key :dired "Return" :open-entry)
 (bind-key :dired "m" :mark)
+(bind-key :dired "S-Down" :extend-marks-down)
+(bind-key :dired "S-Up" :extend-marks-up)
 (bind-key :dired "u" :unmark)
 (bind-key :dired "U" :unmark-all)
 (bind-key :dired "t" :invert-marks)

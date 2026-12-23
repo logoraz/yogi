@@ -127,8 +127,17 @@
                 #:quick-open-list
                 #:quick-open-root)
   (:import-from :yogi/view/location
+                #:destination-matches
+                #:finish-bar-task
+                #:hide-address-list
+                #:replace-address
                 #:setting-bar-p
+                #:show-address-list
                 #:start-typing)
+  (:import-from :yogi/core/files
+                #:complete-path)
+  (:import-from :yogi/core/dired
+                #:directory-location)
   (:import-from :yogi/view/gtk/location
                 #:connect-keys)
   (:export #:match-markup
@@ -426,6 +435,49 @@ a string."
                   (t (append found (list new))))
             'vector)))
 
+(defun make-directory-label (name head positions)
+  "Return the row for the folder NAME, in the directory HEAD, with the
+letters at POSITIONS, a list of indexes into NAME, underlined, and HEAD in a
+lighter colour."
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 8))
+         (title (make-label :str (concatenate 'string name "/")))
+         (place (make-label :str head)))
+    (when positions
+      (setf (label-markup title)
+            (match-markup (concatenate 'string name "/") positions)))
+    (setf (label-xalign title) 0.0
+          (label-xalign place) 0.0
+          (widget-hexpand-p place) t
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4)
+    (setf (gir:property place "ellipsize") 1)
+    (widget-add-css-class place "dim-label")
+    (box-append box title)
+    (box-append box place)
+    box))
+
+(defun fill-directories (list-box text base)
+  "Replace the rows of LIST-BOX with the folders that the path TEXT, which
+is being typed, can be completed to, from the directory BASE for a path
+that is not absolute: those the end of TEXT fuzzy matches, the best match
+first. Return their paths as a vector of strings, as TEXT would read, in
+the order of the rows."
+  (list-box-remove-all list-box)
+  (multiple-value-bind (head matches) (destination-matches text base)
+    (dolist (match matches)
+      (list-box-append list-box
+                       (make-directory-label (first match) head
+                                             (second match))))
+    (unless matches
+      (list-box-append list-box (make-no-match-label "No folder matches"))
+      (setf (gir:property (list-box-get-row-at-index list-box 0)
+                          "selectable")
+            nil))
+    (map 'vector (lambda (match) (concatenate 'string head (first match)))
+         matches)))
+
 (defstruct (popup (:copier nil))
   "The history shown under the address bar of a VIEW: the POPOVER, with
 the LIST-BOX in the SCROLLER, which the BUTTON opens, and the PLACES, a
@@ -438,7 +490,10 @@ now: that, or :COMMANDS, when text that starts with > has made them the
 names of commands. The PLACES are history nodes, items of favorites,
 names of commands or candidates of Quick Open, as MODE says, which are
 the CANDIDATES, with what is typed matched on them, and a new file as
-a path, for the ROOT."
+a path, for the ROOT. In the :DIRECTORIES section, which is for a question
+about a place asked in the address bar, the PLACES are the paths of the
+folders that what is typed can be completed to, and EXPLICIT is true when
+a row was chosen with the keys, as against by being first."
   (view nil :read-only t)
   (button nil)
   (popover nil :read-only t)
@@ -450,7 +505,8 @@ a path, for the ROOT."
   (section :history)
   (mode :history)
   (candidates '())
-  (root nil))
+  (root nil)
+  (explicit nil))
 
 (defun popup-open-p (popup)
   "True when the history of POPUP is shown."
@@ -523,6 +579,7 @@ history are shown."
          (mode (if (commands-text-p text) :commands (popup-section popup)))
          (query (cond ((eq mode :commands) (palette-query text))
                       ((eq mode :files) (string-trim " " text))
+                      ((eq mode :directories) text)
                       ((string= text (popup-base popup)) "")
                       (t text))))
     (unless (and (eq mode (popup-mode popup))
@@ -543,16 +600,22 @@ history are shown."
                  (fill-files (popup-list-box popup)
                              (popup-candidates popup) query
                              (popup-root popup)))
+                (:directories
+                 (fill-directories (popup-list-box popup) query
+                                   (directory-location
+                                    (pane-directory view))))
                 (:history
                  (fill-history history (popup-list-box popup) query))))
         (widget-add-css-class (popup-button popup) "controls-active")
-        (choose-row popup
-                    (if (and (eq mode :history) (string= query ""))
-                        (or (position (history-current history)
-                                      (popup-places popup))
-                            0)
-                        0)
-                    nil)
+        (setf (popup-explicit popup) nil)
+        (unless (eq mode :directories)
+          (choose-row popup
+                      (if (and (eq mode :history) (string= query ""))
+                          (or (position (history-current history)
+                                        (popup-places popup))
+                              0)
+                          0)
+                      nil))
         (setf (adjustment-value (scrolled-window-vadjustment
                                  (popup-scroller popup)))
               0d0)))))
@@ -570,7 +633,7 @@ picks what is shown."
           (popup-base popup) (address-text popup)
           (popup-query popup) nil)
     (refresh-history popup)
-    (unless (eq (popup-mode popup) :commands)
+    (unless (member (popup-mode popup) '(:commands :directories))
       (editable-select-region (browser-view-location-entry view) 0 -1))
     (let ((index (or (position (history-current history)
                                (popup-places popup))
@@ -617,6 +680,8 @@ when it lists commands, run the command of the row, for what it is for."
        (run-command place (if (eq (command-context place) :frame)
                               (pane-frame view)
                               view)))
+      (:directories
+       (finish-bar-task view place))
       (:files
        (run-command :stop-typing view)
        (quick-open-choose view (if (stringp place)
@@ -665,11 +730,13 @@ when it lists commands, run the command of the row, for what it is for."
 
 (define-command :history-next (popup)
   "Choose the place below the chosen one."
+  (setf (popup-explicit popup) t)
   (choose-row popup (let ((index (chosen-index popup)))
                       (if index (1+ index) 0))))
 
 (define-command :history-previous (popup)
   "Choose the place above the chosen one."
+  (setf (popup-explicit popup) t)
   (choose-row popup (let ((index (chosen-index popup)))
                       (if index (1- index) 0))))
 
@@ -691,6 +758,24 @@ the list shows, or open the file when it is there."
         t)
       :pass))
 
+(define-command :history-tab (popup)
+  "Choose the place below the chosen one. While folders are listed, finish
+what is typed: with a row chosen by the keys, go into that folder, else as
+far as all the folders that match share."
+  (if (eq (popup-mode popup) :directories)
+      (let* ((view (popup-view popup))
+             (index (and (popup-explicit popup) (chosen-index popup))))
+        (if index
+            (replace-address
+             view (concatenate 'string (aref (popup-places popup) index)
+                               "/"))
+            (replace-address
+             view (complete-path (address-text popup)
+                                 (directory-location
+                                  (pane-directory view)))))
+        t)
+      (run-command :history-next popup)))
+
 (define-command :history-jump (popup)
   "Go to the chosen place."
   (let ((index (chosen-index popup)))
@@ -702,10 +787,10 @@ the list shows, or open the file when it is there."
   "Hide the list, and give up what was typed if it was a command or the
 name of a file."
   (close-history popup)
-  (when (member (popup-mode popup) '(:commands :files))
+  (when (member (popup-mode popup) '(:commands :files :directories))
     (run-command :stop-typing (popup-view popup))))
 
-(bind-key :history "Tab" :history-next)
+(bind-key :history "Tab" :history-tab)
 (bind-key :history "C-n" :history-next)
 (bind-key :history "Down" :history-next)
 (bind-key :history "C-p" :history-previous)
@@ -865,3 +950,13 @@ there go on to the address bar, so that it can still be typed in."
                     (and popup
                          (popup-open-p popup)
                          (run-key :history keyval state popup))))))
+
+(defmethod show-address-list ((view browser-view) kind)
+  (let ((popup (browser-view-history-popup view)))
+    (when (and popup (eq kind :directories))
+      (open-section popup :directories))))
+
+(defmethod hide-address-list ((view browser-view))
+  (let ((popup (browser-view-history-popup view)))
+    (when (and popup (popup-open-p popup))
+      (close-history popup))))

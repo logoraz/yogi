@@ -37,6 +37,7 @@
            #:unreadable-directory-path
            #:unreadable-directory-reason
            #:complete-path
+           #:directory-matches
            #:free-space
            #:writable-p
            #:list-directory

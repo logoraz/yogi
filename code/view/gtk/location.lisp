@@ -49,6 +49,7 @@
   (:import-from :yogi/view/faces
                 #:nord-color)
   (:import-from :yogi/view/echelon
+                #:ask-in-bar
                 #:matches-text)
   (:import-from :yogi/view/window
                 #:act
@@ -62,6 +63,7 @@
                 #:shelf-list-focused-p)
   (:import-from :yogi/view/location
                 #:address-focused-p
+                #:begin-bar-task
                 #:address-kind
                 #:address-text
                 #:command-bar-p
@@ -248,7 +250,7 @@ its keys has the focus, unless OWNED is NIL."
 
 (defparameter *jump-keys*
   '(("o" . :cycle-focus) ("b" . :focus-sidebar) ("w" . :focus-pane)
-    ("l" . :focus-dock))
+    ("l" . :focus-dock) ("a" . :focus-address))
   "The keys that go after C-x, in a widget that takes its own keys, with
 the command of each.")
 
@@ -316,6 +318,9 @@ SOURCE stands for, except while a question is open."
   (connect-keys window
                 (lambda (keyval state)
                   (pane-key (resolve-view source) keyval state))))
+
+(defmethod ask-in-bar ((view browser-view) question text function)
+  (begin-bar-task view question text function))
 
 (defmethod address-text ((view browser-view))
   (editable-text (browser-view-location-entry view)))

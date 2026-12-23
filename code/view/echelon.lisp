@@ -115,6 +115,7 @@
            #:prompt-key
            #:ask-yes-or-no
            #:ask-path
+           #:ask-in-bar
            #:ask-secret
            #:ask-text)
   (:documentation "What the echelon says: a line of small segments that
@@ -658,13 +659,25 @@ with no arguments, if the answer is y."
                              :function function)
                 nil))
 
+(defgeneric ask-in-bar (view question text function)
+  (:documentation "Ask QUESTION in the address bar of VIEW, which then
+holds TEXT, to be answered with the place typed there, and call FUNCTION
+with what was typed. Return true when the bar was used, and NIL when VIEW
+has no address bar to ask in.")
+  (:method (view question text function)
+    (declare (ignore view question text function))
+    nil))
+
 (defun ask-path (view question text function)
-  "Ask QUESTION in VIEW, to be answered with a path typed in an entry that
-starts out holding TEXT, and call FUNCTION with what was typed."
-  (start-prompt view
-                (make-prompt :kind :path :question question
-                             :function function)
-                text))
+  "Ask QUESTION in VIEW, to be answered with a path, and call FUNCTION
+with what was typed. The path is typed in the address bar, with the
+folders that match listed under it, when VIEW has one, or else in an entry
+that starts out holding TEXT at the bottom."
+  (or (ask-in-bar view question text function)
+      (start-prompt view
+                    (make-prompt :kind :path :question question
+                                 :function function)
+                    text)))
 
 (defun ask-text (view question function)
   "Ask QUESTION in VIEW, to be answered with any text typed in an entry,
