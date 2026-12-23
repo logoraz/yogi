@@ -24,6 +24,16 @@ tab was chosen last, in the state file, and not in the config.
 | Messages      | what yogi said, the oldest first                   |
 | MREPL         | a REPL for this image, see mrepl.md                |
 | Terminal      | a shell, see terminal.md                           |
+| Preview       | the Markdown of the active pane as a page          |
+
+## The preview
+
+`C-c C-p` in a Markdown text shows the Preview tab, which draws the
+text of the active pane as a page, in the colors of the theme, and keeps
+it up to date as you type, without losing the place that is read. It is
+drawn by WebKitGTK; without it the tab says so, and nothing else changes.
+In Guix, add `webkitgtk` to the manifest. HTML typed in the text
+is shown as text, and scripts do not run.
 
 ## Several of a kind
 

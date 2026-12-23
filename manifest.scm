@@ -22,6 +22,7 @@
     "gobject-introspection"
     "libadwaita"
     "gtksourceview"          ; text of files, with syntax highlighting
+    "webkitgtk"              ; Markdown preview (GTK4), optional
 
     ;; Thumbnails: images, videos and PDFs
     "ffmpeg"

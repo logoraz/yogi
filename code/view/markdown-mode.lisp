@@ -13,8 +13,13 @@
                 #:buffer-in-mode-p)
   (:import-from :yogi/core/table
                 #:table-step)
+  (:import-from :yogi/view/dock
+                #:define-dock-tab
+                #:show-dock)
   (:import-from :yogi/view/window
-                #:pane-buffer)
+                #:frame-active
+                #:pane-buffer
+                #:say)
   (:import-from :yogi/view/editor
                 #:editor-of
                 #:editor-state
@@ -27,7 +32,10 @@ Tab in a table lays the table out again, with the columns as wide as their
 widest cell and aligned as the line of dashes says, and goes to the next
 cell, as it does in the markdown-mode of Emacs. After the last cell it
 adds a row. Shift+Tab goes to the cell before. Tab anywhere else is as it
-is."))
+is.
+
+C-c C-p shows the Preview tab of the dock, which shows the text of the
+active pane as a page, and follows what is typed."))
 
 (in-package :yogi/view/markdown-mode)
 
@@ -73,3 +81,15 @@ before. Elsewhere the key is left alone."
 
 (bind-key :markdown "Tab" :table-next-cell)
 (bind-key :markdown "S-Tab" :table-previous-cell)
+
+(define-dock-tab :preview "Preview"
+  :note "The preview needs WebKitGTK.")
+
+(define-command :show-preview (frame)
+  "Show the Preview tab of the dock, which shows the Markdown of the
+active pane as a page, and keeps it up to date as the text is changed."
+  (if (buffer-in-mode-p (pane-buffer (frame-active frame)) :markdown)
+      (show-dock frame :preview)
+      (say frame "The preview is of Markdown")))
+
+(bind-key :frame "C-c C-p" :show-preview)
