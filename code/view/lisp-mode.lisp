@@ -123,6 +123,8 @@ it, as the scratch buffer and the config file have."
 ;;; Colors
 
 (define-palette :lisp *palette*)
+(define-palette :elisp *palette*)
+(define-palette :scheme *palette*)
 
 ;; The blocks of Lisp in Markdown are colored as Lisp is.
 (define-palette

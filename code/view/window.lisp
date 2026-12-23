@@ -26,7 +26,7 @@
                 #:chord-string
                 #:dispatch-key
                 #:keys-string)
-  (:export #:pane
+  (:export #:*entry-open-functions* #:pane
            #:pane-directory
            #:pane-mode
            #:pane-entries
@@ -74,6 +74,7 @@
            #:act
            #:act-load
            #:act-open
+           #:*entry-open-functions*
            #:toggle-hidden-listing
            #:rail-show
            #:rail-focus
@@ -394,14 +395,22 @@ as it was. Return true when the listing was started."
                                                location)))))
       t)))
 
+(defvar *entry-open-functions* '()
+  "Functions of a pane and an entry, which open the entry in the pane and
+return true when they do, and nothing when it is not for them to open. A
+file that none of them opens goes to the program of the desktop.")
+
 (defun act-open (view entry)
   "Open ENTRY in VIEW: a directory is listed in the background, as
-ACT-LOAD does, and anything else is opened with its program."
+ACT-LOAD does, a file that yogi opens itself is shown in the pane (see
+*ENTRY-OPEN-FUNCTIONS*), and anything else is opened with its program."
   (let ((browser (pane-directory view)))
-    (if (entry-directory-p entry)
-        (act-load view (entry-path entry)
-                  (lambda () (open-entry browser entry)))
-        (act view (lambda () (open-entry browser entry))))))
+    (cond ((entry-directory-p entry)
+           (act-load view (entry-path entry)
+                     (lambda () (open-entry browser entry))))
+          ((some (lambda (function) (funcall function view entry))
+                 *entry-open-functions*))
+          (t (act view (lambda () (open-entry browser entry)))))))
 
 (defun toggle-hidden-listing (view)
   "List the hidden entries of the directory of VIEW if they were left

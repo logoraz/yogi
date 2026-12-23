@@ -220,4 +220,10 @@ not told yet, and the first value is NIL and the second too."
       (values tokens t))))
 
 (define-lexer :lisp #'lisp-initial-state #'lex-lisp-line)
+(define-lexer :elisp #'lisp-initial-state
+  (lambda (text start end base state)
+    (lex-lisp-line text start end base state :elisp)))
+(define-lexer :scheme #'lisp-initial-state
+  (lambda (text start end base state)
+    (lex-lisp-line text start end base state :scheme)))
 (define-lexer :markdown #'markdown-initial-state #'lex-markdown-line)

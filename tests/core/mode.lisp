@@ -13,6 +13,8 @@
                 #:make-scratch-buffer
                 #:make-text-buffer
                 #:the-scratch-buffer)
+  (:import-from :yogi/core/highlight
+                #:find-lexer)
   (:import-from :yogi/core/custom
                 #:reset-setting
                 #:setting)
@@ -32,6 +34,7 @@
                 #:mode-label
                 #:mode-name
                 #:mode-names
+                #:open-in-yogi-p
                 #:mode-setting
                 #:remove-mode-hook
                 #:reset-buffer-setting
@@ -251,3 +254,34 @@ paragraphs, and the column is 80."
     (is (eq :lisp (buffer-setting lisp :fill-style)))
     (is (eq :text (buffer-setting plain :fill-style)))
     (is (not (buffer-setting markdown :word-wrap)))))
+
+(test emacs-lisp-and-scheme-files-have-their-own-modes
+  "A .el file is in the mode of Emacs Lisp and a .scm file in that of
+Scheme, each built on Lisp, with a lexer of its own."
+  (let ((elisp (make-text-buffer "/nonexistent/locutus.el"))
+        (scheme (make-text-buffer "/nonexistent/locutus.scm"))
+        (lisp (make-text-buffer "/nonexistent/locutus.lisp")))
+    (is (eq :elisp (mode-name (buffer-mode elisp))))
+    (is (eq :scheme (mode-name (buffer-mode scheme))))
+    (is (eq :lisp (mode-name (buffer-mode lisp))))
+    (is (buffer-in-mode-p elisp :lisp))
+    (is (buffer-in-mode-p scheme :lisp))
+    (is (eq :elisp (mode-lexer (buffer-mode elisp))))
+    (is (eq :scheme (mode-lexer (buffer-mode scheme))))
+    (is (find-lexer :elisp))
+    (is (find-lexer :scheme))))
+
+(test yogi-opens-the-files-of-its-types
+  "Text, Lisp and Markdown files are for yogi to open, other files go to
+the desktop, and a change of the setting changes which."
+  (is (open-in-yogi-p "/nonexistent/locutus.md"))
+  (is (open-in-yogi-p "/nonexistent/locutus.EL"))
+  (is (open-in-yogi-p "/nonexistent/locutus.scm"))
+  (is (not (open-in-yogi-p "/nonexistent/locutus.pdf")))
+  (is (not (open-in-yogi-p "/nonexistent/locutus")))
+  (unwind-protect
+       (progn
+         (setf (setting :open-types) '("pdf"))
+         (is (open-in-yogi-p "/nonexistent/locutus.pdf"))
+         (is (not (open-in-yogi-p "/nonexistent/locutus.md"))))
+    (reset-setting :open-types)))

@@ -18,6 +18,7 @@
                 #:scratch-buffer
                 #:text-buffer-path)
   (:export #:mode
+           #:open-in-yogi-p
            #:define-mode
            #:find-mode
            #:mode-names
@@ -400,6 +401,29 @@ that it has the one of its mode, or the one for all."
                                :test #'equalp)
                        t)))))
 
+(defvar *elisp-types* '("el")
+  "The types of the files of Emacs Lisp.")
+
+(defvar *scheme-types* '("scm" "ss" "sld" "sls")
+  "The types of the files of Scheme.")
+
+(defun path-type-matcher (types)
+  "Return a function of a buffer that is true for a text whose file has
+one of TYPES, the symbol of a list."
+  (lambda (buffer)
+    (and (eq (buffer-kind buffer) :text)
+         (let ((path (text-buffer-path buffer)))
+           (and path
+                (member (pathname-type path) (symbol-value types)
+                        :test #'equalp)
+                t)))))
+
+(define-mode :elisp :label "Emacs Lisp" :parent :lisp :lexer :elisp
+  :match (path-type-matcher '*elisp-types*))
+
+(define-mode :scheme :label "Scheme" :parent :lisp :lexer :scheme
+  :match (path-type-matcher '*scheme-types*))
+
 (define-mode :lisp-interaction :label "Lisp Interaction" :parent :lisp
   :match (lambda (buffer)
            (and (typep buffer 'scratch-buffer)
@@ -411,3 +435,24 @@ that it has the one of its mode, or the one for all."
 (setf (mode-setting :text :auto-fill) t
       (mode-setting :lisp :fill-style) :lisp
       (mode-setting :markdown :fill-style) :markdown)
+
+
+;;; The files that yogi opens itself
+
+(define-setting :open-types
+    (append *lisp-types* *markdown-types* *elisp-types* *scheme-types*
+            '("txt" "text" "org" "sexp" "json" "toml" "yaml" "yml"
+              "ini" "conf" "cfg" "sh" "bash" "py" "c" "h" "cpp" "hpp"
+              "js" "ts" "rs" "go" "css" "log"))
+  :type 'list :kind :config
+  :documentation "The types of the files, such as \"md\", that a double
+click or Return in a listing opens in yogi, as text. Any other file goes
+to the program that the desktop has chosen for it.")
+
+(defun open-in-yogi-p (path)
+  "True when the file at PATH is of a type that yogi opens itself, as the
+setting :OPEN-TYPES says."
+  (let ((type (pathname-type (pathname path))))
+    (and (stringp type)
+         (member type (setting :open-types) :test #'string-equal)
+         t)))

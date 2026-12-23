@@ -29,11 +29,14 @@
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:open-entry)
+  (:import-from :yogi/core/mode
+                #:open-in-yogi-p)
   (:import-from :yogi/core/rail
                 #:listed-buffers)
   (:import-from :yogi/view/dock
                 #:show-dock)
   (:import-from :yogi/view/window
+                #:*entry-open-functions*
                 #:*file-opened-functions*
                 #:*files-changed-functions*
                 #:*saved-functions*
@@ -251,6 +254,14 @@ which is what C-x Right and C-x Left do."
           (t (go-to-buffer frame target)))))
 
 ;;; Commands
+
+(defun open-entry-as-text (view entry)
+  "Open ENTRY, a file, as text in the pane VIEW when its type is one that
+yogi opens itself, and return true. Otherwise do nothing."
+  (and (open-in-yogi-p (entry-path entry))
+       (open-text-file view (entry-path entry))))
+
+(pushnew 'open-entry-as-text *entry-open-functions*)
 
 (define-command :edit-entry (view)
   "Edit the file at the point as text, or go into a directory."
