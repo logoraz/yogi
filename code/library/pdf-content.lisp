@@ -107,7 +107,9 @@
                 #:font-char-proc
                 #:font-char-resources
                 #:font-codes
+                #:font-box
                 #:font-outline
+                #:font-unicode
                 #:font-vertical-metrics
                 #:font-width
                 #:load-pdf-font
@@ -115,6 +117,7 @@
                 #:pdf-font-matrix
                 #:pdf-font-vertical-p)
   (:export #:render-page
+           #:*text-sink*
            #:run-content
            #:page-matrix
            #:interpreter
@@ -161,6 +164,13 @@ draw. Nothing here needs yogi or a window."))
 (in-package :yogi/library/pdf-content)
 
 ;;; Code:
+
+(defvar *text-sink* nil
+  "A function or NIL. When it is a function the page is run to find its
+text and nothing is drawn: images, shadings and soft masks are skipped, and
+each glyph is told to it as (TEXT MATRIX X0 Y0 X1 Y1): its characters, the
+matrix that takes the glyph box, from X0, Y0 to X1, Y1 in em, to the space of
+the canvas.")
 
 (defvar *max-form-depth* 12
   "How many forms may be inside one another.")
@@ -351,7 +361,7 @@ shown, from a canvas whose transform is CTM."
   "Draw SHADING, whose space MATRIX takes to the page as shown, over BOX,
 min x, min y, max x, max y in that space, from a canvas with transform
 CTM."
-  (when (and shading box)
+  (when (and shading box (not *text-sink*))
     (let* ((x0 (max 0 (floor (first box))))
            (y0 (max 0 (floor (second box))))
            (x1 (min (ceiling (interpreter-shown-width interp))
@@ -757,6 +767,7 @@ INTERP, on the pixels of the page, or NIL."
 
 (defun set-soft-mask (interp dict)
   "Make the soft mask DICT the mask of the canvas of INTERP."
+  (when *text-sink* (return-from set-soft-mask nil))
   (let* ((state (interpreter-state interp))
          (key (list dict (matrix-list (gstate-ctm state))))
          (cache (interpreter-masks interp)))
@@ -1083,6 +1094,27 @@ matrix, as the render mode says, moved by DX and DY em."
                 (interpreter-line-matrix interp) line)
           (pop-state interp))))))
 
+(defun report-glyph (interp font code bytes vertical)
+  "Tell *TEXT-SINK* the characters of the glyph that CODE of BYTES bytes
+in FONT is at the text matrix of INTERP, and the box that it has."
+  (let ((text (font-unicode font code bytes)))
+    (when (and text (plusp (length text)))
+      (let* ((state (interpreter-state interp))
+             (w (let ((w (font-width font code bytes)))
+                  (if (plusp w) w 0.5d0)))
+             (m (matrix-multiply
+                 (matrix-multiply (glyph-matrix state)
+                                  (interpreter-text-matrix interp))
+                 (gstate-ctm state))))
+        (multiple-value-bind (ascent descent) (font-box font)
+          (if vertical
+              (multiple-value-bind (w1 vx vy)
+                  (font-vertical-metrics font code bytes)
+                (declare (ignore w1))
+                (funcall *text-sink* text m (- vx) (- descent vy)
+                         (- w vx) (- ascent vy)))
+              (funcall *text-sink* text m 0d0 descent w ascent)))))))
+
 (defun show-string (interp octets)
   "Draw the string OCTETS in the font of the state, and move the text on
 past each code."
@@ -1094,6 +1126,8 @@ past each code."
           (let ((vertical (and (eq (pdf-font-kind font) :composite)
                                (pdf-font-vertical-p font))))
             (cond
+              (*text-sink*
+               (report-glyph interp font code bytes vertical))
               ((eq (pdf-font-kind font) :type3)
                (draw-type3 interp font code))
               (vertical
@@ -1188,6 +1222,7 @@ past each code."
 (defun xobject-image (interp stream)
   "Return the picture of the image STREAM, in the colors of the state when
 it is a mask, read once."
+  (when *text-sink* (return-from xobject-image nil))
   (let* ((state (interpreter-state interp))
          (key (list stream (gstate-fill-rgb state)))
          (cache (interpreter-images interp)))
@@ -1278,12 +1313,13 @@ it is a mask, read once."
            (stop (find-image-end interp data start end dict)))
       (setf (lexer-pos lexer) (min end (+ stop 2)))
       (let* ((stream (make-pdf-stream (inline-dict dict) data start stop))
-             (image (ignore-errors
+             (image (unless *text-sink*
+                     (ignore-errors
                      (decode-image (interpreter-document interp) stream
                                    (interpreter-resources interp)
                                    :fill (gstate-fill-rgb
                                           (interpreter-state interp))
-                                   :dict dict))))
+                                   :dict dict)))))
         (draw-picture interp image)))))
 
 (defun inline-dict (dict)

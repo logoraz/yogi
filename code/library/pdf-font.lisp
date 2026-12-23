@@ -72,6 +72,8 @@
            #:font-codes
            #:font-width
            #:font-outline
+           #:font-unicode
+           #:font-box
            #:font-char-proc
            #:font-char-resources
            #:*font-directory*
@@ -130,7 +132,8 @@ DEFAULT-WIDTH the widths of CIDs. TYPE3 holds the char procs."
   (cmap nil) (cid-gid nil) (cid-p nil)
   (width-table (make-hash-table)) (default-width 1000)
   (vertical-p nil) (dw2 (list 880 -1000)) (w2-table (make-hash-table))
-  (matrix nil) (char-procs nil) (names nil) (resources nil))
+  (matrix nil) (char-procs nil) (names nil) (resources nil)
+  (tounicode :unloaded) (box :unloaded))
 
 (defun name-string (name)
   "Return the PDF name NAME, a keyword, as a string."
@@ -960,3 +963,159 @@ its units into em, or NIL when there is nothing to draw."
   "Return the resources of the Type 3 FONT, or NIL."
   (let ((r (pdf-font-resources font)))
     (and (pdf-dict-p r) r)))
+
+;;; The characters of the codes
+
+(defun utf16-string (octets &optional (start 0) (end (length octets)))
+  "Return the string that the UTF-16BE bytes of OCTETS from START to END
+write; a lone surrogate is left out."
+  (let ((out (make-string-output-stream)) (i start))
+    (loop :while (< (1+ i) end)
+          :do (let ((u (+ (* 256 (aref octets i)) (aref octets (1+ i)))))
+                (incf i 2)
+                (cond ((<= #xD800 u #xDBFF)
+                       (when (< (1+ i) end)
+                         (let ((l (+ (* 256 (aref octets i))
+                                     (aref octets (1+ i)))))
+                           (when (<= #xDC00 l #xDFFF)
+                             (incf i 2)
+                             (write-char
+                              (code-char (+ #x10000
+                                            (ash (- u #xD800) 10)
+                                            (- l #xDC00)))
+                              out)))))
+                      ((<= #xDC00 u #xDFFF) nil)
+                      (t (write-char (code-char u) out)))))
+    (get-output-stream-string out)))
+
+(defun offset-string (text k)
+  "Return TEXT with its last character moved on by K code points."
+  (let ((copy (copy-seq text)) (last (1- (length text))))
+    (setf (char copy last)
+          (code-char (min (1- char-code-limit)
+                          (+ (char-code (char text last)) k))))
+    copy))
+
+(defun parse-tounicode (data)
+  "Return the table that the ToUnicode CMap program DATA makes: a hash
+table with the key (BYTES . CODE) of the code and its string for a value.
+Ranges are put in as they are read, so that they cost one entry for each
+code, up to 65536 of them for a range."
+  (let ((lexer (make-lexer data)) (table (make-hash-table :test 'equal))
+        (mode nil) (stack '()))
+    (flet ((put (bytes code text)
+             (setf (gethash (cons bytes code) table) text)))
+      (loop
+        (let ((object (handler-case (parse-object lexer)
+                        (error () 'stop))))
+          (cond
+            ((eq object 'stop) (return))
+            ((pdf-eof-p object)
+             (when (>= (yogi/library/pdf-object:lexer-pos lexer)
+                       (yogi/library/pdf-object:lexer-end lexer))
+               (return)))
+            ((pdf-operator-p object)
+             (let ((op (symbol-name object)))
+               (cond ((string= op "beginbfchar") (setf mode :char
+                                                      stack '()))
+                     ((string= op "beginbfrange") (setf mode :range
+                                                       stack '()))
+                     ((search "end" op) (setf mode nil stack '())))))
+            ((and (eq mode :char)
+                  (or (pdf-string-p object) (symbolp object)))
+             (when (pdf-string-p object) (push object stack))
+             (when (= (length stack) 2)
+               (destructuring-bind (dst src) stack
+                 (put (length src) (octets-integer src) (utf16-string dst)))
+               (setf stack '())))
+            ((eq mode :range)
+             (when (or (pdf-string-p object) (simple-vector-p object))
+               (push object stack))
+             (when (= (length stack) 3)
+               (destructuring-bind (dst high low) stack
+                 (when (and (pdf-string-p low) (pdf-string-p high))
+                   (let ((lo (octets-integer low))
+                         (hi (min (octets-integer high)
+                                  (+ (octets-integer low) 65535)))
+                         (bytes (length low)))
+                     (cond
+                       ((pdf-string-p dst)
+                        (let ((base (utf16-string dst)))
+                          (when (plusp (length base))
+                            (loop :for code :from lo :to hi
+                                  :for k :from 0
+                                  :do (put bytes code
+                                           (offset-string base k))))))
+                       ((simple-vector-p dst)
+                        (loop :for code :from lo :to hi
+                              :for item :across dst
+                              :do (when (pdf-string-p item)
+                                    (put bytes code
+                                         (utf16-string item)))))))))
+               (setf stack '())))
+            (t nil)))))
+    table))
+
+(defun font-tounicode (font)
+  "Return the ToUnicode table of FONT, read once, or NIL when it has none."
+  (when (eq (pdf-font-tounicode font) :unloaded)
+    (setf (pdf-font-tounicode font)
+          (let* ((doc (pdf-font-doc font))
+                 (stream (and doc (ref doc (pdf-font-dict font)
+                                       :|ToUnicode|))))
+            (and (pdf-stream-p stream)
+                 (ignore-errors
+                  (parse-tounicode (stream-data doc stream)))))))
+  (pdf-font-tounicode font))
+
+(defun unicode-encoding-p (font)
+  "True when the Type 0 FONT has an encoding whose codes are Unicode."
+  (let* ((doc (pdf-font-doc font))
+         (encoding (and doc (ref doc (pdf-font-dict font) :|Encoding|))))
+    (and (symbolp encoding) encoding
+         (let ((n (name-string encoding)))
+           (or (search "UCS2" n) (search "UTF16" n)))
+         t)))
+
+(defun font-unicode (font code bytes)
+  "Return the string that CODE of BYTES bytes in FONT stands for, or NIL
+when it is not known. The ToUnicode CMap is used when there is one; then
+the names of the glyphs of a simple font, and the code itself in a
+CMap that is of Unicode."
+  (let ((table (font-tounicode font)))
+    (or (and table (values (gethash (cons bytes code) table)))
+        (case (pdf-font-kind font)
+          ((:simple :type3)
+           (let* ((names (pdf-font-names font))
+                  (name (and names (< -1 code 256) (aref names code))))
+             (and name
+                  (let ((u (or (glyph-unicode name)
+                               (zapf-dingbats-unicode name))))
+                    (and u (string (code-char u)))))))
+          (:composite
+           (and (unicode-encoding-p font)
+                (utf16-string (coerce (list (ldb (byte 8 8) code)
+                                            (ldb (byte 8 0) code))
+                                      '(vector (unsigned-byte 8))))))))))
+
+(defun font-box (font)
+  "Return the ascent and the descent of FONT in em, the descent being
+negative: from the descriptor of the font, or 0.8 and -0.2."
+  (when (eq (pdf-font-box font) :unloaded)
+    (setf (pdf-font-box font)
+          (let* ((doc (pdf-font-doc font)) (dict (pdf-font-dict font))
+                 (cid (and (eq (pdf-font-kind font) :composite)
+                           (let ((d (ref-array doc dict :|DescendantFonts|)))
+                             (and d (plusp (length d))
+                                  (let ((x (resolve doc (aref d 0))))
+                                    (and (pdf-dict-p x) x))))))
+                 (descriptor (ref doc (or cid dict) :|FontDescriptor|))
+                 (ascent (and (pdf-dict-p descriptor)
+                              (ref-number doc descriptor :|Ascent|)))
+                 (descent (and (pdf-dict-p descriptor)
+                               (ref-number doc descriptor :|Descent|))))
+            (if (and ascent descent (plusp ascent) (minusp descent)
+                     (< ascent 2000) (> descent -2000))
+                (cons (/ ascent 1000d0) (/ descent 1000d0))
+                (cons 0.8d0 -0.2d0)))))
+  (values (car (pdf-font-box font)) (cdr (pdf-font-box font))))

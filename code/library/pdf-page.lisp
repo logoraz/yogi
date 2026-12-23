@@ -28,6 +28,7 @@
            #:page-crop-box
            #:page-rotate
            #:page-size
+           #:turned-page
            #:page-content)
   (:documentation "The pages of a PDF: the tree that holds them, flattened,
 and what each page has of its own or from the nodes above it: its
@@ -152,6 +153,23 @@ or 270."
   (let ((value (ref (pdf-page-document page) (pdf-page-dict page)
                     :|Rotate| 0)))
     (if (realp value) (mod (* 90 (round value 90)) 360) 0)))
+
+(defun turned-page (page quarters)
+  "Return PAGE turned QUARTERS more quarter turns clockwise than it is,
+which may be negative, as a page of its own that has the same content. A
+turn of none gives PAGE."
+  (if (zerop (mod quarters 4))
+      page
+      (let ((dict (yogi/library/pdf-object:make-pdf-dict))
+            (old (pdf-page-dict page)))
+        (maphash (lambda (key value)
+                   (yogi/library/pdf-object:dict-set dict key value))
+                 (yogi/library/pdf-object::pdf-dict-table old))
+        (yogi/library/pdf-object:dict-set
+         dict :|Rotate|
+         (mod (+ (page-rotate page) (* 90 quarters)) 360))
+        (make-pdf-page (pdf-page-document page) dict
+                       (pdf-page-index page)))))
 
 (defun page-size (page)
   "Return the width and the height of PAGE as it is shown, in points, after

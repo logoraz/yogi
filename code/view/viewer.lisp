@@ -32,6 +32,7 @@
                 #:say-pane)
   (:export #:adjust-viewer
            #:reload-viewer
+           #:viewer-keymaps
            #:viewer-key
            #:open-entry-as-viewer)
   (:documentation "The keys and the commands of a pane that shows a file as
@@ -66,6 +67,14 @@ shows again, as the buffer has it: its file, its turns and its zoom."))
   "Keys for a pane that shows a file as it looks, which do nothing while a
 question is open. The context is the view of the pane.")
 
+(defgeneric viewer-keymaps (buffer)
+  (:documentation "Return the names of the keymaps that the keys of a pane
+that shows the viewer buffer BUFFER are looked up in, the first to answer
+being the one that is used.")
+  (:method (buffer)
+    (declare (ignore buffer))
+    '(:viewer)))
+
 (defun viewer-pane-p (view)
   "True when the pane VIEW shows a viewer buffer."
   (eq (buffer-kind (pane-buffer view)) :viewer))
@@ -78,7 +87,8 @@ shows no viewer."
   (when (and (viewer-pane-p view)
              (not (pane-typing-p view))
              (not (pane-prompt view)))
-    (run-key :viewer keyval state view)))
+    (some (lambda (keymap) (run-key keymap keyval state view))
+          (viewer-keymaps (pane-buffer view)))))
 
 (defun turn-view (view quarters)
   "Turn the file of the pane VIEW by QUARTERS quarter turns, and draw it

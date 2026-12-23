@@ -31,7 +31,8 @@ are set in a Lisp config file.")
   :depends-on ("sb-posix"
                "sb-md5"
                "sb-bsd-sockets"
-               "bordeaux-threads")
+               "bordeaux-threads"
+               "yogi/library")
   :components
   ((:module "core"
     :pathname "code/core"
@@ -77,6 +78,7 @@ are set in a Lisp config file.")
                  (:file "mode"        :depends-on ("custom" "keymap" "buffer"
                                                    "undo"))
                  (:file "viewer"  :depends-on ("buffer" "custom" "files"))
+                 (:file "pdf-viewer" :depends-on ("viewer"))
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
                                                      "process"))
@@ -112,6 +114,8 @@ are set in a Lisp config file.")
                  (:file "markdown-mode" :depends-on ("window" "editor"
                                                      "preview"))
                  (:file "viewer"     :depends-on ("window" "buffer"))
+                 (:file "pdf-viewer" :depends-on ("viewer" "echelon"
+                                                  "window"))
                  (:file "extensions" :depends-on ("window" "echelon"))
                  (:file "location"   :depends-on ("window" "echelon"))
                  (:file "menu"       :depends-on ("window" "dired"))
@@ -144,6 +148,7 @@ are set in a Lisp config file.")
                                                  "instances"))
                  (:file "preview"   :depends-on ("browser-view"))
                  (:file "viewer"    :depends-on ("browser-view" "location"))
+                 (:file "pdf-viewer" :depends-on ("viewer" "browser-view"))
                  (:file "dired"     :depends-on ("browser-view" "location"
                                                  "echelon"))
                  (:file "faces")
@@ -176,7 +181,7 @@ are set in a Lisp config file.")
                                               "history-view"
                                               "find"
                                               "search-panel"
-                                              "viewer"
+                                              "viewer" "pdf-viewer"
                                               "dock" "mrepl" "terminal"))))))
 
 (defsystem "yogi/library"
@@ -209,6 +214,8 @@ are set in a Lisp config file.")
                  (:file "pdf-image"    :depends-on ("canvas" "pdf-object"
                                                     "pdf-file" "pdf-color"
                                                     "jpeg" "ccitt" "jbig2" "jpx"))
+                 (:file "pdf-text"     :depends-on ("matrix" "canvas"
+                                                    "pdf-content"))
                  (:file "pdf-writer"   :depends-on ("inflate" "matrix" "path"
                                                     "canvas"))
                  (:file "truetype"     :depends-on ("inflate" "path"))
@@ -285,6 +292,7 @@ are set in a Lisp config file.")
                    (:file "mrepl-remote")
                    (:file "preview-buffer")
                    (:file "viewer")
+                   (:file "pdf-viewer")
                    (:file "terminal")
                    (:file "terminal-keys")
                    (:file "terminal-session")))
@@ -313,6 +321,7 @@ are set in a Lisp config file.")
                    (:file "jbig2" :depends-on ("inflate"))
                    (:file "jpx" :depends-on ("inflate"))
                    (:file "pdf-writer" :depends-on ("pdf-content"))
+                   (:file "pdf-text"   :depends-on ("pdf-content"))
                    (:file "pdf-dingbats")
                    (:file "pdf-shading" :depends-on ("pdf-content"))
                    (:file "pdf-font" :depends-on ("pdf-content"))))
@@ -334,6 +343,7 @@ are set in a Lisp config file.")
                    (:file "menu")
                    (:file "preview")
                    (:file "viewer")
+                   (:file "pdf-viewer")
                    (:file "quick-open")
                    (:file "startup")
                    (:module "gtk"

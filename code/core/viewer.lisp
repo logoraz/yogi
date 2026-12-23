@@ -59,21 +59,25 @@ at all is the setting :OPEN-VIEWERS."))
 have, in yogi, as they look. False to open them with the program of the
 desktop, as other files are.")
 
-(defstruct (viewer (:constructor make-viewer (name types)) (:copier nil))
-  "What shows some files as they look: its NAME, a keyword, and the TYPES
-of the files it is for, as strings, without the dot."
+(defstruct (viewer (:constructor make-viewer (name types class))
+                   (:copier nil))
+  "What shows some files as they look: its NAME, a keyword, the TYPES
+of the files it is for, as strings, without the dot, and the CLASS of the
+buffers that hold them, a symbol."
   (name :none :type keyword)
-  (types '() :type list))
+  (types '() :type list)
+  (class 'viewer-buffer :type symbol))
 
 (defvar *viewers* '()
   "The viewers, the last defined first.")
 
-(defun define-viewer (name &key types)
+(defun define-viewer (name &key types (class 'viewer-buffer))
   "Add the viewer NAME, a keyword, for the files whose names end in one of
 TYPES, strings without the dot, or put it in the place of the one that has
-the name. Return NAME."
+the name. Its buffers are of CLASS, a subclass of VIEWER-BUFFER. Return
+NAME."
   (check-type name keyword)
-  (let ((new (make-viewer name (copy-list types)))
+  (let ((new (make-viewer name (copy-list types) class))
         (old (find name *viewers* :key #'viewer-name)))
     (setf *viewers* (if old
                         (substitute new old *viewers*)
@@ -145,6 +149,11 @@ shown changes, which the page tells it by."))
                   (string= (viewer-buffer-path buffer) path)))
            *buffers*))
 
+(defun buffer-class-for (name)
+  "Return the class of the buffers of the viewer NAME."
+  (let ((viewer (find name *viewers* :key #'viewer-name)))
+    (if viewer (viewer-class viewer) 'viewer-buffer)))
+
 (defun open-viewer-buffer (path)
   "Return the viewer buffer for the file at PATH, making it, in the list
 of the buffers, when there is none. NIL when the file has no viewer."
@@ -152,7 +161,7 @@ of the buffers, when there is none. NIL when the file has no viewer."
     (and viewer
          (or (find-viewer-buffer path)
              (register-buffer
-              (make-instance 'viewer-buffer
+              (make-instance (buffer-class-for viewer)
                              :name (file-name-of path)
                              :path path
                              :viewer viewer))))))

@@ -34,6 +34,7 @@ way: yogi uses the library, never the other way round.
 | `stroker.lisp`      | the outline of a stroke: caps, joins, miters, dashes |
 | `raster.lisp`       | cl-raster: coverage fills, clips, blends, groups     |
 | `pdf-writer.lisp`   | a canvas that writes PDF files                       |
+| `pdf-text.lisp`     | the text of a page: reading order, search, boxes     |
 | `pdf-content.lisp`  | the operators of a page, patterns, run on a canvas   |
 | `truetype.lisp`     | sfnt files: tables, cmap, widths, glyph names, glyf  |
 | `cff.lisp`          | CFF fonts: Type 2 outlines, charsets, CID keyed      |
@@ -46,7 +47,6 @@ way: yogi uses the library, never the other way round.
 
 | Part              | Is                                                |
 | ----------------- | ------------------------------------------------- |
-| PDF viewer        | the reader and cl-raster, shown inside yogi       |
 | Cairo backend     | a canvas for cairo, with the same protocol        |
 | Markdown layout   | the preview, laid out and drawn through a canvas  |
 
@@ -104,6 +104,17 @@ which is how the tests look at what a reader of documents did.
 is `scale` pixels, and `pdf-writer-write` or `pdf-writer-octets` gives the
 file. `render-page` draws a page of the reader on either, so a page can be
 copied through the writer.
+
+## Text
+
+`extract-page-text` runs a page for its text only, with no pictures, and
+returns a `ptext`: the characters of the page in reading order, each with its
+box in points of the page, and the lines. Columns are told apart by white
+bands, and ligatures are spelled out. `ptext-search` gives the places of a
+query, `ptext-rects` the boxes of a range, one for each line,
+`ptext-position-at` the place nearest to a point, and `ptext-word-range` and
+`ptext-line-range` the word and the line at a place. `turned-page` gives a page
+turned more quarters, which is how the viewer turns a file.
 
 ## Tests
 

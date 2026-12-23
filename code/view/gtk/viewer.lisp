@@ -292,10 +292,13 @@ its window the focus."
                              (float (- (cdr start) y) 1d0)))))
     (widget-add-controller scroller drag)))
 
-(defun make-viewer-page (view buffer name)
-  "Make the page of the viewer BUFFER for the pane VIEW, add it to the
-stack of VIEW as NAME, and return it: a scrolled window that takes the
-focus. The file is drawn at once."
+(defgeneric make-viewer-page (view buffer name)
+  (:documentation "Make the page of the viewer BUFFER for the pane VIEW,
+add it to the stack of VIEW as NAME, and return it: a scrolled window that
+takes the focus. The file is drawn at once. The methods are for the kinds
+of viewer buffer, and this one is for an image."))
+
+(defmethod make-viewer-page (view buffer name)
   (let* ((scroller (make-scrolled-window))
          (picture (gir:invoke ((gtk-namespace) "Picture" 'new)))
          (page (make-page-state :scroller scroller :picture picture)))
