@@ -6,6 +6,8 @@
   (:import-from :yogi/library/matrix
                 #:identity-matrix
                 #:make-matrix
+                #:matrix-invert
+                #:matrix-list
                 #:matrix-multiply
                 #:translation-matrix)
   (:import-from :yogi/library/path
@@ -13,6 +15,7 @@
                 #:path-close
                 #:path-curve-to
                 #:path-current-point
+                #:path-bounds
                 #:path-empty-p
                 #:path-line-to
                 #:path-move-to
@@ -63,6 +66,7 @@
                 #:page-size
                 #:pdf-page-document)
   (:import-from :yogi/library/pdf-color
+                #:colorspace-base
                 #:colorspace-count
                 #:colorspace-initial
                 #:colorspace-kind
@@ -73,6 +77,10 @@
                 #:parse-colorspace)
   (:import-from :yogi/library/pdf-image
                 #:decode-image)
+  (:import-from :yogi/library/pdf-shading
+                #:make-shading
+                #:render-shading
+                #:shading-average-rgb)
   (:import-from :yogi/library/pdf-font
                 #:font-char-proc
                 #:font-char-resources
@@ -116,10 +124,12 @@ picture, with its transform changed by CANVAS-CONCAT as the stream says.
 Forms are run inside the page, and images and inline images are read and
 drawn. Text is drawn glyph by glyph through the fonts of PDF-FONT, as
 outlines that are filled or stroked as the render mode says; Type 3 glyphs
-are run as content. Shadings and patterns are not drawn yet, and the soft
-masks and blend modes of the graphics state are left out; the alpha
-constants are used. Nothing here needs yogi or a
-window."))
+are run as content. Shadings are drawn as pictures of the region they cover,
+and patterns, the tiling ones by running their cell for each tile and the
+shading ones as such a picture inside the clip of the path; a stroke
+painted with a pattern gets one flat color. The soft masks and blend modes
+of the graphics state are left out; the alpha constants are used. Nothing
+here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-content)
 
@@ -137,6 +147,7 @@ alphas and the text parameters."
   (line-width 1d0) (cap :butt) (join :miter) (miter-limit 10d0)
   (dash '()) (phase 0d0)
   (fill-alpha 1d0) (stroke-alpha 1d0)
+  (fill-pattern nil) (stroke-pattern nil)
   (font nil) (font-size 0d0) (char-space 0d0) (word-space 0d0)
   (hscale 1d0) (leading 0d0) (rise 0d0) (render-mode 0))
 
@@ -153,6 +164,10 @@ was read of images and fonts."
   (text-matrix (identity-matrix))
   (line-matrix (identity-matrix))
   (depth 0 :type fixnum)
+  (base-ctm (identity-matrix))
+  (shown-width 0d0) (shown-height 0d0)
+  (uncolored nil)
+  (shadings (make-hash-table :test 'eq))
   (fonts (make-hash-table :test 'eq))
   (images (make-hash-table :test 'equal)))
 
@@ -184,6 +199,8 @@ turned, and SCALE times the size. The y axis still goes up."
 (defun set-fill-components (interp space components)
   "Make SPACE and COMPONENTS the fill color of INTERP."
   (let ((state (interpreter-state interp)))
+    (when (interpreter-uncolored interp) (return-from set-fill-components))
+    (setf (gstate-fill-pattern state) nil)
     (setf (gstate-fill-space state) space
           (gstate-fill-components state) components
           (gstate-fill-rgb state)
@@ -194,6 +211,8 @@ turned, and SCALE times the size. The y axis still goes up."
 (defun set-stroke-components (interp space components)
   "Make SPACE and COMPONENTS the stroke color of INTERP."
   (let ((state (interpreter-state interp)))
+    (when (interpreter-uncolored interp) (return-from set-stroke-components))
+    (setf (gstate-stroke-pattern state) nil)
     (setf (gstate-stroke-space state) space
           (gstate-stroke-components state) components
           (gstate-stroke-rgb state)
@@ -240,11 +259,276 @@ to stroke, and CLOSE closes it first. Then end the path."
     (when close (path-close path))
     (unless (path-empty-p path)
       (when fill
-        (canvas-fill canvas path (fill-color interp) fill))
+        (fill-path interp path fill (gstate-ctm (interpreter-state interp))))
       (when stroke
         (canvas-stroke canvas path (stroke-color interp)
                        (current-stroke interp))))
     (end-path interp)))
+
+;;; Patterns and shadings
+
+(defun apply-list (m x y)
+  "Return X and Y moved by the matrix list M."
+  (destructuring-bind (a b c d e f) m
+    (values (+ (* a x) (* c y) e) (+ (* b x) (* d y) f))))
+
+(defun region-of (path ctm &optional inverse)
+  "Return the box that the points of PATH, taken through the matrix CTM and
+then, when INVERSE is given, through that, make: min x, min y, max x,
+max y; or NIL when the path has no points."
+  (multiple-value-bind (x0 y0 x1 y1) (path-bounds path)
+    (when x0
+      (let ((m (matrix-list ctm)) (xs '()) (ys '()))
+        (dolist (corner (list (cons x0 y0) (cons x1 y0) (cons x1 y1)
+                              (cons x0 y1)))
+          (multiple-value-bind (x y) (apply-list m (car corner) (cdr corner))
+            (when inverse
+              (multiple-value-setq (x y)
+                (apply-list (matrix-list inverse) x y)))
+            (push x xs) (push y ys)))
+        (list (reduce #'min xs) (reduce #'min ys)
+              (reduce #'max xs) (reduce #'max ys))))))
+
+(defun draw-bitmap (interp image x y ctm)
+  "Draw IMAGE with its lower left corner at X, Y in the space of the page as
+shown, from a canvas whose transform is CTM."
+  (let ((canvas (interpreter-canvas interp)) (inverse (matrix-invert ctm)))
+    (when (and image inverse)
+      (canvas-save canvas)
+      (canvas-concat canvas inverse)
+      (canvas-concat canvas (make-matrix (yogi/library/canvas:image-width
+                                          image)
+                                         0 0
+                                         (yogi/library/canvas:image-height
+                                          image)
+                                         x y))
+      (canvas-image canvas image)
+      (canvas-restore canvas))))
+
+(defun shading-for (interp object)
+  "Return the shading that OBJECT is, read once."
+  (multiple-value-bind (shading found)
+      (gethash object (interpreter-shadings interp))
+    (if found
+        shading
+        (setf (gethash object (interpreter-shadings interp))
+              (make-shading (interpreter-document interp) object
+                            (interpreter-resources interp))))))
+
+(defun paint-shading (interp shading matrix box ctm &key background)
+  "Draw SHADING, whose space MATRIX takes to the page as shown, over BOX,
+min x, min y, max x, max y in that space, from a canvas with transform
+CTM."
+  (when (and shading box)
+    (let* ((x0 (max 0 (floor (first box))))
+           (y0 (max 0 (floor (second box))))
+           (x1 (min (ceiling (interpreter-shown-width interp))
+                    (ceiling (third box))))
+           (y1 (min (ceiling (interpreter-shown-height interp))
+                    (ceiling (fourth box))))
+           (image (and (< x0 x1) (< y0 y1)
+                       (render-shading
+                        shading matrix x0 y0 (- x1 x0) (- y1 y0)
+                        :alpha (gstate-fill-alpha (interpreter-state interp))
+                        :use-background background))))
+      (when image (draw-bitmap interp image x0 y0 ctm)))))
+
+(defun pattern-dict (interp object)
+  "Return the dictionary of the pattern OBJECT, a dictionary or stream."
+  (declare (ignore interp))
+  (if (pdf-stream-p object) (pdf-stream-dict object) object))
+
+(defun pattern-matrix (interp object)
+  "Return the matrix that takes the space of the pattern OBJECT to the page
+as shown."
+  (let* ((doc (interpreter-document interp))
+         (m (ref-array doc (pattern-dict interp object) :|Matrix|)))
+    (matrix-multiply (if (and m (= (length m) 6))
+                         (matrix-from (coerce m 'list))
+                         (identity-matrix))
+                     (interpreter-base-ctm interp))))
+
+(defun flat-color-of-pattern (interp object components space)
+  "Return the red, green and blue that stand for the pattern OBJECT where
+only one color can be used."
+  (let* ((doc (interpreter-document interp))
+         (dict (pattern-dict interp object)))
+    (cond
+      ((eql (ref-number doc dict :|PatternType|) 2)
+       (let ((shading (let ((s (ref doc dict :|Shading|)))
+                        (and s (shading-for interp s)))))
+         (if shading (shading-average-rgb shading) '(0d0 0d0 0d0))))
+      ((and (colorspace-base space) components)
+       (multiple-value-list (colorspace-rgb (colorspace-base space)
+                                            components)))
+      (t '(0d0 0d0 0d0)))))
+
+(defun set-pattern (interp operands stroke space numbers)
+  "Do SCN or scn for the pattern color space SPACE: the last of the OPERANDS
+is the name of the pattern and NUMBERS the components of an uncolored one."
+  (let ((name (car (last operands))))
+    (when (keywordp name)
+      (let ((object (resource interp :|Pattern| name))
+            (state (interpreter-state interp)))
+        (when object
+          (let ((flat (flat-color-of-pattern interp object numbers space))
+                (pattern (list object numbers)))
+            (if stroke
+                (setf (gstate-stroke-pattern state) pattern
+                      (gstate-stroke-space state) space
+                      (gstate-stroke-rgb state) flat)
+                (setf (gstate-fill-pattern state) pattern
+                      (gstate-fill-space state) space
+                      (gstate-fill-rgb state) flat))))))))
+
+(defun fill-path (interp path rule ctm)
+  "Fill PATH with the fill color of INTERP, a pattern or a plain color. CTM
+is the transform of the canvas now, which the path is in."
+  (let* ((state (interpreter-state interp))
+         (canvas (interpreter-canvas interp))
+         (pattern (gstate-fill-pattern state)))
+    (if (and pattern (not (path-empty-p path)))
+        (progn
+          (canvas-save canvas)
+          (unwind-protect
+               (progn
+                 (canvas-clip canvas path rule)
+                 (paint-pattern interp pattern path ctm))
+            (canvas-restore canvas)))
+        (canvas-fill canvas path (fill-color interp) rule))))
+
+(defun paint-pattern (interp pattern path ctm)
+  "Paint PATTERN, a list of its object and the components, over the region
+of PATH, which the canvas has as its clip."
+  (let* ((doc (interpreter-document interp))
+         (object (first pattern))
+         (dict (pattern-dict interp object))
+         (type (ref-number doc dict :|PatternType|))
+         (base (pattern-matrix interp object))
+         (box (region-of path ctm)))
+    (case (and type (round type))
+      (2 (let ((shading (let ((s (ref doc dict :|Shading|)))
+                          (and s (shading-for interp s)))))
+           (paint-shading interp shading base box ctm :background t)))
+      (1 (when (pdf-stream-p object)
+           (paint-tiling interp object dict base box ctm
+                         (second pattern)))))))
+
+(defvar *max-tiles* 4000
+  "The most tiles of a pattern that are drawn for one fill.")
+
+(defun paint-tiling (interp object dict base box ctm components)
+  "Draw the tiling pattern OBJECT, whose space BASE takes to the page as
+shown, once for each tile that meets BOX. COMPONENTS are the color of an
+uncolored one."
+  (let* ((doc (interpreter-document interp))
+         (canvas (interpreter-canvas interp))
+         (bbox (let ((b (ref-array doc dict :|BBox|)))
+                 (and b (= (length b) 4) (map 'list #'d b))))
+         (xs (let ((v (d (ref-number doc dict :|XStep| 0))))
+               (if (zerop v) (and bbox (- (third bbox) (first bbox))) v)))
+         (ys (let ((v (d (ref-number doc dict :|YStep| 0))))
+               (if (zerop v) (and bbox (- (fourth bbox) (second bbox))) v)))
+         (inverse (matrix-invert base))
+         (cell (and bbox inverse xs ys (plusp (abs xs)) (plusp (abs ys))
+                    (region-of-box box inverse)))
+         (resources (let ((r (ref doc dict :|Resources|)))
+                      (if (pdf-dict-p r) r (interpreter-resources interp))))
+         (uncolored (eql (round (ref-number doc dict :|PaintType| 1)) 2))
+         (bytes (and cell (ignore-errors (stream-data doc object)))))
+    (when (and bytes (< (interpreter-depth interp) *max-form-depth*))
+      (let* ((xs (abs xs)) (ys (abs ys))
+             (i0 (floor (- (first cell) (third bbox)) xs))
+             (i1 (ceiling (- (third cell) (first bbox)) xs))
+             (j0 (floor (- (second cell) (fourth bbox)) ys))
+             (j1 (ceiling (- (fourth cell) (second bbox)) ys))
+             (count 0))
+        (when (> (* (- i1 i0) (- j1 j0)) 1000000) (return-from paint-tiling))
+        (loop :for j :from j0 :to j1
+              :do (loop :for i :from i0 :to i1
+                        :do (when (>= (incf count) *max-tiles*)
+                              (return-from paint-tiling))
+                            (let ((tile (matrix-multiply
+                                         (translation-matrix (* i xs)
+                                                             (* j ys))
+                                         base)))
+                              (canvas-save canvas)
+                              (unwind-protect
+                                   (progn
+                                     (canvas-concat canvas
+                                                    (matrix-invert ctm))
+                                     (canvas-concat canvas tile)
+                                     (let ((box-path (make-path)))
+                                       (path-rectangle
+                                        box-path (first bbox) (second bbox)
+                                        (- (third bbox) (first bbox))
+                                        (- (fourth bbox) (second bbox)))
+                                       (canvas-clip canvas box-path
+                                                    :nonzero))
+                                     (run-cell interp bytes resources tile
+                                               (and uncolored components)
+                                               (colorspace-of-pattern
+                                                interp)))
+                                (canvas-restore canvas)))))))))
+
+(defun colorspace-of-pattern (interp)
+  "Return the space the pattern color of INTERP is based on, or NIL."
+  (let ((space (gstate-fill-space (interpreter-state interp))))
+    (and space (colorspace-base space))))
+
+(defun region-of-box (box inverse)
+  "Return the box that BOX, min x, min y, max x, max y, makes through the
+matrix INVERSE."
+  (let ((m (matrix-list inverse)) (xs '()) (ys '()))
+    (destructuring-bind (x0 y0 x1 y1) box
+      (dolist (corner (list (cons x0 y0) (cons x1 y0) (cons x1 y1)
+                            (cons x0 y1)))
+        (multiple-value-bind (x y) (apply-list m (car corner) (cdr corner))
+          (push x xs) (push y ys))))
+    (list (reduce #'min xs) (reduce #'min ys)
+          (reduce #'max xs) (reduce #'max ys))))
+
+(defun run-cell (interp bytes resources tile components space)
+  "Run the BYTES of the cell of a tiling pattern with the transform TILE.
+COMPONENTS, in SPACE, is the color of an uncolored cell."
+  (let ((saved-state (interpreter-state interp))
+        (saved-stack (interpreter-stack interp))
+        (saved-path (interpreter-path interp))
+        (saved-clip (interpreter-clip interp))
+        (saved-resources (interpreter-resources interp))
+        (saved-base (interpreter-base-ctm interp))
+        (saved-uncolored (interpreter-uncolored interp))
+        (saved-text (interpreter-text-matrix interp))
+        (saved-line (interpreter-line-matrix interp)))
+    (unwind-protect
+         (progn
+           (setf (interpreter-state interp) (make-gstate :ctm tile)
+                 (interpreter-stack interp) '()
+                 (interpreter-path interp) (make-path)
+                 (interpreter-clip interp) nil
+                 (interpreter-resources interp) resources
+                 (interpreter-base-ctm interp) tile
+                 (interpreter-uncolored interp) nil)
+           (let ((initial (device-gray)))
+             (set-fill-components interp initial '(0d0))
+             (set-stroke-components interp initial '(0d0)))
+           (when (and components space)
+             (set-fill-components interp space components)
+             (set-stroke-components interp space components))
+           (setf (interpreter-uncolored interp) (and components space t))
+           (incf (interpreter-depth interp))
+           (run-content interp bytes)
+           (loop :while (interpreter-stack interp) :do (pop-state interp)))
+      (decf (interpreter-depth interp))
+      (setf (interpreter-state interp) saved-state
+            (interpreter-stack interp) saved-stack
+            (interpreter-path interp) saved-path
+            (interpreter-clip interp) saved-clip
+            (interpreter-resources interp) saved-resources
+            (interpreter-base-ctm interp) saved-base
+            (interpreter-uncolored interp) saved-uncolored
+            (interpreter-text-matrix interp) saved-text
+            (interpreter-line-matrix interp) saved-line))))
 
 ;;; Operators
 
@@ -452,10 +736,11 @@ space of the state."
                         (gstate-fill-space state))
                     (device-gray)))
          (numbers (color-operands a)))
-    (unless (eq (colorspace-kind space) :pattern)
-      (if stroke
-          (set-stroke-components interp space numbers)
-          (set-fill-components interp space numbers)))))
+    (if (eq (colorspace-kind space) :pattern)
+        (set-pattern interp a stroke space numbers)
+        (if stroke
+            (set-stroke-components interp space numbers)
+            (set-fill-components interp space numbers)))))
 
 (defop "sc" (i a) (set-color-operands i a nil))
 (defop "scn" (i a) (set-color-operands i a nil))
@@ -556,7 +841,8 @@ matrix, as the render mode says."
       (canvas-save canvas)
       (canvas-concat canvas m)
       (when (member mode '(0 2 4 6))
-        (canvas-fill canvas path (fill-color interp) :nonzero))
+        (fill-path interp path :nonzero
+                   (matrix-multiply m (gstate-ctm state))))
       (when (member mode '(1 2 5 6))
         (canvas-stroke canvas path (stroke-color interp)
                        (make-stroke
@@ -653,9 +939,20 @@ past each code."
 
 ;;; Marked content and other things with nothing to draw
 
-(dolist (name '("d0" "d1" "MP" "DP" "BMC" "BDC" "EMC" "BX" "EX" "sh"))
+(dolist (name '("d0" "d1" "MP" "DP" "BMC" "BDC" "EMC" "BX" "EX"))
   (setf (gethash (intern name :yogi/library/pdf-operators) *operators*)
         (lambda (interp args) (declare (ignore interp args)) nil)))
+
+(defop "sh" (i a)
+  (when (keywordp (car (last a)))
+    (let* ((object (resource i :|Shading| (car (last a))))
+           (shading (and object (shading-for i object))))
+      (when shading
+        (let ((ctm (gstate-ctm (interpreter-state i))))
+          (paint-shading i shading ctm
+                         (list 0 0 (interpreter-shown-width i)
+                               (interpreter-shown-height i))
+                         ctm))))))
 
 ;;; Images and forms
 
@@ -692,11 +989,14 @@ it is a mask, read once."
            (resources (let ((r (ref doc dict :|Resources|)))
                         (if (pdf-dict-p r) r (interpreter-resources interp))))
            (outer (interpreter-resources interp))
+           (outer-base (interpreter-base-ctm interp))
            (path (interpreter-path interp)))
       (push-state interp)
       (unwind-protect
            (progn
              (when matrix (concat-matrix interp matrix))
+             (setf (interpreter-base-ctm interp)
+                   (gstate-ctm (interpreter-state interp)))
              (when bbox
                (let ((box (make-path)))
                  (path-rectangle box (first bbox) (second bbox)
@@ -709,6 +1009,7 @@ it is a mask, read once."
              (run-content interp (stream-data doc stream)))
         (decf (interpreter-depth interp))
         (setf (interpreter-resources interp) outer
+              (interpreter-base-ctm interp) outer-base
               (interpreter-path interp) path)
         (pop-state interp)))))
 
@@ -817,7 +1118,15 @@ content. Return NIL."
          (progn
            (canvas-concat canvas (page-matrix page scale))
            (setf (gstate-ctm (interpreter-state interp))
-                 (page-matrix page scale))
+                 (page-matrix page scale)
+                 (interpreter-base-ctm interp) (page-matrix page scale))
+           (destructuring-bind (x0 y0 x1 y1) (page-crop-box page)
+             (let ((w (* scale (- x1 x0))) (h (* scale (- y1 y0))))
+               (if (member (page-rotate page) '(90 270))
+                   (setf (interpreter-shown-width interp) (float h 1d0)
+                         (interpreter-shown-height interp) (float w 1d0))
+                   (setf (interpreter-shown-width interp) (float w 1d0)
+                         (interpreter-shown-height interp) (float h 1d0)))))
            (let ((initial (device-gray)))
              (set-fill-components interp initial '(0d0))
              (set-stroke-components interp initial '(0d0)))

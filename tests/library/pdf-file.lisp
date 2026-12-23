@@ -177,7 +177,8 @@ compressed."
       (is (equal "locutus locutus locutus locutus"
                  (octets-string (stream-data doc object)))))))
 
-(test an-encrypted-file-is-known-by-its-trailer
-  "A file whose trailer has Encrypt says so."
-  (let ((doc (open-pdf (build-pdf *pages* :trailer "/Encrypt << >>"))))
-    (is (pdf-encrypted-p doc))))
+(test an-encryption-that-cannot-be-undone-stops-the-opening
+  "A file whose trailer has an Encrypt that is not the standard handler
+cannot be opened, and the error is a PDF-ERROR."
+  (signals pdf-error
+    (open-pdf (build-pdf *pages* :trailer "/Encrypt << >>"))))

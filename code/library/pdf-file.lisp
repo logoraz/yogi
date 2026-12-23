@@ -5,6 +5,7 @@
                 #:octets)
   (:import-from :yogi/library/pdf-object
                 #:dict-get
+                #:dict-keys
                 #:dict-set
                 #:lexer-end
                 #:lexer-pos
@@ -15,6 +16,7 @@
                 #:parse-object
                 #:pdf-dict-p
                 #:pdf-eof-p
+                #:pdf-false-p
                 #:pdf-null
                 #:pdf-null-p
                 #:pdf-ref-generation
@@ -28,6 +30,12 @@
                 #:read-keyword-at
                 #:skip-white
                 #:white-p)
+  (:import-from :yogi/library/pdf-crypt
+                #:crypt-error
+                #:crypt-p
+                #:crypt-encrypt-metadata
+                #:decrypt-store
+                #:make-handler)
   (:import-from :yogi/library/pdf-filter
                 #:decode-filter
                 #:filter-name
@@ -60,8 +68,9 @@ changed after it was made, the whole file is scanned for its objects and
 the last of each is taken, which is what the readers of PDF do. Objects that
 are packed into streams are read from there.
 
-Reading is lazy and keeps what it has read. Nothing here needs yogi or a
-window."))
+Reading is lazy and keeps what it has read. A file that is encrypted with the
+standard handler is decrypted with the empty password as it is read; one that
+needs a password cannot be opened. Nothing here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-file)
 
@@ -89,6 +98,8 @@ the table of OBJECTS, and what has been read."
   (trailer nil)
   (repaired nil)
   (busy '())
+  (crypt nil)
+  (encrypt-number nil)
   (streams (make-hash-table) :type hash-table))
 
 (defun pdf-trailer (doc)
@@ -448,6 +459,59 @@ a table, those that the file does not already have."
 
 ;;; Objects
 
+(defun decrypt-object (doc object number generation)
+  "Return OBJECT, read from the object NUMBER with GENERATION, with its
+strings and the data of its streams decrypted. Dictionaries and arrays are
+changed in place."
+  (let ((crypt (doc-crypt doc)))
+    (labels ((walk (x)
+               (cond
+                 ((typep x '(simple-array (unsigned-byte 8) (*)))
+                  (decrypt-store crypt :string number generation x))
+                 ((simple-vector-p x)
+                  (dotimes (i (length x) x)
+                    (setf (aref x i) (walk (aref x i)))))
+                 ((pdf-dict-p x)
+                  (dolist (key (dict-keys x) x)
+                    (dict-set x key (walk (dict-get x key)))))
+                 (t x))))
+      (if (pdf-stream-p object)
+          (let* ((dict (pdf-stream-dict object))
+                 (type (dict-get dict :|Type|)))
+            (walk dict)
+            (if (or (eq type :|XRef|)
+                    (and (eq type :|Metadata|)
+                         (not (crypt-encrypt-metadata crypt)))
+                    (identity-crypt-p doc object))
+                object
+                (let ((data (decrypt-store
+                             crypt :stream number generation
+                             (subseq (pdf-stream-source object)
+                                     (pdf-stream-start object)
+                                     (pdf-stream-end object)))))
+                  (make-pdf-stream dict data 0 (length data)))))
+          (walk object)))))
+
+(defun identity-crypt-p (doc stream)
+  "True when the filters of STREAM start with a Crypt filter that is the
+identity, so that the data is not encrypted."
+  (let ((first (first (stream-filters doc stream))))
+    (and first (eq (first first) :|Crypt|)
+         (let ((params (second first)))
+           (or (null params)
+               (member (dict-get params :|Name|) '(nil :|Identity|)))))))
+
+(defun read-decrypted (doc position number)
+  "Read the object NUMBER at POSITION as READ-INDIRECT does, and decrypt it
+when the file is encrypted. The object that holds the Encrypt dictionary is
+not."
+  (multiple-value-bind (object n g) (read-indirect doc position number)
+    (cond ((null object) nil)
+          ((and (crypt-p (doc-crypt doc))
+                (not (eql number (doc-encrypt-number doc))))
+           (values (decrypt-object doc object n g) n g))
+          (t (values object n g)))))
+
 (defun get-object (doc number)
   "Return the object NUMBER of DOC, reading it the first time, or the PDF
 null when it is not there."
@@ -462,8 +526,8 @@ null when it is not there."
                    (object
                      (handler-case
                          (case (first entry)
-                           (:offset (or (read-indirect doc (second entry)
-                                                       number)
+                           (:offset (or (read-decrypted doc (second entry)
+                                                        number)
                                         (and (not (doc-repaired doc))
                                              (progn (repair doc)
                                                     (get-object doc
@@ -583,10 +647,14 @@ of each, a dictionary or NIL."
   "Return the bytes of STREAM with its filters undone. When a filter that
 makes a picture comes first, stop there and return the bytes as they are
 then, and the name and parameters of that filter as the second and third
-values. The bytes of a stream in an encrypted file are not decrypted here."
+values. The bytes of a stream in an encrypted file were decrypted when the
+object was read."
   (when (and (pdf-encrypted-p doc)
+             (not (crypt-p (doc-crypt doc)))
              (not (eq :|XRef| (dict-get stream :|Type|))))
-    (fail "the file is encrypted"))
+    (fail "~A" (if (stringp (doc-crypt doc))
+                   (doc-crypt doc)
+                   "the file is encrypted")))
   (let ((data (raw-data stream)))
     (dolist (item (stream-filters doc stream) (values data nil nil))
       (destructuring-bind (name params) item
@@ -607,6 +675,67 @@ values. The bytes of a stream in an encrypted file are not decrypted here."
                                    1))))
           (unless result (fail "cannot undo the filter ~A" name))
           (setf data result))))))
+
+;;; Encryption
+
+(defun crypt-method (doc encrypt filter-name)
+  "Return the method of the crypt filter FILTER-NAME of the ENCRYPT
+dictionary: :NONE, :RC4, :AES or :AES256."
+  (if (or (null filter-name) (eq filter-name :|Identity|))
+      :none
+      (let* ((cf (ref doc encrypt :|CF|))
+             (filter (and (pdf-dict-p cf) (ref doc cf filter-name)))
+             (cfm (and (pdf-dict-p filter) (ref doc filter :|CFM|))))
+        (cond ((eq cfm :|V2|) :rc4)
+              ((eq cfm :|AESV2|) :aes)
+              ((eq cfm :|AESV3|) :aes256)
+              (t :none)))))
+
+(defun setup-encryption (doc)
+  "Make the key of DOC when its trailer has an Encrypt entry, for the empty
+password. When that cannot be done, keep the reason in the CRYPT slot as a
+string, and reading the data of streams then signals PDF-ERROR."
+  (let ((entry (dict-get (doc-trailer doc) :|Encrypt|)))
+    (setf (doc-crypt doc) nil)
+    (when entry
+      (setf (doc-encrypt-number doc)
+            (and (pdf-ref-p entry) (pdf-ref-number entry)))
+      (clrhash (doc-cache doc))
+      (setf (doc-crypt doc)
+            (handler-case
+                (let* ((encrypt (resolve doc entry))
+                       (version (ref-number doc encrypt :|V| 0))
+                       (revision (ref-number doc encrypt :|R| 2))
+                       (ids (ref doc (doc-trailer doc) :|ID|))
+                       (id (if (and (simple-vector-p ids) (plusp (length ids)))
+                               (resolve doc (aref ids 0))
+                               (make-octets 0)))
+                       (modern (>= version 4)))
+                  (unless (and (pdf-dict-p encrypt)
+                               (eq (ref doc encrypt :|Filter|) :|Standard|))
+                    (fail "the encryption is not the standard one"))
+                  (make-handler
+                   :version version :revision revision
+                   :o (ref doc encrypt :|O|) :u (ref doc encrypt :|U|)
+                   :oe (ref doc encrypt :|OE|) :ue (ref doc encrypt :|UE|)
+                   :p (round (ref-number doc encrypt :|P| 0))
+                   :id id
+                   :bits (if (>= version 4)
+                             128
+                             (round (ref-number doc encrypt :|Length| 40)))
+                   :encrypt-metadata
+                   (not (pdf-false-p (ref doc encrypt :|EncryptMetadata|)))
+                   :string-method
+                   (and modern (crypt-method doc encrypt
+                                             (ref doc encrypt :|StrF|)))
+                   :stream-method
+                   (and modern (crypt-method doc encrypt
+                                             (ref doc encrypt :|StmF|)))))
+              (crypt-error (c)
+                (format nil "~A" c))
+              (pdf-error (c)
+                (format nil "~A" c))))
+      (clrhash (doc-cache doc)))))
 
 ;;; Opening
 
@@ -629,6 +758,7 @@ a PDF-ERROR if it is not one."
           (progn
             (unless start (fail "no startxref"))
             (setf (doc-trailer doc) (read-xref-at doc start))
+            (setup-encryption doc)
             (unless (and (pdf-dict-p (doc-trailer doc))
                          (dict-get (doc-trailer doc) :|Root|)
                          (pdf-dict-p (resolve doc (dict-get
@@ -645,6 +775,8 @@ a PDF-ERROR if it is not one."
           (clrhash (doc-cache doc))
           (setf (doc-repaired doc) t
                 (doc-trailer doc) (scan-objects doc))
+          (when (pdf-dict-p (doc-trailer doc)) (setup-encryption doc))
           (unless (pdf-dict-p (doc-trailer doc))
             (fail "no catalog found")))))
+    (when (stringp (doc-crypt doc)) (fail "~A" (doc-crypt doc)))
     doc))

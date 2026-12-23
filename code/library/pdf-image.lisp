@@ -5,6 +5,10 @@
                 #:octets)
   (:import-from :yogi/library/canvas
                 #:make-image)
+  (:import-from :yogi/library/jpeg
+                #:decode-jpeg)
+  (:import-from :yogi/library/ccitt
+                #:decode-ccitt)
   (:import-from :yogi/library/pdf-object
                 #:dict-get
                 #:pdf-dict-p
@@ -39,7 +43,8 @@ takes the color it is drawn in, and one that has a Mask, as a range of
 colors or as another image, or an SMask, gets its alpha from there. The
 pictures that are compressed as pictures, DCT, CCITT, JBIG2 and JPX, are
 read by the decoders that DEFINE-IMAGE-DECODER has been given, which return
-the samples; an image that has none of them for its filter is not drawn.
+the samples; DCT and CCITT are here, and an image that has no decoder for
+its filter is not drawn.
 Nothing here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-image)
@@ -93,8 +98,8 @@ each value. Data that is too short gives zeros."
                      (setf (aref out (+ dst i))
                            (logand mask
                                    (ash (aref data p)
-                                        (- (+ (logand bit 7) bits
-                                              -8)))))))))))))
+                                        (+ (logand bit 7) bits
+                                           -8))))))))))))
     out))
 
 (defun image-keys (dict &rest keys)
@@ -314,3 +319,62 @@ IMAGE, and return a picture, which is a bigger one when the mask is."
                                   (if (zerop v) 255 0)
                                   (min v (aref in (+ src 3)))))))))
                 result))))))
+
+;;; The decoders that are here
+
+(defun dict-integer (dict key &optional default)
+  "Return the integer that KEY has in DICT, or DEFAULT."
+  (let ((v (and (pdf-dict-p dict) (dict-get dict key))))
+    (if (realp v) (round v) default)))
+
+(defun resize-samples (data width height components new-width new-height)
+  "Return the samples DATA, of WIDTH by HEIGHT with COMPONENTS, taken to
+NEW-WIDTH by NEW-HEIGHT by the nearest point."
+  (let ((out (make-octets (* new-width new-height components))))
+    (dotimes (y new-height out)
+      (let ((sy (min (1- height) (floor (* y height) new-height))))
+        (dotimes (x new-width)
+          (let ((sx (min (1- width) (floor (* x width) new-width))))
+            (dotimes (k components)
+              (setf (aref out (+ k (* components (+ x (* y new-width)))))
+                    (aref data (+ k (* components
+                                       (+ sx (* sy width)))))))))))))
+
+(defun image-size-of (dict)
+  "Return the Width and Height that the image DICT gives."
+  (values (or (dict-integer dict :|Width|) (dict-integer dict :|W|) 0)
+          (or (dict-integer dict :|Height|) (dict-integer dict :|H|) 0)))
+
+(define-image-decoder
+    :|DCTDecode|
+  (lambda (data params dict)
+    (handler-case
+        (multiple-value-bind (out w h n)
+            (decode-jpeg data :color-transform
+                         (dict-integer params :|ColorTransform|))
+          (multiple-value-bind (tw th) (image-size-of dict)
+            (if (and (plusp tw) (plusp th) (or (/= w tw) (/= h th)))
+                (values (resize-samples out w h n tw th) n 8)
+                (values out n 8))))
+      (error () nil))))
+
+(define-image-decoder
+    :|CCITTFaxDecode|
+  (lambda (data params dict)
+    (handler-case
+        (multiple-value-bind (tw th) (image-size-of dict)
+          (declare (ignore tw))
+          (let ((rows (or (dict-integer params :|Rows|) th 0)))
+            (values
+             (decode-ccitt
+              data
+              :k (dict-integer params :|K| 0)
+              :columns (dict-integer params :|Columns| 1728)
+              :rows rows
+              :black-is-1 (and (pdf-dict-p params)
+                               (pdf-true-p (dict-get params :|BlackIs1|)))
+              :byte-align (and (pdf-dict-p params)
+                               (pdf-true-p
+                                (dict-get params :|EncodedByteAlign|))))
+             1 1)))
+      (error () nil))))

@@ -21,8 +21,14 @@ way: yogi uses the library, never the other way round.
 | `pdf-page.lisp`     | the page tree, boxes, turns, the content of a page   |
 | `pdf-function.lisp` | functions of types 0, 2, 3 and 4 (calculator)        |
 | `pdf-color.lisp`    | color spaces, changed to RGB                         |
-| `pdf-image.lisp`    | image samples, masks, decoders for the other filters |
-| `pdf-content.lisp`  | the operators of a page, run on a canvas             |
+| `pdf-image.lisp`    | image samples, masks, DCT and CCITT decoders         |
+| `pdf-shading.lisp`  | shadings of types 1 to 7, drawn as pictures          |
+| `pdf-crypt.lisp`    | the standard security handler, revisions 2 to 6      |
+| `digest.lisp`       | MD5, SHA-256, SHA-384, SHA-512                       |
+| `cipher.lisp`       | RC4, AES of 128, 192 and 256 bits, chaining mode     |
+| `jpeg.lisp`         | baseline and progressive JPEG, any sampling, CMYK    |
+| `ccitt.lisp`        | CCITT fax: Group 3 (1D, 2D) and Group 4              |
+| `pdf-content.lisp`  | the operators of a page, patterns, run on a canvas   |
 | `truetype.lisp`     | sfnt files: tables, cmap, widths, glyph names, glyf  |
 | `cff.lisp`          | CFF fonts: Type 2 outlines, charsets, CID keyed      |
 | `type1.lisp`        | Type 1 fonts: eexec, charstrings, seac, flex         |
@@ -38,8 +44,10 @@ way: yogi uses the library, never the other way round.
 | fonts             | now: TrueType, CFF, Type 1, PDF fonts. Next:      |
 |                   | predefined CJK CMaps, vertical text               |
 | PDF reader        | now: files, pages, content streams, colors,       |
-|                   | images, text. Next: shadings, patterns,           |
-|                   | encryption, images (DCT, CCITT, JBIG2, JPX)       |
+|                   | images, text, shadings, patterns, encryption with |
+|                   | the empty password, DCT and CCITT images. Next:   |
+|                   | JBIG2, JPX, soft masks, blend modes, strokes with |
+|                   | patterns (now one flat color)                     |
 | PDF writer        | print to PDF, a backend that writes a page        |
 | Markdown layout   | the preview, laid out and drawn through a canvas  |
 

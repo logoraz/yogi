@@ -192,20 +192,29 @@ are set in a Lisp config file.")
                  (:file "inflate")
                  (:file "pdf-object" :depends-on ("inflate"))
                  (:file "pdf-filter" :depends-on ("inflate"))
+                 (:file "pdf-crypt"  :depends-on ("inflate" "digest" "cipher"))
                  (:file "pdf-file"   :depends-on ("inflate" "pdf-object"
-                                                  "pdf-filter"))
+                                                  "pdf-filter" "pdf-crypt"))
                  (:file "pdf-page"   :depends-on ("inflate" "pdf-object"
                                                   "pdf-file"))
                  (:file "pdf-function" :depends-on ("pdf-object" "pdf-file"))
                  (:file "pdf-color"    :depends-on ("pdf-object" "pdf-file"
                                                     "pdf-function"))
+                 (:file "pdf-shading"  :depends-on ("canvas" "matrix" "pdf-object"
+                                                    "pdf-file" "pdf-color"
+                                                    "pdf-function"))
                  (:file "pdf-image"    :depends-on ("canvas" "pdf-object"
-                                                    "pdf-file" "pdf-color"))
+                                                    "pdf-file" "pdf-color"
+                                                    "jpeg" "ccitt"))
                  (:file "truetype"     :depends-on ("inflate" "path"))
                  (:file "cff"          :depends-on ("inflate" "path"
                                                     "truetype"))
                  (:file "type1"        :depends-on ("inflate" "path" "truetype"
                                                     "cff"))
+                 (:file "jpeg"         :depends-on ("inflate"))
+                 (:file "ccitt"        :depends-on ("inflate"))
+                 (:file "digest"       :depends-on ("inflate"))
+                 (:file "cipher"       :depends-on ("inflate"))
                  (:file "glyphlist")
                  (:file "pdf-encoding" :depends-on ("cff"))
                  (:file "pdf-font"     :depends-on ("inflate" "path" "truetype"
@@ -215,7 +224,8 @@ are set in a Lisp config file.")
                  (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
                                                     "pdf-object" "pdf-file"
                                                     "pdf-page" "pdf-color"
-                                                    "pdf-image" "pdf-font"))))))
+                                                    "pdf-image" "pdf-font"
+                                                    "pdf-shading"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -282,6 +292,14 @@ are set in a Lisp config file.")
                    (:file "truetype")
                    (:file "cff" :depends-on ("inflate" "truetype"))
                    (:file "type1" :depends-on ("truetype"))
+                   (:file "digest" :depends-on ("inflate"))
+                   (:file "cipher" :depends-on ("inflate"))
+                   (:file "pdf-crypt" :depends-on ("inflate" "pdf-file"
+                                                   "pdf-content"))
+                   (:file "jpeg" :depends-on ("inflate"))
+                   (:file "ccitt" :depends-on ("inflate"))
+                   (:file "pdf-image" :depends-on ("pdf-content"))
+                   (:file "pdf-shading" :depends-on ("pdf-content"))
                    (:file "pdf-font" :depends-on ("pdf-content"))))
      (:module "view"
       :depends-on ("suite" "harness")
