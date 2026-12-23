@@ -9,6 +9,10 @@
                 #:decode-jpeg)
   (:import-from :yogi/library/ccitt
                 #:decode-ccitt)
+  (:import-from :yogi/library/jbig2
+                #:decode-jbig2)
+  (:import-from :yogi/library/jpx
+                #:decode-jpx)
   (:import-from :yogi/library/pdf-object
                 #:dict-get
                 #:pdf-dict-p
@@ -28,7 +32,9 @@
                 #:colorspace-kind
                 #:colorspace-lookup
                 #:colorspace-rgb
+                #:device-cmyk
                 #:device-gray
+                #:device-rgb
                 #:parse-colorspace)
   (:export #:decode-image
            #:*image-decoders*
@@ -43,13 +49,22 @@ takes the color it is drawn in, and one that has a Mask, as a range of
 colors or as another image, or an SMask, gets its alpha from there. The
 pictures that are compressed as pictures, DCT, CCITT, JBIG2 and JPX, are
 read by the decoders that DEFINE-IMAGE-DECODER has been given, which return
-the samples; DCT and CCITT are here, and an image that has no decoder for
+the samples; all four are here, and an image that has no decoder for
 its filter is not drawn.
 Nothing here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-image)
 
 ;;; Code:
+
+(defvar *image-document* nil
+  "The document of the image that is being read, so that a decoder can
+fetch the streams that its parameters refer to.")
+
+(defvar *image-alpha* nil
+  "The alpha channel that a decoder found in the data of the image, as
+bytes of the size of the image, or NIL. A decoder sets it, and the image
+takes it for its alpha when its SMaskInData asks.")
 
 (defvar *image-decoders* (make-hash-table :test 'eq)
   "The functions that read the pictures of a filter, by the name of it.")
@@ -123,7 +138,8 @@ read."
   (multiple-value-bind (data filter params) (stream-data doc stream)
     (cond
       (filter
-       (let ((decoder (gethash filter *image-decoders*)))
+       (let ((decoder (gethash filter *image-decoders*))
+             (*image-document* doc))
          (when decoder
            (multiple-value-bind (bytes n b)
                (funcall decoder data params dict)
@@ -220,11 +236,22 @@ dictionary, with the short keys."
            (space (if cs-object
                       (parse-colorspace doc cs-object resources)
                       (device-gray)))
-           (components (colorspace-count space)))
+           (components (colorspace-count space))
+           (alpha nil))
       (multiple-value-bind (samples n b)
-          (image-samples doc stream dict width height bits components)
+          (let ((*image-alpha* nil))
+            (multiple-value-prog1
+                (image-samples doc stream dict width height bits
+                               components)
+              (setf alpha *image-alpha*)))
         (unless samples (return-from decode-image nil))
         (setf components n bits b)
+        (when (/= n (colorspace-count space))
+          (setf space (case n
+                        (1 (device-gray))
+                        (3 (device-rgb))
+                        (4 (device-cmyk))
+                        (t space))))
         (let* ((maxv (float (1- (ash 1 bits)) 1d0))
                (indexed (eq (colorspace-kind space) :indexed))
                (default (if indexed
@@ -280,17 +307,28 @@ dictionary, with the short keys."
                       (if (and key (color-key-p samples base components key))
                           0
                           255)))))
-          (apply-masks doc dict image))))))
+          (apply-masks doc dict image alpha))))))
 
-(defun apply-masks (doc dict image)
+(defun apply-alpha (image alpha)
+  "Put the bytes ALPHA, one for each point of IMAGE, into its alpha."
+  (let ((out (image-data* image)))
+    (dotimes (i (min (length alpha) (floor (length out) 4)) image)
+      (setf (aref out (+ 3 (* 4 i)))
+            (min (aref alpha i) (aref out (+ 3 (* 4 i))))))))
+
+(defun apply-masks (doc dict image &optional alpha)
   "Put the alpha of the SMask or the Mask that the image DICT has into
-IMAGE, and return a picture, which is a bigger one when the mask is."
+IMAGE, and return a picture, which is a bigger one when the mask is. ALPHA,
+the channel that the decoder found, is used when the SMaskInData of the
+image asks for it and there is no SMask."
   (let* ((smask (resolve doc (dict-get dict :|SMask|)))
          (mask (resolve doc (dict-get dict :|Mask|)))
          (source (cond ((pdf-stream-p smask) smask)
                        ((pdf-stream-p mask) mask))))
     (if (null source)
-        image
+        (if (and alpha (plusp (or (dict-integer dict :|SMaskInData|) 0)))
+            (apply-alpha image alpha)
+            image)
         (multiple-value-bind (values mw mh stencil)
             (gray-values doc source (yogi/library/canvas:image-width image)
                          (yogi/library/canvas:image-height image))
@@ -358,6 +396,40 @@ NEW-WIDTH by NEW-HEIGHT by the nearest point."
                 (values out n 8))))
       (error () nil))))
 
+(defun refit-bits (data width height new-width new-height)
+  "Return the one bit rows of DATA, WIDTH by HEIGHT, cut or padded with
+white to NEW-WIDTH by NEW-HEIGHT."
+  (let* ((stride (ceiling width 8))
+         (new-stride (ceiling new-width 8))
+         (out (make-octets (* new-stride new-height))))
+    (fill out 255)
+    (dotimes (y (min height new-height))
+      (dotimes (x (min width new-width))
+        (let ((bit (logand 1 (ash (aref data (+ (ash x -3) (* y stride)))
+                                  (- (- 7 (logand x 7))))))
+              (at (+ (ash x -3) (* y new-stride))))
+          (when (= bit 0)
+            (setf (aref out at)
+                  (logand (aref out at)
+                          (lognot (ash 128 (- (logand x 7))))))))))
+    out))
+
+(define-image-decoder
+    :|JBIG2Decode|
+  (lambda (data params dict)
+    (handler-case
+        (let* ((doc *image-document*)
+               (stream (and doc (pdf-dict-p params)
+                            (resolve doc (dict-get params :|JBIG2Globals|))))
+               (globals (and (pdf-stream-p stream)
+                             (values (stream-data doc stream)))))
+          (multiple-value-bind (bytes w h) (decode-jbig2 data globals)
+            (multiple-value-bind (tw th) (image-size-of dict)
+              (if (and (> tw 0) (> th 0) (or (/= w tw) (/= h th)))
+                  (values (refit-bits bytes w h tw th) 1 1)
+                  (values bytes 1 1)))))
+      (error () nil))))
+
 (define-image-decoder
     :|CCITTFaxDecode|
   (lambda (data params dict)
@@ -377,4 +449,42 @@ NEW-WIDTH by NEW-HEIGHT by the nearest point."
                                (pdf-true-p
                                 (dict-get params :|EncodedByteAlign|))))
              1 1)))
+      (error () nil))))
+
+(defun indexed-space-p (doc object)
+  "True when the color space OBJECT of an image is an Indexed one."
+  (let ((o (resolve doc object)))
+    (and (simple-vector-p o) (plusp (length o))
+         (member (resolve doc (aref o 0)) '(:|Indexed| :|I|))
+         t)))
+
+(define-image-decoder
+    :|JPXDecode|
+  (lambda (data params dict)
+    (declare (ignore params))
+    (handler-case
+        (let* ((doc *image-document*)
+               (cs (and doc (pdf-dict-p dict)
+                        (dict-get dict :|ColorSpace|)))
+               (indexed (and cs (indexed-space-p doc cs))))
+          (multiple-value-bind (bytes w h n space alpha)
+              (decode-jpx data :expand-palette (not indexed))
+            (declare (ignore space))
+            (let* ((keep (cond ((member n '(1 3 4)) n)
+                               ((> n 3) 3)
+                               (t 1)))
+                   (bytes (if (= keep n)
+                              bytes
+                              (let ((out (make-octets (* w h keep))))
+                                (dotimes (i (* w h) out)
+                                  (dotimes (k keep)
+                                    (setf (aref out (+ k (* i keep)))
+                                          (aref bytes (+ k (* i n))))))))))
+              (multiple-value-bind (tw th) (image-size-of dict)
+                (when (and (plusp tw) (plusp th) (or (/= w tw) (/= h th)))
+                  (setf bytes (resize-samples bytes w h keep tw th)
+                        alpha (and alpha
+                                   (resize-samples alpha w h 1 tw th))))
+                (setf *image-alpha* alpha)
+                (values bytes keep 8)))))
       (error () nil))))

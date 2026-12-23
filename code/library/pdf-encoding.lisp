@@ -8,7 +8,9 @@
            #:*symbol-encoding*
            #:*zapf-dingbats-encoding*
            #:*symbol-widths*
-           #:*zapf-dingbats-widths*)
+           #:*zapf-dingbats-widths*
+           #:*zapf-dingbats-unicode*
+           #:zapf-dingbats-unicode)
   (:documentation "The encodings that PDF has by name, each a vector of 256
 names of glyphs with NIL where a code has none: the standard one, WinAnsi
 and MacRoman, and the built in encodings of Symbol and ZapfDingbats with
@@ -150,6 +152,40 @@ no character.")
     "a199" "a181" "a200" "a182" nil "a201" "a183" "a184" "a197" "a185" "a194"
     "a198" "a186" "a195" "a187" "a188" "a189" "a190" "a191" nil)
   "The built in encoding of the font ZapfDingbats.")
+
+(defparameter *zapf-dingbats-unicode*
+  #(nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil
+    nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil #x20
+    #x2701 #x2702 #x2703 #x2704 #x260E #x2706 #x2707 #x2708 #x2709 #x261B
+    #x261E #x270C #x270D #x270E #x270F #x2710 #x2711 #x2712 #x2713 #x2714
+    #x2715 #x2716 #x2717 #x2718 #x2719 #x271A #x271B #x271C #x271D #x271E
+    #x271F #x2720 #x2721 #x2722 #x2723 #x2724 #x2725 #x2726 #x2727 #x2605
+    #x2729 #x272A #x272B #x272C #x272D #x272E #x272F #x2730 #x2731 #x2732
+    #x2733 #x2734 #x2735 #x2736 #x2737 #x2738 #x2739 #x273A #x273B #x273C
+    #x273D #x273E #x273F #x2740 #x2741 #x2742 #x2743 #x2744 #x2745 #x2746
+    #x2747 #x2748 #x2749 #x274A #x274B #x25CF #x274D #x25A0 #x274F #x2750
+    #x2751 #x2752 #x25B2 #x25BC #x25C6 #x2756 #x25D7 #x2758 #x2759 #x275A
+    #x275B #x275C #x275D #x275E nil #xF8D7 #xF8D8 #xF8D9 #xF8DA #xF8DB
+    #xF8DC #xF8DD #xF8DE #xF8DF #xF8E0 #xF8E1 #xF8E2 #xF8E3 #xF8E4 nil nil
+    nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil
+    #x2761 #x2762 #x2763 #x2764 #x2765 #x2766 #x2767 #x2663 #x2666 #x2665
+    #x2660 #x2460 #x2461 #x2462 #x2463 #x2464 #x2465 #x2466 #x2467 #x2468
+    #x2469 #x2776 #x2777 #x2778 #x2779 #x277A #x277B #x277C #x277D #x277E
+    #x277F #x2780 #x2781 #x2782 #x2783 #x2784 #x2785 #x2786 #x2787 #x2788
+    #x2789 #x278A #x278B #x278C #x278D #x278E #x278F #x2790 #x2791 #x2792
+    #x2793 #x2794 #x2192 #x2194 #x2195 #x2798 #x2799 #x279A #x279B #x279C
+    #x279D #x279E #x279F #x27A0 #x27A1 #x27A2 #x27A3 #x27A4 #x27A5 #x27A6
+    #x27A7 #x27A8 #x27A9 #x27AA #x27AB #x27AC #x27AD #x27AE #x27AF nil
+    #x27B1 #x27B2 #x27B3 #x27B4 #x27B5 #x27B6 #x27B7 #x27B8 #x27B9 #x27BA
+    #x27BB #x27BC #x27BD #x27BE nil)
+  "The Unicode characters of the glyphs of ZapfDingbats by code, from the
+Adobe table, or NIL.")
+
+(defun zapf-dingbats-unicode (name)
+  "Return the Unicode character of the ZapfDingbats glyph NAME, such as
+a1, or NIL."
+  (let ((code (position name *zapf-dingbats-encoding* :test #'equal)))
+    (and code (aref *zapf-dingbats-unicode* code))))
 
 (defparameter *symbol-widths*
   #(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 250 333

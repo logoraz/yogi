@@ -76,10 +76,13 @@ and the cells of a pattern."))
     (is (>= fills 25))
     (is (< fills 60))))
 
-(test a-stroke-with-a-pattern-uses-a-plain-color
-  "A pattern stroke is drawn, in one color, and does not fail."
+(test a-stroke-with-a-pattern-is-filled-with-the-pattern
+  "A pattern stroke is the pattern filled inside the outline of the line."
   (let* ((doc (page-doc "/Pattern CS /P1 SCN 5 w 0 0 50 50 re S"
                         :resources "<< /Pattern << /P1 5 0 R >> >>"
                         :extra (list (format nil "<< /PatternType 2
-/Shading ~A >>" *axial*)))))
-    (is (member :stroke (kinds (render doc))))))
+/Shading ~A >>" *axial*))))
+         (kinds (kinds (render doc))))
+    (is (member :clip kinds))
+    (is (member :image kinds))
+    (is (not (member :stroke kinds)))))

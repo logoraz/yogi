@@ -34,6 +34,11 @@
            #:canvas-fill
            #:canvas-stroke
            #:canvas-image
+           #:canvas-blend-mode
+           #:canvas-soft-mask
+           #:canvas-begin-group
+           #:canvas-end-group
+           #:*blend-modes*
            #:with-saved-canvas
            #:recording-canvas
            #:canvas-operations)
@@ -181,6 +186,42 @@ says what is inside where the parts of PATH cross."))
 (1, 1) of the space of CANVAS, its first row at the top, as an image of PDF
 is drawn. The matrix of the space says where that is."))
 
+(defparameter *blend-modes*
+  '(:normal :multiply :screen :overlay :darken :lighten :color-dodge
+    :color-burn :hard-light :soft-light :difference :exclusion :hue
+    :saturation :color :luminosity)
+  "The blend modes of PDF, as keywords.")
+
+(defgeneric canvas-blend-mode (canvas mode)
+  (:documentation "Make MODE, one of *BLEND-MODES*, the way that what is
+drawn after is mixed with what is under it, until the CANVAS-RESTORE that
+brings the one before. The default method does nothing, for a backend that
+only has :NORMAL.")
+  (:method ((canvas canvas) mode) (declare (ignore mode)) nil))
+
+(defgeneric canvas-soft-mask (canvas mask)
+  (:documentation "Make MASK, a picture or NIL, how much of what is drawn
+after shows, until the CANVAS-RESTORE that brings the one before. The
+alpha of each point of the picture is the amount, and the picture lies on
+the pixels of the device with its first row at the top, one point to a
+pixel; a point outside it has no amount. NIL takes the mask away. The
+default method does nothing.")
+  (:method ((canvas canvas) mask) (declare (ignore mask)) nil))
+
+(defgeneric canvas-begin-group (canvas alpha)
+  (:documentation "Start drawing a group, which is put on what is under
+it as a whole when CANVAS-END-GROUP comes: with ALPHA, in the blend mode,
+the soft mask and the clip that CANVAS has at this call. What is drawn in
+the group is drawn in the normal mode, with no mask and from nothing. A
+group may hold others. The default method does nothing, so that the
+group is drawn straight on the page.")
+  (:method ((canvas canvas) alpha) (declare (ignore alpha)) nil))
+
+(defgeneric canvas-end-group (canvas)
+  (:documentation "End the group that CANVAS-BEGIN-GROUP started and put it
+on what is under it. The default method does nothing.")
+  (:method ((canvas canvas)) nil))
+
 (defmacro with-saved-canvas ((canvas) &body body)
   "Run BODY between a CANVAS-SAVE and the CANVAS-RESTORE of CANVAS, which
 is done too when BODY leaves by a throw or an error."
@@ -247,3 +288,19 @@ strokes as STROKE-LIST."
 (defmethod canvas-image ((canvas recording-canvas) image)
   "Keep IMAGE."
   (record canvas (list :image image)))
+
+(defmethod canvas-blend-mode ((canvas recording-canvas) mode)
+  "Keep MODE."
+  (record canvas (list :blend-mode mode)))
+
+(defmethod canvas-soft-mask ((canvas recording-canvas) mask)
+  "Keep MASK."
+  (record canvas (list :soft-mask mask)))
+
+(defmethod canvas-begin-group ((canvas recording-canvas) alpha)
+  "Keep that a group started, with ALPHA."
+  (record canvas (list :begin-group alpha)))
+
+(defmethod canvas-end-group ((canvas recording-canvas))
+  "Keep that a group ended."
+  (record canvas (list :end-group)))

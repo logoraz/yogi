@@ -189,6 +189,9 @@ are set in a Lisp config file.")
     :components ((:file "matrix")
                  (:file "path"   :depends-on ("matrix"))
                  (:file "canvas" :depends-on ("matrix" "path"))
+                 (:file "stroker" :depends-on ("path"))
+                 (:file "raster" :depends-on ("matrix" "path" "canvas"
+                                              "stroker"))
                  (:file "inflate")
                  (:file "pdf-object" :depends-on ("inflate"))
                  (:file "pdf-filter" :depends-on ("inflate"))
@@ -205,7 +208,9 @@ are set in a Lisp config file.")
                                                     "pdf-function"))
                  (:file "pdf-image"    :depends-on ("canvas" "pdf-object"
                                                     "pdf-file" "pdf-color"
-                                                    "jpeg" "ccitt"))
+                                                    "jpeg" "ccitt" "jbig2" "jpx"))
+                 (:file "pdf-writer"   :depends-on ("inflate" "matrix" "path"
+                                                    "canvas"))
                  (:file "truetype"     :depends-on ("inflate" "path"))
                  (:file "cff"          :depends-on ("inflate" "path"
                                                     "truetype"))
@@ -213,6 +218,9 @@ are set in a Lisp config file.")
                                                     "cff"))
                  (:file "jpeg"         :depends-on ("inflate"))
                  (:file "ccitt"        :depends-on ("inflate"))
+                 (:file "mq"           :depends-on ("inflate"))
+                 (:file "jbig2"        :depends-on ("inflate" "ccitt" "mq"))
+                 (:file "jpx"          :depends-on ("inflate" "mq"))
                  (:file "digest"       :depends-on ("inflate"))
                  (:file "cipher"       :depends-on ("inflate"))
                  (:file "glyphlist")
@@ -221,7 +229,8 @@ are set in a Lisp config file.")
                                                     "cff" "type1" "glyphlist"
                                                     "pdf-encoding"
                                                     "pdf-object" "pdf-file"))
-                 (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
+                 (:file "pdf-content"  :depends-on ("matrix" "path" "canvas" "stroker"
+                                                    "raster" "pdf-function"
                                                     "pdf-object" "pdf-file"
                                                     "pdf-page" "pdf-color"
                                                     "pdf-image" "pdf-font"
@@ -299,6 +308,12 @@ are set in a Lisp config file.")
                    (:file "jpeg" :depends-on ("inflate"))
                    (:file "ccitt" :depends-on ("inflate"))
                    (:file "pdf-image" :depends-on ("pdf-content"))
+                   (:file "stroker")
+                   (:file "raster" :depends-on ("canvas"))
+                   (:file "jbig2" :depends-on ("inflate"))
+                   (:file "jpx" :depends-on ("inflate"))
+                   (:file "pdf-writer" :depends-on ("pdf-content"))
+                   (:file "pdf-dingbats")
                    (:file "pdf-shading" :depends-on ("pdf-content"))
                    (:file "pdf-font" :depends-on ("pdf-content"))))
      (:module "view"

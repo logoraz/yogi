@@ -15,7 +15,9 @@
                 #:path-close
                 #:path-curve-to
                 #:path-current-point
+                #:map-path
                 #:path-bounds
+                #:transform-path
                 #:path-empty-p
                 #:path-line-to
                 #:path-move-to
@@ -28,8 +30,20 @@
                 #:canvas-restore
                 #:canvas-save
                 #:canvas-stroke
+                #:canvas-begin-group
+                #:canvas-blend-mode
+                #:canvas-end-group
+                #:canvas-soft-mask
+                #:image-data
+                #:make-image
                 #:make-color
-                #:make-stroke)
+                #:make-stroke
+                #:stroke-cap
+                #:stroke-dash
+                #:stroke-join
+                #:stroke-miter-limit
+                #:stroke-phase
+                #:stroke-width)
   (:import-from :yogi/library/pdf-object
                 #:dict-get
                 #:make-lexer
@@ -77,6 +91,14 @@
                 #:parse-colorspace)
   (:import-from :yogi/library/pdf-image
                 #:decode-image)
+  (:import-from :yogi/library/pdf-function
+                #:call-pdf-function
+                #:make-pdf-function)
+  (:import-from :yogi/library/raster
+                #:make-raster-canvas
+                #:raster-canvas-image)
+  (:import-from :yogi/library/stroker
+                #:stroke-outline)
   (:import-from :yogi/library/pdf-shading
                 #:make-shading
                 #:render-shading
@@ -86,10 +108,12 @@
                 #:font-char-resources
                 #:font-codes
                 #:font-outline
+                #:font-vertical-metrics
                 #:font-width
                 #:load-pdf-font
                 #:pdf-font-kind
-                #:pdf-font-matrix)
+                #:pdf-font-matrix
+                #:pdf-font-vertical-p)
   (:export #:render-page
            #:run-content
            #:page-matrix
@@ -127,9 +151,12 @@ outlines that are filled or stroked as the render mode says; Type 3 glyphs
 are run as content. Shadings are drawn as pictures of the region they cover,
 and patterns, the tiling ones by running their cell for each tile and the
 shading ones as such a picture inside the clip of the path; a stroke
-painted with a pattern gets one flat color. The soft masks and blend modes
-of the graphics state are left out; the alpha constants are used. Nothing
-here needs yogi or a window."))
+painted with a pattern is filled with it as a fill is. Text takes the clip
+modes of the render mode, and vertical writing, and a font of a predefined
+CMap. The blend modes, the soft masks and the transparency groups are told
+to the canvas, by CANVAS-BLEND-MODE, CANVAS-SOFT-MASK, CANVAS-BEGIN-GROUP
+and CANVAS-END-GROUP, which a backend that has no method for does not
+draw. Nothing here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-content)
 
@@ -148,6 +175,7 @@ alphas and the text parameters."
   (dash '()) (phase 0d0)
   (fill-alpha 1d0) (stroke-alpha 1d0)
   (fill-pattern nil) (stroke-pattern nil)
+  (blend :normal) (smask nil)
   (font nil) (font-size 0d0) (char-space 0d0) (word-space 0d0)
   (hscale 1d0) (leading 0d0) (rise 0d0) (render-mode 0))
 
@@ -167,6 +195,8 @@ was read of images and fonts."
   (base-ctm (identity-matrix))
   (shown-width 0d0) (shown-height 0d0)
   (uncolored nil)
+  (text-clip '())
+  (masks (make-hash-table :test 'equalp))
   (shadings (make-hash-table :test 'eq))
   (fonts (make-hash-table :test 'eq))
   (images (make-hash-table :test 'equal)))
@@ -254,15 +284,14 @@ turned, and SCALE times the size. The y axis still goes up."
 (defun paint-path (interp &key fill stroke close)
   "Paint the path of INTERP: FILL is NIL, :NONZERO or :EVEN-ODD, STROKE says
 to stroke, and CLOSE closes it first. Then end the path."
-  (let ((path (interpreter-path interp))
-        (canvas (interpreter-canvas interp)))
+  (let ((path (interpreter-path interp)))
     (when close (path-close path))
     (unless (path-empty-p path)
       (when fill
         (fill-path interp path fill (gstate-ctm (interpreter-state interp))))
       (when stroke
-        (canvas-stroke canvas path (stroke-color interp)
-                       (current-stroke interp))))
+        (stroke-path interp path (current-stroke interp)
+                     (gstate-ctm (interpreter-state interp)))))
     (end-path interp)))
 
 ;;; Patterns and shadings
@@ -315,7 +344,10 @@ shown, from a canvas whose transform is CTM."
               (make-shading (interpreter-document interp) object
                             (interpreter-resources interp))))))
 
-(defun paint-shading (interp shading matrix box ctm &key background)
+(defun paint-shading (interp shading matrix box ctm
+                      &key background
+                        (alpha (gstate-fill-alpha
+                                (interpreter-state interp))))
   "Draw SHADING, whose space MATRIX takes to the page as shown, over BOX,
 min x, min y, max x, max y in that space, from a canvas with transform
 CTM."
@@ -329,8 +361,7 @@ CTM."
            (image (and (< x0 x1) (< y0 y1)
                        (render-shading
                         shading matrix x0 y0 (- x1 x0) (- y1 y0)
-                        :alpha (gstate-fill-alpha (interpreter-state interp))
-                        :use-background background))))
+                        :alpha alpha :use-background background))))
       (when image (draw-bitmap interp image x0 y0 ctm)))))
 
 (defun pattern-dict (interp object)
@@ -381,23 +412,52 @@ is the name of the pattern and NUMBERS the components of an uncolored one."
                       (gstate-fill-space state) space
                       (gstate-fill-rgb state) flat))))))))
 
+(defun pattern-fill (interp path rule ctm pattern alpha)
+  "Fill PATH, in the space of the canvas with transform CTM, with the
+PATTERN, by RULE, with the opacity ALPHA."
+  (let ((canvas (interpreter-canvas interp)))
+    (canvas-save canvas)
+    (unwind-protect
+         (progn
+           (canvas-clip canvas path rule)
+           (paint-pattern interp pattern path ctm alpha))
+      (canvas-restore canvas))))
+
 (defun fill-path (interp path rule ctm)
   "Fill PATH with the fill color of INTERP, a pattern or a plain color. CTM
 is the transform of the canvas now, which the path is in."
   (let* ((state (interpreter-state interp))
-         (canvas (interpreter-canvas interp))
          (pattern (gstate-fill-pattern state)))
     (if (and pattern (not (path-empty-p path)))
-        (progn
-          (canvas-save canvas)
-          (unwind-protect
-               (progn
-                 (canvas-clip canvas path rule)
-                 (paint-pattern interp pattern path ctm))
-            (canvas-restore canvas)))
-        (canvas-fill canvas path (fill-color interp) rule))))
+        (pattern-fill interp path rule ctm pattern
+                      (gstate-fill-alpha state))
+        (canvas-fill (interpreter-canvas interp) path (fill-color interp)
+                     rule))))
 
-(defun paint-pattern (interp pattern path ctm)
+(defun stroke-path (interp path stroke ctm)
+  "Stroke PATH with the line STROKE, in the color of INTERP: a plain color
+by the canvas, and a pattern by filling the outline of the stroke. CTM is
+the transform of the canvas now, which the path is in."
+  (let* ((state (interpreter-state interp))
+         (pattern (gstate-stroke-pattern state)))
+    (if (and pattern (not (path-empty-p path)))
+        (let* ((m (matrix-list ctm))
+               (scale (sqrt (abs (- (* (first m) (fourth m))
+                                    (* (second m) (third m))))))
+               (outline (stroke-outline
+                         path :width (stroke-width stroke)
+                              :cap (stroke-cap stroke)
+                              :join (stroke-join stroke)
+                              :miter-limit (stroke-miter-limit stroke)
+                              :dash (stroke-dash stroke)
+                              :phase (stroke-phase stroke)
+                              :tolerance (/ 0.1d0 (max scale 1d-6)))))
+          (pattern-fill interp outline :nonzero ctm pattern
+                        (gstate-stroke-alpha state)))
+        (canvas-stroke (interpreter-canvas interp) path
+                       (stroke-color interp) stroke))))
+
+(defun paint-pattern (interp pattern path ctm alpha)
   "Paint PATTERN, a list of its object and the components, over the region
 of PATH, which the canvas has as its clip."
   (let* ((doc (interpreter-document interp))
@@ -409,7 +469,8 @@ of PATH, which the canvas has as its clip."
     (case (and type (round type))
       (2 (let ((shading (let ((s (ref doc dict :|Shading|)))
                           (and s (shading-for interp s)))))
-           (paint-shading interp shading base box ctm :background t)))
+           (paint-shading interp shading base box ctm :background t
+                            :alpha alpha)))
       (1 (when (pdf-stream-p object)
            (paint-tiling interp object dict base box ctm
                          (second pattern)))))))
@@ -598,6 +659,114 @@ interpreter and ARGS the list of the operands that were before it."
 (defop "ri" (i a) nil)
 (defop "i" (i a) nil)
 
+;;; Transparency
+
+(defparameter *blend-names*
+  '((:|Normal| . :normal) (:|Compatible| . :normal)
+    (:|Multiply| . :multiply) (:|Screen| . :screen)
+    (:|Overlay| . :overlay) (:|Darken| . :darken) (:|Lighten| . :lighten)
+    (:|ColorDodge| . :color-dodge) (:|ColorBurn| . :color-burn)
+    (:|HardLight| . :hard-light) (:|SoftLight| . :soft-light)
+    (:|Difference| . :difference) (:|Exclusion| . :exclusion)
+    (:|Hue| . :hue) (:|Saturation| . :saturation) (:|Color| . :color)
+    (:|Luminosity| . :luminosity))
+  "The names of the blend modes of PDF and the keywords of the canvas.")
+
+(defun blend-keyword (object)
+  "Return the blend mode keyword for the BM entry OBJECT, a name or an
+array of them of which the first that is known counts, or NIL."
+  (if (simple-vector-p object)
+      (some #'blend-keyword (coerce object 'list))
+      (cdr (assoc object *blend-names*))))
+
+(defun backdrop-rgb (doc dict)
+  "Return the red, green and blue of the BC entry of the soft mask DICT,
+black when it has none."
+  (let ((bc (ref-array doc dict :|BC|)))
+    (if (and bc (member (length bc) '(1 3 4)))
+        (let ((c (map 'list (lambda (x) (d (resolve doc x))) bc)))
+          (multiple-value-list
+           (colorspace-rgb (case (length c)
+                             (1 (device-gray)) (3 (device-rgb))
+                             (t (device-cmyk)))
+                           c)))
+        '(0d0 0d0 0d0))))
+
+(defun mask-from-canvas (canvas luminosity transfer)
+  "Return the picture of the soft mask that the raster CANVAS has drawn:
+the luminosity of each point, or its alpha, put through the function
+TRANSFER if there is one."
+  (let* ((image (raster-canvas-image canvas))
+         (data (image-data image))
+         (table (make-array 256)))
+    (dotimes (i 256)
+      (setf (aref table i)
+            (if transfer
+                (let ((v (first (call-pdf-function transfer (/ i 255d0)))))
+                  (max 0 (min 255 (round (* 255 v)))))
+                i)))
+    (dotimes (p (/ (length data) 4) image)
+      (let* ((i (* 4 p))
+             (v (if luminosity
+                    (round (+ (* 0.3d0 (aref data i))
+                              (* 0.59d0 (aref data (+ i 1)))
+                              (* 0.11d0 (aref data (+ i 2)))))
+                    (aref data (+ i 3)))))
+        (setf (aref data i) 0 (aref data (+ i 1)) 0 (aref data (+ i 2)) 0
+              (aref data (+ i 3)) (aref table (min 255 v)))))))
+
+(defun render-mask (interp dict)
+  "Return the picture of the soft mask DICT as drawn from the state of
+INTERP, on the pixels of the page, or NIL."
+  (let* ((doc (interpreter-document interp))
+         (group (ref doc dict :|G|))
+         (luminosity (eq (ref doc dict :|S|) :|Luminosity|))
+         (w (ceiling (interpreter-shown-width interp)))
+         (h (ceiling (interpreter-shown-height interp)))
+         (tr (ref doc dict :|TR|))
+         (transfer (and tr (not (eq tr :|Identity|))
+                        (make-pdf-function doc tr))))
+    (when (and (pdf-stream-p group) (plusp w) (plusp h)
+               (< (interpreter-depth interp) *max-form-depth*))
+      (let ((mask-canvas (make-raster-canvas w h))
+            (saved-canvas (interpreter-canvas interp))
+            (saved-state (interpreter-state interp))
+            (saved-stack (interpreter-stack interp))
+            (saved-clip (interpreter-clip interp))
+            (ctm (gstate-ctm (interpreter-state interp))))
+        (when luminosity
+          (destructuring-bind (r g b) (backdrop-rgb doc dict)
+            (let ((all (make-path)))
+              (path-rectangle all 0 0 w h)
+              (canvas-fill mask-canvas all (make-color r g b 1) :nonzero))))
+        (canvas-concat mask-canvas ctm)
+        (unwind-protect
+             (progn
+               (setf (interpreter-canvas interp) mask-canvas
+                     (interpreter-state interp) (make-gstate :ctm ctm)
+                     (interpreter-stack interp) '())
+               (let ((initial (device-gray)))
+                 (set-fill-components interp initial '(0d0))
+                 (set-stroke-components interp initial '(0d0)))
+               (run-form interp group))
+          (setf (interpreter-canvas interp) saved-canvas
+                (interpreter-state interp) saved-state
+                (interpreter-stack interp) saved-stack
+                (interpreter-clip interp) saved-clip))
+        (mask-from-canvas mask-canvas luminosity transfer)))))
+
+(defun set-soft-mask (interp dict)
+  "Make the soft mask DICT the mask of the canvas of INTERP."
+  (let* ((state (interpreter-state interp))
+         (key (list dict (matrix-list (gstate-ctm state))))
+         (cache (interpreter-masks interp)))
+    (multiple-value-bind (image found) (gethash key cache)
+      (unless found
+        (setf image (ignore-errors (render-mask interp dict))
+              (gethash key cache) image))
+      (setf (gstate-smask state) (and image t))
+      (canvas-soft-mask (interpreter-canvas interp) image))))
+
 (defun apply-ext-gstate (interp dict)
   "Do what the graphics state parameter dictionary DICT says."
   (let ((doc (interpreter-document interp))
@@ -626,6 +795,15 @@ interpreter and ARGS the list of the operands that were before it."
       (let ((ca (ref-number doc dict :|CA|)))
         (when ca (setf (gstate-stroke-alpha state)
                        (max 0d0 (min 1d0 (d ca))))))
+      (let ((mode (blend-keyword (ref doc dict :|BM|))))
+        (when mode
+          (setf (gstate-blend state) mode)
+          (canvas-blend-mode (interpreter-canvas interp) mode)))
+      (let ((mask (ref doc dict :|SMask|)))
+        (cond ((eq mask :|None|)
+               (setf (gstate-smask state) nil)
+               (canvas-soft-mask (interpreter-canvas interp) nil))
+              ((pdf-dict-p mask) (set-soft-mask interp mask))))
       (let ((font (ref-array doc dict :|Font|)))
         (when (and font (= (length font) 2))
           (let ((object (resolve doc (aref font 0))))
@@ -757,7 +935,24 @@ is true."
 
 (defop "BT" (i a)
   (set-text-matrix i (identity-matrix) t))
-(defop "ET" (i a) nil)
+(defun apply-text-clip (interp)
+  "Clip to the glyphs that the render modes 4 to 7 collected in the text
+object that has just ended."
+  (let ((paths (interpreter-text-clip interp)))
+    (when paths
+      (setf (interpreter-text-clip interp) '())
+      (let ((all (make-path)))
+        (dolist (p (reverse paths))
+          (map-path (lambda (op x1 y1 x2 y2 x3 y3)
+                      (ecase op
+                        (:move (path-move-to all x1 y1))
+                        (:line (path-line-to all x1 y1))
+                        (:curve (path-curve-to all x1 y1 x2 y2 x3 y3))
+                        (:close (path-close all))))
+                    p))
+        (canvas-clip (interpreter-canvas interp) all :nonzero)))))
+
+(defop "ET" (i a) (apply-text-clip i))
 (defop "Tc" (i a)
   (let ((n (nums a 1)))
     (when n (setf (gstate-char-space (interpreter-state i)) (first n)))))
@@ -824,18 +1019,20 @@ font, the horizontal scale and the rise."
     (make-matrix (* size (gstate-hscale state)) 0 0 size 0
                  (gstate-rise state))))
 
-(defun draw-outline (interp path scale)
+(defun draw-outline (interp path scale &optional (dx 0d0) (dy 0d0))
   "Draw the outline PATH, in units of which SCALE make an em, at the text
-matrix, as the render mode says."
+matrix, as the render mode says, moved by DX and DY em."
   (let* ((state (interpreter-state interp))
          (canvas (interpreter-canvas interp))
          (m (matrix-multiply
-             (matrix-multiply (make-matrix scale 0 0 scale 0 0)
+             (matrix-multiply (make-matrix scale 0 0 scale dx dy)
                               (glyph-matrix state))
              (interpreter-text-matrix interp)))
          (mode (mod (gstate-render-mode state) 8))
          (k (sqrt (abs (- (* (aref m 0) (aref m 3))
                           (* (aref m 1) (aref m 2)))))))
+    (when (and (>= mode 4) (not (path-empty-p path)) (plusp k))
+      (push (transform-path path m) (interpreter-text-clip interp)))
     (when (and (not (path-empty-p path)) (plusp k)
                (member mode '(0 1 2 4 5 6)))
       (canvas-save canvas)
@@ -844,15 +1041,16 @@ matrix, as the render mode says."
         (fill-path interp path :nonzero
                    (matrix-multiply m (gstate-ctm state))))
       (when (member mode '(1 2 5 6))
-        (canvas-stroke canvas path (stroke-color interp)
-                       (make-stroke
-                        :width (/ (gstate-line-width state) k)
-                        :cap (gstate-cap state)
-                        :join (gstate-join state)
-                        :miter-limit (gstate-miter-limit state)
-                        :dash (mapcar (lambda (x) (/ x k))
-                                      (gstate-dash state))
-                        :phase (/ (gstate-phase state) k))))
+        (stroke-path interp path
+                     (make-stroke
+                      :width (/ (gstate-line-width state) k)
+                      :cap (gstate-cap state)
+                      :join (gstate-join state)
+                      :miter-limit (gstate-miter-limit state)
+                      :dash (mapcar (lambda (x) (/ x k))
+                                    (gstate-dash state))
+                      :phase (/ (gstate-phase state) k))
+                     (matrix-multiply m (gstate-ctm state))))
       (canvas-restore canvas))))
 
 (defun draw-type3 (interp font code)
@@ -893,22 +1091,42 @@ past each code."
     (when font
       (dolist (item (font-codes font octets))
         (destructuring-bind (code bytes) item
-          (if (eq (pdf-font-kind font) :type3)
-              (draw-type3 interp font code)
-              (multiple-value-bind (path scale)
-                  (font-outline font code bytes)
-                (when path (draw-outline interp path scale))))
-          (let* ((w (font-width font code bytes))
-                 (tx (* (+ (* w (gstate-font-size state))
-                           (gstate-char-space state)
-                           (if (and (= bytes 1) (= code 32))
-                               (gstate-word-space state)
-                               0))
-                        (gstate-hscale state))))
-            (set-text-matrix
-             interp (matrix-multiply (translation-matrix tx 0d0)
-                                     (interpreter-text-matrix
-                                      interp)))))))))
+          (let ((vertical (and (eq (pdf-font-kind font) :composite)
+                               (pdf-font-vertical-p font))))
+            (cond
+              ((eq (pdf-font-kind font) :type3)
+               (draw-type3 interp font code))
+              (vertical
+               (multiple-value-bind (path scale)
+                   (font-outline font code bytes)
+                 (multiple-value-bind (w1 vx vy)
+                     (font-vertical-metrics font code bytes)
+                   (declare (ignore w1))
+                   (when path (draw-outline interp path scale (- vx)
+                                            (- vy))))))
+              (t
+               (multiple-value-bind (path scale)
+                   (font-outline font code bytes)
+                 (when path (draw-outline interp path scale)))))
+            (let ((space (+ (gstate-char-space state)
+                            (if (and (= bytes 1) (= code 32))
+                                (gstate-word-space state)
+                                0))))
+              (multiple-value-bind (tx ty)
+                  (if vertical
+                      (values 0d0
+                              (+ (* (font-vertical-metrics font code bytes)
+                                    (gstate-font-size state))
+                                 space))
+                      (values (* (+ (* (font-width font code bytes)
+                                       (gstate-font-size state))
+                                    space)
+                                 (gstate-hscale state))
+                              0d0))
+                (set-text-matrix
+                 interp (matrix-multiply (translation-matrix tx ty)
+                                         (interpreter-text-matrix
+                                          interp)))))))))))
 
 (defop "Tj" (i a)
   (let ((s (car (last a)))) (when (pdf-string-p s) (show-string i s))))
@@ -959,7 +1177,13 @@ past each code."
 (defun draw-picture (interp image)
   "Draw IMAGE in the unit square of the space of INTERP."
   (when image
-    (canvas-image (interpreter-canvas interp) image)))
+    (let ((canvas (interpreter-canvas interp))
+          (alpha (gstate-fill-alpha (interpreter-state interp))))
+      (if (< alpha 1d0)
+          (progn (canvas-begin-group canvas alpha)
+                 (unwind-protect (canvas-image canvas image)
+                   (canvas-end-group canvas)))
+          (canvas-image canvas image)))))
 
 (defun xobject-image (interp stream)
   "Return the picture of the image STREAM, in the colors of the state when
@@ -990,8 +1214,21 @@ it is a mask, read once."
                         (if (pdf-dict-p r) r (interpreter-resources interp))))
            (outer (interpreter-resources interp))
            (outer-base (interpreter-base-ctm interp))
-           (path (interpreter-path interp)))
+           (path (interpreter-path interp))
+           (canvas (interpreter-canvas interp))
+           (outer-state (interpreter-state interp))
+           (group (and (eq (ref doc (ref doc dict :|Group|) :|S|)
+                           :|Transparency|)
+                       (or (< (gstate-fill-alpha outer-state) 1d0)
+                           (not (eq (gstate-blend outer-state) :normal))
+                           (gstate-smask outer-state))
+                       (gstate-fill-alpha outer-state))))
+      (when group (canvas-begin-group canvas group))
       (push-state interp)
+      (when group
+        (let ((state (interpreter-state interp)))
+          (setf (gstate-fill-alpha state) 1d0 (gstate-stroke-alpha state) 1d0
+                (gstate-blend state) :normal (gstate-smask state) nil)))
       (unwind-protect
            (progn
              (when matrix (concat-matrix interp matrix))
@@ -1011,7 +1248,8 @@ it is a mask, read once."
         (setf (interpreter-resources interp) outer
               (interpreter-base-ctm interp) outer-base
               (interpreter-path interp) path)
-        (pop-state interp)))))
+        (pop-state interp)
+        (when group (canvas-end-group canvas))))))
 
 (defop "Do" (i a)
   (when (keywordp (car (last a)))

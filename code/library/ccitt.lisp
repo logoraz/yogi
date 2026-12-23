@@ -277,8 +277,10 @@ color turns, say. White is 1 unless BLACK-IS-1."
 (defun decode-ccitt (data &key (k 0) (columns 1728) (rows 0)
                             (black-is-1 nil) (byte-align nil))
   "Decode the CCITT fax DATA and return the bytes of the picture, and how
-many rows were read. K is the parameter of the same name: below 0 for
-Group 4, 0 for Group 3 in one dimension, above 0 for Group 3 with both.
+many rows were read, and how many bytes were taken, with the end of block
+code of Group 4 when it is there. K is the parameter of the same name:
+below 0 for Group 4, 0 for Group 3 in one dimension, above 0 for Group 3
+with both.
 ROWS is the number of rows when it is known, or 0."
   (unless (typep data 'octets) (error 'ccitt-error :message "not bytes"))
   (when (or (<= columns 0) (> columns 100000))
@@ -323,9 +325,14 @@ ROWS is the number of rows when it is known, or 0."
                  (store-row out row changes columns black-is-1)
                  (setf previous changes)
                  (incf row)))
+      (when (and (minusp k) (not (end-p r))
+                 (= #x001001 (peek-bits r 24)))
+        (get-bits r 24))
       (when (plusp rows)
         (ensure-rows rows)
         (unless black-is-1
           (loop :for i :from (* stride row) :below (* stride rows)
                 :do (setf (aref out i) 255))))
-      (values (subseq out 0 (* stride (max row rows))) row))))
+      (align r)
+      (values (subseq out 0 (* stride (max row rows))) row
+              (min (length data) (ash (reader-pos r) -3))))))

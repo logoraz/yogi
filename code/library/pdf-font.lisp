@@ -1,7 +1,8 @@
 (defpackage :yogi/library/pdf-font
   (:use :cl)
   (:import-from :yogi/library/inflate
-                #:octets)
+                #:octets
+                #:zlib-inflate)
   (:import-from :yogi/library/path
                 #:make-path)
   (:import-from :yogi/library/truetype
@@ -39,6 +40,7 @@
                 #:*symbol-widths*
                 #:*zapf-dingbats-encoding*
                 #:*zapf-dingbats-widths*
+                #:zapf-dingbats-unicode
                 #:*win-ansi-encoding*
                 #:encoding-named)
   (:import-from :yogi/library/cff
@@ -65,6 +67,7 @@
            #:pdf-font-name
            #:pdf-font-matrix
            #:pdf-font-vertical-p
+           #:font-vertical-metrics
            #:load-pdf-font
            #:font-codes
            #:font-width
@@ -79,13 +82,15 @@ wide each code is, and gives the outline of its glyph as a path.
 
 Simple fonts, Type 1 and TrueType, take a code to a glyph by the names of
 an encoding and the Differences array; composite fonts, Type 0, by a CMap
-to a CID and then to a glyph. Fonts that are embedded are read as TrueType,
-OpenType or CFF. A font that is not embedded, or is of a kind that is not
-read here, such as Type 1 programs, is replaced by the Liberation font that
+to a CID and then to a glyph. The CMaps may be embedded or predefined, the
+latter read from the directory of CMaps, with vertical writing and its
+metrics. Fonts that are embedded are read as TrueType, OpenType, CFF or
+Type 1. A font that is not embedded is replaced by the Liberation font that
 is closest, from the directory of fonts, and its widths are those of the
 PDF; Symbol is drawn with a system font that has the characters, if there
-is one. Type 3 fonts are not outlines but small programs, so they give the
-stream of the glyph. Nothing here needs yogi or a window."))
+is one, and ZapfDingbats with the bundled DejaVu dingbats. Type 3 fonts
+are not outlines but small programs, so they give the stream of the glyph.
+Nothing here needs yogi or a window."))
 
 (in-package :yogi/library/pdf-font)
 
@@ -124,7 +129,7 @@ DEFAULT-WIDTH the widths of CIDs. TYPE3 holds the char procs."
   (missing-width 0)
   (cmap nil) (cid-gid nil) (cid-p nil)
   (width-table (make-hash-table)) (default-width 1000)
-  (vertical-p nil)
+  (vertical-p nil) (dw2 (list 880 -1000)) (w2-table (make-hash-table))
   (matrix nil) (char-procs nil) (names nil) (resources nil))
 
 (defun name-string (name)
@@ -208,6 +213,15 @@ lower case, and the descriptor FLAGS."
               (logtest flags 64)
               (and angle (/= angle 0)))))
 
+(defun bundled-font (file)
+  "Return the SFNT of the font FILE of the directory of the bundled fonts,
+or NIL."
+  (let ((directory (font-directory)))
+    (and directory
+         (open-font-file
+          (merge-pathnames file (uiop:ensure-directory-pathname
+                                 directory))))))
+
 (defun liberation (family bold italic)
   "Return the SFNT of the Liberation font of FAMILY, :SANS, :SERIF or
 :MONO, in the style that BOLD and ITALIC say."
@@ -229,7 +243,10 @@ there: Liberation for the fonts of text, a system font for Symbol."
     (multiple-value-bind (bold italic) (standard-style name flags weight
                                                        angle)
       (let ((sfnt (case family
-                    ((:symbol :dingbats)
+                    (:dingbats
+                     (or (bundled-font "DejaVuDingbats.ttf")
+                         (find-system-font "DejaVuSans.ttf")))
+                    (:symbol
                      (or (find-system-font "DejaVuSans.ttf")
                          (find-system-font "Symbola.ttf")))
                     (t (liberation family bold italic)))))
@@ -366,7 +383,10 @@ gave an encoding."
                (let ((u (glyph-unicode name)))
                  (and u (let ((g (sfnt-unicode-glyph sfnt u)))
                           (and (plusp g) g)))))
-          (and (member family '(:symbol :dingbats)) nil)))))
+          (and (eq family :dingbats) sfnt
+               (let* ((u (zapf-dingbats-unicode name))
+                      (g (and u (sfnt-unicode-glyph sfnt u))))
+                 (and g (plusp g) g)))))))
 
 (defun truetype-glyph (sfnt code name symbolic)
   "Return the glyph of the TrueType font SFNT for CODE, which the encoding
@@ -478,23 +498,106 @@ stand in otherwise."
 
 ;;; Composite fonts
 
+;;; CMaps
+
 (defstruct (cmap (:copier nil))
   "The codespaces and the maps to CIDs of a CMap: SPACES is a list of
-(BYTES LOW HIGH), RANGES a list of (BYTES LOW HIGH CID)."
-  (spaces '()) (ranges '()) (identity t))
+(BYTES LOW HIGH), RANGES a vector of (BYTES LOW HIGH CID) sorted by bytes
+and then LOW. PARENT is the CMap that this one adds to, and VERTICAL is true
+for writing mode 1."
+  (spaces '()) (ranges (vector)) (identity t) (parent nil) (vertical nil))
 
-(defun identity-cmap ()
-  "Return the CMap of Identity-H: two bytes, and the code is the CID."
-  (make-cmap :spaces (list (list 2 0 #xFFFF)) :identity t))
+(defvar *cmap-directory* nil
+  "The directory of the predefined CMaps, or NIL to look for data/cmaps
+next to the system yogi.")
+
+(defvar *predefined-cmaps* (make-hash-table :test 'equal)
+  "The predefined CMaps that have been read, by name.")
+
+(defun cmap-directory ()
+  "Return the directory of the predefined CMaps, or NIL."
+  (or *cmap-directory*
+      (ignore-errors
+       (asdf:system-relative-pathname :yogi "data/cmaps/"))))
+
+(defun identity-cmap (&optional vertical)
+  "Return the CMap of Identity-H, or of Identity-V when VERTICAL: two
+bytes, and the code is the CID."
+  (make-cmap :spaces (list (list 2 0 #xFFFF)) :identity t
+             :vertical vertical))
 
 (defun octets-integer (octets)
   "Return the number that the bytes OCTETS write, the high byte first."
   (let ((v 0)) (loop :for b :across octets :do (setf v (+ (* v 256) b))) v))
 
-(defun parse-cmap (data)
-  "Return the CMAP that the CMap program DATA makes."
+(defun read-cmap-file (name)
+  "Return the CMAP that the file of the predefined CMap NAME holds, with
+the CMap it builds on, or NIL."
+  (let ((directory (cmap-directory)))
+    (when (and directory (plusp (length name))
+               (every (lambda (c) (or (alphanumericp c) (char= c #\-)))
+                      name))
+      (let ((path (merge-pathnames (format nil "~A.cmap" name)
+                                   (uiop:ensure-directory-pathname
+                                    directory))))
+        (when (probe-file path)
+          (let* ((file (with-open-file (in path :element-type
+                                           '(unsigned-byte 8))
+                         (let ((v (make-array (file-length in)
+                                              :element-type
+                                              '(unsigned-byte 8))))
+                           (read-sequence v in) v)))
+                 (data (zlib-inflate file)) (at 4))
+            (when (and (> (length data) 8)
+                       (equalp (subseq data 0 4) #(89 67 77 49)))
+              (flet ((int (n)
+                       (prog1 (octets-integer (subseq data at (+ at n)))
+                         (incf at n))))
+                (let* ((vertical (= 1 (int 1)))
+                       (use (let ((n (int 1)))
+                              (prog1 (map 'string #'code-char
+                                          (subseq data at (+ at n)))
+                                (incf at n))))
+                       (spaces (loop :repeat (int 2)
+                                     :collect (list (int 1) (int 4)
+                                                    (int 4))))
+                       (count (int 4))
+                       (ranges (make-array count)))
+                  (dotimes (i count)
+                    (setf (aref ranges i) (list (int 1) (int 4) (int 4)
+                                                (int 4))))
+                  (let ((cmap (make-cmap :identity nil :vertical vertical
+                                         :spaces spaces :ranges ranges)))
+                    (when (plusp (length use))
+                      (link-parent cmap (predefined-cmap use)))
+                    cmap))))))))))
+
+(defun predefined-cmap (name)
+  "Return the predefined CMap that the name NAME, a string, stands for, or
+NIL. Identity-H and Identity-V are made here, the others read once."
+  (cond ((string= name "Identity-H") (identity-cmap))
+        ((string= name "Identity-V") (identity-cmap t))
+        (t (multiple-value-bind (cmap found)
+               (gethash name *predefined-cmaps*)
+             (if found
+                 cmap
+                 (setf (gethash name *predefined-cmaps*)
+                       (ignore-errors (read-cmap-file name))))))))
+
+(defun link-parent (cmap parent)
+  "Make PARENT the CMap that CMAP adds to: what CMAP does not map, PARENT
+does, and the codespaces of both hold."
+  (when parent
+    (setf (cmap-parent cmap) parent
+          (cmap-spaces cmap) (append (cmap-spaces cmap)
+                                     (cmap-spaces parent))))
+  cmap)
+
+(defun parse-cmap (data &optional parent)
+  "Return the CMAP that the CMap program DATA makes, adding to PARENT, or
+to the CMap that the program names with usecmap."
   (let ((lexer (make-lexer data)) (cmap (make-cmap :identity nil))
-        (mode nil) (stack '()))
+        (mode nil) (stack '()) (last-name nil))
     (loop
       (let ((object (handler-case (parse-object lexer)
                       (error () 'stop))))
@@ -512,8 +615,15 @@ stand in otherwise."
                                                       stack '()))
                    ((string= op "begincidchar") (setf mode :char
                                                      stack '()))
+                   ((string= op "usecmap")
+                    (when last-name
+                      (setf parent (or (predefined-cmap
+                                        (name-string last-name))
+                                       parent))))
                    ((search "end" op) (setf mode nil stack '()))))
            )
+          ((and (symbolp object) object (not (pdf-eof-p object)))
+           (setf last-name object))
           ((and mode (or (pdf-string-p object) (integerp object)))
            (push object stack)
            (case mode
@@ -539,32 +649,56 @@ stand in otherwise."
                       (setf stack '())))))
           (t nil))))
     (setf (cmap-spaces cmap) (nreverse (cmap-spaces cmap))
-          (cmap-ranges cmap) (coerce (sort (copy-list (cmap-ranges cmap))
-                                           #'< :key #'second)
+          (cmap-ranges cmap) (coerce (stable-sort
+                                      (copy-list (cmap-ranges cmap))
+                                      (lambda (a b)
+                                        (or (< (first a) (first b))
+                                            (and (= (first a) (first b))
+                                                 (< (second a)
+                                                    (second b))))))
                                      'vector))
+    (link-parent cmap parent)
     (unless (cmap-spaces cmap)
       (setf (cmap-spaces cmap) (list (list 2 0 #xFFFF))))
     cmap))
+
+(defun cmap-range-cid (cmap bytes code)
+  "Return the CID that the ranges of CMAP itself give CODE of BYTES bytes,
+or NIL."
+  (let* ((ranges (cmap-ranges cmap)) (low 0)
+         (high (1- (length ranges))) (found -1))
+    (loop :while (<= low high)
+          :do (let* ((mid (ash (+ low high) -1)) (r (aref ranges mid)))
+                (if (or (< (first r) bytes)
+                        (and (= (first r) bytes) (<= (second r) code)))
+                    (setf found mid low (1+ mid))
+                    (setf high (1- mid)))))
+    (loop :for i :from found :downto (max 0 (- found 32))
+          :for r := (aref ranges i)
+          :while (= (first r) bytes)
+          :do (when (<= (second r) code (third r))
+                (return-from cmap-range-cid
+                  (+ (fourth r) (- code (second r))))))
+    nil))
 
 (defun cmap-cid (cmap bytes code)
   "Return the CID that CMAP gives the CODE of BYTES bytes, or 0."
   (if (cmap-identity cmap)
       code
-      (let* ((ranges (cmap-ranges cmap)) (low 0)
-             (high (1- (length ranges))) (found -1))
-        ;; the last range that starts at or before CODE
-        (loop :while (<= low high)
-              :do (let ((mid (ash (+ low high) -1)))
-                    (if (<= (second (aref ranges mid)) code)
-                        (setf found mid low (1+ mid))
-                        (setf high (1- mid)))))
-        (loop :for i :from found :downto (max 0 (- found 16))
-              :for r := (aref ranges i)
-              :do (when (and (= (first r) bytes)
-                             (<= (second r) code (third r)))
-                    (return-from cmap-cid (+ (fourth r)
-                                             (- code (second r))))))
-        0)))
+      (or (loop :for c := cmap :then (cmap-parent c) :while c
+                :do (when (cmap-identity c) (return code))
+                    (let ((cid (cmap-range-cid c bytes code)))
+                      (when cid (return cid))))
+          0)))
+
+(defun in-codespace-p (octets at bytes low high)
+  "Return true when the BYTES bytes of OCTETS from AT are inside the
+codespace from LOW to HIGH byte by byte."
+  (loop :for i :from 0 :below bytes
+        :for shift := (* 8 (- bytes i 1))
+        :always (<= (ldb (byte 8 shift) low)
+                    (aref octets (+ at i))
+                    (ldb (byte 8 shift) high))))
 
 (defun cmap-decode (cmap octets)
   "Split OCTETS into codes by the codespaces of CMAP. Return a list of
@@ -573,12 +707,13 @@ stand in otherwise."
     (loop :while (< at n)
           :do (let ((hit nil))
                 (loop :for (bytes low high) :in (cmap-spaces cmap)
-                      :do (when (<= (+ at bytes) n)
-                            (let ((code (octets-integer
-                                         (subseq octets at (+ at bytes)))))
-                              (when (<= low code high)
-                                (setf hit (list code bytes))
-                                (return)))))
+                      :do (when (and (<= (+ at bytes) n)
+                                     (in-codespace-p octets at bytes
+                                                     low high))
+                            (setf hit (list (octets-integer
+                                             (subseq octets at (+ at bytes)))
+                                            bytes))
+                            (return)))
                 (unless hit
                   (let ((bytes (min (- n at)
                                     (reduce #'min (cmap-spaces cmap)
@@ -619,26 +754,94 @@ stand in otherwise."
                          (incf i 3))
                         (t (incf i))))))))
 
+(defun load-cid-vertical (doc cid font)
+  "Read DW2 and W2 of the CIDFont dictionary CID into FONT."
+  (let ((dw2 (ref-array doc cid :|DW2|)))
+    (when (and dw2 (= (length dw2) 2) (every #'realp dw2))
+      (setf (pdf-font-dw2 font) (list (aref dw2 0) (aref dw2 1)))))
+  (let ((w (ref-array doc cid :|W2|)) (i 0))
+    (when w
+      (loop :while (< i (length w))
+            :do (let ((first (aref w i))
+                      (next (and (< (1+ i) (length w)) (aref w (1+ i)))))
+                  (cond ((and (realp first) (simple-vector-p next))
+                         (loop :for k :from 0 :by 3
+                               :while (< (+ k 2) (length next))
+                               :do (setf (gethash (+ (round first) (/ k 3))
+                                                  (pdf-font-w2-table font))
+                                         (list (aref next k)
+                                               (aref next (+ k 1))
+                                               (aref next (+ k 2)))))
+                         (incf i 2))
+                        ((and (realp first) (realp next)
+                              (< (+ i 4) (length w)))
+                         (loop :for c :from (round first)
+                                 :to (min (round next)
+                                          (+ (round first) 70000))
+                               :do (setf (gethash c (pdf-font-w2-table font))
+                                         (list (aref w (+ i 2))
+                                               (aref w (+ i 3))
+                                               (aref w (+ i 4)))))
+                         (incf i 5))
+                        (t (incf i))))))))
+
+(defun font-vertical-metrics (font code bytes)
+  "Return the vertical advance, which is negative, and the x and y of the
+position vector of the glyph of CODE of BYTES bytes in the composite FONT,
+in em: the glyph origin of vertical writing lies that far from the
+horizontal one."
+  (let* ((cid (cmap-cid (pdf-font-cmap font) bytes code))
+         (entry (gethash cid (pdf-font-w2-table font))))
+    (if entry
+        (values (/ (first entry) 1000d0) (/ (second entry) 1000d0)
+                (/ (third entry) 1000d0))
+        (values (/ (second (pdf-font-dw2 font)) 1000d0)
+                (/ (font-width font code bytes) 2)
+                (/ (first (pdf-font-dw2 font)) 1000d0)))))
+
 (defun load-composite-font (doc dict font)
   "Fill FONT from the Type 0 font DICT."
   (let* ((descendants (ref-array doc dict :|DescendantFonts|))
          (cid (and descendants (plusp (length descendants))
                    (aref descendants 0)))
          (encoding (ref doc dict :|Encoding|)))
-    (setf (pdf-font-cmap font)
-          (cond ((pdf-stream-p encoding)
-                 (or (ignore-errors
-                      (parse-cmap (stream-data doc encoding)))
-                     (identity-cmap)))
-                (t (identity-cmap)))
-          (pdf-font-vertical-p font)
-          (and (symbolp encoding) (search "-V" (name-string encoding))
-               t))
+    (let ((cmap
+            (cond
+              ((pdf-stream-p encoding)
+               (let* ((dict (pdf-stream-dict encoding))
+                      (use (ref doc dict :|UseCMap|))
+                      (parent (cond ((symbolp use)
+                                     (and use (predefined-cmap
+                                               (name-string use))))
+                                    ((pdf-stream-p use)
+                                     (ignore-errors
+                                      (parse-cmap (stream-data doc use)))))))
+                 (let ((cmap (or (ignore-errors
+                                  (parse-cmap (stream-data doc encoding)
+                                              parent))
+                                 (identity-cmap))))
+                   (when (eql 1 (ref-number doc dict :|WMode| 0))
+                     (setf (cmap-vertical cmap) t))
+                   cmap)))
+              ((and encoding (symbolp encoding))
+               (or (predefined-cmap (name-string encoding))
+                   (identity-cmap (and (search "-V" (name-string encoding))
+                                       t))))
+              (t (identity-cmap)))))
+      (setf (pdf-font-cmap font) cmap
+            (pdf-font-vertical-p font)
+            (and (or (cmap-vertical cmap)
+                     (and (symbolp encoding) encoding
+                          (let ((n (name-string encoding)))
+                            (and (> (length n) 2)
+                                 (string= "-V" (subseq n (- (length n) 2)))))))
+                 t)))
     (when (pdf-dict-p cid)
       (let* ((descriptor (ref doc cid :|FontDescriptor|))
              (program (embedded-program doc descriptor))
              (map (ref doc cid :|CIDToGIDMap|)))
         (load-cid-widths doc cid font)
+        (load-cid-vertical doc cid font)
         (setf (pdf-font-program font) program)
         (when (pdf-stream-p map)
           (setf (pdf-font-cid-gid font)
