@@ -1,0 +1,56 @@
+# The library
+
+`code/library` is what yogi draws documents with, written from scratch in
+Common Lisp: no outside library, no GTK, and no yogi in it. The ASDF
+system is `yogi/library`. Each file has its own package, named
+`yogi/library/<file>`, and nothing in it imports a yogi package, so that
+any part can leave for a repo of its own one day. Dependencies point one
+way: yogi uses the library, never the other way round.
+
+## What is there
+
+| File          | Has                                                     |
+| ------------- | ------------------------------------------------------- |
+| `matrix.lisp` | affine transforms, six doubles, as PDF has them        |
+| `path.lisp`   | outlines of lines and cubic curves, in typed arrays     |
+| `canvas.lisp` | the drawing protocol, colors, strokes, images           |
+
+## What is planned
+
+| Part              | Is                                                |
+| ----------------- | ------------------------------------------------- |
+| cl-raster         | scanline rasterizer with antialiasing, a backend  |
+| fonts             | TrueType and OpenType (CFF) outlines, as paths    |
+| PDF reader        | objects, filters, fonts, content streams          |
+| PDF writer        | print to PDF, a backend that writes a page        |
+| Markdown layout   | the preview, laid out and drawn through a canvas  |
+
+The preview and the print to PDF use WebKit until those parts can take
+their place; the canvas is the seam that lets each be changed alone.
+
+## The canvas
+
+Everything that draws a document ends in calls to a few generic functions
+of a `canvas`. A backend is a class with the methods.
+
+| Function         | Does                                              |
+| ---------------- | ------------------------------------------------- |
+| `canvas-save`    | keeps the transform and the clip                  |
+| `canvas-restore` | brings them back                                  |
+| `canvas-concat`  | puts a matrix on the transform, as `cm` of PDF    |
+| `canvas-clip`    | holds what is drawn to the inside of a path       |
+| `canvas-fill`    | fills a path, by `:nonzero` or `:even-odd`        |
+| `canvas-stroke`  | draws the line of a path, as a `stroke` says      |
+| `canvas-image`   | draws a picture in the unit square                |
+
+Space is that of PDF, the y axis going up. Text has no call of its own:
+the outlines of the glyphs are paths, and they are filled. A backend never
+has to know a font. If a backend one day draws text itself, a method is
+added to the protocol then.
+
+`recording-canvas` draws nothing and keeps what it was told, as lists,
+which is how the tests look at what a reader of documents did.
+
+## Tests
+
+The tests are in `tests/library`, in the suite `library-suite`.

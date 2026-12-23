@@ -4,6 +4,7 @@
                 #:def-suite)
   (:export #:suite
            #:core-suite
+           #:library-suite
            #:view-suite)
   (:documentation "The test suites of yogi, one root and a child for each
 part of the code."))
@@ -18,6 +19,10 @@ part of the code."))
 
 (def-suite core-suite
   :description "Files, directories and the browser, with no GTK."
+  :in suite)
+
+(def-suite library-suite
+  :description "Matrices, paths and the canvas, with no yogi in them."
   :in suite)
 
 (def-suite view-suite

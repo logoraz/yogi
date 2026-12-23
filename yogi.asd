@@ -169,9 +169,20 @@ are set in a Lisp config file.")
                                               "search-panel"
                                               "dock" "mrepl" "terminal"))))))
 
+(defsystem "yogi/library"
+  :description "Drawing, fonts and documents, written from scratch."
+  :author "Erik P Almaraz"
+  :license "MIT"
+  :components
+  ((:module "library"
+    :pathname "code/library"
+    :components ((:file "matrix")
+                 (:file "path"   :depends-on ("matrix"))
+                 (:file "canvas" :depends-on ("matrix" "path"))))))
+
 (defsystem "yogi/tests"
   :description "Unit Tests."
-  :depends-on ("yogi" "fiveam")
+  :depends-on ("yogi" "yogi/library" "fiveam")
   :components
   ((:module "tests"
     :components
@@ -219,6 +230,11 @@ are set in a Lisp config file.")
                    (:file "terminal")
                    (:file "terminal-keys")
                    (:file "terminal-session")))
+     (:module "library"
+      :depends-on ("suite")
+      :components ((:file "matrix")
+                   (:file "path")
+                   (:file "canvas")))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
