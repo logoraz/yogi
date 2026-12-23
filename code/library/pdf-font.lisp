@@ -24,6 +24,13 @@
                 #:cff-name-glyph
                 #:cff-units-per-em
                 #:open-cff)
+  (:import-from :yogi/library/type1
+                #:open-type1
+                #:type1-advance
+                #:type1-encoding-names
+                #:type1-glyph-names
+                #:type1-glyph-path
+                #:type1-units-per-em)
   (:import-from :yogi/library/glyphlist
                 #:glyph-unicode)
   (:import-from :yogi/library/pdf-encoding
@@ -100,8 +107,10 @@ have a character.")
 once. A name with no file keeps NIL.")
 
 (defstruct (program (:copier nil))
-  "The outlines of a font: a SFNT, or a CFF, with its units per em."
-  sfnt cff (units 1000))
+  "The outlines of a font: a SFNT, a CFF or a Type 1 font T1, with its
+units per em. For a Type 1 font a glyph is its place in T1-NAMES plus 1,
+and T1-INDEX gives that place by name."
+  sfnt cff t1 (t1-names nil) (t1-index nil) (units 1000))
 
 (defstruct (pdf-font (:copier nil))
   "A font of PDF, made ready. KIND is :SIMPLE, :COMPOSITE or :TYPE3, NAME
@@ -236,6 +245,15 @@ there: Liberation for the fonts of text, a system font for Symbol."
     (and start
          (open-cff (subseq (sfnt-data sfnt) start (+ start size))))))
 
+(defun type1-program (font)
+  "Return the PROGRAM for the Type 1 FONT."
+  (let* ((names (coerce (type1-glyph-names font) 'vector))
+         (index (make-hash-table :test 'equal)))
+    (dotimes (i (length names))
+      (setf (gethash (aref names i) index) (1+ i)))
+    (make-program :t1 font :t1-names names :t1-index index
+                  :units (type1-units-per-em font))))
+
 (defun embedded-program (doc descriptor)
   "Return the PROGRAM that the FontFile entries of the DESCRIPTOR hold, or
 NIL when there is none that can be read."
@@ -246,8 +264,10 @@ NIL when there is none that can be read."
                     (let ((d (ignore-errors (stream-data doc s))))
                       (and (typep d 'octets) (plusp (length d)) d))))))
       (ignore-errors
-       (let ((ttf (data :|FontFile2|)) (f3 (data :|FontFile3|)))
+       (let ((ttf (data :|FontFile2|)) (f3 (data :|FontFile3|))
+             (t1 (data :|FontFile|)))
          (cond
+           (t1 (type1-program (open-type1 t1)))
            (ttf (let ((sfnt (open-sfnt ttf)))
                   (make-program :sfnt sfnt
                                 :units (sfnt-units-per-em sfnt))))
@@ -268,17 +288,25 @@ NIL when there is none that can be read."
   "Return the outline of glyph GID of PROGRAM, or NIL."
   (and program gid (plusp gid)
        (ignore-errors
-        (if (program-cff program)
-            (cff-glyph-path (program-cff program) gid)
-            (sfnt-glyph-path (program-sfnt program) gid)))))
+        (cond ((program-t1 program)
+               (type1-glyph-path (program-t1 program)
+                                 (aref (program-t1-names program)
+                                       (1- gid))))
+              ((program-cff program)
+               (cff-glyph-path (program-cff program) gid))
+              (t (sfnt-glyph-path (program-sfnt program) gid))))))
 
 (defun program-advance (program gid)
   "Return the advance of glyph GID of PROGRAM in thousandths of an em."
   (and program gid
        (ignore-errors
-        (* 1000d0 (/ (if (program-cff program)
-                         (cff-advance (program-cff program) gid)
-                         (sfnt-advance (program-sfnt program) gid))
+        (* 1000d0 (/ (cond ((program-t1 program)
+                            (type1-advance (program-t1 program)
+                                           (aref (program-t1-names program)
+                                                 (1- gid))))
+                           ((program-cff program)
+                            (cff-advance (program-cff program) gid))
+                           (t (sfnt-advance (program-sfnt program) gid)))
                      (program-units program))))))
 
 ;;; Encodings of simple fonts
@@ -311,6 +339,8 @@ gave an encoding."
 
 (defun builtin-names (program)
   "Return the names by code that the CFF font of PROGRAM has, or NIL."
+  (when (and program (program-t1 program))
+    (return-from builtin-names (type1-encoding-names (program-t1 program))))
   (when (and program (program-cff program)
              (not (cff-cid-p (program-cff program))))
     (let ((cff (program-cff program)) (names (make-array 256)))
@@ -324,7 +354,9 @@ gave an encoding."
   "Return the glyph of PROGRAM that the glyph NAME stands for, or NIL."
   (when (and name program)
     (let ((cff (program-cff program)) (sfnt (program-sfnt program)))
-      (or (and cff (cff-name-glyph cff name))
+      (or (and (program-t1 program)
+               (values (gethash name (program-t1-index program))))
+          (and cff (cff-name-glyph cff name))
           (and sfnt (not cff)
                (or (sfnt-name-glyph sfnt name)
                    (let ((u (glyph-unicode name)))
@@ -406,6 +438,8 @@ is."
             (setf (aref (pdf-font-glyphs font) code)
                   (and program
                        (cond
+                         ((and embedded (program-t1 embedded))
+                          (glyph-by-name program name family))
                          ((and embedded (program-cff embedded))
                           (or (glyph-by-name program name family)
                               (and (not given)

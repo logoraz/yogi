@@ -204,10 +204,12 @@ are set in a Lisp config file.")
                  (:file "truetype"     :depends-on ("inflate" "path"))
                  (:file "cff"          :depends-on ("inflate" "path"
                                                     "truetype"))
+                 (:file "type1"        :depends-on ("inflate" "path" "truetype"
+                                                    "cff"))
                  (:file "glyphlist")
                  (:file "pdf-encoding" :depends-on ("cff"))
                  (:file "pdf-font"     :depends-on ("inflate" "path" "truetype"
-                                                    "cff" "glyphlist"
+                                                    "cff" "type1" "glyphlist"
                                                     "pdf-encoding"
                                                     "pdf-object" "pdf-file"))
                  (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
@@ -279,6 +281,7 @@ are set in a Lisp config file.")
                    (:file "pdf-content" :depends-on ("pdf-file"))
                    (:file "truetype")
                    (:file "cff" :depends-on ("inflate" "truetype"))
+                   (:file "type1" :depends-on ("truetype"))
                    (:file "pdf-font" :depends-on ("pdf-content"))))
      (:module "view"
       :depends-on ("suite" "harness")
