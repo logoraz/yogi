@@ -623,7 +623,7 @@ and the widget that has the keyboard."
           (list +policy-type-never+ +policy-type-automatic+)
           (scrolled-window-child scroller) view)
     (widget-add-css-class view "dock-text")
-    (widget-add-css-class scroller "terminal-page")
+    (widget-add-css-class scroller "dock-page")
     (dolist (adjustment (list (scrolled-window-hadjustment scroller)
                               (scrolled-window-vadjustment scroller)))
       (connect adjustment "notify::page-size"

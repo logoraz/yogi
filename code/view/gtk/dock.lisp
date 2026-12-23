@@ -162,14 +162,17 @@ first, and has them again, scrolled to the last, when one is said."
     (setf (gir:property view "editable") nil
           (gir:property view "cursor-visible") nil
           (gir:property view "monospace") t
-          (gir:property view "left-margin") 8
-          (gir:property view "top-margin") 4
+          (gir:property view "left-margin") 4
+          (gir:property view "right-margin") 4
+          (gir:property view "top-margin") 0
+          (gir:property view "bottom-margin") 0
           (widget-hexpand-p scroller) t
           (widget-vexpand-p scroller) t
           (scrolled-window-policy scroller)
           (list +policy-type-automatic+ +policy-type-automatic+)
           (scrolled-window-child scroller) view)
     (widget-add-css-class view "dock-text")
+    (widget-add-css-class scroller "dock-page")
     (labels ((to-end ()
                (let ((adjustment (scrolled-window-vadjustment scroller)))
                  (setf (adjustment-value adjustment)

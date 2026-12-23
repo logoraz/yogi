@@ -161,8 +161,6 @@
                 #:open-entry)
   (:import-from :yogi/core/rail
                 #:listed-buffers)
-  (:import-from :yogi/view/gtk/faces
-                #:window-translucent-p)
   (:import-from :yogi/view/editor
                 #:all-editor-states
                 #:editor-state
@@ -373,15 +371,12 @@ Return true when they are there."
 (defun style-scheme ()
   "Return the color scheme of the text, a dark one, or NIL when the
 installation has none. It is the scheme of yogi, with the gutter that
-shows the window through it when the window is see-through. It is chosen
-as a text is opened, so a change of the opacity shows in the texts opened
-after it."
+shows the window through it. The color behind the text is that of its
+scroller, from the theme (see YOGI/VIEW/GTK/FACES:SURFACE-CSS)."
   (let ((manager (gir:invoke ((source) "StyleSchemeManager" 'get-default))))
     (or (and (ignore-errors (install-scheme manager))
              (gir:invoke (manager 'get-scheme)
-                         (if (window-translucent-p)
-                             "yogi-glass"
-                             "yogi-dark")))
+                         "yogi-glass"))
         (gir:invoke (manager 'get-scheme) "Adwaita-dark"))))
 
 ;;; Copying the text

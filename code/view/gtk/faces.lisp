@@ -70,7 +70,7 @@ the layers do not add up to more than what was asked for."
     (if (not (window-translucent-p))
         ""
         (format nil "window.background {
-  background-color: alpha(@theme_bg_color, ~,2F);
+  background-color: alpha(~A, ~,2F);
 }
 .view,
 listview,
@@ -86,10 +86,74 @@ textview.view > text,
 textview.view > gutter {
   background-color: transparent;
 }
-.yogi-editor-scroller {
-  background-color: rgba(0, 0, 0, 0.4375);
+textview.view.dock-text,
+textview.view.dock-text > text {
+  background-color: transparent;
 }
-" (float opacity 1d0)))))
+" (theme-color :window-bg) (float opacity 1d0)))))
+
+(defun hex-channels (color)
+  "Return the red, green and blue, from 0 to 255, of COLOR, CSS text of
+the form #rrggbb."
+  (loop :for start :in '(1 3 5)
+        :collect (parse-integer color :start start :end (+ start 2)
+                                      :radix 16)))
+
+(defun lift (color base)
+  "Return the CSS of the white, with the alpha that makes BASE as light as
+COLOR, both hex text, when it is laid over BASE."
+  (let ((alpha (/ (loop :for c :in (hex-channels color)
+                        :for b :in (hex-channels base)
+                        :sum (- c b))
+                  (max 1 (loop :for b :in (hex-channels base)
+                               :sum (- 255 b))))))
+    (format nil "rgba(255, 255, 255, ~,4F)" (max 0 (float alpha 1d0)))))
+
+(defun surface-css ()
+  "Return the CSS of the surfaces: the window, the header, the shelf and
+the dock in the color :WINDOW-BG of the theme, the text of an editor a
+shade lighter, and the listings lighter still. The lighter ones are laid
+over the window as white of some alpha, so they follow it when the window
+is see-through."
+  (let ((window (theme-color :window-bg))
+        (editor (theme-color :editor-bg))
+        (pane (theme-color :pane-bg)))
+    (format nil "@define-color window_bg_color ~A;
+@define-color theme_bg_color ~A;
+@define-color headerbar_bg_color ~A;
+@define-color view_bg_color ~A;
+@define-color sidebar_bg_color ~A;
+textview.view.yogi-editor,
+textview.view.yogi-editor > text,
+textview.view.yogi-editor > gutter,
+.pane listview,
+.pane gridview,
+.pane scrolledwindow,
+.pane .view,
+.shelf list,
+.shelf listview,
+.shelf scrolledwindow,
+.shelf .view,
+.dock-page,
+textview.view.dock-text,
+textview.view.dock-text > text {
+  background-color: transparent;
+}
+.yogi-editor-scroller {
+  background-color: ~A;
+}
+.pane {
+  background-color: ~A;
+}
+~A" window window window window window (lift editor window)
+            (lift pane window)
+            (if (window-translucent-p)
+                ""
+                (format nil "window.background,
+headerbar {
+  background-color: ~A;
+}
+" window)))))
 
 (defun css-text ()
   "Return the style of the window, on top of the theme, as CSS. The
@@ -540,9 +604,10 @@ scrollbar slider:active {
 .dock-text {
   font-size: 0.9em;
 }
-.terminal-page {
+.dock-page {
   padding-top: 6px;
 }
+
 .instances {
   border-left: 1px solid alpha(currentColor, 0.15);
 }
@@ -649,7 +714,7 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :edit) (theme-color :edit)
           (theme-color :edit) (theme-color :on-edit)
-          (concatenate 'string (opacity-css) (theme-css))))
+          (concatenate 'string (opacity-css) (surface-css) (theme-css))))
 
 (defvar *provider* nil
   "The CSS provider of the style of the window, once it has been added to

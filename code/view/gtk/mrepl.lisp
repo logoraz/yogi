@@ -735,8 +735,10 @@ it, and the widget that has the keyboard."
          (sbuf (text-view-buffer view))
          (rv (make-repl-view :view view :sbuf sbuf)))
     (setf (gir:property view "monospace") t
-          (gir:property view "left-margin") 8
-          (gir:property view "top-margin") 4
+          (gir:property view "left-margin") 4
+          (gir:property view "right-margin") 4
+          (gir:property view "top-margin") 0
+          (gir:property view "bottom-margin") 0
           (gir:property view "wrap-mode") 3
           (widget-hexpand-p scroller) t
           (widget-vexpand-p scroller) t
@@ -744,6 +746,7 @@ it, and the widget that has the keyboard."
           (list +policy-type-automatic+ +policy-type-automatic+)
           (scrolled-window-child scroller) view)
     (widget-add-css-class view "dock-text")
+    (widget-add-css-class scroller "dock-page")
     (make-tags sbuf)
     (flet ((listener (event) (post-event rv event)))
       (setf (rv-mrepl rv)

@@ -462,7 +462,12 @@ rail.")
     (:edit "The border of a name typed in the listing, and what is
 selected in it.")
     (:on-edit "The text that is selected in a name typed in the
-listing."))
+listing.")
+    (:window-bg "The background of the window: the header, the rail, the
+shelf and the dock.")
+    (:editor-bg "The background of the text of an editor, a shade
+lighter than the window.")
+    (:pane-bg "The background of a listing, lighter than the editor."))
   "The roles a color has in the window, each with what it is for.")
 
 (defun theme-roles ()
@@ -627,4 +632,7 @@ unless given, after what the themes it started from add."
                           :focus :nord10
                           :handle :nord14
                           :edit :nord14
-                          :on-edit :nord0))
+                          :on-edit :nord0
+                          :window-bg "#181818"
+                          :editor-bg "#1f1f1f"
+                          :pane-bg "#262626"))
