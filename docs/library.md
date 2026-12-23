@@ -9,11 +9,16 @@ way: yogi uses the library, never the other way round.
 
 ## What is there
 
-| File          | Has                                                 |
-| ------------- | --------------------------------------------------- |
-| `matrix.lisp` | affine transforms, six doubles, as PDF has them     |
-| `path.lisp`   | outlines of lines and cubic curves, in typed arrays |
-| `canvas.lisp` | the drawing protocol, colors, strokes, images       |
+| File          | Has                                                     |
+| ------------- | ------------------------------------------------------- |
+| `matrix.lisp` | affine transforms, six doubles, as PDF has them        |
+| `path.lisp`   | outlines of lines and cubic curves, in typed arrays     |
+| `canvas.lisp` | the drawing protocol, colors, strokes, images           |
+| `inflate.lisp`    | DEFLATE and zlib, with a table look up for each code |
+| `pdf-object.lisp` | PDF objects, and the lexer of files and pages        |
+| `pdf-filter.lisp` | ASCIIHex, ASCII85, LZW, RunLength, Flate, predictors |
+| `pdf-file.lisp`   | the table, objects, object streams, repair, streams  |
+| `pdf-page.lisp`   | the page tree, boxes, turns, the content of a page   |
 
 ## What is planned
 
@@ -21,7 +26,8 @@ way: yogi uses the library, never the other way round.
 | ----------------- | ------------------------------------------------- |
 | cl-raster         | scanline rasterizer with antialiasing, a backend  |
 | fonts             | TrueType and OpenType (CFF) outlines, as paths    |
-| PDF reader        | objects, filters, fonts, content streams          |
+| PDF reader        | now: files, pages. Next: encryption, content      |
+|                   | streams, fonts, images (DCT, CCITT, JBIG2, JPX)   |
 | PDF writer        | print to PDF, a backend that writes a page        |
 | Markdown layout   | the preview, laid out and drawn through a canvas  |
 

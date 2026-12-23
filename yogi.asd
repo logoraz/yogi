@@ -185,7 +185,14 @@ are set in a Lisp config file.")
     :pathname "code/library"
     :components ((:file "matrix")
                  (:file "path"   :depends-on ("matrix"))
-                 (:file "canvas" :depends-on ("matrix" "path"))))))
+                 (:file "canvas" :depends-on ("matrix" "path"))
+                 (:file "inflate")
+                 (:file "pdf-object" :depends-on ("inflate"))
+                 (:file "pdf-filter" :depends-on ("inflate"))
+                 (:file "pdf-file" :depends-on ("inflate" "pdf-object"
+                                                "pdf-filter"))
+                 (:file "pdf-page" :depends-on ("inflate" "pdf-object"
+                                                "pdf-file"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -243,7 +250,11 @@ are set in a Lisp config file.")
       :depends-on ("suite")
       :components ((:file "matrix")
                    (:file "path")
-                   (:file "canvas")))
+                   (:file "canvas")
+                   (:file "inflate")
+                   (:file "pdf-object")
+                   (:file "pdf-filter")
+                   (:file "pdf-file")))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
