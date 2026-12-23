@@ -792,7 +792,8 @@ list of buffers: the place of a directory, the path of a file, with a
   :text)
 
 (defmethod buffer-label ((buffer text-buffer))
-  (format nil "~A~:[~;*~]" (text-buffer-path buffer)
+  (format nil "~A~:[~;*~]"
+          (or (text-buffer-path buffer) (buffer-name buffer))
           (text-buffer-modified-p buffer)))
 
 (defparameter *scratch-text*

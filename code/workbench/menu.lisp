@@ -75,10 +75,12 @@ commands of yogi do, with the keys that do it too."))
 which leaves room at its sides to take the window by.")
 
 (defparameter *welcome-actions*
-  '(("yogi-file-symbolic" "Scratch Buffer" "C-x x s" :show-scratch)
-    ("yogi-folder-symbolic" "Open File" "C-x C-f" :quick-open)
+  '(("yogi-folder-symbolic" "Dired" "" :open-home)
+    ("yogi-file-symbolic" "New File" "C-x x n" :new-file)
+    ("yogi-file-symbolic" "Open File" "C-x C-f" :quick-open)
     ("yogi-folder-symbolic" "Open Directory" "C-x p d" :open-directory)
-    ("yogi-folder-symbolic" "Open Project" "C-x p p" :open-project))
+    ("yogi-folder-symbolic" "Clone Git Repository" ""
+     :clone-repository))
   "What the welcome page offers, each as an icon, a title, the keys that
 do it too, and the command that does it.")
 

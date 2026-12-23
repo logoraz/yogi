@@ -554,6 +554,14 @@ row:selected .buffer-close,
 row:focus-within .buffer-close {
   opacity: 1;
 }
+.welcome-tagline {
+  font-size: 1.2em;
+  font-style: italic;
+}
+.welcome-item {
+  min-height: 0;
+  padding: 3px 0;
+}
 .search-results row {
   min-height: 0;
   margin: 0;

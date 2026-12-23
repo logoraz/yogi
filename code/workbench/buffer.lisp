@@ -21,6 +21,7 @@
                 #:text-buffer-path
                 #:the-messages-buffer
                 #:the-scratch-buffer
+                #:the-welcome-buffer
                 #:unregister-buffer)
   (:import-from :yogi/core/files
                 #:entry-directory-p
@@ -62,6 +63,8 @@
                 #:store-line-start
                 #:store-offset-line)
   (:export #:show-buffer
+           #:enter-scribe
+           #:note-scribe-buffer
            #:forget-editor
            #:go-to-buffer
            #:peek-buffer
@@ -217,10 +220,33 @@ go."
   (cancel-buffer-job buffer)
   (unregister-buffer buffer))
 
+(defvar *scribe-buffer* :welcome
+  "The buffer that belongs to Scribe that was shown last, :WELCOME or
+:SCRATCH, which is the one that entering Scribe shows.")
+
+(defun note-scribe-buffer (buffer)
+  "Keep BUFFER as the one that entering Scribe shows, when it is the
+welcome buffer or the scratch buffer, and do nothing else."
+  (cond ((eq (buffer-kind buffer) :welcome)
+         (setf *scribe-buffer* :welcome))
+        ((eq buffer (the-scratch-buffer))
+         (setf *scribe-buffer* :scratch))))
+
+(defun enter-scribe (frame)
+  "Called when Scribe is chosen on the rail of FRAME: show the welcome
+buffer, or the scratch buffer when that was the one last shown, in the
+active pane, unless the pane is on some other buffer than a directory."
+  (let ((view (frame-active frame)))
+    (when (eq (buffer-kind (pane-buffer view)) :directory)
+      (show-buffer view (if (eq *scribe-buffer* :scratch)
+                            (the-scratch-buffer)
+                            (the-welcome-buffer))))))
+
 (defun go-to-buffer (frame buffer)
   "Show BUFFER in FRAME: a directory buffer in the pane that browses it,
 which becomes the active one, or else in the active pane; any other
 buffer in the active pane."
+  (note-scribe-buffer buffer)
   (let ((view (and (eq (buffer-kind buffer) :directory)
                    (find buffer (frame-views frame)
                          :key #'pane-directory))))
@@ -346,7 +372,15 @@ show what is found, as it is found, in that pane."
 
 (define-command :show-scratch (frame)
   "Show the scratch buffer, in the active pane."
+  (note-scribe-buffer (the-scratch-buffer))
   (show-buffer (frame-active frame) (the-scratch-buffer)))
+
+(define-command :new-file (frame)
+  "Show a new text buffer that is in no file yet, in the active pane. It
+asks where to put it when it is saved."
+  (let ((buffer (make-text-buffer nil "Untitled")))
+    (buffer-size buffer)
+    (show-buffer (frame-active frame) (register-buffer buffer))))
 
 (define-command :show-messages (frame)
   "Show what yogi has said, in the Messages tab of the dock, or in the
@@ -365,6 +399,8 @@ active pane when the window has no dock."
 (bind-key :frame "C-x d" :show-directory)
 (bind-key :frame "C-h e" :show-messages)
 (bind-key :frame "C-x x s" :show-scratch)
+
+(bind-key :frame "C-x x n" :new-file)
 (bind-key :frame "C-x Right" :next-buffer)
 (bind-key :frame "C-x Left" :previous-buffer)
 (bind-key :frame "M-s f" :search-files)

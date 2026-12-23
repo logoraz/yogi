@@ -65,6 +65,7 @@
                 #:project-basket-start
                 #:rename-project-entry
                 #:rail-entry-basket
+                #:recent-projects
                 #:rail-entry-name
                 #:set-project-root)
   (:documentation "Tests for YOGI/CORE/RAIL."))
@@ -86,12 +87,18 @@
 
 (defmacro with-project ((basket) &body body)
   "Run BODY with BASKET a project basket with no root, and leave the
-setting that keeps the root as it was."
-  `(let ((old (setting :project-root)))
-     (setf (setting :project-root) nil)
+settings that keep the root and the recent projects as they were."
+  `(let ((old (setting :project-root))
+         (recent (setting :recent-projects))
+         (restore (setting :restore-project)))
+     (setf (setting :project-root) nil
+           (setting :recent-projects) '()
+           (setting :restore-project) t)
      (unwind-protect (let ((,basket (make-instance 'project-basket)))
                        ,@body)
-       (setf (setting :project-root) old))))
+       (setf (setting :project-root) old
+             (setting :recent-projects) recent
+             (setting :restore-project) restore))))
 
 (defun names (basket)
   "Return the names of the items of BASKET."
@@ -109,10 +116,10 @@ section under it that is open."
       (is (eq start (project-basket-start basket)))
       (is (basket-collapsible-p start))
       (is (basket-open-p start))
-      (is (equal '("Scratch Buffer" "Open File" "Open Directory"
-                   "Open Project" "Close Project")
+      (is (equal '("Welcome Buffer" "Scratch Buffer" "Open File"
+                   "Open Directory" "Open Project")
                  (names start)))
-      (is (equal (list :command :show-scratch)
+      (is (equal (list :command :show-welcome)
                  (item-action (first (basket-items start))))))))
 
 (test project-with-root
@@ -138,6 +145,32 @@ it."
         (is (equal (tree-path root "app") (project-basket-root again))))
       (set-project-root basket nil)
       (is (null (setting :project-root))))))
+
+(test project-is-not-restored-by-default
+  "Without the setting :RESTORE-PROJECT a new project basket has no root,
+though the last one is kept."
+  (with-temp-tree (root *tree*)
+    (with-project (basket)
+      (set-project-root basket (tree-path root "app"))
+      (setf (setting :restore-project) nil)
+      (is (null (project-basket-root (make-instance 'project-basket))))
+      (is (equal (tree-path root "app") (setting :project-root))))))
+
+(test recent-projects-are-kept
+  "A project that is opened goes first among the recent ones, once, and
+one that is gone is left out."
+  (with-temp-tree (root *tree*)
+    (with-project (basket)
+      (let ((app (tree-path root "app"))
+            (lib (tree-path root "app/src")))
+        (set-project-root basket app)
+        (set-project-root basket lib)
+        (set-project-root basket app)
+        (is (equal (list app lib) (recent-projects)))
+        (is (equal (list app) (recent-projects 1)))
+        (setf (setting :recent-projects)
+              (list "/no/such/place" lib))
+        (is (equal (list lib) (recent-projects)))))))
 
 (test project-section-toggle
   "Shutting or opening the section of the ways to begin is kept while a

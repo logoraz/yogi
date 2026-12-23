@@ -29,6 +29,7 @@
                 #:hit-directory-p
                 #:hit-name
                 #:hit-path
+                #:home-directory
                 #:make-entry
                 #:normalize-path
                 #:parent-directory
@@ -48,12 +49,14 @@
                 #:pane-frame
                 #:rail-show
                 #:alert
+                #:say
                 #:show-home)
   (:import-from :yogi/workbench/dired
                 #:ask-delete
                 #:ask-trash)
   (:import-from :yogi/workbench/buffer
                 #:go-to-buffer
+                #:note-scribe-buffer
                 #:open-text-file
                 #:peek-buffer
                 #:show-buffer)
@@ -68,6 +71,8 @@
   (:import-from :yogi/workbench/echelon
                 #:ask-path)
   (:export #:project-item-menu
+           #:open-recent-place
+           #:open-recent-project
            #:rename-entry
            #:page
            #:page-frame
@@ -424,8 +429,31 @@ none."
   (set-project-root (project-of frame) nil)
   (show-buffer (frame-active frame) (the-welcome-buffer)))
 
+(defun open-recent-place (frame path)
+  "Show the directory PATH in the active pane of FRAME."
+  (let ((view (frame-active frame)))
+    (show-home view)
+    (act-load view path
+              (lambda () (navigate (pane-directory view) path)))))
+
+(defun open-recent-project (frame path)
+  "Open the directory PATH as the project, and show its tree, which is
+the Scribe view of the sidebar."
+  (when (existing-directory frame path)
+    (set-project-root (project-of frame) path)
+    (rail-show frame "project")))
+
+(define-command :open-home (frame)
+  "Show the home directory in the active pane."
+  (open-recent-place frame (home-directory)))
+
+(define-command :clone-repository (frame)
+  "Clone a Git repository. It is not there yet."
+  (say frame "Cloning a repository is not there yet"))
+
 (define-command :show-welcome (frame)
   "Show the welcome page in the active pane."
+  (note-scribe-buffer (the-welcome-buffer))
   (show-buffer (frame-active frame) (the-welcome-buffer)))
 
 (define-command :show-project (frame)

@@ -21,6 +21,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `F9`                   | toggle the sidebar                            |
 | `C-x Right` `C-x Left` | next, previous buffer of its kind             |
 | `C-x x s`              | the scratch buffer                            |
+| `C-x x n`              | a new file, in no file until saved            |
 | `C-h v`                | version of yogi, Lisp, GTK                    |
 
 ## Search

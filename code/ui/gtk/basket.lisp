@@ -175,8 +175,10 @@
                 #:frame-toggle
                 #:pane-baskets
                 #:pane-directory
+                #:pane-buffer
                 #:pane-frame
                 #:pane-selected
+                #:*pane-selected-functions*
                 #:rail-focus
                 #:rail-focus-hits
                 #:rail-reveal
@@ -229,6 +231,8 @@
                 #:peek-buffer
                 #:show-buffer)
   (:import-from :yogi/core/buffer
+                #:buffer-kind
+                #:the-scratch-buffer
                 #:the-welcome-buffer)
   (:import-from :yogi/workbench/echelon
                 #:ask-path)
@@ -1371,6 +1375,28 @@ was hidden. Return the page, or NIL when there is no sidebar."
         (funcall (frame-toggle frame)))
       page)))
 
+
+(defun follow-rail (frame name)
+  "Show the page NAME in the sidebar of FRAME, if there is one and it is
+shown. A hidden sidebar stays hidden."
+  (let ((sidebar (frame-shelf frame)))
+    (when (and sidebar
+               (widget-visible-p sidebar)
+               (find-page frame name))
+      (setf (stack-visible-child-name sidebar) name))))
+
+(defun follow-pane (frame)
+  "Show in the sidebar of FRAME the view that goes with the buffer of its
+active pane: the places for a directory, Scribe for the welcome buffer
+and the scratch buffer. Any other buffer leaves it as it is."
+  (let* ((buffer (pane-buffer (frame-active frame)))
+         (name (cond ((eq (buffer-kind buffer) :directory) "places")
+                     ((eq (buffer-kind buffer) :welcome) "project")
+                     ((eq buffer (the-scratch-buffer)) "project"))))
+    (when name
+      (follow-rail frame name))))
+
+(pushnew 'follow-pane *pane-selected-functions*)
 
 ;;; Focus
 

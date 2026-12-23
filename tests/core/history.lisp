@@ -24,6 +24,7 @@
                 #:node-active
                 #:node-value
                 #:prune-history
+                #:recent-values
                 #:save-history
                 #:step-back
                 #:step-forward
@@ -60,6 +61,16 @@
     (is (string= "/a" (here history)))
     (is (not (can-step-back-p history)))
     (is (not (can-step-forward-p history)))))
+
+(test recent-places
+  "The recent places are the way taken, the last first, each once."
+  (let ((history (make-history "/a")))
+    (visit history "/a/b")
+    (visit history "/a/b/c")
+    (visit history "/a/b")
+    (is (equal '("/a/b" "/a/b/c" "/a")
+               (recent-values history 9)))
+    (is (equal '("/a/b" "/a/b/c") (recent-values history 2)))))
 
 (test visit-step
   "Stepping back and forward walks the way that was taken."

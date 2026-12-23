@@ -70,6 +70,7 @@
            #:project-basket-start
            #:set-project-root
            #:restore-project-root
+           #:recent-projects
            #:note-opened-file
            #:create-project-entry
            #:rename-project-entry
@@ -106,6 +107,16 @@ of a project, or its own directory when there is none."))
   :documentation "The directory of the project that was open when yogi
 was left, which the tree shows again at the next start.")
 
+(define-setting :restore-project nil
+  :type 'boolean :kind :config
+  :documentation "True to open the project that was open when yogi was
+left, in Scribe, at the next start. Otherwise yogi starts with none.")
+
+(define-setting :recent-projects '()
+  :type 'list
+  :documentation "The directories of the projects that were open, the last
+one first, which the welcome page lists.")
+
 (define-setting :basket-section-open nil
   :type 'boolean
   :documentation "True when the Basket section at the bottom of the Scribe
@@ -117,17 +128,16 @@ view is open while a project is.")
 (defclass start-basket (basket)
   ((project :initarg :project :reader start-basket-project))
   (:default-initargs :title "BASKET")
-  (:documentation "The ways to begin: the scratch buffer first, then to
-open a file, a directory or a project, and to close the one that is
-open."))
+  (:documentation "The ways to begin: the welcome buffer first, then
+the scratch buffer, and to open a file, a directory or a project."))
 
 (defmethod basket-items ((basket start-basket))
   (mapcar (lambda (entry) (make-command-item (first entry) (second entry)))
-          '(("Scratch Buffer" :show-scratch)
+          '(("Welcome Buffer" :show-welcome)
+            ("Scratch Buffer" :show-scratch)
             ("Open File" :quick-open)
             ("Open Directory" :open-directory)
-            ("Open Project" :open-project)
-            ("Close Project" :close-project))))
+            ("Open Project" :open-project))))
 
 (defmethod basket-collapsible-p ((basket start-basket))
   t)
@@ -190,14 +200,36 @@ with every directory shut, and keep it for the next run."
   (setf (slot-value basket 'root) (and root (normalize-path root))
         (project-basket-pending basket) nil
         (setting :project-root) (slot-value basket 'root))
+  (when root
+    (note-recent-project (slot-value basket 'root)))
   (basket-close-all basket)
   root)
 
+(defparameter *recent-project-limit* 8
+  "How many projects are kept as the recent ones.")
+
+(defun note-recent-project (root)
+  "Put ROOT first among the recent projects, once, and keep only the
+last *RECENT-PROJECT-LIMIT*."
+  (let ((all (cons root (remove root (setting :recent-projects)
+                                :test #'equal))))
+    (setf (setting :recent-projects)
+          (subseq all 0 (min (length all) *recent-project-limit*)))))
+
+(defun recent-projects (&optional (count 4))
+  "Return the directories of the last COUNT projects that are open, the
+last one first, leaving out those that are not there any more."
+  (let ((found '()))
+    (dolist (root (setting :recent-projects))
+      (when (and (< (length found) count) (directory-p root))
+        (push root found)))
+    (nreverse found)))
+
 (defun restore-project-root (basket)
   "Open the project that was open when yogi was left, as the setting
-:PROJECT-ROOT has it, if its directory is still there. Return the root,
-or NIL."
-  (let ((root (setting :project-root)))
+:PROJECT-ROOT has it, if the setting :RESTORE-PROJECT is true and its
+directory is still there. Return the root, or NIL."
+  (let ((root (and (setting :restore-project) (setting :project-root))))
     (when (and root (directory-p root))
       (setf (slot-value basket 'root) (normalize-path root))
       (project-basket-root basket))))

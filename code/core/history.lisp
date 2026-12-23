@@ -8,6 +8,7 @@
            #:history-root
            #:history-current
            #:history-outline
+           #:recent-values
            #:history-size
            #:history-test
            #:prune-history
@@ -149,6 +150,16 @@ place before the ones reached from it, the oldest branch first."
                  (walk child (1+ depth)))))
       (walk (history-root history) 0))
     (nreverse outline)))
+
+(defun recent-values (history count)
+  "Return the values of the last COUNT places on the way to the current
+place of HISTORY, the current one first, each once."
+  (let ((test (history-test history))
+        (seen '()))
+    (loop :for node := (history-current history) :then (node-parent node)
+          :while (and node (< (length seen) count))
+          :do (pushnew (node-value node) seen :test test))
+    (nreverse seen)))
 
 (defun history-size (history)
   "Return how many places HISTORY holds."

@@ -2,6 +2,7 @@
   (:use :cl)
   (:import-from :gtk
                 #:+align-center+
+                #:+align-start+
                 #:+align-end+
                 #:+align-fill+
                 #:+orientation-horizontal+
@@ -13,6 +14,7 @@
                 #:button-child
                 #:connect
                 #:label-text
+                #:image-pixel-size
                 #:label-xalign
                 #:list-box-append
                 #:list-box-get-row-at-index
@@ -35,6 +37,7 @@
                 #:scrolled-window-policy
                 #:scrolled-window-vadjustment
                 #:stack-add-named
+                #:stack-get-child-by-name
                 #:stack-remove
                 #:stack-visible-child-name
                 #:widget-add-controller
@@ -49,6 +52,7 @@
                 #:widget-opacity
                 #:widget-parent
                 #:widget-valign
+                #:widget-size-request
                 #:widget-vexpand-p)
   (:import-from :yogi/core/about
                 #:yogi-version)
@@ -64,12 +68,14 @@
                 #:entry-at-point
                 #:focus-entries
                 #:frame-active
+                #:frame-history
                 #:frame-views
                 #:pane-buffer
                 #:pane-directory
                 #:pane-editors
                 #:pane-frame
                 #:pane-mode
+                #:pane-selected
                 #:refresh-echelon
                 #:say
                 #:select-view
@@ -153,14 +159,21 @@
   (:import-from :yogi/core/files
                 #:cache-directory
                 #:entry-directory-p
-                #:entry-path)
+                #:entry-path
+                #:home-directory)
   (:import-from :yogi/core/mode
                 #:buffer-setting)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:open-entry)
   (:import-from :yogi/core/rail
-                #:listed-buffers)
+                #:listed-buffers
+                #:recent-projects)
+  (:import-from :yogi/core/history
+                #:recent-values)
+  (:import-from :yogi/workbench/basket
+                #:open-recent-place
+                #:open-recent-project)
   (:import-from :yogi/workbench/editor
                 #:all-editor-states
                 #:editor-state
@@ -232,10 +245,10 @@ runs its command on the frame of the pane VIEW."
           (hint (make-label :str keys)))
       (setf (label-xalign name) 0.0
             (widget-hexpand-p name) t
-            (widget-margin-start box) 8
             (widget-margin-end box) 8)
       (widget-add-css-class hint "dim-label")
       (widget-add-css-class button "flat")
+      (widget-add-css-class button "welcome-item")
       (box-append box (make-image :icon-name icon))
       (box-append box name)
       (box-append box hint)
@@ -246,34 +259,170 @@ runs its command on the frame of the pane VIEW."
                  (run-command command (pane-frame view))))
       button)))
 
+(defparameter *welcome-recent-count* 5
+  "How many recent places, and how many recent projects, the welcome page
+lists.")
+
+(defparameter *welcome-column-width* 330
+  "The width, in pixels, of a column of the welcome page.")
+
+(defparameter *welcome-column-gap* 48
+  "The space, in pixels, between two columns of the welcome page.")
+
+(defparameter *welcome-gap* 56
+  "The space, in pixels, over the head of the welcome page and between
+it and the columns.")
+
+(defparameter *welcome-logo-size* 120
+  "The size, in pixels, of the logo on the welcome page.")
+
+(defun welcome-logo ()
+  "Return the logo of yogi as an image for the welcome page, or NIL when
+the file is not to be found next to the system."
+  (let ((file (asdf:system-relative-pathname
+               :yogi "data/graphics/yogi.png")))
+    (when (probe-file file)
+      (let ((image (make-image :filename (namestring file))))
+        (setf (image-pixel-size image) *welcome-logo-size*
+              (widget-halign image) +align-center+)
+        image))))
+
+(defun short-path (path)
+  "Return PATH with the home directory written as ~."
+  (let ((home (home-directory)))
+    (if (and (>= (length path) (length home))
+             (string= home path :end2 (length home)))
+        (concatenate 'string "~" (subseq path (length home)))
+        path)))
+
+(defun path-leaf (path)
+  "Return the last name in PATH, or PATH itself for the root."
+  (let ((trimmed (string-right-trim "/" path)))
+    (if (zerop (length trimmed))
+        path
+        (subseq trimmed (1+ (or (position #\/ trimmed :from-end t) -1))))))
+
+(defun make-recent-button (path function)
+  "Return a flat button for the directory PATH that calls FUNCTION with
+no arguments when it is clicked."
+  (let ((button (make-button))
+        (box (make-box :orientation +orientation-horizontal+
+                       :spacing 12))
+        (name (make-label :str (path-leaf path)))
+        (hint (make-label :str (short-path path))))
+    (setf (label-xalign name) 0.0
+          (label-xalign hint) 1.0
+          (widget-hexpand-p name) t
+          (widget-margin-end box) 8)
+    (widget-add-css-class hint "dim-label")
+    (widget-add-css-class hint "caption")
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "welcome-item")
+    (box-append box (make-image :icon-name "yogi-folder-symbolic"))
+    (box-append box name)
+    (box-append box hint)
+    (setf (button-child button) box)
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (funcall function)))
+    button))
+
+(defun make-welcome-column (heading)
+  "Return a column of the welcome page, a box of a set width, that begins
+with the label HEADING."
+  (let ((column (make-box :orientation +orientation-vertical+
+                          :spacing 0))
+        (label (make-label :str heading)))
+    (setf (widget-size-request column) (list *welcome-column-width* -1)
+          (widget-valign column) +align-start+
+          (label-xalign label) 0.0
+          (widget-margin-bottom label) 8)
+    (widget-add-css-class label "heading")
+    (box-append column label)
+    column))
+
+(defun add-welcome-paths (column paths function frame)
+  "Add to COLUMN a button for each of PATHS that calls FUNCTION on FRAME
+and the path, or a line that says there are none."
+  (if paths
+      (dolist (path paths)
+        (box-append column
+                    (make-recent-button
+                     path (lambda () (funcall function frame path)))))
+      (let ((none (make-label :str "Nothing yet")))
+        (setf (label-xalign none) 0.0)
+        (widget-add-css-class none "dim-label")
+        (box-append column none))))
+
+(defun make-welcome-header ()
+  "Return the head of the welcome page: the name of yogi, what it is and
+its version, in the first column, and the logo in the second."
+  (let ((header (make-box :orientation +orientation-horizontal+
+                          :spacing *welcome-column-gap*))
+        (text (make-box :orientation +orientation-vertical+ :spacing 2))
+        (title (make-label :str "Yogi"))
+        (subtitle (make-label :str "Browsing/Editing Reimagined"))
+        (version (make-label
+                  :str (format nil "Version ~A" (yogi-version))))
+        (logo (welcome-logo)))
+    (setf (widget-size-request text) (list *welcome-column-width* -1)
+          (widget-valign text) +align-center+
+          (label-xalign title) 0.0
+          (label-xalign subtitle) 0.0
+          (label-xalign version) 0.0
+          (widget-margin-bottom header) *welcome-gap*)
+    (widget-add-css-class title "title-1")
+    (widget-add-css-class subtitle "dim-label")
+    (widget-add-css-class subtitle "welcome-tagline")
+    (widget-add-css-class version "dim-label")
+    (widget-add-css-class version "caption")
+    (box-append text title)
+    (box-append text subtitle)
+    (box-append text version)
+    (box-append header text)
+    (when logo
+      (setf (widget-size-request logo) (list *welcome-column-width* -1))
+      (box-append header logo))
+    header))
+
 (defun make-welcome-page (view buffer name)
   "Make the page of the welcome BUFFER for the pane VIEW, add it to the
 stack of VIEW as NAME, and return the first button, which is what takes
-the focus."
+the focus. The page is laid out as that of VS Code is: the name, the tag
+line and the version, with the logo over the second column, and under
+them three columns: the ways to start, the directories that were visited
+last and the projects that were opened last."
   (declare (ignore buffer))
-  (let ((page (make-box :orientation +orientation-vertical+ :spacing 8))
-        (title (make-label :str "Yogi"))
-        (subtitle (make-label :str "A file manager in Common Lisp"))
-        (version (make-label
-                  :str (format nil "Version ~A" (yogi-version))))
-        (first-button nil))
+  (let* ((frame (pane-frame view))
+         (page (make-box :orientation +orientation-vertical+ :spacing 0))
+         (columns (make-box :orientation +orientation-horizontal+
+                            :spacing *welcome-column-gap*))
+         (start (make-welcome-column "Start"))
+         (places (make-welcome-column "Recent places"))
+         (projects (make-welcome-column "Recent projects"))
+         (first-button nil))
     (setf (widget-halign page) +align-center+
-          (widget-valign page) +align-center+
+          (widget-valign page) +align-start+
+          (widget-margin-top page) *welcome-gap*
           (widget-hexpand-p page) t
-          (widget-vexpand-p page) t
-          (widget-margin-bottom version) 16)
-    (widget-add-css-class title "title-1")
-    (widget-add-css-class subtitle "dim-label")
-    (widget-add-css-class version "dim-label")
-    (widget-add-css-class version "caption")
-    (box-append page title)
-    (box-append page subtitle)
-    (box-append page version)
+          (widget-vexpand-p page) t)
     (dolist (action *welcome-actions*)
       (let ((button (make-action-button view action)))
         (unless first-button
           (setf first-button button))
-        (box-append page button)))
+        (box-append start button)))
+    (add-welcome-paths
+     places (recent-values (frame-history frame) *welcome-recent-count*)
+     #'open-recent-place frame)
+    (add-welcome-paths
+     projects (recent-projects *welcome-recent-count*)
+     #'open-recent-project frame)
+    (box-append columns start)
+    (box-append columns places)
+    (box-append columns projects)
+    (box-append page (make-welcome-header))
+    (box-append page columns)
     (stack-add-named (browser-view-entry-stack view) page name)
     first-button))
 
@@ -1076,12 +1225,22 @@ the pane has none yet."
            (when changed
              (show-browser view)))
           (t
+           (when (and (eq (buffer-kind buffer) :welcome)
+                      (gethash buffer (pane-editors view)))
+             ;; The page lists what was visited last, so it is made
+             ;; again each time it is shown.
+             (stack-remove stack
+                           (stack-get-child-by-name stack
+                                                    (page-name buffer)))
+             (remhash buffer (pane-editors view)))
            (ensure-editor view buffer)
            (setf (pane-buffer view) buffer
                  (stack-visible-child-name stack) (page-name buffer))))
     (fit-bar view)
     (when focus
-      (focus-entries view))
+      (focus-entries view)
+      (when (pane-frame view)
+        (pane-selected (pane-frame view))))
     (refresh-echelon view)))
 
 (defmethod forget-editor ((view browser-view) buffer)
