@@ -5,7 +5,7 @@
   :version (:read-file-form "data/version.sexp" :at (0 1))
   :depends-on ("com.inuoe.jzon"
                "yogi/core"
-               "yogi/view/gtk")
+               "yogi/ui/gtk")
   :components
   ((:module "interface"
     :pathname "code"
@@ -86,14 +86,14 @@ are set in a Lisp config file.")
                                                "files" "search-basket"
                                                "extension"))))))
 
-(defsystem "yogi/view"
+(defsystem "yogi/workbench"
   :description "What a window needs, whatever draws it."
   :author "Erik P Almaraz"
   :license "MIT"
   :depends-on ("yogi/core")
   :components
-  ((:module "view"
-    :pathname "code/view"
+  ((:module "workbench"
+    :pathname "code/workbench"
     :components ((:file "window")
                  (:file "editor"  :depends-on ("window"))
                  (:file "faces")
@@ -123,18 +123,18 @@ are set in a Lisp config file.")
                  (:file "search"     :depends-on ("window" "echelon"))
                  (:file "startup"    :depends-on ("window" "faces"))))))
 
-(defsystem "yogi/view/gtk"
+(defsystem "yogi/ui/gtk"
   :description "The GTK4 and libadwaita window."
   :author "Erik P Almaraz"
   :license "MIT"
-  :depends-on ("yogi/view"
+  :depends-on ("yogi/workbench"
                "bordeaux-threads"
                "cl-gtk4"
                "cl-gdk4"
                "cl-gtk4.adw")
   :components
   ((:module "gtk"
-    :pathname "code/view/gtk"
+    :pathname "code/ui/gtk"
     :components ((:file "browser-view")
                  (:file "location"  :depends-on ("browser-view"))
                  (:file "frame"     :depends-on ("browser-view" "location"))
@@ -326,7 +326,7 @@ are set in a Lisp config file.")
                    (:file "pdf-dingbats")
                    (:file "pdf-shading" :depends-on ("pdf-content"))
                    (:file "pdf-font" :depends-on ("pdf-content"))))
-     (:module "view"
+     (:module "workbench"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
                    (:file "buffer")
@@ -347,8 +347,10 @@ are set in a Lisp config file.")
                    (:file "viewer")
                    (:file "pdf-viewer")
                    (:file "quick-open")
-                   (:file "startup")
-                   (:module "gtk"
+                   (:file "startup")))
+     (:module "ui"
+      :depends-on ("suite" "harness" "workbench")
+      :components ((:module "gtk"
                     :components ((:file "basket")
                                  (:file "coloring")
                                  (:file "faces")

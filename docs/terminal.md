@@ -63,8 +63,8 @@ is cut or filled with blanks on a resize, not made again.
 | pty                | `yogi/core/pty`             | spawn, size, hang up   |
 | terminal-session   | `yogi/core/terminal-session`| reader thread, screen  |
 | terminal-keys      | `yogi/core/terminal-keys`   | keys and pastes        |
-| view/terminal      | `yogi/view/terminal`        | cell colors as styles  |
-| view/gtk/terminal  | `yogi/view/gtk/terminal`    | the Terminal tab       |
+| view/terminal      | `yogi/workbench/terminal`        | cell colors as styles  |
+| view/gtk/terminal  | `yogi/ui/gtk/terminal`    | the Terminal tab       |
 
 The tab starts `$SHELL` in the directory of the active pane when it first
 has a size, as `xterm-256color`. The text view shows the lines that scrolled

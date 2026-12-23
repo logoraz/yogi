@@ -5,7 +5,7 @@
   (:export #:suite
            #:core-suite
            #:library-suite
-           #:view-suite)
+           #:workbench-suite)
   (:documentation "The test suites of yogi, one root and a child for each
 part of the code."))
 
@@ -25,6 +25,6 @@ part of the code."))
   :description "Matrices, paths and the canvas, with no yogi in them."
   :in suite)
 
-(def-suite view-suite
+(def-suite workbench-suite
   :description "What the window shows, without opening one."
   :in suite)

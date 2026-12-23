@@ -10,21 +10,23 @@ a part that draws with GTK.
 code/
   yogi.lisp        entry point, YOGI:MAIN
   core/            no GTK; plain data and logic
-  view/            what any window needs, with no GTK
+  workbench/       what any window needs, with no GTK
+  ui/
     gtk/           GTK4 and libadwaita
 tests/
   core/            mirrors code/core
-  view/            mirrors code/view
-    gtk/           mirrors code/view/gtk
+  workbench/       mirrors code/workbench
+  ui/
+    gtk/           mirrors code/ui/gtk
   harness/         test helpers
 data/              version and graphics
 ```
 
 Every file is its own package, named `yogi/core/<file>`,
-`yogi/view/<file>` or `yogi/view/gtk/<file>`.
+`yogi/workbench/<file>` or `yogi/ui/gtk/<file>`.
 
-`yogi.asd` defines `yogi`, `yogi/core`, `yogi/view`, `yogi/view/gtk` and
-`yogi/tests`. Dependencies run one way, so `yogi/core` and `yogi/view`
+`yogi.asd` defines `yogi`, `yogi/core`, `yogi/workbench`, `yogi/ui/gtk` and
+`yogi/tests`. Dependencies run one way, so `yogi/core` and `yogi/workbench`
 load without GTK.
 
 ## Core
@@ -68,7 +70,7 @@ load without GTK.
 | rail           | the baskets of the rail: project, buffers, extensions      |
 | about          | the version of yogi and the Lisp that runs it              |
 
-## View
+## Workbench
 
 One package per file. For the Emacs file each one stands for, see
 [Files and Emacs](#files-and-emacs).
@@ -94,7 +96,7 @@ One package per file. For the Emacs file each one stands for, see
 | dock       | the tabs of the bottom panel; `` C-` `` shows or hides it   |
 | instances  | the several of a kind in a tab: titles, groups, the current |
 
-## View GTK
+## GTK UI
 
 | File         | Holds                                                    |
 | ------------ | -------------------------------------------------------- |

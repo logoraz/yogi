@@ -56,13 +56,13 @@ is not used again once the instance is closed. Closing an MREPL stops an
 evaluation that is running; closing a terminal hangs up on its shell. The
 groups come from the tab: a Lisp that is spawned or connected will have a
 group of its own. The list is made by `make-instances` in
-`yogi/view/gtk/instances`, from a function that makes one instance, and
-the model, which has no toolkit in it, is `yogi/view/instances`.
+`yogi/ui/gtk/instances`, from a function that makes one instance, and
+the model, which has no toolkit in it, is `yogi/workbench/instances`.
 
 ## Adding a tab
 
 An extension adds a tab as it adds a command, with `define-dock-tab`, in
-`yogi/view/dock`. A tab that has the name of one there takes its place.
+`yogi/workbench/dock`. A tab that has the name of one there takes its place.
 What the extension adds goes when it is switched off.
 
 ```lisp

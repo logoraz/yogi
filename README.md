@@ -15,7 +15,7 @@ A configurable GTK4 File Manager in Common Lisp.
 </p>
 
 <p align="center">
-  <img src="docs/images/scribe.png"
+  <img src="docs/images/lisp-editor.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
 
@@ -43,7 +43,7 @@ A configurable GTK4 File Manager in Common Lisp.
 
 Yogi is split in three. `code/core` holds everything that is not
 drawing: paths, directory listings, history, file operations, keymaps.
-`code/view` holds what any window needs, and `code/view/gtk` draws it
+`code/workbench` holds what any window needs, and `code/ui/gtk` draws it
 with GTK4 and libadwaita through cl-gtk4. See
 [docs/architecture.md](docs/architecture.md).
 

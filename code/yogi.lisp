@@ -39,14 +39,14 @@
                 #:setting)
   (:import-from :yogi/core/files
                 #:home-directory)
-  (:import-from :yogi/view/startup
+  (:import-from :yogi/workbench/startup
                 #:config-summary
                 #:load-config)
-  (:import-from :yogi/view/window
+  (:import-from :yogi/workbench/window
                 #:frame-history
                 #:remember-view-modes
                 #:alert)
-  (:import-from :yogi/view/gtk/window
+  (:import-from :yogi/ui/gtk/window
                 #:make-browser-window)
   (:export #:main)
   (:documentation "Entry point for yogi."))

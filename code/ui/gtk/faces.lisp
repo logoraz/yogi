@@ -1,0 +1,753 @@
+(defpackage :yogi/ui/gtk/faces
+  (:use :cl)
+  (:import-from :gtk
+                #:+style-provider-priority-application+
+                #:css-provider-load-from-string
+                #:icon-theme-get-for-display
+                #:icon-theme-search-path
+                #:make-css-provider
+                #:style-context-add-provider-for-display)
+  (:import-from :yogi/core/files
+                #:cache-directory
+                #:join-path)
+  (:import-from :yogi/workbench/faces
+                #:theme-color
+                #:theme-css
+                #:write-icons)
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
+  (:export #:install-icons
+           #:css-text
+           #:window-translucent-p
+           #:install-style
+           #:apply-theme)
+  (:documentation "The look of the window in GTK: its CSS and its icons.
+
+Makes the icon theme of GTK look for the icons that
+yogi draws, which are in YOGI/WORKBENCH/FACES, in a directory of the cache.
+
+The style of the window, on top of the icon and color
+theme the user has chosen for GTK."))
+
+(in-package :yogi/ui/gtk/faces)
+
+
+;;; Code:
+
+(defun install-icons ()
+  "Write the icons to the cache and make the icon theme of the display
+look there, once however many windows open."
+  (let ((directory (join-path (cache-directory) "icons"))
+        (theme (icon-theme-get-for-display (gdk:display-default))))
+    (write-icons directory)
+    (let ((path (icon-theme-search-path theme)))
+      (unless (member directory path :test #'string=)
+        (setf (icon-theme-search-path theme)
+              (append path (list directory)))))))
+
+
+;;; Style
+
+(define-setting :window-opacity 1
+  :type '(real 0.1 1)
+  :kind :config
+  :documentation "How opaque the background of the window is, from 0.1
+to 1. Below 1 the desktop shows through, if the compositor allows it; the
+text and the icons stay as they are.")
+
+(defun window-translucent-p ()
+  "True when the background of the window is see-through, as the setting
+:WINDOW-OPACITY says."
+  (< (setting :window-opacity) 1))
+
+(defun opacity-css ()
+  "Return the CSS that makes the background of the window see-through, as
+the setting :WINDOW-OPACITY says, or an empty text when it is 1. Only the
+window paints a background, as every part on top of it is clear, so that
+the layers do not add up to more than what was asked for."
+  (let ((opacity (setting :window-opacity)))
+    (if (not (window-translucent-p))
+        ""
+        (format nil "window.background {
+  background-color: alpha(~A, ~,2F);
+}
+.view,
+listview,
+list,
+scrolledwindow,
+textview > border,
+.pane,
+.shelf {
+  background-color: transparent;
+}
+textview.view,
+textview.view > text,
+textview.view > gutter {
+  background-color: transparent;
+}
+textview.view.dock-text,
+textview.view.dock-text > text {
+  background-color: transparent;
+}
+" (theme-color :window-bg) (float opacity 1d0)))))
+
+(defun hex-channels (color)
+  "Return the red, green and blue, from 0 to 255, of COLOR, CSS text of
+the form #rrggbb."
+  (loop :for start :in '(1 3 5)
+        :collect (parse-integer color :start start :end (+ start 2)
+                                      :radix 16)))
+
+(defun lift (color base)
+  "Return the CSS of the white, with the alpha that makes BASE as light as
+COLOR, both hex text, when it is laid over BASE."
+  (let ((alpha (/ (loop :for c :in (hex-channels color)
+                        :for b :in (hex-channels base)
+                        :sum (- c b))
+                  (max 1 (loop :for b :in (hex-channels base)
+                               :sum (- 255 b))))))
+    (format nil "rgba(255, 255, 255, ~,4F)" (max 0 (float alpha 1d0)))))
+
+(defun surface-css ()
+  "Return the CSS of the surfaces: the window, the header, the shelf and
+the dock in the color :WINDOW-BG of the theme, the text of an editor a
+shade lighter, and the listings lighter still. The lighter ones are laid
+over the window as white of some alpha, so they follow it when the window
+is see-through."
+  (let ((window (theme-color :window-bg))
+        (editor (theme-color :editor-bg))
+        (pane (theme-color :pane-bg)))
+    (format nil "@define-color window_bg_color ~A;
+@define-color theme_bg_color ~A;
+@define-color headerbar_bg_color ~A;
+@define-color view_bg_color ~A;
+@define-color sidebar_bg_color ~A;
+textview.view.yogi-editor,
+textview.view.yogi-editor > text,
+textview.view.yogi-editor > gutter,
+.pane listview,
+.pane gridview,
+.pane scrolledwindow,
+.pane .view,
+.shelf list,
+.shelf listview,
+.shelf scrolledwindow,
+.shelf .view,
+.dock-page,
+textview.view.dock-text,
+textview.view.dock-text > text {
+  background-color: transparent;
+}
+.yogi-editor-scroller {
+  background-color: ~A;
+}
+.pane {
+  background-color: ~A;
+}
+~A" window window window window window (lift editor window)
+            (lift pane window)
+            (if (window-translucent-p)
+                ""
+                (format nil "window.background,
+headerbar {
+  background-color: ~A;
+}
+" window)))))
+
+(defun css-text ()
+  "Return the style of the window, on top of the theme, as CSS. The
+accent of the theme is Nord blue, folder icons are Nord yellow, and
+marked rows are tinted Nord yellow. The selected row is the soft gray of
+a row under the pointer, in the basket as in the panes, and fainter in
+the pane the keys are not for. The panes and the shelf are set apart by
+thin, soft lines, as in a code editor; the selected row, or cell, of the
+one that has the focus has a Nord blue border, which shows where the
+keys are for. The address bar is a rounded pill whose border turns Nord
+blue when it has the focus. A thin line sets the header apart from them
+too, and another the echelon. The header has no frames: its buttons
+show a soft highlight under the pointer. No row shows a focus ring of
+its own, since the selected row is the one that counts. The circle
+behind the close icon turns red when the pointer is over it and a darker
+red when it is pressed, while the button around it stays clear. The colors
+are those of the current theme, by role (see YOGI/WORKBENCH/FACES), and the CSS
+the theme adds comes last."
+  (format nil "@define-color accent_bg_color ~A;
+@define-color accent_fg_color ~A;
+@define-color accent_color ~A;
+@define-color selected_bg_color ~A;
+@define-color selected_fg_color ~A;
+listview > row:selected {
+  background-color: alpha(currentColor, 0.07);
+}
+.folder-icon {
+  color: ~A;
+}
+.marked {
+  background-color: alpha(~A, 0.45);
+  box-shadow: inset 3px 0 0 ~A;
+}
+windowcontrols button.close:hover,
+windowcontrols button.close:active {
+  background: transparent;
+}
+.crumb-current {
+  font-weight: bold;
+}
+windowcontrols button.close:hover > image {
+  background: ~A;
+  color: ~A;
+  border-radius: 100%;
+}
+windowcontrols button.close:active > image {
+  background: ~A;
+  color: ~A;
+  border-radius: 100%;
+}
+paned > separator {
+  min-width: 1px;
+  min-height: 1px;
+  background-image: none;
+  background-clip: content-box;
+  background-color: alpha(currentColor, 0.12);
+}
+listview > row {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  margin: 1px 4px;
+}
+gridview > child,
+.shelf row {
+  border: 1px solid transparent;
+}
+.pane.focused listview > row:selected,
+.pane.focused gridview > child:selected,
+.shelf.focused row:selected {
+  border-color: ~A;
+}
+.echelon {
+  border-top: 1px solid alpha(currentColor, 0.12);
+  padding: 0 4px;
+  min-height: 24px;
+}
+.echelon-segment {
+  font-size: 0.85em;
+  padding: 0 4px;
+}
+button.echelon-segment {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 4px;
+  min-height: 20px;
+  min-width: 0;
+  padding: 0 4px;
+}
+button.echelon-segment:hover {
+  background-color: alpha(currentColor, 0.1);
+}
+.echelon-segment image {
+  opacity: 0.85;
+}
+.menu-bar menubutton > button {
+  padding: 0 7px;
+  min-height: 24px;
+  font-size: 0.85em;
+}
+.nav-buttons button image {
+  opacity: 0.85;
+}
+.menu-keys {
+  font-size: 0.85em;
+}
+.notice-list {
+  padding: 6px 8px;
+}
+popover.notice-toast contents {
+  padding: 6px 12px;
+}
+.yogi-header {
+  min-height: 0;
+  border-bottom: 1px solid alpha(currentColor, 0.12);
+}
+.pane.inactive listview > row:selected {
+  background-color: alpha(currentColor, 0.04);
+}
+.shelf list row:hover,
+.shelf list row:selected,
+.shelf list row:selected:hover {
+  background-color: alpha(currentColor, 0.07);
+}
+listview > row:focus,
+listview > row:focus-visible {
+  outline: none;
+}
+gridview > child {
+  border-radius: 8px;
+  margin: 2px;
+}
+gridview > child:selected {
+  background-color: alpha(currentColor, 0.07);
+}
+.pane.inactive gridview > child:selected {
+  background-color: alpha(currentColor, 0.04);
+}
+gridview > child:focus,
+gridview > child:focus-visible {
+  outline: none;
+}
+.rail {
+  border-right: 1px solid alpha(currentColor, 0.12);
+  padding: 0;
+}
+.rail button {
+  min-width: 42px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  border-left: 2px solid transparent;
+  box-shadow: none;
+  background: none;
+  opacity: 0.6;
+}
+.rail button:hover {
+  background: none;
+  opacity: 1;
+}
+.rail button.rail-active {
+  border-left-color: @accent_color;
+  opacity: 1;
+}
+.yogi-titlebar {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.yogi-titlebar button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  min-height: 24px;
+  min-width: 26px;
+  margin: 0;
+  padding: 0 4px;
+}
+.yogi-titlebar windowcontrols {
+  margin: 0;
+}
+.yogi-titlebar windowcontrols button {
+  min-height: 22px;
+  min-width: 22px;
+  margin: 0 1px;
+  padding: 0 4px;
+}
+.yogi-titlebar button:hover {
+  background-color: alpha(currentColor, 0.1);
+}
+.yogi-titlebar button:active {
+  background-color: alpha(currentColor, 0.18);
+}
+.yogi-titlebar popover button {
+  min-height: 0;
+  min-width: 0;
+  padding: 6px 12px;
+}
+.tight-menu button,
+.yogi-titlebar popover .tight-menu button {
+  min-height: 0;
+  padding: 3px 10px;
+}
+.yogi-titlebar button:disabled {
+  opacity: 0.35;
+}
+.location-pill {
+  background-color: alpha(currentColor, 0.07);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  min-height: 25px;
+  padding: 0 2px 0 10px;
+}
+.location-pill.focused {
+  border-color: ~A;
+}
+.location-pill button {
+  min-height: 20px;
+  min-width: 0;
+  padding: 0 6px;
+}
+.location-pill entry {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 20px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.crumb-separator {
+  opacity: 0.45;
+}
+paned > separator {
+  background-image: linear-gradient(~A, ~A);
+  background-size: 0 100%;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  transition: background-size 120ms ease 350ms;
+}
+paned > separator:hover {
+  background-color: transparent;
+  background-clip: padding-box;
+  background-size: 3px 100%;
+}
+.section-sash {
+  min-height: 4px;
+  border-top: 1px solid alpha(currentColor, 0.12);
+  transition: background-color 120ms ease 350ms,
+              box-shadow 120ms ease 350ms;
+}
+.section-sash:hover {
+  border-top-color: ~A;
+  background-image: linear-gradient(~A, ~A);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+}
+scrollbar,
+scrollbar trough {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+scrollbar.overlay-indicator:hover trough {
+  background-color: alpha(currentColor, 0.05);
+}
+scrollbar.slice-bar {
+  transition: opacity 250ms ease-out;
+}
+.location-pill button.controls-button image {
+  opacity: 0.55;
+}
+.location-pill button.controls-button:hover image,
+.location-pill button.controls-active image {
+  opacity: 1;
+}
+.location-pill button.controls-active {
+  background-color: alpha(currentColor, 0.15);
+}
+.controls-actions {
+  padding: 2px 0 4px 0;
+}
+button.controls-action {
+  min-width: 36px;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: alpha(currentColor, 0.08);
+}
+button.controls-action:hover {
+  background: alpha(currentColor, 0.16);
+}
+.find-panel {
+  border-top: 1px solid alpha(currentColor, 0.12);
+  padding: 4px 8px;
+}
+.find-panel entry {
+  min-height: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: alpha(currentColor, 0.06);
+  border: 1px solid alpha(currentColor, 0.15);
+  box-shadow: none;
+  outline: none;
+}
+.find-panel entry:focus-within {
+  border-color: @accent_bg_color;
+}
+.find-panel button {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+}
+.find-count {
+  min-width: 72px;
+  font-size: 0.9em;
+}
+.find-count.error {
+  color: @error_color;
+}
+popover.history-panel > contents {
+  padding: 4px;
+}
+.history-list row:selected {
+  background-color: alpha(currentColor, 0.12);
+  border-radius: 6px;
+}
+scrollbar slider:active {
+  background-color: ~A;
+}
+.section-header {
+  min-height: 0;
+  padding: 2px 0;
+  border-radius: 0;
+}
+.search-toggle {
+  min-height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  margin: 1px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+.search-toggle:checked {
+  background-color: alpha(@accent_bg_color, 0.35);
+  border-color: @accent_bg_color;
+}
+.search-field {
+  background-color: alpha(currentColor, 0.06);
+  border: 1px solid alpha(currentColor, 0.15);
+  border-radius: 4px;
+  padding: 1px 2px;
+}
+.search-field:focus-within {
+  border-color: @accent_bg_color;
+}
+.search-field entry.search-bare,
+.search-field entry.search-bare:focus-within {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  min-height: 22px;
+  padding: 0 4px;
+}
+.search-arrow {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px;
+}
+.search-action-bar,
+.search-action {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+  border-radius: 3px;
+}
+.search-action {
+  opacity: 0;
+}
+.search-results row:hover .search-action,
+.search-results row:selected .search-action {
+  opacity: 1;
+}
+.search-results row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.search-badge {
+  background-color: alpha(currentColor, 0.2);
+  border-radius: 9px;
+  padding: 0 6px;
+  font-size: 0.8em;
+}
+.tree-name {
+  min-height: 0;
+  padding: 0 4px;
+  margin: 0;
+  border-radius: 2px;
+  font-size: 0.95em;
+}
+.tree-name > text {
+  min-height: 0;
+  padding: 0;
+}
+.tree-action {
+  min-height: 0;
+  min-width: 0;
+  padding: 3px;
+  margin: 0 1px;
+}
+.section-header label {
+  font-size: 0.8em;
+  font-weight: bold;
+  color: #88c0d0;
+}
+.sidebar-title {
+  color: #a3be8c;
+}
+.dock {
+  border-top: 1px solid alpha(currentColor, 0.12);
+}
+.dock-header {
+  padding: 0 4px;
+}
+.dock-tab {
+  min-height: 0;
+  padding: 5px 10px 6px 10px;
+  border-radius: 0;
+  border-bottom: 1px solid transparent;
+  font-size: 0.8em;
+  font-weight: bold;
+  opacity: 0.6;
+}
+.dock-tab:hover {
+  opacity: 1;
+}
+.dock-tab-active {
+  opacity: 1;
+  border-bottom-color: #88c0d0;
+}
+.dock-text {
+  font-size: 0.9em;
+}
+.dock-page {
+  padding-top: 6px;
+}
+
+.instances {
+  border-left: 1px solid alpha(currentColor, 0.15);
+}
+.instance-group {
+  padding: 6px 8px 2px 8px;
+  font-size: 0.7em;
+  font-weight: bold;
+  opacity: 0.6;
+}
+.instance-row {
+  padding: 1px 2px 1px 0;
+  font-size: 0.85em;
+}
+.instance-row label {
+  padding: 0 0 0 8px;
+}
+.instance-row:hover {
+  background: alpha(currentColor, 0.08);
+}
+.instance-active {
+  background: alpha(currentColor, 0.15);
+}
+.add-split {
+  border-radius: 6px;
+}
+.add-split:hover {
+  background: alpha(currentColor, 0.1);
+}
+.add-split button {
+  background: none;
+  border-radius: 6px;
+}
+.add-split button:hover {
+  background: alpha(currentColor, 0.12);
+}
+.add-split > button {
+  padding-right: 2px;
+}
+.add-split menubutton > button {
+  min-width: 0;
+  padding-left: 2px;
+  padding-right: 5px;
+}
+.instance-shown {
+  background: alpha(currentColor, 0.08);
+}
+.instance-action {
+  min-height: 0;
+  min-width: 0;
+  padding: 1px 3px;
+  opacity: 0;
+}
+.instance-row:hover .instance-action {
+  opacity: 1;
+}
+.instance-action:hover {
+  background: alpha(currentColor, 0.15);
+  border-radius: 4px;
+}
+.instance-split {
+  border-left: 1px solid alpha(currentColor, 0.15);
+}
+.shelf .project-tree row {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.shelf .project-tree row:selected,
+.shelf.focused .project-tree row:selected {
+  background-color: alpha(currentColor, 0.12);
+  border-color: transparent;
+}
+.shelf .project-tree:focus-within row:selected {
+  background-color: ~A;
+  color: ~A;
+}
+.shelf .project-tree row:focus-visible {
+  outline: none;
+}
+entry.inline-edit,
+entry.inline-edit:focus-within {
+  border: 1px solid ~A;
+  box-shadow: none;
+  outline: 1px solid ~A;
+  outline-offset: -2px;
+}
+entry.inline-edit > text > selection,
+entry.inline-edit > text > selection:focus-within {
+  background-color: ~A;
+  color: ~A;
+}
+~A"
+          (theme-color :accent) (theme-color :on-accent)
+          (theme-color :accent-text)
+          (theme-color :accent) (theme-color :on-accent)
+          (theme-color :folder) (theme-color :marked) (theme-color :marked)
+          (theme-color :danger) (theme-color :on-danger)
+          (theme-color :danger-pressed) (theme-color :on-danger)
+          (theme-color :focus) (theme-color :focus)
+          (theme-color :handle) (theme-color :handle)
+          (theme-color :handle) (theme-color :handle)
+          (theme-color :handle) (theme-color :handle)
+          (theme-color :accent) (theme-color :on-accent)
+          (theme-color :edit) (theme-color :edit)
+          (theme-color :edit) (theme-color :on-edit)
+          (concatenate 'string (opacity-css) (surface-css) (theme-css)
+                       (button-css))))
+
+(defun button-css ()
+  "Return the CSS of the header buttons that tell a state: the preview
+button has the color of the accent while the pane shows a preview."
+  (format nil ".yogi-previewing,
+.yogi-previewing button,
+.yogi-previewing image {
+  color: ~A;
+}
+" (theme-color :accent-text)))
+
+(defvar *provider* nil
+  "The CSS provider of the style of the window, once it has been added to
+the display.")
+
+(defun install-style ()
+  "Add the style of the window to the default display, once however many
+windows open."
+  (unless *provider*
+    (let ((provider (make-css-provider)))
+      (css-provider-load-from-string provider (css-text))
+      (style-context-add-provider-for-display
+       (gdk:display-default) provider
+       +style-provider-priority-application+)
+      (setf *provider* provider))))
+
+(defun apply-theme ()
+  "Make the windows that are open show the current theme, as the user may
+have changed it. Do nothing before the style was installed, since it
+will be made with the theme then."
+  (when *provider*
+    (css-provider-load-from-string *provider* (css-text))))
+
+(pushnew 'apply-theme yogi/workbench/startup:*config-loaded-functions*)

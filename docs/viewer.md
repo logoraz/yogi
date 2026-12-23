@@ -74,13 +74,13 @@ the selection blue. Scrolling says the page it reaches on the status line.
 
 `define-viewer name :types '("png" ...)` adds a viewer, in
 `YOGI/CORE/VIEWER`. A `viewer-buffer` holds the path, the zoom (`nil` for
-fit) and the turns. The page is drawn by `YOGI/VIEW/GTK/VIEWER`, through the
+fit) and the turns. The page is drawn by `YOGI/UI/GTK/VIEWER`, through the
 generics `adjust-viewer` and `reload-viewer`.
 
 The PDF viewer is the same, with a `pdf-buffer` class given to
 `define-viewer` by `:class`. `YOGI/CORE/PDF-VIEWER` holds the pages, the
-search and the selection, with no toolkit; `YOGI/VIEW/PDF-VIEWER` has the
+search and the selection, with no toolkit; `YOGI/WORKBENCH/PDF-VIEWER` has the
 keys, in the keymap `:pdf`, which `viewer-keymaps` puts before `:viewer`, and
 the generics `show-pdf-state`, `scroll-pdf` and `copy-pdf-text`;
-`YOGI/VIEW/GTK/PDF-VIEWER` draws the pages. The text of a page is from
+`YOGI/UI/GTK/PDF-VIEWER` draws the pages. The text of a page is from
 `extract-page-text` in `pdf-text.lisp` of the library.

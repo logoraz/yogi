@@ -2,7 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
-  (:import-from :yogi/view/window
+  (:import-from :yogi/workbench/window
                 #:call-later
                 #:entry-at-point
                 #:focus-entries
@@ -16,7 +16,7 @@
                 #:show-status
                 #:status-text
                 #:toggle-view-mode)
-  (:import-from :yogi/view/echelon
+  (:import-from :yogi/workbench/echelon
                 #:close-prompt
                 #:open-prompt
                 #:prompt-input
@@ -27,7 +27,7 @@
            #:fake-pane-events
            #:fake-pane-typed
            #:fake-pane-later)
-  (:documentation "A pane that draws nothing, to test what YOGI/VIEW does
+  (:documentation "A pane that draws nothing, to test what YOGI/WORKBENCH does
 with no toolkit. It notes what it is asked to show."))
 
 (in-package :yogi/tests/harness/pane)
