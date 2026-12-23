@@ -170,6 +170,8 @@
                 #:fit-bar)
   (:import-from :yogi/view/gtk/search-view
                 #:make-search-page)
+  (:import-from :yogi/view/gtk/preview
+                #:make-preview-page)
   (:export #:make-welcome-page
            #:*source-buffer-functions*
            #:*editor-functions*
@@ -1051,6 +1053,8 @@ the pane has none yet."
               (:search (make-search-page view buffer (page-name buffer)))
               (:welcome
                (make-welcome-page view buffer (page-name buffer)))
+              (:preview
+               (make-preview-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
 (defmethod show-buffer ((view browser-view) buffer &key (focus t))
@@ -1078,16 +1082,20 @@ the pane has none yet."
 
 (defmethod forget-editor ((view browser-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
-    (when editor
-      (stack-remove (browser-view-entry-stack view)
-                    (let ((slicing (slicing-of (sbuf-of editor))))
-                      (or (and slicing (slicing-box slicing))
-                          (widget-parent editor))))
-      (remhash buffer (pane-editors view))
-      (let ((state (editor-state editor)))
-        (when state
-          (forget-editor-state editor)
-          (close-editor state))))))
+    (cond ((null editor))
+          ((eq (buffer-kind buffer) :preview)
+           (stack-remove (browser-view-entry-stack view) editor)
+           (remhash buffer (pane-editors view)))
+          (t
+           (stack-remove (browser-view-entry-stack view)
+                         (let ((slicing (slicing-of (sbuf-of editor))))
+                           (or (and slicing (slicing-box slicing))
+                               (widget-parent editor))))
+           (remhash buffer (pane-editors view))
+           (let ((state (editor-state editor)))
+             (when state
+               (forget-editor-state editor)
+               (close-editor state)))))))
 
 
 ;;; Files

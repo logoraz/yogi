@@ -38,6 +38,7 @@
   (:import-from :yogi/view/gtk/browser-view
                 #:browser-view-pane)
   (:export #:fill-menu
+           #:make-items-button
            #:popup-items
            #:make-menu-bar
            #:make-settings-button)
@@ -191,17 +192,17 @@ other."
 
 ;;; Settings Menu
 
-(defun make-settings-button (items-function)
-  "Return a button, three dots, that opens a menu of the items that
-ITEMS-FUNCTION, a function with no arguments, returns, as a list of
-(LABEL . FUNCTION) pairs, a label of NIL being a line. The items are
-asked for each time the menu opens, so that their labels tell how things
-are at that moment."
+(defun make-items-button (icon-name tooltip items-function)
+  "Return a button, with the icon ICON-NAME and the TOOLTIP, that opens a
+menu of the items that ITEMS-FUNCTION, a function with no arguments,
+returns, as a list of (LABEL . FUNCTION) pairs, a label of NIL being a
+line. The items are asked for each time the menu opens, so that their
+labels tell how things are at that moment."
   (let ((button (make-menu-button))
         (popover (make-popover)))
-    (setf (menu-button-icon-name button) "yogi-more-symbolic"
+    (setf (menu-button-icon-name button) icon-name
           (menu-button-popover button) popover
-          (widget-tooltip-text button) "Settings")
+          (widget-tooltip-text button) tooltip)
     (connect popover "show"
              (lambda (popover)
                (let ((box (make-box :orientation +orientation-vertical+
@@ -210,3 +211,8 @@ are at that moment."
                  (fill-menu box (funcall items-function) popover)
                  (setf (popover-child popover) box))))
     button))
+
+(defun make-settings-button (items-function)
+  "Return the button, three dots, that opens the menu of the items that
+ITEMS-FUNCTION returns, as MAKE-ITEMS-BUTTON takes them."
+  (make-items-button "yogi-more-symbolic" "Settings" items-function))

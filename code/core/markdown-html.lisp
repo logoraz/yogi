@@ -2,6 +2,7 @@
   (:use :cl)
   (:export #:markdown-html
            #:markdown-document
+           #:html-document
            #:escape-html)
   (:documentation "Markdown turned into HTML, for the preview of a text.
 
@@ -714,19 +715,28 @@ hr { border: none; border-top: 1px solid ~A; margin: 1.5em 0; }
 img { max-width: 100%; }
 li.task { list-style: none; margin-left: -1.4em; }
 li > p { margin: 0.3em 0; }
+@media print {
+  body { background: #fff; color: #000; margin: 0; max-width: none; }
+  a { color: #0645ad; }
+  code, pre, th { background: #f2f2f2; }
+  h1, h2, th, td, hr { border-color: #cccccc; }
+  blockquote { color: #555555; border-color: #cccccc; }
+  pre, blockquote, table, img { break-inside: avoid; }
+}
 "
   "The style of a page, as a format control for the colors: the
 background, the text, the lines under headings twice, the links, the code
 twice, the quotes twice, the lines of a table, the head of a table and
 the rules.")
 
-(defun markdown-document (text &key (background "#1f1f1f")
-                                 (foreground "#d8dee9")
-                                 (line "#3b4252") (link "#88c0d0")
-                                 (code "#262626") (quote "#9aa5b8"))
-  "Return a whole page of HTML for the Markdown TEXT, in the colors given:
-the BACKGROUND and FOREGROUND of the page, the LINE of the rules and
-borders, the LINK, the background of CODE and the color of a QUOTE."
+(defun html-document (body &key (background "#1f1f1f")
+                             (foreground "#d8dee9")
+                             (line "#3b4252") (link "#88c0d0")
+                             (code "#262626") (quote "#9aa5b8"))
+  "Return a whole page of HTML for BODY, which is HTML that is already
+made, in the colors given: the BACKGROUND and FOREGROUND of the page, the
+LINE of the rules and borders, the LINK, the background of CODE and the
+color of a QUOTE."
   (format nil "<!DOCTYPE html>
 <html><head><meta charset=\"utf-8\">
 <meta http-equiv=\"Content-Security-Policy\" ~
@@ -736,4 +746,9 @@ style-src 'unsafe-inline'\">
 <body>~%~A</body></html>~%"
           (format nil *style* background foreground line line link code
                   code quote line line code line)
-          (markdown-html text)))
+          body))
+
+(defun markdown-document (text &rest colors)
+  "Return a whole page of HTML for the Markdown TEXT, in the colors that
+HTML-DOCUMENT takes as keywords."
+  (apply #'html-document (markdown-html text) colors))

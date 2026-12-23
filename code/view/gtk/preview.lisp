@@ -1,39 +1,60 @@
 (defpackage :yogi/view/gtk/preview
   (:use :cl)
   (:import-from :gtk
-                #:widget-parent)
+                #:+align-center+
+                #:make-label
+                #:widget-halign
+                #:widget-hexpand-p
+                #:widget-parent
+                #:widget-valign
+                #:widget-vexpand-p
+                #:stack-add-named)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
-                #:buffer-string
                 #:buffer-version
+                #:ensure-preview-buffer
+                #:preview-buffer-source
                 #:text-buffer-path)
+  (:import-from :yogi/core/custom
+                #:setting)
   (:import-from :yogi/core/markdown-html
-                #:escape-html
-                #:markdown-document
-                #:markdown-html)
-  (:import-from :yogi/core/mode
-                #:buffer-in-mode-p)
-  (:import-from :yogi/view/dock
-                #:define-dock-tab)
+                #:html-document)
+  (:import-from :yogi/view/buffer
+                #:show-buffer)
+  (:import-from :yogi/view/echelon
+                #:ask-path)
   (:import-from :yogi/view/faces
                 #:theme-color)
+  (:import-from :yogi/view/preview
+                #:print-preview
+                #:render-preview
+                #:preview-state)
   (:import-from :yogi/view/window
-                #:frame-active
-                #:pane-buffer)
+                #:pane-buffer
+                #:pane-editors
+                #:say-pane)
+  (:import-from :yogi/view/gtk/browser-view
+                #:browser-view
+                #:browser-view-entry-stack)
   (:export #:make-preview-page
-           #:json-string)
-  (:documentation "The Preview tab of the dock: the Markdown of the active
-pane as a page, drawn by WebKitGTK.
+           #:json-string
+           #:pdf-path)
+  (:documentation "The page of a preview in a pane, drawn by WebKitGTK, and
+the printing of it to a PDF file.
 
-WebKitGTK is not needed to run yogi: the namespace is loaded when the tab
-is first shown, and a tab that cannot load it shows its note. The page is
-made once for a text, and then the body of the page is replaced as the
-text changes, so that the place that is read stays where it is. The
-colors are those of the theme. Text that is typed in the Markdown is shown
-as text, and the page may not run scripts or load what is not an image."))
+WebKitGTK is not needed to run yogi: the namespace is loaded when the
+first page is made, and a pane that cannot load it shows a line that says
+what is missing. The page is made once for a text, and then the body of
+the page is replaced as the text changes, so that the place that is read
+stays where it is. The colors are those of the theme. Text that is typed in
+the Markdown is shown as text, and the page may not run scripts or load
+what is not an image.
+
+Printing goes through the print operation of WebKit, to the printer that
+writes a file, with the name and the place that the text has, or the ones
+that are typed when the setting :PRINT-PROMPT says to ask."))
 
 (in-package :yogi/view/gtk/preview)
-
 
 ;;; Code:
 
@@ -68,73 +89,153 @@ needs it escaped."
 
 (defun page-colors ()
   "Return the colors of the theme as the keyword arguments of
-MARKDOWN-DOCUMENT."
+HTML-DOCUMENT."
   (list :background (theme-color :editor-bg)
         :code (theme-color :pane-bg)))
 
 (defun source-of (buffer)
-  "Return the Markdown that the preview shows for BUFFER, which is its
-text when it is Markdown, and a line that says it is not otherwise."
-  (if (and buffer
-           (eq (buffer-kind buffer) :text)
-           (buffer-in-mode-p buffer :markdown))
-      (buffer-string buffer)
-      (format nil "*Open a Markdown text to see its preview.*")))
+  "Return the buffer that the page BUFFER shows."
+  (preview-buffer-source buffer))
 
-(defun base-uri (buffer)
-  "Return the address that the relative links of the text of BUFFER are
-to, which is the directory of its file, or NIL."
-  (let ((path (and buffer (eq (buffer-kind buffer) :text)
-                   (text-buffer-path buffer))))
+(defun body-of (source)
+  "Return the HTML of the body of the page of the text SOURCE, or a line
+that says there is nothing to show when its previewer is gone."
+  (or (render-preview source)
+      "<p><em>There is no preview of this text.</em></p>"))
+
+(defun base-uri (source)
+  "Return the address that the relative links of the text SOURCE are to,
+which is the directory of its file, or NIL."
+  (let ((path (and (eq (buffer-kind source) :text)
+                   (text-buffer-path source))))
     (and path
          (format nil "file://~A"
                  (directory-namestring (namestring path))))))
 
-(defun replace-body (view text)
-  "Put the HTML TEXT in the body of the page of VIEW, which keeps the
-place that is read."
+(defun replace-body (view html)
+  "Put the HTML in the body of the page of VIEW, which keeps the place
+that is read."
   (gir:invoke (view 'evaluate-javascript)
-              (format nil "document.body.innerHTML = ~A;" (json-string text))
+              (format nil "document.body.innerHTML = ~A;" (json-string html))
               -1 nil nil nil nil))
 
-(defun make-preview-page (frame)
-  "Return the page of the Preview tab for FRAME, a web view that shows the
-Markdown of the active pane, or NIL when WebKitGTK is not there."
-  (let ((namespace (webkit)))
-    (when namespace
-      (let ((view (gir:invoke (namespace "WebView" 'new)))
-            (shown-buffer nil)
-            (shown-version nil)
-            (attached nil))
-        (labels ((refresh ()
-                   (let* ((buffer (pane-buffer (frame-active frame)))
-                          (version (and buffer (buffer-version buffer))))
-                     (unless (and (eq buffer shown-buffer)
-                                  (eql version shown-version))
-                       (let ((same (eq buffer shown-buffer)))
-                         (setf shown-buffer buffer
-                               shown-version version)
-                         (let ((text (source-of buffer)))
-                           (if (and same
-                                    (ignore-errors
-                                     (replace-body view
-                                                   (markdown-html text))
-                                     t))
-                               nil
-                               (gir:invoke
-                                (view 'load-html)
-                                (apply #'markdown-document text
-                                       (page-colors))
-                                (base-uri buffer))))))))
-                 (tick ()
-                   (when (widget-parent view)
-                     (setf attached t))
-                   (cond ((and attached (null (widget-parent view)))
-                          nil)
-                         (t (ignore-errors (refresh))
-                            t))))
-          (glib:timeout-add 400 #'tick))
-        view))))
+(defun make-missing-page (name)
+  "Return the page, added to the stack as NAME, that says that WebKitGTK is
+missing, which is what the pane shows in the place of a page."
+  (declare (ignore name))
+  (let ((label (make-label :str "The preview needs WebKitGTK.")))
+    (setf (widget-halign label) +align-center+
+          (widget-valign label) +align-center+
+          (widget-hexpand-p label) t
+          (widget-vexpand-p label) t)
+    label))
 
-(define-dock-tab :preview "Preview" :widget #'make-preview-page
-  :note "The preview needs WebKitGTK.")
+(defun make-web-page (pane buffer namespace)
+  "Return the web view that shows the page BUFFER in the pane PANE, which
+draws the page at once and goes on following the text until it is taken
+out of its pane."
+  (let ((view (gir:invoke (namespace "WebView" 'new)))
+        (source (source-of buffer))
+        (shown-version nil))
+    (labels ((refresh ()
+               (let ((version (buffer-version source)))
+                 (unless (eql version shown-version)
+                   (let ((first (null shown-version)))
+                     (setf shown-version version)
+                     (let ((html (body-of source)))
+                       (if (and (not first)
+                                (ignore-errors
+                                 (replace-body view html)
+                                 t))
+                           nil
+                           (gir:invoke
+                            (view 'load-html)
+                            (apply #'html-document html (page-colors))
+                            (base-uri source))))))))
+             (tick ()
+               (cond ((null (widget-parent view)) nil)
+                     (t (when (eq (pane-buffer pane) buffer)
+                          (ignore-errors (refresh)))
+                        t))))
+      (refresh)
+      (glib:timeout-add 400 #'tick))
+    view))
+
+(defun make-preview-page (pane buffer name)
+  "Make the page of the preview BUFFER for the pane PANE, add it to the
+stack of PANE as NAME, and return it: a web view, or a line that says that
+WebKitGTK is missing."
+  (let* ((namespace (webkit))
+         (page (if namespace
+                   (make-web-page pane buffer namespace)
+                   (make-missing-page name))))
+    (stack-add-named (browser-view-entry-stack pane) page name)
+    page))
+
+
+;;; Printing
+
+(defun pdf-path (source)
+  "Return the path of the PDF that the page of the text SOURCE is written
+to: the file of the text, with the type pdf, or NIL when the text is in no
+file."
+  (let ((path (and (eq (buffer-kind source) :text)
+                   (text-buffer-path source))))
+    (and path
+         (namestring (make-pathname :type "pdf"
+                                    :defaults (pathname path))))))
+
+(defun write-pdf (pane web path)
+  "Write the page that the web view WEB shows to the PDF file at PATH, once
+it has been drawn, and tell the pane PANE how it went."
+  (let ((tries 0))
+    (glib:timeout-add
+     100
+     (lambda ()
+       (cond ((and (gir:property web "is-loading") (< (incf tries) 50))
+              t)
+             (t
+              (handler-case
+                  (let* ((namespace (webkit))
+                         (gtk (gir:require-namespace "Gtk" "4.0"))
+                         (settings (gir:invoke (gtk "PrintSettings" 'new)))
+                         (operation (gir:invoke
+                                     (namespace "PrintOperation" 'new)
+                                     web)))
+                    (gir:invoke (settings 'set-printer) "Print to File")
+                    (gir:invoke (settings 'set) "output-file-format" "pdf")
+                    (gir:invoke (settings 'set) "output-uri"
+                                (format nil "file://~A" path))
+                    (gir:invoke (operation 'set-print-settings) settings)
+                    (gir:invoke (operation 'print))
+                    (say-pane pane (format nil "Wrote ~A" path)))
+                (error (condition)
+                  (say-pane pane (format nil "Could not print: ~A"
+                                         condition))))
+              nil))))))
+
+(defmethod print-preview ((view browser-view))
+  (let* ((buffer (pane-buffer view))
+         (state (preview-state buffer))
+         (preview (case state
+                    (:preview buffer)
+                    (:ready (ensure-preview-buffer buffer))))
+         (source (and preview (source-of preview)))
+         (path (and source (pdf-path source))))
+    (cond ((null preview) nil)
+          ((not (webkit))
+           (say-pane view "Printing needs WebKitGTK")
+           t)
+          ((null path)
+           (say-pane view "Save the text in a file first")
+           t)
+          (t
+           (unless (eq buffer preview)
+             (show-buffer view preview))
+           (let ((web (gethash preview (pane-editors view))))
+             (flet ((go-print (path)
+                      (write-pdf view web path)))
+               (if (setting :print-prompt)
+                   (ask-path view "Print to PDF:" path #'go-print)
+                   (go-print path))))
+           t))))

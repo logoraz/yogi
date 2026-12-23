@@ -43,7 +43,7 @@
 (test the-tabs-of-yogi
   "The dock has Output, Messages, MREPL and Terminal, in that order, and
 Messages shows the messages."
-  (is (equal '(:output :messages :mrepl :terminal :preview)
+  (is (equal '(:output :messages :mrepl :terminal)
              (dock-tab-names)))
   (is (string= "MREPL" (dock-tab-title (find-dock-tab :mrepl))))
   (is (eq (the-messages-buffer)

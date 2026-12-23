@@ -96,6 +96,10 @@
            #:neighbor-buffer
            #:*lisp-types*
            #:*scratch-text*
+           #:preview-buffer
+           #:preview-buffer-source
+           #:find-preview-buffer
+           #:ensure-preview-buffer
            #:messages-buffer
            #:make-messages-buffer
            #:the-messages-buffer
@@ -764,7 +768,7 @@ KIND is :REGION or :RECTANGLE."
 
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
-:MESSAGES, :SEARCH, :WELCOME or :SPECIAL."))
+:MESSAGES, :SEARCH, :WELCOME, :PREVIEW or :SPECIAL."))
 
 (defgeneric buffer-label (buffer)
   (:documentation "Return the words that say what BUFFER holds, for a
@@ -834,6 +838,37 @@ what to open."))
 
 (defmethod buffer-label ((buffer welcome-buffer))
   "Open a file, a directory or a project")
+
+(defclass preview-buffer (buffer)
+  ((source :initarg :source :reader preview-buffer-source
+           :documentation "The buffer that is shown as a page."))
+  (:documentation "What a pane shows in the place of a text that it can
+draw as a page, as Markdown is: the page, read only, which follows the
+text of its SOURCE. It holds nothing of its own, and is not in the list of
+open buffers; there is one for each source, made when it is first shown."))
+
+(defmethod buffer-kind ((buffer preview-buffer))
+  :preview)
+
+(defmethod buffer-label ((buffer preview-buffer))
+  (format nil "Preview of ~A" (buffer-name (preview-buffer-source buffer))))
+
+(defvar *preview-buffers* (make-hash-table :test 'eq :weakness :key)
+  "The preview buffers, by the buffer that each is the page of. A source
+that is let go takes its preview with it.")
+
+(defun find-preview-buffer (source)
+  "Return the preview buffer of SOURCE, or NIL when it has none yet."
+  (values (gethash source *preview-buffers*)))
+
+(defun ensure-preview-buffer (source)
+  "Return the preview buffer of SOURCE, making it when it has none."
+  (or (find-preview-buffer source)
+      (setf (gethash source *preview-buffers*)
+            (make-instance 'preview-buffer
+                           :name (format nil "Preview of ~A"
+                                         (buffer-name source))
+                           :source source))))
 
 (defclass special-buffer (buffer) ()
   (:documentation "A buffer that no pane shows, as the places of the

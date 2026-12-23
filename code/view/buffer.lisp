@@ -7,11 +7,13 @@
                 #:buffer-store
                 #:buffer-string
                 #:cancel-buffer-job
+                #:find-preview-buffer
                 #:find-text-buffer
                 #:make-search-buffer
                 #:make-text-buffer
                 #:neighbor-buffer
                 #:notify-buffers
+                #:preview-buffer-source
                 #:register-buffer
                 #:save-buffer-text
                 #:scratch-buffer
@@ -200,12 +202,16 @@ file that was not there yet is a change of the files."
       (alert-pane view (princ-to-string condition)))))
 
 (defun close-text-buffer (frame buffer)
-  "Close the text BUFFER: every pane of FRAME that shows it goes back to
-its directory, and the text is let go."
-  (dolist (view (frame-views frame))
-    (when (eq (pane-buffer view) buffer)
-      (show-home view))
-    (forget-editor view buffer))
+  "Close the text BUFFER: every pane of FRAME that shows it, or its
+preview, goes back to its directory, and the text and its preview are let
+go."
+  (let ((preview (find-preview-buffer buffer)))
+    (dolist (view (frame-views frame))
+      (when (member (pane-buffer view) (list buffer preview))
+        (show-home view))
+      (when preview
+        (forget-editor view preview))
+      (forget-editor view buffer)))
   (cancel-buffer-job buffer)
   (unregister-buffer buffer))
 
@@ -295,6 +301,8 @@ not been saved. A directory has nothing to close."
          (buffer (pane-buffer view)))
     (cond ((eq (buffer-kind buffer) :directory)
            (say frame "Nothing to close"))
+          ((eq (buffer-kind buffer) :preview)
+           (show-buffer view (preview-buffer-source buffer)))
           ((member (buffer-kind buffer) '(:messages :welcome))
            (show-home view))
           ((and (eq (buffer-kind buffer) :text)

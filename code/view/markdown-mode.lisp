@@ -1,6 +1,7 @@
 (defpackage :yogi/view/markdown-mode
   (:use :cl)
   (:import-from :yogi/core/buffer
+                #:buffer-kind
                 #:buffer-replace
                 #:buffer-string
                 #:editor-buffer
@@ -11,15 +12,14 @@
                 #:define-command)
   (:import-from :yogi/core/mode
                 #:buffer-in-mode-p)
+  (:import-from :yogi/core/markdown-html
+                #:markdown-html)
   (:import-from :yogi/core/table
                 #:table-step)
-  (:import-from :yogi/view/dock
-                #:define-dock-tab
-                #:show-dock)
+  (:import-from :yogi/view/preview
+                #:define-previewer)
   (:import-from :yogi/view/window
-                #:frame-active
-                #:pane-buffer
-                #:say)
+                #:pane-buffer)
   (:import-from :yogi/view/editor
                 #:editor-of
                 #:editor-state
@@ -34,8 +34,8 @@ cell, as it does in the markdown-mode of Emacs. After the last cell it
 adds a row. Shift+Tab goes to the cell before. Tab anywhere else is as it
 is.
 
-C-c C-p shows the Preview tab of the dock, which shows the text of the
-active pane as a page, and follows what is typed."))
+A text of Markdown has a preview: the pane can show it as a page, as
+YOGI/VIEW/PREVIEW says, which C-c C-p does."))
 
 (in-package :yogi/view/markdown-mode)
 
@@ -82,14 +82,9 @@ before. Elsewhere the key is left alone."
 (bind-key :markdown "Tab" :table-next-cell)
 (bind-key :markdown "S-Tab" :table-previous-cell)
 
-(define-dock-tab :preview "Preview"
-  :note "The preview needs WebKitGTK.")
-
-(define-command :show-preview (frame)
-  "Show the Preview tab of the dock, which shows the Markdown of the
-active pane as a page, and keeps it up to date as the text is changed."
-  (if (buffer-in-mode-p (pane-buffer (frame-active frame)) :markdown)
-      (show-dock frame :preview)
-      (say frame "The preview is of Markdown")))
-
-(bind-key :frame "C-c C-p" :show-preview)
+(define-previewer :markdown
+  :match (lambda (buffer)
+           (and (eq (buffer-kind buffer) :text)
+                (buffer-in-mode-p buffer :markdown)))
+  :render (lambda (buffer)
+            (markdown-html (buffer-string buffer))))

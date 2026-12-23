@@ -714,7 +714,18 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :edit) (theme-color :edit)
           (theme-color :edit) (theme-color :on-edit)
-          (concatenate 'string (opacity-css) (surface-css) (theme-css))))
+          (concatenate 'string (opacity-css) (surface-css) (theme-css)
+                       (button-css))))
+
+(defun button-css ()
+  "Return the CSS of the header buttons that tell a state: the preview
+button has the color of the accent while the pane shows a preview."
+  (format nil ".yogi-previewing,
+.yogi-previewing button,
+.yogi-previewing image {
+  color: ~A;
+}
+" (theme-color :accent-text)))
 
 (defvar *provider* nil
   "The CSS provider of the style of the window, once it has been added to

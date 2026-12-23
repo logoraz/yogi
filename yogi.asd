@@ -105,7 +105,9 @@ are set in a Lisp config file.")
                  (:file "quick-open" :depends-on ("window" "basket" "buffer"))
                  (:file "find" :depends-on ("window" "editor"))
                  (:file "lisp-mode" :depends-on ("window" "editor" "faces"))
-                 (:file "markdown-mode" :depends-on ("window" "editor" "dock"))
+                 (:file "preview" :depends-on ("window" "buffer"))
+                 (:file "markdown-mode" :depends-on ("window" "editor"
+                                                     "preview"))
                  (:file "extensions" :depends-on ("window" "echelon"))
                  (:file "location" :depends-on ("window" "echelon"))
                  (:file "menu" :depends-on ("window" "dired"))
@@ -135,14 +137,15 @@ are set in a Lisp config file.")
                  (:file "mrepl" :depends-on ("location" "dock" "instances"))
                  (:file "terminal" :depends-on ("location" "dock" "buffer"
                                                 "instances"))
-                 (:file "preview" :depends-on ("dock"))
+                 (:file "preview" :depends-on ("browser-view"))
                  (:file "dired" :depends-on ("browser-view" "location"
                                              "echelon"))
                  (:file "faces")
                  (:file "search-view" :depends-on ("browser-view" "location"))
                  (:file "buffer" :depends-on ("browser-view" "location"
                                               "frame" "echelon" "dired"
-                                              "faces" "search-view"))
+                                              "faces" "search-view"
+                                              "preview"))
                  (:file "menu" :depends-on ("browser-view" "dired"))
                  (:file "basket" :depends-on ("browser-view" "location"
                                               "frame" "echelon" "faces"
@@ -227,6 +230,7 @@ are set in a Lisp config file.")
                    (:file "undo")
                    (:file "mrepl")
                    (:file "mrepl-remote")
+                   (:file "preview-buffer")
                    (:file "terminal")
                    (:file "terminal-keys")
                    (:file "terminal-session")))
@@ -251,6 +255,7 @@ are set in a Lisp config file.")
                    (:file "lisp-mode")
                    (:file "markdown-mode")
                    (:file "menu")
+                   (:file "preview")
                    (:file "quick-open")
                    (:file "startup")
                    (:module "gtk"

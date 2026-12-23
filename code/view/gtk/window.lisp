@@ -35,6 +35,7 @@
                 #:stack-visible-child-name
                 #:widget-add-controller
                 #:widget-add-css-class
+                #:widget-remove-css-class
                 #:window-handle-child
                 #:widget-hexpand-p
                 #:widget-visible-p
@@ -68,6 +69,9 @@
                 #:define-command
                 #:run-command
                 #:run-key)
+  (:import-from :yogi/view/preview
+                #:preview-items
+                #:preview-state)
   (:import-from :yogi/view/menu
                 #:rail-settings-items
                 #:rail-user-items
@@ -171,6 +175,7 @@
   (:import-from :yogi/core/rail
                 #:make-rail-entries)
   (:import-from :yogi/view/gtk/menu
+                #:make-items-button
                 #:make-menu-bar
                 #:make-settings-button)
   (:export #:make-browser-window)
@@ -415,6 +420,34 @@ grid if they are a list, and as a list if they are a grid."
                (toggle-view-mode (frame-active frame))))
     button))
 
+(defun update-preview-button (button frame)
+  "Tell BUTTON, the preview button of FRAME, what the active pane shows:
+it is dim when the text has no preview, as the text of a program has none,
+and it has the color of the accent while the pane shows a preview."
+  (let ((state (preview-state (pane-buffer (frame-active frame)))))
+    (setf (widget-sensitive-p button) (and state t))
+    (if (eq state :preview)
+        (widget-add-css-class button "yogi-previewing")
+        (widget-remove-css-class button "yogi-previewing"))))
+
+(defun make-preview-button (frame)
+  "Return the button that opens the menu to edit, preview or print the
+text of the active pane of FRAME, and is dim when there is nothing to
+preview. It is brought up to date by the echelon of FRAME, which is told
+whenever the pane shows something else."
+  (let ((button (make-items-button
+                 "view-reveal-symbolic"
+                 "Edit, preview or print to PDF (C-c C-p)"
+                 (lambda () (preview-items frame))))
+        (say (frame-echelon frame)))
+    (update-preview-button button frame)
+    (setf (frame-echelon frame)
+          (lambda ()
+            (when say
+              (funcall say))
+            (update-preview-button button frame)))
+    button))
+
 (define-command :toggle-sidebar (frame)
   "Show the sidebar, or hide it, if the window has one."
   (let ((toggle (frame-toggle frame)))
@@ -449,10 +482,10 @@ runs the chosen one."
   "Return the title bar of the window of FRAME: the logo of yogi, which
 is over the rail, the menu bar, the buttons to move about
 of the active pane, the address bar of the active pane, in the middle of
-the window, the buttons to split and to switch between list and grid, the
-settings menu, which RESET is for, and the buttons to close the window.
-It is made of a center box, which keeps the address bar in the middle of
-the window whatever is at its sides, not a header bar."
+the window, the buttons to preview, to split and to switch between list
+and grid, the settings menu, which RESET is for, and the buttons to close
+the window. It is made of a center box, which keeps the address bar in the
+middle of the window whatever is at its sides, not a header bar."
   (let ((handle (make-window-handle))
         (box (make-center-box))
         (start (make-box :orientation +orientation-horizontal+ :spacing 0))
@@ -469,9 +502,10 @@ the window whatever is at its sides, not a header bar."
         (box-append start logo)))
     (box-append start (make-menu-bar frame))
     (box-append start (frame-nav frame))
-    (let ((split (make-split-button frame)))
-      (setf (widget-margin-start split) 10)
-      (box-append end split))
+    (let ((preview (make-preview-button frame)))
+      (setf (widget-margin-start preview) 10)
+      (box-append end preview))
+    (box-append end (make-split-button frame))
     (box-append end (make-view-button frame))
     (box-append end (make-settings-button
                      (lambda () (settings-items frame toggle reset))))

@@ -109,7 +109,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | ----------- | -------------------------------------------------- |
 | `Tab`       | in a table: lay it out, next cell, add a last row  |
 | `S-Tab`     | in a table: lay it out, the cell before            |
-| `C-c C-p`   | show the preview of the text, in the dock          |
+| `C-c C-p`   | switch between the text and its preview            |
 
 ## Lisp editing
 

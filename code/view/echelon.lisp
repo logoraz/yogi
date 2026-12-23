@@ -5,6 +5,7 @@
                 #:buffer-name
                 #:buffer-store
                 #:editor-point
+                #:preview-buffer-source
                 #:text-buffer-modified-p
                 #:text-buffer-path)
   (:import-from :yogi/core/custom
@@ -531,6 +532,8 @@ when it has changes that are not written, or the name of the folder."
       (:search "Search")
       (:welcome "Welcome")
       (:messages "Messages")
+      (:preview (format nil "Preview of ~A"
+                        (buffer-name (preview-buffer-source buffer))))
       (t ""))))
 
 (defun kind-icon (view)
@@ -542,6 +545,7 @@ when it has changes that are not written, or the name of the folder."
       (:search "yogi-search-symbolic")
       (:welcome "yogi-lambda-symbolic")
       (:messages "yogi-buffers-symbolic")
+      (:preview "view-reveal-symbolic")
       (t nil))))
 
 (defun access-icon (view)
