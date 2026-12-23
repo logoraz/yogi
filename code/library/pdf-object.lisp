@@ -15,7 +15,8 @@
            #:dict-keys #:do-dict #:dict-count
            #:pdf-string-p #:pdf-string-text
            #:lexer #:make-lexer #:lexer-data #:lexer-pos #:lexer-end
-           #:skip-white #:parse-object #:read-keyword-at #:white-p
+           #:skip-white #:parse-object #:parse-number
+           #:read-keyword-at #:white-p
            #:delimiter-p #:name-string
            #:string-octets #:octets-string)
   (:documentation "The objects of a PDF file and how they are read from

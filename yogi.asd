@@ -47,35 +47,35 @@ are set in a Lisp config file.")
                  (:file "history" :depends-on ("files"))
                  (:file "rect")
                  (:file "decoration")
-                 (:file "lisp"    :depends-on ("rect"))
+                 (:file "lisp"       :depends-on ("rect"))
                  (:file "lisp-lexer" :depends-on ("lisp"))
-                 (:file "fill"    :depends-on ("lisp"))
-                 (:file "regex"   :depends-on ("files"))
-                 (:file "text"    :depends-on ("files"))
-                 (:file "buffer"  :depends-on ("process" "files" "history"
-                                               "decoration" "text"))
+                 (:file "fill"       :depends-on ("lisp"))
+                 (:file "regex"      :depends-on ("files"))
+                 (:file "text"       :depends-on ("files"))
+                 (:file "buffer"     :depends-on ("process" "files" "history"
+                                                  "decoration" "text"))
                  (:file "dired"   :depends-on ("files" "history" "buffer"))
                  (:file "logfile" :depends-on ("buffer" "files" "layout"))
                  (:file "mrepl"   :depends-on ("files" "lisp"))
-                 (:file "agent" :pathname "../agent/agent")
+                 (:file "agent"   :pathname "../agent/agent")
                  (:file "mrepl-remote" :depends-on ("mrepl" "agent"))
                  (:file "terminal")
                  (:file "terminal-keys")
                  (:file "pty")
                  (:file "terminal-session" :depends-on ("pty" "terminal"))
-                 (:file "extension" :depends-on ("buffer" "files" "layout"
-                                                 "undo"))
+                 (:file "extension"    :depends-on ("buffer" "files" "layout"
+                                                    "undo"))
                  (:file "markdown-lexer")
                  (:file "markdown-html")
                  (:file "table")
-                 (:file "highlight" :depends-on ("lisp-lexer" "markdown-lexer"
-                                                 "text" "buffer" "undo"))
-                 (:file "kill"    :depends-on ("text" "buffer"))
-                 (:file "find"    :depends-on ("regex" "text" "buffer"))
+                 (:file "highlight"  :depends-on ("lisp-lexer" "markdown-lexer"
+                                                  "text" "buffer" "undo"))
+                 (:file "kill"       :depends-on ("text" "buffer"))
+                 (:file "find"       :depends-on ("regex" "text" "buffer"))
                  (:file "quick-open" :depends-on ("completion" "custom"
                                                   "files"))
-                 (:file "mode"    :depends-on ("custom" "keymap" "buffer"
-                                               "undo"))
+                 (:file "mode"        :depends-on ("custom" "keymap" "buffer"
+                                                   "undo"))
                  (:file "viewer"  :depends-on ("buffer" "custom" "files"))
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
@@ -93,29 +93,31 @@ are set in a Lisp config file.")
   ((:module "view"
     :pathname "code/view"
     :components ((:file "window")
-                 (:file "editor" :depends-on ("window"))
+                 (:file "editor"  :depends-on ("window"))
                  (:file "faces")
                  (:file "echelon" :depends-on ("window" "editor" "faces"))
                  (:file "dock")
                  (:file "instances")
                  (:file "terminal")
-                 (:file "buffer" :depends-on ("window" "echelon" "dock"))
-                 (:file "basket" :depends-on ("window" "echelon" "buffer"
+                 (:file "buffer"  :depends-on ("window" "echelon" "dock"))
+                 (:file "basket"  :depends-on ("window" "echelon" "buffer"
                                               "dired"))
-                 (:file "dired" :depends-on ("window" "echelon"))
-                 (:file "quick-open" :depends-on ("window" "basket" "buffer"))
-                 (:file "find" :depends-on ("window" "editor"))
-                 (:file "lisp-mode" :depends-on ("window" "editor" "faces"))
-                 (:file "preview" :depends-on ("window" "buffer"))
+                 (:file "dired"         :depends-on ("window" "echelon"))
+                 (:file "quick-open"    :depends-on ("window" "basket" 
+                                                     "buffer"))
+                 (:file "find"          :depends-on ("window" "editor"))
+                 (:file "lisp-mode"     :depends-on ("window" "editor" 
+                                                     "faces"))
+                 (:file "preview"       :depends-on ("window" "buffer"))
                  (:file "markdown-mode" :depends-on ("window" "editor"
                                                      "preview"))
-                 (:file "viewer" :depends-on ("window" "buffer"))
+                 (:file "viewer"     :depends-on ("window" "buffer"))
                  (:file "extensions" :depends-on ("window" "echelon"))
-                 (:file "location" :depends-on ("window" "echelon"))
-                 (:file "menu" :depends-on ("window" "dired"))
-                 (:file "rect" :depends-on ("window" "editor" "echelon"))
-                 (:file "search" :depends-on ("window" "echelon"))
-                 (:file "startup" :depends-on ("window" "faces"))))))
+                 (:file "location"   :depends-on ("window" "echelon"))
+                 (:file "menu"       :depends-on ("window" "dired"))
+                 (:file "rect"       :depends-on ("window" "editor" "echelon"))
+                 (:file "search"     :depends-on ("window" "echelon"))
+                 (:file "startup"    :depends-on ("window" "faces"))))))
 
 (defsystem "yogi/view/gtk"
   :description "The GTK4 and libadwaita window."
@@ -130,32 +132,33 @@ are set in a Lisp config file.")
   ((:module "gtk"
     :pathname "code/view/gtk"
     :components ((:file "browser-view")
-                 (:file "location" :depends-on ("browser-view"))
-                 (:file "frame" :depends-on ("browser-view" "location"))
-                 (:file "about" :depends-on ("frame"))
-                 (:file "echelon" :depends-on ("browser-view" "location"))
-                 (:file "dock" :depends-on ("frame"))
+                 (:file "location"  :depends-on ("browser-view"))
+                 (:file "frame"     :depends-on ("browser-view" "location"))
+                 (:file "about"     :depends-on ("frame"))
+                 (:file "echelon"   :depends-on ("browser-view" "location"))
+                 (:file "dock"      :depends-on ("frame"))
                  (:file "instances" :depends-on ("frame" "dock"))
-                 (:file "mrepl" :depends-on ("location" "dock" "instances"))
-                 (:file "terminal" :depends-on ("location" "dock" "buffer"
-                                                "instances"))
-                 (:file "preview" :depends-on ("browser-view"))
-                 (:file "viewer" :depends-on ("browser-view" "location"))
-                 (:file "dired" :depends-on ("browser-view" "location"
-                                             "echelon"))
+                 (:file "mrepl"     :depends-on ("location" "dock" 
+                                                 "instances"))
+                 (:file "terminal"  :depends-on ("location" "dock" "buffer"
+                                                 "instances"))
+                 (:file "preview"   :depends-on ("browser-view"))
+                 (:file "viewer"    :depends-on ("browser-view" "location"))
+                 (:file "dired"     :depends-on ("browser-view" "location"
+                                                 "echelon"))
                  (:file "faces")
                  (:file "search-view" :depends-on ("browser-view" "location"))
-                 (:file "buffer" :depends-on ("browser-view" "location"
-                                              "frame" "echelon" "dired"
-                                              "faces" "search-view"
-                                              "preview" "viewer"))
-                 (:file "menu" :depends-on ("browser-view" "dired"))
-                 (:file "basket" :depends-on ("browser-view" "location"
-                                              "frame" "echelon" "faces"
-                                              "buffer" "menu"))
-                 (:file "coloring" :depends-on ("buffer"))
-                 (:file "editor" :depends-on ("browser-view" "location"
-                                              "frame" "buffer"))
+                 (:file "buffer"      :depends-on ("browser-view" "location"
+                                                   "frame" "echelon" "dired"
+                                                   "faces" "search-view"
+                                                   "preview" "viewer"))
+                 (:file "menu"      :depends-on ("browser-view" "dired"))
+                 (:file "basket"    :depends-on ("browser-view" "location"
+                                                 "frame" "echelon" "faces"
+                                                 "buffer" "menu"))
+                 (:file "coloring"  :depends-on ("buffer"))
+                 (:file "editor"    :depends-on ("browser-view" "location"
+                                                 "frame" "buffer"))
                  (:file "history-view" :depends-on ("browser-view"
                                                     "location" "dired"))
                  (:file "rect" :depends-on ("buffer"))
@@ -189,10 +192,19 @@ are set in a Lisp config file.")
                  (:file "inflate")
                  (:file "pdf-object" :depends-on ("inflate"))
                  (:file "pdf-filter" :depends-on ("inflate"))
-                 (:file "pdf-file" :depends-on ("inflate" "pdf-object"
-                                                "pdf-filter"))
-                 (:file "pdf-page" :depends-on ("inflate" "pdf-object"
-                                                "pdf-file"))))))
+                 (:file "pdf-file"   :depends-on ("inflate" "pdf-object"
+                                                  "pdf-filter"))
+                 (:file "pdf-page"   :depends-on ("inflate" "pdf-object"
+                                                  "pdf-file"))
+                 (:file "pdf-function" :depends-on ("pdf-object" "pdf-file"))
+                 (:file "pdf-color"    :depends-on ("pdf-object" "pdf-file"
+                                                    "pdf-function"))
+                 (:file "pdf-image"    :depends-on ("canvas" "pdf-object"
+                                                    "pdf-file" "pdf-color"))
+                 (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
+                                                    "pdf-object" "pdf-file"
+                                                    "pdf-page" "pdf-color"
+                                                    "pdf-image"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -254,7 +266,8 @@ are set in a Lisp config file.")
                    (:file "inflate")
                    (:file "pdf-object")
                    (:file "pdf-filter")
-                   (:file "pdf-file")))
+                   (:file "pdf-file")
+                   (:file "pdf-content" :depends-on ("pdf-file"))))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
