@@ -1,0 +1,725 @@
+(defpackage :yogi/library/pdf-font
+  (:use :cl)
+  (:import-from :yogi/library/inflate
+                #:octets)
+  (:import-from :yogi/library/path
+                #:make-path)
+  (:import-from :yogi/library/truetype
+                #:font-error
+                #:open-sfnt
+                #:sfnt-advance
+                #:sfnt-cmap-lookup
+                #:sfnt-data
+                #:sfnt-glyph-path
+                #:sfnt-name-glyph
+                #:sfnt-table-range
+                #:sfnt-units-per-em
+                #:sfnt-unicode-glyph)
+  (:import-from :yogi/library/cff
+                #:cff-advance
+                #:cff-cid-glyph
+                #:cff-cid-p
+                #:cff-encoding-glyph
+                #:cff-glyph-path
+                #:cff-name-glyph
+                #:cff-units-per-em
+                #:open-cff)
+  (:import-from :yogi/library/glyphlist
+                #:glyph-unicode)
+  (:import-from :yogi/library/pdf-encoding
+                #:*mac-roman-encoding*
+                #:*symbol-encoding*
+                #:*symbol-widths*
+                #:*zapf-dingbats-encoding*
+                #:*zapf-dingbats-widths*
+                #:*win-ansi-encoding*
+                #:encoding-named)
+  (:import-from :yogi/library/cff
+                #:*standard-encoding*)
+  (:import-from :yogi/library/pdf-object
+                #:dict-get
+                #:make-lexer
+                #:parse-object
+                #:pdf-dict-p
+                #:pdf-operator-p
+                #:pdf-stream-dict
+                #:pdf-stream-p
+                #:pdf-string-p
+                #:pdf-eof-p)
+  (:import-from :yogi/library/pdf-file
+                #:ref
+                #:ref-array
+                #:ref-number
+                #:resolve
+                #:stream-data)
+  (:export #:pdf-font
+           #:pdf-font-p
+           #:pdf-font-kind
+           #:pdf-font-name
+           #:pdf-font-matrix
+           #:pdf-font-vertical-p
+           #:load-pdf-font
+           #:font-codes
+           #:font-width
+           #:font-outline
+           #:font-char-proc
+           #:font-char-resources
+           #:*font-directory*
+           #:*system-font-directories*)
+  (:documentation "The fonts of PDF, made ready to draw: a font dictionary
+becomes a PDF-FONT that splits the bytes of a string into codes, says how
+wide each code is, and gives the outline of its glyph as a path.
+
+Simple fonts, Type 1 and TrueType, take a code to a glyph by the names of
+an encoding and the Differences array; composite fonts, Type 0, by a CMap
+to a CID and then to a glyph. Fonts that are embedded are read as TrueType,
+OpenType or CFF. A font that is not embedded, or is of a kind that is not
+read here, such as Type 1 programs, is replaced by the Liberation font that
+is closest, from the directory of fonts, and its widths are those of the
+PDF; Symbol is drawn with a system font that has the characters, if there
+is one. Type 3 fonts are not outlines but small programs, so they give the
+stream of the glyph. Nothing here needs yogi or a window."))
+
+(in-package :yogi/library/pdf-font)
+
+;;; Code:
+
+(defvar *font-directory* nil
+  "The directory of the bundled fonts, or NIL to look for data/fonts next
+to the system yogi.")
+
+(defvar *system-font-directories*
+  (list "/usr/share/fonts/" "/usr/local/share/fonts/"
+        "~/.local/share/fonts/" "~/.guix-profile/share/fonts/"
+        "/run/current-system/profile/share/fonts/")
+  "Where fonts of the system are looked for, when the bundled ones do not
+have a character.")
+
+(defvar *font-files* (make-hash-table :test 'equal)
+  "The fonts that were opened from files, by name, so that each is read
+once. A name with no file keeps NIL.")
+
+(defstruct (program (:copier nil))
+  "The outlines of a font: a SFNT, or a CFF, with its units per em."
+  sfnt cff (units 1000))
+
+(defstruct (pdf-font (:copier nil))
+  "A font of PDF, made ready. KIND is :SIMPLE, :COMPOSITE or :TYPE3, NAME
+its BaseFont. PROGRAM holds the outlines. For simple fonts GLYPHS is the
+glyph by code and WIDTHS the width by code; for composite ones CMAP turns
+a string into codes, CID-GID is the map of CIDs to glyphs, and WIDTH-TABLE,
+DEFAULT-WIDTH the widths of CIDs. TYPE3 holds the char procs."
+  (doc nil) (dict nil) (kind :simple) (name "") (program nil)
+  (glyphs (make-array 256 :initial-element nil))
+  (widths (make-array 256 :initial-element nil))
+  (missing-width 0)
+  (cmap nil) (cid-gid nil) (cid-p nil)
+  (width-table (make-hash-table)) (default-width 1000)
+  (vertical-p nil)
+  (matrix nil) (char-procs nil) (names nil) (resources nil))
+
+(defun name-string (name)
+  "Return the PDF name NAME, a keyword, as a string."
+  (if (symbolp name) (symbol-name name) ""))
+
+;;; Files of fonts
+
+(defun font-directory ()
+  "Return the directory of the bundled fonts, or NIL."
+  (or *font-directory*
+      (ignore-errors
+       (asdf:system-relative-pathname :yogi "data/fonts/"))))
+
+(defun open-font-file (path)
+  "Open the SFNT in the file PATH, once, or return NIL."
+  (multiple-value-bind (font found) (gethash (namestring path) *font-files*)
+    (if found
+        font
+        (setf (gethash (namestring path) *font-files*)
+              (ignore-errors (and (probe-file path) (open-sfnt path)))))))
+
+(defun find-system-font (file)
+  "Return the SFNT of the font that has the name FILE, from the system
+directories, or NIL."
+  (multiple-value-bind (font found) (gethash file *font-files*)
+    (if found
+        font
+        (setf (gethash file *font-files*)
+              (dolist (directory *system-font-directories* nil)
+                (let ((hit (ignore-errors
+                            (first (directory
+                                    (merge-pathnames
+                                     (concatenate 'string "**/" file)
+                                     (uiop:ensure-directory-pathname
+                                      (merge-pathnames directory))))))))
+                  (when hit
+                    (return (open-font-file hit)))))))))
+
+;;; Choosing a stand in
+
+(defun bare-name (name)
+  "Return the font name NAME in lower case, with the subset tag and the
+spaces taken out."
+  (let* ((s (if (and (> (length name) 7) (char= #\+ (char name 6))
+                     (every #'upper-case-p (subseq name 0 6)))
+                (subseq name 7)
+                name)))
+    (string-downcase (remove-if (lambda (c) (member c '(#\Space #\, #\-
+                                                        #\_)))
+                                s))))
+
+(defun has (name &rest parts)
+  "True when the string NAME has any of PARTS in it."
+  (some (lambda (part) (search part name)) parts))
+
+(defun standard-family (name flags)
+  "Return :SANS, :SERIF, :MONO, :SYMBOL or :DINGBATS for the font NAME,
+lower case, and the descriptor FLAGS."
+  (cond ((has name "zapfdingbats" "dingbats") :dingbats)
+        ((or (string= name "symbol") (has name "symbolmt")) :symbol)
+        ((has name "courier" "mono" "consolas" "typewriter" "lucidaconsole")
+         :mono)
+        ((has name "sans" "helvetica" "arial" "calibri" "verdana" "tahoma"
+              "gothic" "segoe")
+         :sans)
+        ((has name "times" "serif" "georgia" "palatino" "garamond"
+              "bookman" "century" "cambria" "minion" "roman" "charter"
+              "baskerville" "didot")
+         :serif)
+        ((logtest flags 1) :mono)
+        ((logtest flags 2) :serif)
+        (t :sans)))
+
+(defun standard-style (name flags weight angle)
+  "Return whether the font is bold and whether it is italic."
+  (values (or (has name "bold" "black" "heavy" "demi")
+              (logtest flags #x40000)
+              (and weight (>= weight 700)))
+          (or (has name "italic" "oblique" "slanted")
+              (logtest flags 64)
+              (and angle (/= angle 0)))))
+
+(defun liberation (family bold italic)
+  "Return the SFNT of the Liberation font of FAMILY, :SANS, :SERIF or
+:MONO, in the style that BOLD and ITALIC say."
+  (let ((directory (font-directory)))
+    (and directory
+         (open-font-file
+          (merge-pathnames
+           (format nil "Liberation~A-~A.ttf"
+                   (ecase family (:sans "Sans") (:serif "Serif")
+                     (:mono "Mono"))
+                   (cond ((and bold italic) "BoldItalic") (bold "Bold")
+                         (italic "Italic") (t "Regular")))
+           (uiop:ensure-directory-pathname directory))))))
+
+(defun substitute-program (name flags weight angle)
+  "Return a PROGRAM, and its family, that stands for a font that is not
+there: Liberation for the fonts of text, a system font for Symbol."
+  (let ((family (standard-family name flags)))
+    (multiple-value-bind (bold italic) (standard-style name flags weight
+                                                       angle)
+      (let ((sfnt (case family
+                    ((:symbol :dingbats)
+                     (or (find-system-font "DejaVuSans.ttf")
+                         (find-system-font "Symbola.ttf")))
+                    (t (liberation family bold italic)))))
+        (values (and sfnt (make-program :sfnt sfnt
+                                        :units (sfnt-units-per-em sfnt)))
+                family)))))
+
+;;; Reading the program of a font
+
+(defun cff-of-sfnt (sfnt)
+  "Return the CFF font that is the CFF table of SFNT, or NIL."
+  (multiple-value-bind (start size) (sfnt-table-range sfnt "CFF ")
+    (and start
+         (open-cff (subseq (sfnt-data sfnt) start (+ start size))))))
+
+(defun embedded-program (doc descriptor)
+  "Return the PROGRAM that the FontFile entries of the DESCRIPTOR hold, or
+NIL when there is none that can be read."
+  (when (pdf-dict-p descriptor)
+    (flet ((data (key)
+             (let ((s (ref doc descriptor key)))
+               (and (pdf-stream-p s)
+                    (let ((d (ignore-errors (stream-data doc s))))
+                      (and (typep d 'octets) (plusp (length d)) d))))))
+      (ignore-errors
+       (let ((ttf (data :|FontFile2|)) (f3 (data :|FontFile3|)))
+         (cond
+           (ttf (let ((sfnt (open-sfnt ttf)))
+                  (make-program :sfnt sfnt
+                                :units (sfnt-units-per-em sfnt))))
+           (f3 (if (and (> (length f3) 4)
+                        (member (aref f3 0) '(0 79 116 1)) ; OTTO true 0 1
+                        (not (and (= (aref f3 0) 1) (< (aref f3 1) 4)
+                                  (< (aref f3 2) 8))))
+                   (let ((sfnt (open-sfnt f3)))
+                     (let ((cff (cff-of-sfnt sfnt)))
+                       (make-program :sfnt sfnt :cff cff
+                                     :units (sfnt-units-per-em sfnt))))
+                   (let ((cff (open-cff f3)))
+                     (make-program :cff cff
+                                   :units (cff-units-per-em cff)))))
+           (t nil)))))))
+
+(defun program-path (program gid)
+  "Return the outline of glyph GID of PROGRAM, or NIL."
+  (and program gid (plusp gid)
+       (ignore-errors
+        (if (program-cff program)
+            (cff-glyph-path (program-cff program) gid)
+            (sfnt-glyph-path (program-sfnt program) gid)))))
+
+(defun program-advance (program gid)
+  "Return the advance of glyph GID of PROGRAM in thousandths of an em."
+  (and program gid
+       (ignore-errors
+        (* 1000d0 (/ (if (program-cff program)
+                         (cff-advance (program-cff program) gid)
+                         (sfnt-advance (program-sfnt program) gid))
+                     (program-units program))))))
+
+;;; Encodings of simple fonts
+
+(defun differences (doc encoding names)
+  "Put the Differences of the dictionary ENCODING into NAMES."
+  (let ((array (ref-array doc encoding :|Differences|)) (code 0))
+    (when array
+      (loop :for item :across array
+            :do (cond ((realp item) (setf code (round item)))
+                      ((symbolp item)
+                       (when (< -1 code 256)
+                         (setf (aref names code) (name-string item)))
+                       (incf code)))))))
+
+(defun simple-names (doc dict builtin)
+  "Return the vector of the names of the glyphs by code for the simple
+font DICT: the base encoding, or BUILTIN, the vector the font has itself,
+with the Differences put on it. The second value is true when the font
+gave an encoding."
+  (let* ((encoding (ref doc dict :|Encoding|))
+         (names (make-array 256 :initial-element nil))
+         (base (cond ((symbolp encoding) (encoding-named encoding))
+                     ((pdf-dict-p encoding)
+                      (encoding-named (ref doc encoding :|BaseEncoding|)))))
+         (start (or base builtin)))
+    (when start (replace names start))
+    (when (pdf-dict-p encoding) (differences doc encoding names))
+    (values names (and encoding t))))
+
+(defun builtin-names (program)
+  "Return the names by code that the CFF font of PROGRAM has, or NIL."
+  (when (and program (program-cff program)
+             (not (cff-cid-p (program-cff program))))
+    (let ((cff (program-cff program)) (names (make-array 256)))
+      (dotimes (code 256 names)
+        (setf (aref names code)
+              (let ((gid (cff-encoding-glyph cff code)))
+                (and (plusp gid)
+                     (yogi/library/cff:cff-glyph-name cff gid))))))))
+
+(defun glyph-by-name (program name family)
+  "Return the glyph of PROGRAM that the glyph NAME stands for, or NIL."
+  (when (and name program)
+    (let ((cff (program-cff program)) (sfnt (program-sfnt program)))
+      (or (and cff (cff-name-glyph cff name))
+          (and sfnt (not cff)
+               (or (sfnt-name-glyph sfnt name)
+                   (let ((u (glyph-unicode name)))
+                     (and u (let ((g (sfnt-unicode-glyph sfnt u)))
+                              (and (plusp g) g))))))
+          (and sfnt cff
+               (let ((u (glyph-unicode name)))
+                 (and u (let ((g (sfnt-unicode-glyph sfnt u)))
+                          (and (plusp g) g)))))
+          (and (member family '(:symbol :dingbats)) nil)))))
+
+(defun truetype-glyph (sfnt code name symbolic)
+  "Return the glyph of the TrueType font SFNT for CODE, which the encoding
+calls NAME, by the rules of PDF: through Unicode for a font that is not
+symbolic, and through the maps that have the code itself for one that
+is."
+  (flet ((good (g) (and g (plusp g) g)))
+    (or (and (not symbolic) name
+             (or (let ((u (glyph-unicode name)))
+                   (and u (good (sfnt-cmap-lookup sfnt 3 1 u))))
+                 (let ((m (position name *mac-roman-encoding*
+                                    :test #'equal)))
+                   (and m (good (sfnt-cmap-lookup sfnt 1 0 m))))
+                 (let ((g (sfnt-name-glyph sfnt name))) (good g))))
+        (good (sfnt-cmap-lookup sfnt 3 0 code))
+        (good (sfnt-cmap-lookup sfnt 3 0 (+ #xF000 code)))
+        (good (sfnt-cmap-lookup sfnt 1 0 code))
+        (and name (let ((u (glyph-unicode name)))
+                    (and u (good (sfnt-unicode-glyph sfnt u)))))
+        (good (sfnt-cmap-lookup sfnt 3 1 code)))))
+
+;;; Simple fonts
+
+(defun load-widths (doc dict font descriptor)
+  "Put the widths of the Widths array of DICT into FONT."
+  (let ((first (round (ref-number doc dict :|FirstChar| 0)))
+        (array (ref-array doc dict :|Widths|)))
+    (setf (pdf-font-missing-width font)
+          (if (pdf-dict-p descriptor)
+              (ref-number doc descriptor :|MissingWidth| 0)
+              0))
+    (when array
+      (loop :for w :across array :for code :from first
+            :do (when (and (realp w) (< -1 code 256))
+                  (setf (aref (pdf-font-widths font) code) w))))))
+
+(defun load-simple-font (doc dict font)
+  "Fill FONT from the simple font DICT."
+  (let* ((descriptor (ref doc dict :|FontDescriptor|))
+         (flags (if (pdf-dict-p descriptor)
+                    (round (ref-number doc descriptor :|Flags| 0))
+                    0))
+         (weight (and (pdf-dict-p descriptor)
+                      (ref-number doc descriptor :|FontWeight|)))
+         (angle (and (pdf-dict-p descriptor)
+                     (ref-number doc descriptor :|ItalicAngle|)))
+         (embedded (embedded-program doc descriptor))
+         (bare (bare-name (pdf-font-name font)))
+         (family (standard-family bare flags))
+         (symbolic (or (logtest flags 4) (member family '(:symbol
+                                                          :dingbats))))
+         (true-type (eq (ref doc dict :|Subtype|) :|TrueType|))
+         (program embedded))
+    (unless program
+      (multiple-value-bind (p f) (substitute-program bare flags weight
+                                                     angle)
+        (setf program p family f)))
+    (setf (pdf-font-program font) program)
+    (load-widths doc dict font descriptor)
+    (let* ((builtin (cond (embedded (builtin-names embedded))
+                          ((eq family :symbol) *symbol-encoding*)
+                          ((eq family :dingbats) *zapf-dingbats-encoding*)
+                          (true-type *win-ansi-encoding*)
+                          (t *standard-encoding*))))
+      (multiple-value-bind (names given) (simple-names doc dict builtin)
+        (setf (pdf-font-names font) names)
+        (dotimes (code 256)
+          (let ((name (aref names code)))
+            (setf (aref (pdf-font-glyphs font) code)
+                  (and program
+                       (cond
+                         ((and embedded (program-cff embedded))
+                          (or (glyph-by-name program name family)
+                              (and (not given)
+                                   (let ((g (cff-encoding-glyph
+                                             (program-cff program) code)))
+                                     (and (plusp g) g)))
+                              (and (null name)
+                                   (let ((g (cff-encoding-glyph
+                                             (program-cff program) code)))
+                                     (and (plusp g) g)))))
+                         ((and embedded (program-sfnt embedded))
+                          (truetype-glyph (program-sfnt program) code name
+                                          (and symbolic (not given))))
+                         (t (glyph-by-name program name family)))))))))
+    (unless (or embedded (pdf-font-widths-given-p font))
+      (setf (pdf-font-widths font) (standard-widths font family program)))))
+
+(defun pdf-font-widths-given-p (font)
+  "True when the PDF gave widths for any code of FONT."
+  (some #'identity (pdf-font-widths font)))
+
+(defun standard-widths (font family program)
+  "Return the vector of widths by code of the stand in for a font with no
+Widths: those of the AFM for Symbol and ZapfDingbats, the advances of the
+stand in otherwise."
+  (let ((widths (make-array 256 :initial-element nil)))
+    (case family
+      (:symbol (dotimes (i 256) (setf (aref widths i)
+                                      (aref *symbol-widths* i))))
+      (:dingbats (dotimes (i 256) (setf (aref widths i)
+                                        (aref *zapf-dingbats-widths* i))))
+      (t (dotimes (i 256)
+           (let ((gid (aref (pdf-font-glyphs font) i)))
+             (setf (aref widths i) (and gid (program-advance program gid)))))))
+    widths))
+
+;;; Composite fonts
+
+(defstruct (cmap (:copier nil))
+  "The codespaces and the maps to CIDs of a CMap: SPACES is a list of
+(BYTES LOW HIGH), RANGES a list of (BYTES LOW HIGH CID)."
+  (spaces '()) (ranges '()) (identity t))
+
+(defun identity-cmap ()
+  "Return the CMap of Identity-H: two bytes, and the code is the CID."
+  (make-cmap :spaces (list (list 2 0 #xFFFF)) :identity t))
+
+(defun octets-integer (octets)
+  "Return the number that the bytes OCTETS write, the high byte first."
+  (let ((v 0)) (loop :for b :across octets :do (setf v (+ (* v 256) b))) v))
+
+(defun parse-cmap (data)
+  "Return the CMAP that the CMap program DATA makes."
+  (let ((lexer (make-lexer data)) (cmap (make-cmap :identity nil))
+        (mode nil) (stack '()))
+    (loop
+      (let ((object (handler-case (parse-object lexer)
+                      (error () 'stop))))
+        (cond
+          ((eq object 'stop) (return))
+          ((pdf-eof-p object)
+           (when (>= (yogi/library/pdf-object:lexer-pos lexer)
+                     (yogi/library/pdf-object:lexer-end lexer))
+             (return)))
+          ((pdf-operator-p object)
+           (let ((op (symbol-name object)))
+             (cond ((string= op "begincodespacerange") (setf mode :space
+                                                           stack '()))
+                   ((string= op "begincidrange") (setf mode :range
+                                                      stack '()))
+                   ((string= op "begincidchar") (setf mode :char
+                                                     stack '()))
+                   ((search "end" op) (setf mode nil stack '()))))
+           )
+          ((and mode (or (pdf-string-p object) (integerp object)))
+           (push object stack)
+           (case mode
+             (:space (when (= (length stack) 2)
+                       (destructuring-bind (high low) stack
+                         (push (list (length low) (octets-integer low)
+                                     (octets-integer high))
+                               (cmap-spaces cmap)))
+                       (setf stack '())))
+             (:range (when (= (length stack) 3)
+                       (destructuring-bind (cid high low) stack
+                         (when (and (integerp cid) (pdf-string-p low))
+                           (push (list (length low) (octets-integer low)
+                                       (octets-integer high) cid)
+                                 (cmap-ranges cmap))))
+                       (setf stack '())))
+             (:char (when (= (length stack) 2)
+                      (destructuring-bind (cid code) stack
+                        (when (and (integerp cid) (pdf-string-p code))
+                          (let ((c (octets-integer code)))
+                            (push (list (length code) c c cid)
+                                  (cmap-ranges cmap)))))
+                      (setf stack '())))))
+          (t nil))))
+    (setf (cmap-spaces cmap) (nreverse (cmap-spaces cmap))
+          (cmap-ranges cmap) (coerce (sort (copy-list (cmap-ranges cmap))
+                                           #'< :key #'second)
+                                     'vector))
+    (unless (cmap-spaces cmap)
+      (setf (cmap-spaces cmap) (list (list 2 0 #xFFFF))))
+    cmap))
+
+(defun cmap-cid (cmap bytes code)
+  "Return the CID that CMAP gives the CODE of BYTES bytes, or 0."
+  (if (cmap-identity cmap)
+      code
+      (let* ((ranges (cmap-ranges cmap)) (low 0)
+             (high (1- (length ranges))) (found -1))
+        ;; the last range that starts at or before CODE
+        (loop :while (<= low high)
+              :do (let ((mid (ash (+ low high) -1)))
+                    (if (<= (second (aref ranges mid)) code)
+                        (setf found mid low (1+ mid))
+                        (setf high (1- mid)))))
+        (loop :for i :from found :downto (max 0 (- found 16))
+              :for r := (aref ranges i)
+              :do (when (and (= (first r) bytes)
+                             (<= (second r) code (third r)))
+                    (return-from cmap-cid (+ (fourth r)
+                                             (- code (second r))))))
+        0)))
+
+(defun cmap-decode (cmap octets)
+  "Split OCTETS into codes by the codespaces of CMAP. Return a list of
+(CODE BYTES)."
+  (let ((result '()) (at 0) (n (length octets)))
+    (loop :while (< at n)
+          :do (let ((hit nil))
+                (loop :for (bytes low high) :in (cmap-spaces cmap)
+                      :do (when (<= (+ at bytes) n)
+                            (let ((code (octets-integer
+                                         (subseq octets at (+ at bytes)))))
+                              (when (<= low code high)
+                                (setf hit (list code bytes))
+                                (return)))))
+                (unless hit
+                  (let ((bytes (min (- n at)
+                                    (reduce #'min (cmap-spaces cmap)
+                                            :key #'first
+                                            :initial-value 4))))
+                    (setf hit (list (octets-integer
+                                     (subseq octets at (+ at bytes)))
+                                    bytes))))
+                (push hit result)
+                (incf at (second hit))))
+    (nreverse result)))
+
+(defun load-cid-widths (doc cid font)
+  "Read DW and W of the CIDFont dictionary CID into FONT."
+  (setf (pdf-font-default-width font) (ref-number doc cid :|DW| 1000))
+  (let ((w (ref-array doc cid :|W|)) (i 0))
+    (when w
+      (loop :while (< i (length w))
+            :do (let ((first (aref w i)) (next (and (< (1+ i) (length w))
+                                                     (aref w (1+ i)))))
+                  (cond ((and (realp first) (simple-vector-p next))
+                         (loop :for width :across next :for k :from 0
+                               :do (setf (gethash (+ (round first) k)
+                                                  (pdf-font-width-table
+                                                   font))
+                                         (let ((v (resolve doc width)))
+                                           (and (realp v) v))))
+                         (incf i 2))
+                        ((and (realp first) (realp next)
+                              (< (+ i 2) (length w))
+                              (realp (aref w (+ i 2))))
+                         (loop :for c :from (round first)
+                                 :to (min (round next)
+                                          (+ (round first) 70000))
+                               :do (setf (gethash c (pdf-font-width-table
+                                                     font))
+                                         (aref w (+ i 2))))
+                         (incf i 3))
+                        (t (incf i))))))))
+
+(defun load-composite-font (doc dict font)
+  "Fill FONT from the Type 0 font DICT."
+  (let* ((descendants (ref-array doc dict :|DescendantFonts|))
+         (cid (and descendants (plusp (length descendants))
+                   (aref descendants 0)))
+         (encoding (ref doc dict :|Encoding|)))
+    (setf (pdf-font-cmap font)
+          (cond ((pdf-stream-p encoding)
+                 (or (ignore-errors
+                      (parse-cmap (stream-data doc encoding)))
+                     (identity-cmap)))
+                (t (identity-cmap)))
+          (pdf-font-vertical-p font)
+          (and (symbolp encoding) (search "-V" (name-string encoding))
+               t))
+    (when (pdf-dict-p cid)
+      (let* ((descriptor (ref doc cid :|FontDescriptor|))
+             (program (embedded-program doc descriptor))
+             (map (ref doc cid :|CIDToGIDMap|)))
+        (load-cid-widths doc cid font)
+        (setf (pdf-font-program font) program)
+        (when (pdf-stream-p map)
+          (setf (pdf-font-cid-gid font)
+                (ignore-errors (stream-data doc map))))
+        (setf (pdf-font-cid-p font)
+              (and program (program-cff program)
+                   (cff-cid-p (program-cff program))))))))
+
+(defun cid-glyph (font cid)
+  "Return the glyph of the composite FONT for CID, or NIL."
+  (let ((program (pdf-font-program font)))
+    (when program
+      (let ((gid
+              (cond ((pdf-font-cid-gid font)
+                     (let ((map (pdf-font-cid-gid font)))
+                       (and (< (1+ (* 2 cid)) (length map))
+                            (+ (ash (aref map (* 2 cid)) 8)
+                               (aref map (1+ (* 2 cid)))))))
+                    ((and (program-cff program) (pdf-font-cid-p font))
+                     (cff-cid-glyph (program-cff program) cid))
+                    (t cid))))
+        (and gid (plusp gid) gid)))))
+
+;;; Type 3
+
+(defun load-type3-font (doc dict font)
+  "Fill FONT from the Type 3 font DICT."
+  (let ((matrix (ref-array doc dict :|FontMatrix|)))
+    (setf (pdf-font-matrix font)
+          (if (and matrix (= (length matrix) 6) (every #'realp matrix))
+              (map 'list (lambda (x) (float x 1d0)) matrix)
+              (list 0.001d0 0d0 0d0 0.001d0 0d0 0d0))
+          (pdf-font-char-procs font) (ref doc dict :|CharProcs|)
+          (pdf-font-resources font) (ref doc dict :|Resources|)))
+  (load-widths doc dict font nil)
+  (let ((names (make-array 256 :initial-element nil)))
+    (let ((encoding (ref doc dict :|Encoding|)))
+      (cond ((symbolp encoding)
+             (let ((base (encoding-named encoding)))
+               (when base (replace names base))))
+            ((pdf-dict-p encoding)
+             (let ((base (encoding-named
+                          (ref doc encoding :|BaseEncoding|))))
+               (when base (replace names base)))
+             (differences doc encoding names))))
+    (setf (pdf-font-names font) names)))
+
+;;; Loading
+
+(defun load-pdf-font (doc dict)
+  "Return the PDF-FONT for the font dictionary DICT of DOC."
+  (let* ((subtype (ref doc dict :|Subtype|))
+         (font (make-pdf-font
+                :doc doc :dict dict
+                :name (let ((n (ref doc dict :|BaseFont|)))
+                        (if (symbolp n) (name-string n) "")))))
+    (case subtype
+      (:|Type0| (setf (pdf-font-kind font) :composite)
+       (load-composite-font doc dict font))
+      (:|Type3| (setf (pdf-font-kind font) :type3)
+       (load-type3-font doc dict font))
+      (t (setf (pdf-font-kind font) :simple)
+       (load-simple-font doc dict font)))
+    font))
+
+;;; Using
+
+(defun font-codes (font octets)
+  "Split the string OCTETS into the codes of FONT. Return a list of
+(CODE BYTES)."
+  (if (eq (pdf-font-kind font) :composite)
+      (cmap-decode (pdf-font-cmap font) octets)
+      (map 'list (lambda (b) (list b 1)) octets)))
+
+(defun font-width (font code bytes)
+  "Return the width of CODE in FONT, of BYTES bytes, in em, that is in
+units of the text space with a font size of one."
+  (ecase (pdf-font-kind font)
+    (:simple (/ (or (and (< -1 code 256) (aref (pdf-font-widths font) code))
+                    (pdf-font-missing-width font))
+                1000d0))
+    (:type3 (* (or (and (< -1 code 256)
+                        (aref (pdf-font-widths font) code))
+                   0)
+               (first (pdf-font-matrix font))))
+    (:composite
+     (let ((cid (cmap-cid (pdf-font-cmap font) bytes code)))
+       (/ (or (gethash cid (pdf-font-width-table font))
+              (pdf-font-default-width font))
+          1000d0)))))
+
+(defun font-outline (font code bytes)
+  "Return the outline of CODE in FONT as a path, and the number that turns
+its units into em, or NIL when there is nothing to draw."
+  (let ((program (pdf-font-program font)))
+    (when program
+      (let ((gid (ecase (pdf-font-kind font)
+                   (:simple (and (< -1 code 256)
+                                 (aref (pdf-font-glyphs font) code)))
+                   (:composite
+                    (cid-glyph font (cmap-cid (pdf-font-cmap font) bytes
+                                              code)))
+                   (:type3 nil))))
+        (let ((path (program-path program gid)))
+          (and path (values path (/ 1d0 (program-units program)))))))))
+
+(defun font-char-proc (font code)
+  "Return the stream of the glyph of CODE in the Type 3 FONT, or NIL."
+  (let ((name (and (< -1 code 256) (aref (pdf-font-names font) code)))
+        (procs (pdf-font-char-procs font)))
+    (and name (pdf-dict-p procs)
+         (let ((s (ref (pdf-font-doc font) procs (intern name :keyword))))
+           (and (pdf-stream-p s) s)))))
+
+(defun font-char-resources (font)
+  "Return the resources of the Type 3 FONT, or NIL."
+  (let ((r (pdf-font-resources font)))
+    (and (pdf-dict-p r) r)))

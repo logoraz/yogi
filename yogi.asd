@@ -204,10 +204,16 @@ are set in a Lisp config file.")
                  (:file "truetype"     :depends-on ("inflate" "path"))
                  (:file "cff"          :depends-on ("inflate" "path"
                                                     "truetype"))
+                 (:file "glyphlist")
+                 (:file "pdf-encoding" :depends-on ("cff"))
+                 (:file "pdf-font"     :depends-on ("inflate" "path" "truetype"
+                                                    "cff" "glyphlist"
+                                                    "pdf-encoding"
+                                                    "pdf-object" "pdf-file"))
                  (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
                                                     "pdf-object" "pdf-file"
                                                     "pdf-page" "pdf-color"
-                                                    "pdf-image"))))))
+                                                    "pdf-image" "pdf-font"))))))
 
 (defsystem "yogi/tests"
   :description "Unit Tests."
@@ -272,7 +278,8 @@ are set in a Lisp config file.")
                    (:file "pdf-file")
                    (:file "pdf-content" :depends-on ("pdf-file"))
                    (:file "truetype")
-                   (:file "cff" :depends-on ("inflate" "truetype"))))
+                   (:file "cff" :depends-on ("inflate" "truetype"))
+                   (:file "pdf-font" :depends-on ("pdf-content"))))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")

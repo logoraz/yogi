@@ -73,6 +73,15 @@
                 #:parse-colorspace)
   (:import-from :yogi/library/pdf-image
                 #:decode-image)
+  (:import-from :yogi/library/pdf-font
+                #:font-char-proc
+                #:font-char-resources
+                #:font-codes
+                #:font-outline
+                #:font-width
+                #:load-pdf-font
+                #:pdf-font-kind
+                #:pdf-font-matrix)
   (:export #:render-page
            #:run-content
            #:page-matrix
@@ -97,8 +106,7 @@
            #:gstate-fill-alpha
            #:gstate-stroke-alpha
            #:gstate-ctm
-           #:*font-loader*
-           #:*string-shower*)
+           #:gstate-line-width)
   (:documentation "The content of a page, run: the operators of a content
 stream read, one after the other, and done through a canvas. The state of
 the graphics, the colors, the line, the clip and the text, is kept here;
@@ -106,26 +114,16 @@ the canvas is told only what to fill, to stroke, to clip and to draw as a
 picture, with its transform changed by CANVAS-CONCAT as the stream says.
 
 Forms are run inside the page, and images and inline images are read and
-drawn. Text is done through two hooks, as the fonts are not here: the
-*FONT-LOADER* makes a font from the dictionary of one, and the
-*STRING-SHOWER* draws a string of it and moves the text on. Until they are
-set the text keeps its state and draws nothing. Shadings and patterns are
-not drawn yet, and the soft masks and blend modes of the graphics state are
-left out; the alpha constants are used. Nothing here needs yogi or a
+drawn. Text is drawn glyph by glyph through the fonts of PDF-FONT, as
+outlines that are filled or stroked as the render mode says; Type 3 glyphs
+are run as content. Shadings and patterns are not drawn yet, and the soft
+masks and blend modes of the graphics state are left out; the alpha
+constants are used. Nothing here needs yogi or a
 window."))
 
 (in-package :yogi/library/pdf-content)
 
 ;;; Code:
-
-(defvar *font-loader* nil
-  "A function of the document and the dictionary of a font that returns the
-font, which the shower understands, or NIL.")
-
-(defvar *string-shower* nil
-  "A function of the interpreter, a font and the bytes of a string that
-draws the string at the text matrix and then calls SET-TEXT-MATRIX to move
-the text past it. NIL draws nothing and does not move.")
 
 (defvar *max-form-depth* 12
   "How many forms may be inside one another.")
@@ -498,16 +496,13 @@ is true."
 
 (defun load-font (interp dict)
   "Return the font that the dictionary DICT makes, the same one each time,
-or NIL when there is no loader."
-  (and *font-loader*
-       (multiple-value-bind (font found)
-           (gethash dict (interpreter-fonts interp))
-         (if found
-             font
-             (setf (gethash dict (interpreter-fonts interp))
-                   (ignore-errors
-                    (funcall *font-loader* (interpreter-document interp)
-                             dict)))))))
+or NIL when it cannot be read."
+  (multiple-value-bind (font found) (gethash dict (interpreter-fonts interp))
+    (if found
+        font
+        (setf (gethash dict (interpreter-fonts interp))
+              (ignore-errors
+               (load-pdf-font (interpreter-document interp) dict))))))
 
 (defop "Tf" (i a)
   (when (and (>= (length a) 2) (keywordp (nth (- (length a) 2) a)))
@@ -537,11 +532,97 @@ or NIL when there is no loader."
   (move-text interp 0d0 (- (gstate-leading (interpreter-state interp)))))
 (defop "T*" (i a) (next-line i))
 
+(defun glyph-matrix (state)
+  "Return the matrix of the text parameters of STATE: the size of the
+font, the horizontal scale and the rise."
+  (let ((size (gstate-font-size state)))
+    (make-matrix (* size (gstate-hscale state)) 0 0 size 0
+                 (gstate-rise state))))
+
+(defun draw-outline (interp path scale)
+  "Draw the outline PATH, in units of which SCALE make an em, at the text
+matrix, as the render mode says."
+  (let* ((state (interpreter-state interp))
+         (canvas (interpreter-canvas interp))
+         (m (matrix-multiply
+             (matrix-multiply (make-matrix scale 0 0 scale 0 0)
+                              (glyph-matrix state))
+             (interpreter-text-matrix interp)))
+         (mode (mod (gstate-render-mode state) 8))
+         (k (sqrt (abs (- (* (aref m 0) (aref m 3))
+                          (* (aref m 1) (aref m 2)))))))
+    (when (and (not (path-empty-p path)) (plusp k)
+               (member mode '(0 1 2 4 5 6)))
+      (canvas-save canvas)
+      (canvas-concat canvas m)
+      (when (member mode '(0 2 4 6))
+        (canvas-fill canvas path (fill-color interp) :nonzero))
+      (when (member mode '(1 2 5 6))
+        (canvas-stroke canvas path (stroke-color interp)
+                       (make-stroke
+                        :width (/ (gstate-line-width state) k)
+                        :cap (gstate-cap state)
+                        :join (gstate-join state)
+                        :miter-limit (gstate-miter-limit state)
+                        :dash (mapcar (lambda (x) (/ x k))
+                                      (gstate-dash state))
+                        :phase (/ (gstate-phase state) k))))
+      (canvas-restore canvas))))
+
+(defun draw-type3 (interp font code)
+  "Run the char proc of CODE in the Type 3 FONT at the text matrix."
+  (let ((proc (font-char-proc font code)))
+    (when (and proc (< (interpreter-depth interp) *max-form-depth*))
+      (let* ((state (interpreter-state interp))
+             (doc (interpreter-document interp))
+             (outer (interpreter-resources interp))
+             (path (interpreter-path interp))
+             (m (matrix-multiply
+                 (matrix-multiply (matrix-from (pdf-font-matrix font))
+                                  (glyph-matrix state))
+                 (interpreter-text-matrix interp)))
+             (text (interpreter-text-matrix interp))
+             (line (interpreter-line-matrix interp)))
+        (push-state interp)
+        (unwind-protect
+             (progn
+               (concat-matrix interp m)
+               (setf (interpreter-resources interp)
+                     (or (font-char-resources font) outer)
+                     (interpreter-path interp) (make-path))
+               (incf (interpreter-depth interp))
+               (run-content interp (stream-data doc proc)))
+          (decf (interpreter-depth interp))
+          (setf (interpreter-resources interp) outer
+                (interpreter-path interp) path
+                (interpreter-text-matrix interp) text
+                (interpreter-line-matrix interp) line)
+          (pop-state interp))))))
+
 (defun show-string (interp octets)
-  "Draw the string OCTETS in the font of the state, and move on."
-  (let ((state (interpreter-state interp)))
-    (when (and *string-shower* (gstate-font state))
-      (funcall *string-shower* interp (gstate-font state) octets))))
+  "Draw the string OCTETS in the font of the state, and move the text on
+past each code."
+  (let* ((state (interpreter-state interp))
+         (font (gstate-font state)))
+    (when font
+      (dolist (item (font-codes font octets))
+        (destructuring-bind (code bytes) item
+          (if (eq (pdf-font-kind font) :type3)
+              (draw-type3 interp font code)
+              (multiple-value-bind (path scale)
+                  (font-outline font code bytes)
+                (when path (draw-outline interp path scale))))
+          (let* ((w (font-width font code bytes))
+                 (tx (* (+ (* w (gstate-font-size state))
+                           (gstate-char-space state)
+                           (if (and (= bytes 1) (= code 32))
+                               (gstate-word-space state)
+                               0))
+                        (gstate-hscale state))))
+            (set-text-matrix
+             interp (matrix-multiply (translation-matrix tx 0d0)
+                                     (interpreter-text-matrix
+                                      interp)))))))))
 
 (defop "Tj" (i a)
   (let ((s (car (last a)))) (when (pdf-string-p s) (show-string i s))))

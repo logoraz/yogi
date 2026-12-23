@@ -25,16 +25,19 @@ way: yogi uses the library, never the other way round.
 | `pdf-content.lisp`  | the operators of a page, run on a canvas             |
 | `truetype.lisp`     | sfnt files: tables, cmap, widths, glyph names, glyf  |
 | `cff.lisp`          | CFF fonts: Type 2 outlines, charsets, CID keyed      |
+| `glyphlist.lisp`    | the Adobe Glyph List, uniXXXX names, suffixes        |
+| `pdf-encoding.lisp` | Standard, WinAnsi, MacRoman, Symbol, ZapfDingbats    |
+| `pdf-font.lisp`     | fonts of PDF: simple, Type 0, Type 3, stand ins      |
 
 ## What is planned
 
 | Part              | Is                                                |
 | ----------------- | ------------------------------------------------- |
 | cl-raster         | scanline rasterizer with antialiasing, a backend  |
-| fonts             | now: TrueType and CFF outlines. Next: Type 1, the |
-|                   | fonts of PDF, the standard 14                     |
+| fonts             | now: TrueType, CFF, PDF fonts. Next: Type 1       |
+|                   | programs, predefined CJK CMaps, vertical text     |
 | PDF reader        | now: files, pages, content streams, colors,       |
-|                   | images. Next: fonts and text, shadings, patterns, |
+|                   | images, text. Next: shadings, patterns,           |
 |                   | encryption, images (DCT, CCITT, JBIG2, JPX)       |
 | PDF writer        | print to PDF, a backend that writes a page        |
 | Markdown layout   | the preview, laid out and drawn through a canvas  |
@@ -76,3 +79,9 @@ italic and bold italic, under the SIL Open Font License (see
 `LICENSE-Liberation.txt`). They stand in for the standard 14 fonts of PDF
 that a file does not embed, as they have the same metrics as Helvetica,
 Times and Courier.
+
+The glyph list is the one of Adobe, under the Apache License 2.0. The
+encodings of Symbol and ZapfDingbats, and their widths, come from the AFM
+files of Adobe for those fonts. A font that is not embedded is drawn with
+Liberation, and Symbol with a system font that has the characters; the
+ornaments of ZapfDingbats are not drawn, as no font here has them.

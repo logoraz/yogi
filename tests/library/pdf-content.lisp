@@ -27,6 +27,10 @@
                 #:parse-colorspace)
   (:import-from :yogi/library/pdf-content
                 #:render-page)
+  (:export #:page-doc
+           #:render
+           #:stream-object
+           #:kinds)
   (:documentation "Tests for the PDF functions, colors, images and the
 content interpreter of the library."))
 
