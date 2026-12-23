@@ -146,7 +146,7 @@ is typed, so that the input is not colored again for it.")
 named after.")
 
 (defparameter *tag-colors*
-  '(("prompt" :nord8 t) ("input" nil nil) ("output" :nord4 nil)
+  '(("prompt" :nord15 t) ("input" nil nil) ("output" :nord4 nil)
     ("value" :nord14 nil) ("error" :nord11 nil) ("debug" :nord13 nil)
     ("note" :nord3 nil))
   "The tags that style the text of the transcript, each with the Nord color
