@@ -73,26 +73,26 @@ load without GTK.
 One package per file. For the Emacs file each one stands for, see
 [Files and Emacs](#files-and-emacs).
 
-| File       | Holds                                                    |
-| ---------- | -------------------------------------------------------- |
-| window     | pane state and actions; frames: panes, split, close      |
-| echelon    | segments, echo and notices; prompts, completion          |
-| find       | find bar state: query, matches, replace; keys            |
-| quick-open | Quick Open: root, list, `C-x C-f`, `C-x C-d`             |
-| faces      | Nord colors, themes, icons, token and decoration colors  |
-| startup    | user `config.lisp`; favorites, history, `M-x` lists      |
-| dired      | mark and file commands and keys; sizes, times, settings  |
-| buffer     | show, open, save, close buffers; window of a big text    |
-| editor     | editor state, motions, edits, kills, fill, clipboard     |
-| lisp-mode  | Lisp colors, eval, completion, indent; paredit, comments |
-| rect       | rectangle selection; the `C-x r` commands                |
-| menu       | menu items; the welcome page's actions                   |
-| basket     | basket pages as state; item actions; bookmarks; projects |
-| location   | address bar: typing, completion, going to a place        |
-| search     | commands of the Search view                              |
-| extensions | commands that list, switch, fetch and remove extensions  |
-| dock       | the tabs of the bottom panel; `` C-` `` shows or hides it    |
-| instances  | the several of a kind in a tab: titles, groups, the current  |
+| File       | Holds                                                       |
+| ---------- | ----------------------------------------------------------- |
+| window     | pane state and actions; frames: panes, split, close         |
+| echelon    | segments, echo and notices; prompts, completion             |
+| find       | find bar state: query, matches, replace; keys               |
+| quick-open | Quick Open: root, list, `C-x C-f`, `C-x C-d`                |
+| faces      | Nord colors, themes, icons, token and decoration colors     |
+| startup    | user `config.lisp`; favorites, history, `M-x` lists         |
+| dired      | mark and file commands and keys; sizes, times, settings     |
+| buffer     | show, open, save, close buffers; window of a big text       |
+| editor     | editor state, motions, edits, kills, fill, clipboard        |
+| lisp-mode  | Lisp colors, eval, completion, indent; paredit, comments    |
+| rect       | rectangle selection; the `C-x r` commands                   |
+| menu       | menu items; the welcome page's actions                      |
+| basket     | basket pages as state; item actions; bookmarks; projects    |
+| location   | address bar: typing, completion, going to a place           |
+| search     | commands of the Search view                                 |
+| extensions | commands that list, switch, fetch and remove extensions     |
+| dock       | the tabs of the bottom panel; `` C-` `` shows or hides it   |
+| instances  | the several of a kind in a tab: titles, groups, the current |
 
 ## View GTK
 

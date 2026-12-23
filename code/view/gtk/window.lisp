@@ -170,6 +170,8 @@
   (:import-from :yogi/view/gtk/buffer)
   (:import-from :yogi/view/gtk/editor
                 #:connect-editor-keys)
+  (:import-from :yogi/view/gtk/viewer
+                #:connect-viewer-keys)
   (:import-from :yogi/view/gtk/basket)
   (:import-from :yogi/view/gtk/search-panel)
   (:import-from :yogi/core/rail
@@ -564,6 +566,7 @@ history."
     (connect-frame-keys frame window)
     (connect-history-keys source window)
     (connect-editor-keys source window)
+    (connect-viewer-keys source window)
     (connect-shelf-keys source window)
     (connect-find-keys source window)
     (install-style)

@@ -532,6 +532,7 @@ when it has changes that are not written, or the name of the folder."
       (:search "Search")
       (:welcome "Welcome")
       (:messages "Messages")
+      (:viewer (buffer-name buffer))
       (:preview (format nil "Preview of ~A"
                         (buffer-name (preview-buffer-source buffer))))
       (t ""))))
@@ -546,6 +547,7 @@ when it has changes that are not written, or the name of the folder."
       (:welcome "yogi-lambda-symbolic")
       (:messages "yogi-buffers-symbolic")
       (:preview "view-reveal-symbolic")
+      (:viewer (file-icon-name (buffer-name buffer)))
       (t nil))))
 
 (defun access-icon (view)

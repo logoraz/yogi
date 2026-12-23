@@ -9,11 +9,11 @@ way: yogi uses the library, never the other way round.
 
 ## What is there
 
-| File          | Has                                                     |
-| ------------- | ------------------------------------------------------- |
-| `matrix.lisp` | affine transforms, six doubles, as PDF has them        |
-| `path.lisp`   | outlines of lines and cubic curves, in typed arrays     |
-| `canvas.lisp` | the drawing protocol, colors, strokes, images           |
+| File          | Has                                                 |
+| ------------- | --------------------------------------------------- |
+| `matrix.lisp` | affine transforms, six doubles, as PDF has them     |
+| `path.lisp`   | outlines of lines and cubic curves, in typed arrays |
+| `canvas.lisp` | the drawing protocol, colors, strokes, images       |
 
 ## What is planned
 

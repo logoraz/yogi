@@ -76,6 +76,7 @@ are set in a Lisp config file.")
                                                   "files"))
                  (:file "mode"    :depends-on ("custom" "keymap" "buffer"
                                                "undo"))
+                 (:file "viewer"  :depends-on ("buffer" "custom" "files"))
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
                                                      "process"))
@@ -108,6 +109,7 @@ are set in a Lisp config file.")
                  (:file "preview" :depends-on ("window" "buffer"))
                  (:file "markdown-mode" :depends-on ("window" "editor"
                                                      "preview"))
+                 (:file "viewer" :depends-on ("window" "buffer"))
                  (:file "extensions" :depends-on ("window" "echelon"))
                  (:file "location" :depends-on ("window" "echelon"))
                  (:file "menu" :depends-on ("window" "dired"))
@@ -138,6 +140,7 @@ are set in a Lisp config file.")
                  (:file "terminal" :depends-on ("location" "dock" "buffer"
                                                 "instances"))
                  (:file "preview" :depends-on ("browser-view"))
+                 (:file "viewer" :depends-on ("browser-view" "location"))
                  (:file "dired" :depends-on ("browser-view" "location"
                                              "echelon"))
                  (:file "faces")
@@ -145,7 +148,7 @@ are set in a Lisp config file.")
                  (:file "buffer" :depends-on ("browser-view" "location"
                                               "frame" "echelon" "dired"
                                               "faces" "search-view"
-                                              "preview"))
+                                              "preview" "viewer"))
                  (:file "menu" :depends-on ("browser-view" "dired"))
                  (:file "basket" :depends-on ("browser-view" "location"
                                               "frame" "echelon" "faces"
@@ -170,6 +173,7 @@ are set in a Lisp config file.")
                                               "history-view"
                                               "find"
                                               "search-panel"
+                                              "viewer"
                                               "dock" "mrepl" "terminal"))))))
 
 (defsystem "yogi/library"
@@ -231,6 +235,7 @@ are set in a Lisp config file.")
                    (:file "mrepl")
                    (:file "mrepl-remote")
                    (:file "preview-buffer")
+                   (:file "viewer")
                    (:file "terminal")
                    (:file "terminal-keys")
                    (:file "terminal-session")))
@@ -256,6 +261,7 @@ are set in a Lisp config file.")
                    (:file "markdown-mode")
                    (:file "menu")
                    (:file "preview")
+                   (:file "viewer")
                    (:file "quick-open")
                    (:file "startup")
                    (:module "gtk"

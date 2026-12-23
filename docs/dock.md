@@ -6,12 +6,12 @@ a container that extensions add tabs to.
 
 ## Using it
 
-| What                        | How                                       |
-| --------------------------- | ----------------------------------------- |
-| Show or hide it             | `` C-` ``, or View, Panel                    |
-| Choose a tab                | click its title                           |
-| Change its height           | drag the line over it                     |
-| Show what yogi said         | `C-h e`, which shows the Messages tab     |
+| What                | How                                   |
+| ------------------- | ------------------------------------- |
+| Show or hide it     | `` C-` ``, or View, Panel             |
+| Choose a tab        | click its title                       |
+| Change its height   | drag the line over it                 |
+| Show what yogi said | `C-h e`, which shows the Messages tab |
 
 The window remembers whether the dock is shown, how high it is and which
 tab was chosen last, in the state file, and not in the config.
@@ -72,8 +72,8 @@ What the extension adds goes when it is switched off.
   :widget (lambda (frame) (make-terminal-widget frame)))
 ```
 
-| Key       | Is                                                        |
-| --------- | --------------------------------------------------------- |
-| `:buffer` | a function with no arguments that returns the buffer      |
+| Key       | Is                                                          |
+| --------- | ----------------------------------------------------------- |
+| `:buffer` | a function with no arguments that returns the buffer        |
 | `:widget` | a function of the frame that returns what the toolkit draws |
-| `:note`   | what the tab says while it has nothing to show            |
+| `:note`   | what the tab says while it has nothing to show              |
