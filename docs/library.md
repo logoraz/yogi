@@ -23,13 +23,15 @@ way: yogi uses the library, never the other way round.
 | `pdf-color.lisp`    | color spaces, changed to RGB                         |
 | `pdf-image.lisp`    | image samples, masks, decoders for the other filters |
 | `pdf-content.lisp`  | the operators of a page, run on a canvas             |
+| `truetype.lisp`     | sfnt files: tables, cmap, widths, glyph names, glyf  |
 
 ## What is planned
 
 | Part              | Is                                                |
 | ----------------- | ------------------------------------------------- |
 | cl-raster         | scanline rasterizer with antialiasing, a backend  |
-| fonts             | TrueType and OpenType (CFF) outlines, as paths    |
+| fonts             | now: TrueType outlines. Next: CFF outlines, the   |
+|                   | fonts of PDF, the standard 14                     |
 | PDF reader        | now: files, pages, content streams, colors,       |
 |                   | images. Next: fonts and text, shadings, patterns, |
 |                   | encryption, images (DCT, CCITT, JBIG2, JPX)       |
@@ -65,3 +67,11 @@ which is how the tests look at what a reader of documents did.
 ## Tests
 
 The tests are in `tests/library`, in the suite `library-suite`.
+
+## Bundled fonts
+
+`data/fonts` holds Liberation Sans, Serif and Mono, each in regular, bold,
+italic and bold italic, under the SIL Open Font License (see
+`LICENSE-Liberation.txt`). They stand in for the standard 14 fonts of PDF
+that a file does not embed, as they have the same metrics as Helvetica,
+Times and Courier.
