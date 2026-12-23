@@ -543,6 +543,17 @@ scrollbar slider:active {
 .search-results row:selected .search-action {
   opacity: 1;
 }
+.buffer-close {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+  opacity: 0;
+}
+row:hover .buffer-close,
+row:selected .buffer-close,
+row:focus-within .buffer-close {
+  opacity: 1;
+}
 .search-results row {
   min-height: 0;
   margin: 0;

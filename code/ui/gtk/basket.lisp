@@ -2,6 +2,7 @@
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
+                #:+align-center+
                 #:+align-start+
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
@@ -64,6 +65,7 @@
                 #:widget-margin-top
                 #:widget-remove-css-class
                 #:widget-tooltip-text
+                #:widget-valign
                 #:widget-vexpand-p
                 #:widget-visible-p
                 #:window-focus)
@@ -129,6 +131,7 @@
                 #:watch-basket)
   (:import-from :yogi/core/rail
                 #:buffer-item
+                #:buffer-item-buffer
                 #:create-project-entry
                 #:find-rail-basket
                 #:note-opened-file
@@ -219,6 +222,8 @@
                 #:frame-lists
                 #:frame-shelf)
   (:import-from :yogi/workbench/buffer
+                #:buffer-closable-p
+                #:close-buffer-asking
                 #:go-to-buffer
                 #:open-text-file
                 #:peek-buffer
@@ -677,24 +682,50 @@ and as close, and in line with them."
           (widget-margin-bottom label) 2)
     label))
 
+(defun make-buffer-close-button (page buffer)
+  "Return a button that closes BUFFER, in the window of PAGE, asking first
+when its text has not been saved. It is seen while its row is passed over,
+chosen or has the focus."
+  (let ((button (make-button :icon-name "window-close-symbolic")))
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "circular")
+    (widget-add-css-class button "buffer-close")
+    (setf (widget-tooltip-text button) "Close buffer"
+          (widget-valign button) +align-center+)
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (glib:idle-add (lambda ()
+                                (close-buffer-asking (page-frame page)
+                                                     buffer)
+                                nil))))
+    button))
+
 (defmethod make-item-widget ((item buffer-item) page owner row)
-  "An open buffer: its name, and under it what it holds."
-  (declare (ignore page owner row))
-  (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
-        (name (make-label :str (item-name item)))
-        (what (make-label :str (or (item-detail item) ""))))
+  "An open buffer: its name, and under it what it holds, and a button
+that closes it, when it can be closed."
+  (declare (ignore owner row))
+  (let* ((buffer (buffer-item-buffer item))
+         (line (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (box (make-box :orientation +orientation-vertical+ :spacing 0))
+         (name (make-label :str (item-name item)))
+         (what (make-label :str (or (item-detail item) ""))))
     (setf (label-xalign name) 0.0
           (label-xalign what) 0.0
-          (widget-margin-start box) 8
-          (widget-margin-end box) 8
-          (widget-margin-top box) 4
-          (widget-margin-bottom box) 4
+          (widget-hexpand-p box) t
+          (widget-margin-start line) 8
+          (widget-margin-end line) 4
+          (widget-margin-top line) 4
+          (widget-margin-bottom line) 4
           (gir:property what "ellipsize") 1)
     (widget-add-css-class what "dim-label")
     (widget-add-css-class what "caption")
     (box-append box name)
     (box-append box what)
-    box))
+    (box-append line box)
+    (when (buffer-closable-p buffer)
+      (box-append line (make-buffer-close-button page buffer)))
+    line))
 
 
 ;;; Rows

@@ -69,6 +69,8 @@
            #:save-text-buffer
            #:write-buffer-file
            #:close-text-buffer
+           #:close-buffer-asking
+           #:buffer-closable-p
            #:*slice-threshold*
            #:*slice-margin*
            #:*slice-guard*
@@ -294,6 +296,25 @@ yogi opens itself, and return true. Otherwise do nothing."
         (save-text-buffer view buffer)
         (say frame "Nothing to save"))))
 
+(defun buffer-closable-p (buffer)
+  "True when BUFFER is one that is closed by itself, as a text, a search
+or a viewer is: not a directory, a preview, or what yogi says or shows
+at the start, which go away by showing something else."
+  (not (member (buffer-kind buffer)
+               '(:directory :preview :messages :welcome))))
+
+(defun close-buffer-asking (frame buffer)
+  "Close BUFFER, which is closable, in FRAME, asking first when its text
+has not been saved."
+  (if (and (eq (buffer-kind buffer) :text)
+           (not (typep buffer 'scratch-buffer))
+           (text-buffer-modified-p buffer))
+      (ask-yes-or-no (frame-active frame)
+                     (format nil "~A has unsaved changes. Close it?"
+                             (buffer-name buffer))
+                     (lambda () (close-text-buffer frame buffer)))
+      (close-text-buffer frame buffer)))
+
 (define-command :close-buffer (frame)
   "Close the buffer of the active pane, asking first when its text has
 not been saved. A directory has nothing to close."
@@ -305,14 +326,7 @@ not been saved. A directory has nothing to close."
            (show-buffer view (preview-buffer-source buffer)))
           ((member (buffer-kind buffer) '(:messages :welcome))
            (show-home view))
-          ((and (eq (buffer-kind buffer) :text)
-                (not (typep buffer 'scratch-buffer))
-                (text-buffer-modified-p buffer))
-           (ask-yes-or-no view
-                          (format nil "~A has unsaved changes. Close it?"
-                                  (buffer-name buffer))
-                          (lambda () (close-text-buffer frame buffer))))
-          (t (close-text-buffer frame buffer)))))
+          (t (close-buffer-asking frame buffer)))))
 
 (define-command :search-files (frame)
   "Search for files by name under the directory of the active pane, and

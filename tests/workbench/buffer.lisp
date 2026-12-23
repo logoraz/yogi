@@ -11,7 +11,10 @@
                 #:buffer-insert
                 #:buffer-size
                 #:buffer-string
+                #:make-messages-buffer
                 #:make-text-buffer)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
   (:import-from :yogi/tests/harness/pane
                 #:make-fake-pane)
   (:import-from :yogi/tests/harness/tree
@@ -20,6 +23,7 @@
   (:import-from :yogi/workbench/window
                 #:*files-changed-functions*)
   (:import-from :yogi/workbench/buffer
+                #:buffer-closable-p
                 #:write-buffer-file
                 #:*slice-guard*
                 #:*slice-margin*
@@ -352,3 +356,11 @@ there is not."
                                (tree-path root "locutus.txt")))
       (is (= 1 calls))
       (is (probe-file (tree-path root "locutus.txt"))))))
+
+(test closable-buffers
+  "A text can be closed from the list of buffers, a directory and the
+messages cannot."
+  (is (buffer-closable-p (make-text-buffer "/nonexistent/locutus.txt")))
+  (is (not (buffer-closable-p (make-directory-buffer :location "/tmp"))))
+  (is (not (buffer-closable-p (make-messages-buffer)))))
+
