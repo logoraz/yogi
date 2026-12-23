@@ -24,13 +24,14 @@ way: yogi uses the library, never the other way round.
 | `pdf-image.lisp`    | image samples, masks, decoders for the other filters |
 | `pdf-content.lisp`  | the operators of a page, run on a canvas             |
 | `truetype.lisp`     | sfnt files: tables, cmap, widths, glyph names, glyf  |
+| `cff.lisp`          | CFF fonts: Type 2 outlines, charsets, CID keyed      |
 
 ## What is planned
 
 | Part              | Is                                                |
 | ----------------- | ------------------------------------------------- |
 | cl-raster         | scanline rasterizer with antialiasing, a backend  |
-| fonts             | now: TrueType outlines. Next: CFF outlines, the   |
+| fonts             | now: TrueType and CFF outlines. Next: Type 1, the |
 |                   | fonts of PDF, the standard 14                     |
 | PDF reader        | now: files, pages, content streams, colors,       |
 |                   | images. Next: fonts and text, shadings, patterns, |

@@ -202,6 +202,8 @@ are set in a Lisp config file.")
                  (:file "pdf-image"    :depends-on ("canvas" "pdf-object"
                                                     "pdf-file" "pdf-color"))
                  (:file "truetype"     :depends-on ("inflate" "path"))
+                 (:file "cff"          :depends-on ("inflate" "path"
+                                                    "truetype"))
                  (:file "pdf-content"  :depends-on ("matrix" "path" "canvas"
                                                     "pdf-object" "pdf-file"
                                                     "pdf-page" "pdf-color"
@@ -269,7 +271,8 @@ are set in a Lisp config file.")
                    (:file "pdf-filter")
                    (:file "pdf-file")
                    (:file "pdf-content" :depends-on ("pdf-file"))
-                   (:file "truetype")))
+                   (:file "truetype")
+                   (:file "cff" :depends-on ("inflate" "truetype"))))
      (:module "view"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
