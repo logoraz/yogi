@@ -10,14 +10,25 @@ A configurable GTK4 File Manager in Common Lisp.
 > **Status:** early development, API subject to change...
 
 <p align="center">
-  <img src="docs/images/file-manager.png"
+  <img src="docs/images/dired.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
 
 <p align="center">
-  <img src="docs/images/scribe.png"
+  <img src="docs/images/scribe-splash.png"
        width="85%" vspace="15" align="absmiddle" />
 </p>
+
+<p align="center">
+  <img src="docs/images/scribe-source.png"
+       width="85%" vspace="15" align="absmiddle" />
+</p>
+
+<p align="center">
+  <img src="docs/images/yogit.png"
+       width="85%" vspace="15" align="absmiddle" />
+</p>
+
 
 ## Features
 
