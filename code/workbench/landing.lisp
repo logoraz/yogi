@@ -3,8 +3,11 @@
 (defpackage :yogi/workbench/landing
   (:use :cl)
   (:import-from :yogi/core/buffer
+                #:*buffers*
                 #:buffer-kind
                 #:buffer-name
+                #:buffer-viewed
+                #:text-buffer-path
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-welcome-buffer
@@ -73,13 +76,28 @@ date."
   "Return the directory that the active pane of FRAME browses."
   (pane-directory (frame-active frame)))
 
+(defun visited-file-buffer ()
+  "Return the buffer of a file that was shown last, among those that are
+open, or NIL when no file was shown."
+  (let ((best nil))
+    (dolist (buffer *buffers*)
+      (when (and (eq (buffer-kind buffer) :text)
+                 (text-buffer-path buffer)
+                 (plusp (buffer-viewed buffer))
+                 (or (null best)
+                     (> (buffer-viewed buffer) (buffer-viewed best))))
+        (setf best buffer)))
+    best))
+
 (defun scribe-landing (frame)
-  "Return the welcome buffer, or the scratch buffer when the setting
+  "Return the file that was visited last, as Scribe keeps it, or, when no
+file was, the welcome buffer, or the scratch buffer when the setting
 :SHOW-WELCOME is off."
   (declare (ignore frame))
-  (if (setting :show-welcome)
-      (the-welcome-buffer)
-      (the-scratch-buffer)))
+  (or (visited-file-buffer)
+      (if (setting :show-welcome)
+          (the-welcome-buffer)
+          (the-scratch-buffer))))
 
 (defun messages-landing (frame)
   "Return the messages buffer."

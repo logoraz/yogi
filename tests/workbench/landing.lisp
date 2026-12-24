@@ -12,7 +12,9 @@
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
   (:import-from :yogi/core/buffer
+                #:*buffers*
                 #:make-text-buffer
+                #:note-buffer-viewed
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-welcome-buffer
@@ -164,3 +166,19 @@ buffer."
            (setf (setting :show-welcome) nil)
            (is (eq (the-scratch-buffer) (entered nil "scribe"))))
       (setf (setting :show-welcome) old))))
+
+(test scribe-lands-on-the-file-that-was-visited-last
+  "Entering Scribe from Dired shows the file that was shown last, and the
+welcome buffer when none was."
+  (let* ((one (make-text-buffer "/nonexistent/locutus.txt"))
+         (two (make-text-buffer "/nonexistent/borg.txt"))
+         (*buffers* (list one two)))
+    (is (eq (the-welcome-buffer) (entered nil "scribe")))
+    (note-buffer-viewed one)
+    (note-buffer-viewed two)
+    (note-buffer-viewed one)
+    (is (eq one (entered nil "scribe")))
+    (note-buffer-viewed two)
+    (is (eq two (entered nil "scribe")))
+    (setf *buffers* (list one))
+    (is (eq one (entered nil "scribe")))))
