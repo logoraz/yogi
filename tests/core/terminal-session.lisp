@@ -46,9 +46,18 @@ START-SESSION, and no setsid."
     (apply #'start-session :program "/bin/sh" :arguments (list "-c" script)
                            keys)))
 
+(defmacro with-shell ((session script &rest keys) &body body)
+  "Run BODY with SESSION a session that runs the shell script SCRIPT, with
+KEYS for START-SESSION. At the end the program is hung up on and waited
+for, so that no program and no thread that reads it outlives the test."
+  `(let ((,session (shell ,script ,@keys)))
+     (unwind-protect (progn ,@body)
+       (session-close ,session)
+       (session-wait ,session 5))))
+
 (test a-program-writes-to-the-screen
   "What a program writes is on the screen, and its exit code is kept."
-  (let ((session (shell "printf 'hello\\n'; exit 3")))
+  (with-shell (session "printf 'hello\\n'; exit 3")
     (is (session-wait session))
     (is (eql 3 (session-status session)))
     (is (string= "hello" (first (screen session))))))
@@ -56,8 +65,8 @@ START-SESSION, and no setsid."
 (test the-program-has-its-size
   "The program sees the size of its terminal, and a new size when it is
 changed."
-  (let ((session (shell "stty size; sleep 0.5; stty size"
-                        :rows 7 :cols 33)))
+  (with-shell (session "stty size; sleep 0.5; stty size"
+                       :rows 7 :cols 33)
     (is (wait-for-line session "7 33"))
     (session-resize session 9 40)
     (is (wait-for-line session "9 40"))
@@ -65,7 +74,7 @@ changed."
 
 (test what-is-typed-reaches-the-program
   "What is written is read by the program, and echoed by the terminal."
-  (let ((session (shell "echo ready; exec cat" :rows 5 :cols 20)))
+  (with-shell (session "echo ready; exec cat" :rows 5 :cols 20)
     (is (wait-for-line session "ready"))
     (session-write session (format nil "abc~C" #\Return))
     (is (loop :repeat 300
@@ -79,18 +88,18 @@ changed."
 
 (test the-listener-is-told
   "The listener is told of output, and of the end."
-  (let* ((events '())
-         (session (shell "printf x"
+  (let ((events '()))
+    (with-shell (session "printf x"
                          :listener (lambda (session kind)
                                      (declare (ignore session))
-                                     (push kind events)))))
-    (is (session-wait session))
-    (sleep 0.1)
-    (is (member :output events))
-    (is (eq :exit (first events)))))
+                                     (push kind events)))
+      (is (session-wait session))
+      (sleep 0.1)
+      (is (member :output events))
+      (is (eq :exit (first events))))))
 
 (test a-session-is-closed
   "Hanging up on a program ends it."
-  (let ((session (shell "sleep 30")))
+  (with-shell (session "sleep 30")
     (session-close session)
     (is (session-wait session 5))))

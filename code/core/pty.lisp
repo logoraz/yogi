@@ -3,6 +3,7 @@
   (:export #:pty
            #:spawn-pty
            #:pty-stream
+           #:pty-input
            #:pty-process
            #:pty-write
            #:pty-resize
@@ -43,8 +44,12 @@ to run the program as it is.")
   "The request of ioctl that sets the size of a terminal, on Linux.")
 
 (defstruct (pty (:copier nil))
-  "A program on a terminal: its PROCESS and the STREAM of the terminal."
-  process stream)
+  "A program on a terminal: its PROCESS, the STREAM of the terminal, which
+only its size is set through, the INPUT stream that what the program
+writes is read from, and the OUTPUT stream that what is typed is written
+to. The last two are on a copy of the descriptor each, as a stream is
+not for two threads, and the one that reads waits in it for the program."
+  process stream input output)
 
 (defun default-shell ()
   "Return the shell of the user, as $SHELL has it, or /bin/sh."
@@ -85,6 +90,16 @@ Return true when the system took it."
             (sb-sys:fd-stream-fd stream) +tiocswinsz+
             (sb-alien:alien-sap size)))))
 
+(defun duplicate-stream (descriptor direction)
+  "Return a stream in DIRECTION, :INPUT or :OUTPUT, on a copy of the
+file DESCRIPTOR, so that it shares nothing with another stream on it."
+  (sb-sys:make-fd-stream (sb-unix:unix-dup descriptor)
+                         :input (eq direction :input)
+                         :output (eq direction :output)
+                         :buffering :full
+                         :auto-close t
+                         :external-format '(:utf-8 :replacement #\?)))
+
 (defun spawn-pty (program arguments &key directory (rows 24) (cols 80)
                                       environment)
   "Run PROGRAM, with ARGUMENTS, on a terminal of ROWS lines of COLS cells,
@@ -103,13 +118,16 @@ strings that are added to the environment. Return the PTY."
                    :directory directory
                    :environment (terminal-environment environment)
                    :external-format '(:utf-8 :replacement #\?)))
-         (stream (sb-ext:process-pty process)))
+         (stream (sb-ext:process-pty process))
+         (descriptor (sb-sys:fd-stream-fd stream)))
     (set-window-size stream rows cols)
-    (make-pty :process process :stream stream)))
+    (make-pty :process process :stream stream
+              :input (duplicate-stream descriptor :input)
+              :output (duplicate-stream descriptor :output))))
 
 (defun pty-write (pty string)
   "Write STRING, what is typed, to the program on PTY."
-  (let ((stream (pty-stream pty)))
+  (let ((stream (pty-output pty)))
     (ignore-errors
      (write-string string stream)
      (finish-output stream))))
@@ -138,4 +156,5 @@ program that was killed gives the number of the signal."
   "Hang up the terminal of the program on PTY, as closing a window does,
 and close it on this side."
   (ignore-errors (sb-ext:process-kill (pty-process pty) 1))
-  (ignore-errors (close (pty-stream pty) :abort t)))
+  (dolist (stream (list (pty-output pty) (pty-input pty) (pty-stream pty)))
+    (ignore-errors (close stream :abort t))))

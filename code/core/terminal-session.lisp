@@ -5,7 +5,7 @@
                 #:default-shell
                 #:pty-hangup
                 #:pty-resize
-                #:pty-stream
+                #:pty-input
                 #:pty-wait
                 #:pty-write
                 #:spawn-pty)
@@ -88,7 +88,7 @@ NIL at its end."
 (defun read-loop (session)
   "Feed the screen of SESSION what its program writes, until it ends, then
 wait for its exit code."
-  (let ((stream (pty-stream (session-pty session))))
+  (let ((stream (pty-input (session-pty session))))
     (loop
       (let ((chunk (read-chunk stream)))
         (unless chunk
