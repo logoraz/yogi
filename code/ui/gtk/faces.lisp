@@ -316,6 +316,9 @@ gridview > child:focus-visible {
   background: none;
   opacity: 1;
 }
+.rail button image {
+  -gtk-icon-size: 22px;
+}
 .rail button.rail-active {
   border-left-color: @accent_color;
   opacity: 1;
