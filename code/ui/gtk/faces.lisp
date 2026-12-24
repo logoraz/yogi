@@ -751,13 +751,21 @@ entry.inline-edit > text > selection:focus-within {
 
 (defun button-css ()
   "Return the CSS of the header buttons that tell a state: the preview
-button has the color of the accent while the pane shows a preview."
+button has the color of the accent while the pane shows a preview. The
+entry of a question in the minibuffer has the Nord blue border of the
+address bar."
   (format nil ".yogi-previewing,
 .yogi-previewing button,
 .yogi-previewing image {
   color: ~A;
 }
-" (theme-color :accent-text)))
+.minibuffer-entry,
+.minibuffer-entry:focus-within {
+  border: 1px solid ~A;
+  box-shadow: none;
+  outline: none;
+}
+" (theme-color :accent-text) (theme-color :focus)))
 
 (defvar *provider* nil
   "The CSS provider of the style of the window, once it has been added to

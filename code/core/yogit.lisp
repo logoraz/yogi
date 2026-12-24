@@ -13,6 +13,10 @@
                 #:normalize-path
                 #:parent-directory)
   (:export #:run-git
+           #:*git-environment*
+           #:clone-repository
+           #:clone-failure-message
+           #:repository-name
            #:git-version
            #:git-available-p
            #:forget-git-version
@@ -33,7 +37,10 @@ nothing here. None of it knows of a toolkit.
 
 RUN-GIT runs git in a directory and says what it printed. REPOSITORY-ROOT
 finds the repository a path is in, by the .git that it has, without
-asking git. INITIALIZE-REPOSITORY makes one.
+asking git. INITIALIZE-REPOSITORY makes one, and CLONE-REPOSITORY fetches
+one, with no question asked of the user: git is run so that it cannot wait
+for a password, and what it says when it fails is made short and, when
+that is what went wrong, the user is told to set up SSH.
 
 The basket of the view, a YOGIT-BASKET, has two sections, Changes and
 Graph, once there is a repository. With none it has a splash, a line
@@ -45,6 +52,10 @@ Code has, and the sections are left out."))
 ;;; Code:
 
 ;;; The git program
+
+(defvar *git-environment* '()
+  "Variables, as NAME=VALUE strings, that RUN-GIT adds to the environment
+of git.")
 
 (defun run-git (directory &rest arguments)
   "Run git in DIRECTORY with ARGUMENTS, in the language of git that has no
@@ -59,8 +70,9 @@ is none."
                        "git" (list* "-C" directory arguments)
                        :search t :input nil
                        :output output :error errors
-                       :environment (cons "LC_ALL=C"
-                                          (sb-ext:posix-environ)))))
+                       :environment (append *git-environment*
+                                            (list "LC_ALL=C")
+                                            (sb-ext:posix-environ)))))
         (values (get-output-stream-string output)
                 (string-trim '(#\Newline #\Space)
                              (get-output-stream-string errors))
@@ -135,6 +147,101 @@ directory, or NIL and what git said when it could not be done."
                (values nil (if (plusp (length errors))
                                errors
                                "git init did not work")))))))
+
+
+;;; Cloning
+
+(defun repository-name (url)
+  "Return the name that a clone of the repository at URL goes by: the last
+part of it, with no .git at its end, as git names it, or NIL when there is
+none. URL may be a path, an address or the form git@host:owner/name."
+  (let* ((trimmed (string-right-trim "/" (string-trim " " url)))
+         (end (length trimmed))
+         (bare (if (and (> end 4) (string= ".git" trimmed :start2 (- end 4)))
+                   (subseq trimmed 0 (- end 4))
+                   trimmed))
+         (cut (position-if (lambda (char) (member char '(#\/ #\:)))
+                           bare :from-end t))
+         (name (subseq bare (if cut (1+ cut) 0))))
+    (and (plusp (length name)) name)))
+
+(defun git-error-lines (text)
+  "Return what matters in TEXT, what git said on its error output: the
+lines that say fatal or error, or the last line when there are none, as
+one line."
+  (let* ((lines (remove "" (mapcar (lambda (line)
+                                     (string-trim '(#\Space #\Return) line))
+                                   (split-lines text))
+                        :test #'string=))
+         (matters (remove-if-not (lambda (line)
+                                   (or (search "fatal:" line)
+                                       (search "error:" line)
+                                       (search "ERROR:" line)))
+                                 lines)))
+    (format nil "~{~A~^ ~}" (or matters (last lines)))))
+
+(defun split-lines (text)
+  "Return the lines of TEXT as a list of strings."
+  (loop :with start := 0
+        :for end := (position #\Newline text :start start)
+        :collect (subseq text start end)
+        :while end
+        :do (setf start (1+ end))))
+
+(defun clone-failure-message (text)
+  "Return what to tell the user when a clone failed and git said TEXT:
+what matters of it, and, when the failure was one of signing in or of
+trusting a host, what to set up, as git cannot ask here."
+  (let* ((matters (git-error-lines text))
+         (hint (cond ((search "Host key verification failed" matters)
+                      "Connect to the host once with ssh to trust it.")
+                     ((or (search "Permission denied" matters)
+                          (search "terminal prompts disabled" matters)
+                          (search "could not read" matters)
+                          (search "Authentication failed" matters))
+                      (concatenate 'string
+                                   "Set up SSH, with an ssh-agent that "
+                                   "holds your key, or a git credential "
+                                   "helper for HTTPS.")))))
+    (cond ((zerop (length matters)) "git clone did not work")
+          (hint (format nil "~A ~A" matters hint))
+          (t matters))))
+
+(defun clone-environment (directory)
+  "Return what to add to the environment of git so that a clone never
+waits to be asked something: no questions at a terminal, and ssh that
+does not ask for a password, which leaves the ssh-agent, or the
+credential helpers of git, to sign in. The ssh command of the user, if
+there is one, is kept, with that added."
+  (let ((ssh (or (sb-posix:getenv "GIT_SSH_COMMAND")
+                 (let ((configured (string-trim
+                                    '(#\Newline #\Space)
+                                    (run-git directory "config" "--get"
+                                             "core.sshCommand"))))
+                   (and (plusp (length configured)) configured))
+                 "ssh")))
+    (list "GIT_TERMINAL_PROMPT=0"
+          (concatenate 'string "GIT_SSH_COMMAND=" ssh
+                       " -o BatchMode=yes"))))
+
+(defun clone-repository (url directory)
+  "Clone the repository at URL into a directory of its own name in
+DIRECTORY, which is there. Return the path of the clone, or NIL and what
+to tell the user when it could not be done. It may take long, so it is for
+a thread of its own."
+  (let ((name (repository-name url)))
+    (cond ((not (git-available-p))
+           (values nil "git was not found"))
+          ((null name)
+           (values nil (format nil "Cannot tell a name from ~A" url)))
+          (t
+           (let ((*git-environment* (clone-environment directory)))
+             (multiple-value-bind (output errors code)
+                 (run-git directory "clone" "--" url name)
+               (declare (ignore output))
+               (if (eql code 0)
+                   (normalize-path (join-path directory name))
+                   (values nil (clone-failure-message errors)))))))))
 
 
 ;;; The basket

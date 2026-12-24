@@ -456,10 +456,6 @@ the Scribe view of the sidebar."
   "Show the home directory in the active pane."
   (open-recent-place frame (home-directory)))
 
-(define-command :clone-repository (frame)
-  "Clone a Git repository. It is not there yet."
-  (say frame "Cloning a repository is not there yet"))
-
 (define-command :show-welcome (frame)
   "Show the welcome page in the active pane."
   (show-buffer (frame-active frame) (the-welcome-buffer)))

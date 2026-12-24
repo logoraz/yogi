@@ -16,9 +16,12 @@
                 #:basket-splash
                 #:basket-title)
   (:import-from :yogi/core/yogit
+                #:clone-failure-message
+                #:clone-repository
                 #:git-available-p
                 #:git-version
                 #:initialize-repository
+                #:repository-name
                 #:repository-root
                 #:run-git
                 #:yogit-basket
@@ -116,3 +119,60 @@ that runs the command that makes one, and with a repository it has none."
   "A basket that has no directory to look at finds no repository."
   (let ((basket (make-instance 'yogit-basket)))
     (is (null (yogit-basket-repository basket)))))
+
+(test repository-name-is-the-last-part-of-the-address
+  "The name of a clone is the last part of the address, with no .git, for
+an address, a path and the form that ssh has."
+  (is (equal "yogi" (repository-name "https://codeberg.org/locutus/yogi")))
+  (is (equal "yogi" (repository-name "https://codeberg.org/locutus/yogi.git")))
+  (is (equal "yogi" (repository-name "https://codeberg.org/locutus/yogi/")))
+  (is (equal "yogi" (repository-name "git@codeberg.org:locutus/yogi.git")))
+  (is (equal "yogi" (repository-name "  /home/locutus/yogi  ")))
+  (is (equal "yogi" (repository-name "codeberg.org:yogi")))
+  (is (null (repository-name "")))
+  (is (null (repository-name "/"))))
+
+(test a-failed-clone-says-what-went-wrong-and-what-to-set-up
+  "What matters of what git said is kept, and a failure to sign in or to
+trust a host says what to set up."
+  (is (equal "fatal: repository 'x' does not exist"
+             (clone-failure-message
+              (format nil "Cloning into 'x'...~%fatal: repository 'x' ~
+                           does not exist"))))
+  (is (search "SSH" (clone-failure-message
+                     "git@host: Permission denied (publickey).")))
+  (is (search "credential helper"
+              (clone-failure-message
+               (format nil "fatal: could not read Username for 'https://h': ~
+                            terminal prompts disabled"))))
+  (is (search "ssh to trust"
+              (clone-failure-message "Host key verification failed.")))
+  (is (equal "git clone did not work" (clone-failure-message ""))))
+
+(test clone-repository-clones-into-a-directory-of-its-own-name
+  "A repository is cloned into a directory that has the name of the
+repository, and the answer is its path."
+  (with-git
+    (with-temp-tree (root '(("source" "a.lisp") ("target")))
+      (let ((source (tree-path root "source"))
+            (target (tree-path root "target")))
+        (initialize-repository source)
+        (run-git source "add" "a.lisp")
+        (run-git source "-c" "user.name=locutus"
+                 "-c" "user.email=locutus@example.com"
+                 "commit" "-m" "first")
+        (is (equal (tree-path root "target" "source")
+                   (clone-repository source target)))
+        (is (probe-file (tree-path root "target" "source" "a.lisp")))
+        (is (equal (tree-path root "target" "source")
+                   (repository-root (tree-path root "target" "source"))))))))
+
+(test clone-repository-says-why-it-could-not
+  "A repository that is not there is not cloned, and git says so."
+  (with-git
+    (with-temp-tree (root '(("target")))
+      (multiple-value-bind (path problem)
+          (clone-repository (tree-path root "nothing")
+                            (tree-path root "target"))
+        (is (null path))
+        (is (search "does not exist" problem))))))

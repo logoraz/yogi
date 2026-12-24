@@ -369,6 +369,7 @@ until a question is asked."
           (widget-margin-top box) 2
           (widget-margin-bottom box) 2
           (widget-hexpand-p entry) t)
+    (widget-add-css-class entry "minibuffer-entry")
     (box-append box label)
     (box-append box entry)
     (stack-add-named stack (browser-view-status-label view) "status")
