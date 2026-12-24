@@ -43,6 +43,12 @@
            #:change-code
            #:change-path
            #:change-from
+           #:change-commit
+           #:fetch-repository
+           #:pull-repository
+           #:yogit-section-items
+           #:yogit-section-limit
+           #:yogit-section-all-refs
            #:parse-status
            #:repository-changes
            #:stage-change
@@ -58,6 +64,10 @@
            #:yogit-basket-changes
            #:yogit-section-message
            #:change-item
+           #:make-change-item
+           #:section-root
+           #:split-lines
+           #:split-nul
            #:change-item-change
            #:change-item-root
            #:change-item-owner
@@ -294,15 +304,17 @@ a thread of its own."
 
 (defstruct (change (:copier nil))
   "One change of the working tree. GROUP says where it is as Magit lists
-it: :UNTRACKED, :UNSTAGED or :STAGED. CODE is the letter of what was
-done: M, A, D, R, C, T, U for a conflict, or ? for a file git does not
-know. PATH is relative to the root of the repository, and FROM is where a
-renamed or copied file came from, or NIL."
-  (group :unstaged :type (member :untracked :unstaged :staged)
+it: :UNTRACKED, :UNSTAGED or :STAGED, or :COMMIT for a file that a
+commit changed, COMMIT being the full hash of that commit. CODE is the
+letter of what was done: M, A, D, R, C, T, U for a conflict, or ? for a
+file git does not know. PATH is relative to the root of the repository,
+and FROM is where a renamed or copied file came from, or NIL."
+  (group :unstaged :type (member :untracked :unstaged :staged :commit)
          :read-only t)
   (code #\M :type character :read-only t)
   (path "" :type string :read-only t)
-  (from nil :read-only t))
+  (from nil :read-only t)
+  (commit nil :read-only t))
 
 (defun split-nul (text)
   "Return the pieces of TEXT between the NUL characters in it, with no
@@ -557,6 +569,30 @@ to tell the user. It may take long, so it is for a thread of its own."
           (push-repository root)
           (values nil (clone-failure-message errors "git pull"))))))
 
+(defun fetch-repository (root)
+  "Bring in what every remote of the repository at ROOT has, without
+changing the branch. Return true, or NIL and what to tell the user. It may
+take long, so it is for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code)
+        (run-git root "fetch" "--all" "--prune")
+      (declare (ignore output))
+      (if (eql code 0)
+          t
+          (values nil (clone-failure-message errors "git fetch"))))))
+
+(defun pull-repository (root)
+  "Bring in what the repository at ROOT is behind by, and merge it into
+the branch. Return true, or NIL and what to tell the user. It may take
+long, so it is for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code)
+        (run-git root "pull" "--no-edit")
+      (declare (ignore output))
+      (if (eql code 0)
+          t
+          (values nil (clone-failure-message errors "git pull"))))))
+
 (defun commit-and-share (root message mode)
   "Commit in the repository at ROOT with MESSAGE, and then do what MODE
 says: :COMMIT nothing more, :AMEND to make the last commit again,
@@ -617,6 +653,18 @@ what was done to it."))
          (slash (position #\/ path :from-end t)))
     (and slash (subseq path 0 slash))))
 
+(defun make-change-item (owner root change)
+  "Return the row for CHANGE, of the repository at ROOT, that the section
+OWNER lists: the name of its file, with its folder as the detail."
+  (make-instance 'change-item
+                 :change change :root root :owner owner
+                 :name (let ((path (change-path change)))
+                         (subseq path (1+ (or (position #\/ path
+                                                        :from-end t)
+                                              -1))))
+                 :path (join-path root (change-path change))
+                 :icon "text-x-generic-symbolic"))
+
 (defparameter *group-titles*
   '((:untracked . "Untracked files")
     (:unstaged . "Unstaged changes")
@@ -639,17 +687,7 @@ its changes under it, in the order of *GROUP-TITLES*."
                     :path title
                     :members
                     (mapcar (lambda (change)
-                              (make-instance
-                               'change-item
-                               :change change :root root :owner section
-                               :name (let ((path (change-path change)))
-                                       (subseq path
-                                               (1+ (or (position
-                                                        #\/ path
-                                                        :from-end t)
-                                                       -1))))
-                               :path (join-path root (change-path change))
-                               :icon "text-x-generic-symbolic"))
+                              (make-change-item section root change))
                             members))))
 
 
@@ -662,7 +700,14 @@ its changes under it, in the order of *GROUP-TITLES*."
           :documentation "The YOGIT-BASKET that the section is a member
 of, which tells where the repository is.")
    (message :initform "" :accessor yogit-section-message
-            :documentation "What is written in the box to commit with."))
+            :documentation "What is written in the box to commit with.")
+   (limit :initform 300 :accessor yogit-section-limit
+          :documentation "How many commits the graph lists, which grows
+when more are asked for.")
+   (all-refs :initform nil :accessor yogit-section-all-refs
+             :documentation "True when the graph lists the commits of every
+branch and remote, and not only those of the branch at hand and what it
+follows."))
   (:documentation "One section of the view: the changes of the working
 tree, or the graph of the commits."))
 
@@ -674,13 +719,20 @@ tree, or the graph of the commits."))
 (defmethod basket-shape ((section yogit-section))
   :tree)
 
+(defgeneric yogit-section-items (section kind)
+  (:documentation "Return the items of SECTION, which lists what KIND
+says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
+  (:method ((section yogit-section) kind)
+    (declare (ignore kind))
+    '()))
+
+(defmethod yogit-section-items ((section yogit-section) (kind (eql :changes)))
+  (let ((root (section-root section)))
+    (and root (git-available-p)
+         (change-groups section root (repository-changes root)))))
+
 (defmethod basket-items ((section yogit-section))
-  (ecase (yogit-section-kind section)
-    (:changes
-     (let ((root (section-root section)))
-       (and root (git-available-p)
-            (change-groups section root (repository-changes root)))))
-    (:graph '())))
+  (yogit-section-items section (yogit-section-kind section)))
 
 (defmethod basket-composer ((section yogit-section))
   (and (eq (yogit-section-kind section) :changes)
@@ -703,7 +755,7 @@ tree, or the graph of the commits."))
 (defmethod basket-note ((section yogit-section))
   (ecase (yogit-section-kind section)
     (:changes "No changes")
-    (:graph "The graph is not shown yet")))
+    (:graph "No commits yet")))
 
 (defclass yogit-basket (nested-basket)
   ((directory-function :initarg :directory-function

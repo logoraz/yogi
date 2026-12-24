@@ -73,6 +73,7 @@
                 #:widget-first-child
                 #:widget-halign
                 #:widget-height
+                #:widget-translate-coordinates
                 #:widget-hexpand-p
                 #:widget-is-ancestor
                 #:widget-margin-bottom
@@ -85,16 +86,24 @@
                 #:widget-vexpand-p
                 #:widget-visible-p
                 #:window-focus)
+  (:import-from :yogi/core/commits
+                #:commit-item
+                #:commit-item-current-p
+                #:more-item)
   (:import-from :yogi/core/yogit
                 #:change-code
                 #:change-item
                 #:change-item-change
+                #:change-group
                 #:change-path
                 #:group-item
+                #:yogit-basket
                 #:yogit-section)
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-composer
+                #:item-badges
+                #:item-tooltip
                 #:composer-choices
                 #:composer-key
                 #:composer-placeholder
@@ -831,28 +840,33 @@ to be cut short and the name the last, as in VS Code."
 the icon of the file, its name and the folder it is in, in a lighter color,
 the buttons that do something to it, and at the end the letter of what was
 done to it. The name and the folder are one label that is cut short at its
-end, so it never takes more room than the sidebar has."
+end, so it never takes more room than the sidebar has. A file of a commit
+that is open has the line of the graph in front of it, which goes on
+through the rows of the files."
   (declare (ignore owner row))
   (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
          (icon (make-image :icon-name (file-icon-name (item-name item))))
          (name (make-label :str (item-name item)))
          (change (change-item-change item))
-         (code (make-label :str (string (change-code change)))))
+         (code (make-label :str (string (change-code change))))
+         (lane-p (eq (change-group change) :commit)))
     (setf (image-pixel-size icon) 12
           (label-xalign name) 0.0
           (label-markup name) (change-markup (item-name item)
                                              (or (item-detail item) ""))
           (widget-hexpand-p name) t
-          (widget-margin-start box) 16
+          (widget-margin-start box) (if lane-p 6 16)
           (widget-margin-end box) 8
-          (widget-margin-top box) 1
-          (widget-margin-bottom box) 1
+          (widget-margin-top box) (if lane-p 0 1)
+          (widget-margin-bottom box) (if lane-p 0 1)
           (widget-tooltip-text box) (change-path change)
           (gir:property name "ellipsize") 3)
     (widget-add-css-class name "change-name")
     (widget-add-css-class code "change-code")
     (widget-add-css-class code (format nil "change-~A"
                                        (char-code (change-code change))))
+    (when lane-p
+      (box-append box (make-lane nil nil)))
     (box-append box icon)
     (box-append box name)
     (let ((actions (make-box :orientation +orientation-horizontal+
@@ -864,6 +878,102 @@ end, so it never takes more room than the sidebar has."
       (box-append box actions))
     (box-append box code)
     box))
+
+(defun make-lane (current-p &optional (dot-p t))
+  "Return the part of a row of the graph that draws the line of the
+history, with a dot on it, hollow for the commit at HEAD (CURRENT-P). With
+DOT-P false it is the line alone, for the rows under an open commit, so
+that the line goes on through them."
+  (let ((overlay (make-overlay))
+        (line (make-box :orientation +orientation-vertical+ :spacing 0))
+        (dot (make-box :orientation +orientation-vertical+ :spacing 0)))
+    (setf (widget-halign line) +align-center+
+          (widget-vexpand-p line) t
+          (widget-halign dot) +align-center+
+          (widget-valign dot) +align-center+
+          (gir:property overlay "width-request") 16
+          (overlay-child overlay) line)
+    (widget-add-css-class line "graph-line")
+    (when dot-p
+      (widget-add-css-class dot (if current-p "graph-dot-current" "graph-dot"))
+      (overlay-add-overlay overlay dot))
+    overlay))
+
+(defun make-ref-badge (kind label)
+  "Return the little round label for a name that points at a commit, KIND
+saying whether it is the branch at HEAD, another branch, a remote branch
+or a tag."
+  (let ((badge (make-label :str label)))
+    (setf (gir:property badge "ellipsize") 3
+          (label-max-width-chars badge) 14)
+    (widget-add-css-class badge "ref-badge")
+    (widget-add-css-class badge (ecase kind
+                                  (:head "ref-head")
+                                  (:branch "ref-branch")
+                                  (:remote "ref-remote")
+                                  (:tag "ref-tag")))
+    badge))
+
+(defun connect-item-tooltip (widget item)
+  "Make WIDGET show the popup that ITEM says, when the pointer rests on
+it: its lines, one under the other."
+  (setf (gir:property widget "has-tooltip") t)
+  (connect widget "query-tooltip"
+           (lambda (widget x y keyboard tooltip)
+             (declare (ignore widget x y keyboard))
+             (let ((lines (ignore-errors (item-tooltip item))))
+               (when lines
+                 (gir:invoke (tooltip 'set-text)
+                             (format nil "~{~A~^~%~}" lines))
+                 t)))))
+
+(defmethod make-item-widget ((item commit-item) page owner row)
+  "A commit, as the Graph of VS Code has it: the line of the history with
+a dot on it, the subject, the names that point at the commit, the button
+that opens its changes, and a popup that tells who made it and when. A
+click opens it into its files."
+  (declare (ignore owner row))
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (name (make-label :str (item-name item)))
+         (badges (make-box :orientation +orientation-horizontal+
+                           :spacing 3))
+         (actions (make-box :orientation +orientation-horizontal+
+                            :spacing 0)))
+    (setf (label-xalign name) 0.0
+          (gir:property name "ellipsize") 3
+          (widget-hexpand-p name) t
+          (widget-margin-top name) 3
+          (widget-margin-bottom name) 3
+          (widget-margin-start box) 6
+          (widget-margin-end box) 8
+          (widget-valign badges) +align-center+)
+    (widget-add-css-class name "change-name")
+    (when (commit-item-current-p item)
+      (widget-add-css-class name "commit-current"))
+    (loop :for (kind label) :in (item-badges item)
+          :do (box-append badges (make-ref-badge kind label)))
+    (loop :for (button-icon tooltip action) :in (item-buttons item)
+          :do (box-append actions
+                          (make-change-button page item button-icon tooltip
+                                              action)))
+    (box-append box (make-lane (commit-item-current-p item)))
+    (box-append box name)
+    (box-append box actions)
+    (box-append box badges)
+    (connect-item-tooltip box item)
+    box))
+
+(defmethod make-item-widget ((item more-item) page owner row)
+  "The row at the end of the graph that lists more commits."
+  (declare (ignore page owner row))
+  (let ((label (make-label :str (item-name item))))
+    (setf (label-xalign label) 0.0
+          (widget-margin-start label) 28
+          (widget-margin-top label) 4
+          (widget-margin-bottom label) 4)
+    (widget-add-css-class label "change-name")
+    (widget-add-css-class label "commit-more")
+    label))
 
 (defun make-buffer-close-button (page buffer)
   "Return a button that closes BUFFER, in the window of PAGE, asking first
@@ -933,12 +1043,45 @@ is a member of another, and the focus must stay on the row it was on."
          (< -1 index (length rows))
          (item-key (row-item (car (aref rows index)))))))
 
+(defun scroll-state (widget)
+  "Return how far each scrolled window that holds WIDGET is scrolled, as
+a list of (ADJUSTMENT . VALUE), for RESTORE-SCROLL."
+  (loop :for parent := (gir:invoke (widget 'get-parent))
+          :then (gir:invoke (parent 'get-parent))
+        :while parent
+        :when (equal (gir:invoke (parent 'get-css-name)) "scrolledwindow")
+          :collect (let ((adjustment (gir:property parent "vadjustment")))
+                     (cons adjustment (gir:property adjustment "value")))))
+
+(defun restore-scroll (state)
+  "Scroll the windows as STATE, from SCROLL-STATE, says they were. The
+rows of a list are made again when a basket changes, and the list must not
+go back to its top each time."
+  (loop :for (adjustment . value) :in state
+        :do (setf (gir:property adjustment "value") value)))
+
+(defun scroll-to-row (page row)
+  "Scroll the list of PAGE so that ROW is in the middle of what is seen."
+  (multiple-value-bind (found x y)
+      (widget-translate-coordinates row (page-list-box page) 0.0d0 0.0d0)
+    (declare (ignore x))
+    (when found
+      (let* ((adjustment (gir:property (page-scroller page) "vadjustment"))
+             (room (- (gir:property adjustment "page-size")
+                      (widget-height row))))
+        (setf (gir:property adjustment "value")
+              (max 0d0 (- y (/ room 2))))))))
+
 (defun fill-rows (page)
-  "Make the rows of the list of PAGE again, from its basket."
+  "Make the rows of the list of PAGE again, from its basket. The list stays
+scrolled where it was, unless the basket asks for a row to be kept, which is
+brought to the middle."
   (let* ((list-box (page-list-box page))
          (basket (page-basket page))
          (pairs (heading-rows (basket-rows basket)))
-         (keep (or (page-keep page) (focused-key page)))
+         (asked (page-keep page))
+         (keep (or asked (focused-key page)))
+         (scrolled (scroll-state list-box))
          (chosen nil))
     (list-box-remove-all list-box)
     (setf (page-buttons page) '()
@@ -954,11 +1097,17 @@ is a member of another, and the focus must stay on the row it was on."
     (setf (page-keep page) nil)
     (when (some (lambda (pair) (item-peek (row-item (car pair)))) pairs)
       (setf (gir:property list-box "activate-on-single-click") nil))
+    (restore-scroll scrolled)
     (when chosen
       (let ((row (list-box-get-row-at-index list-box chosen)))
         (when row
           (list-box-select-row list-box row)
-          (widget-grab-focus row))))
+          (widget-grab-focus row)
+          (restore-scroll scrolled)
+          (when asked
+            (glib:idle-add (lambda ()
+                             (scroll-to-row page row)
+                             nil))))))
     (after-fill basket page)
     (not (null pairs))))
 
@@ -1063,6 +1212,35 @@ over it."
                    (resize-sections page start y))))
       (widget-add-controller sash drag))))
 
+(defconstant +least-body+ 120
+  "The least height, in pixels, of the body of the section of a nested
+basket that takes the room that is left.")
+
+(defun share-room (page)
+  "Give the room that the window has left to one of the sections of PAGE,
+a nested basket: the last that is open and has not been given a height by
+a drag of its line. It scrolls its rows, and the sections under it are
+pushed to the bottom when it is shut, as the sections of VS Code are.
+The others are as high as their rows."
+  (let ((grower (find-if (lambda (footer)
+                           (and (footer-open-p page footer)
+                                (widget-visible-p (page-widget footer))
+                                (not (gethash footer (page-heights page)))))
+                         (page-footers page) :from-end t)))
+    (dolist (footer (page-footers page))
+      (unless (gethash footer (page-heights page))
+        (let* ((scroller (page-scroller footer))
+               (body (gir:invoke (scroller 'get-parent)))
+               (grow (eq footer grower)))
+          (setf (widget-vexpand-p (page-widget footer)) grow
+                (widget-vexpand-p body) grow
+                (widget-vexpand-p scroller) grow
+                (scrolled-window-policy scroller)
+                (list +policy-type-external+
+                      (if grow +policy-type-automatic+ +policy-type-never+))
+                (gir:property scroller "min-content-height")
+                (if grow +least-body+ 0)))))))
+
 (defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
          (any (and (not (page-members-p page)) (fill-rows page)))
@@ -1106,6 +1284,8 @@ over it."
         (setf (widget-vexpand-p (page-widget footer))
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
+    (when (and (page-members-p page) (typep basket 'yogit-basket))
+      (share-room page))
     (update-dividers page)
     (dolist (entry (page-buttons page))
       (setf (widget-visible-p (car entry))
@@ -1175,12 +1355,32 @@ box, which turns blue while the entry has the focus."
     (widget-add-css-class label "caption")
     label))
 
+(defun make-menu-action-button (page icon tooltip choices)
+  "Return a flat button with ICON and TOOLTIP, for the header of PAGE,
+that opens a menu of CHOICES, a list of (LABEL ACTION)."
+  (let ((button (make-menu-button))
+        (popover (make-popover))
+        (menu (make-box :orientation +orientation-vertical+ :spacing 0)))
+    (setf (menu-button-icon-name button) icon
+          (menu-button-popover button) popover
+          (widget-tooltip-text button) tooltip)
+    (setf (gir:property button "has-frame") nil)
+    (widget-add-css-class button "search-action-bar")
+    (widget-add-css-class menu "tight-menu")
+    (dolist (choice choices)
+      (box-append menu (composer-choice-button page popover choice)))
+    (setf (popover-child popover) menu)
+    button))
+
 (defun field-button (page spec)
   "Return the button that SPEC, (ICON TOOLTIP ACTION), says for an input
-of PAGE."
+of PAGE. An ACTION that is (:MENU CHOICES) makes a button that opens a
+menu of CHOICES, a list of (LABEL ACTION)."
   (destructuring-bind (icon tooltip action) spec
-    (make-icon-button icon tooltip
-                      (lambda () (do-action page action)))))
+    (if (eq (first action) :menu)
+        (make-menu-action-button page icon tooltip (second action))
+        (make-icon-button icon tooltip
+                          (lambda () (do-action page action))))))
 
 (defun make-text-field (page field)
   "Return the entry of the text input FIELD of PAGE, noted in it. The
@@ -1625,10 +1825,12 @@ both."
       (box-append box splash))
     box))
 
-(defun make-footer (frame name basket &optional remember)
+(defun make-footer (frame name basket &optional remember toggled)
   "Return the page of BASKET, one of the footers of the page called NAME
 in FRAME, as a section that can be shut. With REMEMBER true the page notes
-whether the user has it open, for a basket that has no state of that."
+whether the user has it open, for a basket that has no state of that.
+TOGGLED, a function of no arguments, is called after the section is shut or
+opened, once the page has noted it."
   (let* ((page (make-instance 'basket-page :frame frame :name name
                                            :basket basket))
          (body (make-rows-list page))
@@ -1644,7 +1846,12 @@ whether the user has it open, for a basket that has no state of that."
                       :on-toggle (lambda (open)
                                    (when remember
                                      (setf (page-open page) open))
-                                   (basket-toggled basket open)))
+                                   (basket-toggled basket open)
+                                   (when toggled
+                                     (funcall toggled)))
+                      :actions (mapcar (lambda (spec)
+                                         (field-button page spec))
+                                       (basket-actions basket)))
       (setf (page-heading page) heading
             (widget-vexpand-p (page-scroller page)) nil
             (scrolled-window-policy (page-scroller page))
@@ -1675,13 +1882,17 @@ frame notes, and which is made again whenever the basket changes."
         (setf (scrolled-window-policy outer)
               (list +policy-type-external+ +policy-type-automatic+)
               (widget-vexpand-p outer) t
+              (widget-vexpand-p inner) t
               (scrolled-window-child outer) inner
               widget outer)))
     (setf (page-widget page) widget)
     (dolist (footer (if (page-members-p page)
                         (basket-members basket)
                         (basket-footers basket)))
-      (let ((sub (make-footer frame name footer (page-members-p page))))
+      (let ((sub (make-footer frame name footer (page-members-p page)
+                              (and (page-members-p page)
+                                   (typep basket 'yogit-basket)
+                                   (lambda () (share-room page))))))
         (push sub (page-footers page))
         (box-append inner (page-widget sub))))
     (setf (page-footers page) (nreverse (page-footers page)))
@@ -1949,6 +2160,22 @@ done, and the one at the place of the chosen row is chosen then."
   "Discard the chosen change of the list of changes, after asking."
   (run-item-operation view :discard))
 
+(define-command :shelf-fetch (view)
+  "Fetch from every remote, from a commit of the graph, as Magit does."
+  (run-item-operation view :fetch))
+
+(define-command :shelf-pull (view)
+  "Pull, from a commit of the graph, as Magit does."
+  (run-item-operation view :pull))
+
+(define-command :shelf-push (view)
+  "Push, from a commit of the graph, as Magit does."
+  (run-item-operation view :push))
+
+(define-command :shelf-current (view)
+  "Go to the commit at HEAD, from a commit of the graph."
+  (run-item-operation view :current))
+
 (define-command :shelf-rename (view)
   "Type a new name for the chosen row of the project tree, in the row."
   (let* ((page (key-page view))
@@ -1961,6 +2188,10 @@ done, and the one at the place of the chosen row is chosen then."
 (bind-key :shelf-list "s" :shelf-stage)
 (bind-key :shelf-list "u" :shelf-unstage)
 (bind-key :shelf-list "k" :shelf-discard)
+(bind-key :shelf-list "f" :shelf-fetch)
+(bind-key :shelf-list "F" :shelf-pull)
+(bind-key :shelf-list "P" :shelf-push)
+(bind-key :shelf-list "j" :shelf-current)
 (bind-key :shelf-list "F2" :shelf-rename)
 (bind-key :shelf-list "r" :shelf-rename)
 (bind-key :shelf-list "n" :shelf-next)

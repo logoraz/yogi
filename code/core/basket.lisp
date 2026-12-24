@@ -23,6 +23,9 @@
            #:item-peek
            #:item-detail
            #:item-count
+           #:item-badges
+           #:item-tooltip
+           #:basket-current-key
            #:item-buttons
            #:item-operation
            #:item-branch-p
@@ -179,6 +182,20 @@ ITEM, or NIL for none.")
 
 (defgeneric item-count (item)
   (:documentation "Return a number to show beside ITEM, or NIL for none.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-badges (item)
+  (:documentation "Return the badges to show after the name of ITEM, as a
+list of (KIND LABEL), KIND being :HEAD, :BRANCH, :REMOTE or :TAG, or NIL
+for none.")
+  (:method ((item item))
+    '()))
+
+(defgeneric item-tooltip (item)
+  (:documentation "Return the lines of the popup to show when the pointer
+rests on ITEM, as a list of strings, or NIL for the plain one. It may ask
+git or the disk, as it is called once the pointer has rested.")
   (:method ((item item))
     nil))
 
@@ -377,6 +394,12 @@ section, or shuts it, which OPEN says. The default does nothing.")
 that watch it. The default only tells them.")
   (:method ((basket basket))
     (notify-basket basket)))
+
+(defgeneric basket-current-key (basket)
+  (:documentation "Return the key of the item of BASKET that stands for
+where the user is now, as the commit at HEAD, or NIL for none.")
+  (:method ((basket basket))
+    nil))
 
 (defgeneric basket-act (basket key &rest arguments)
   (:documentation "Do what the action KEY of BASKET means, as an action of

@@ -83,6 +83,7 @@ are set in a Lisp config file.")
                                                      "custom" "files"
                                                      "process"))
                  (:file "yogit"   :depends-on ("basket" "files"))
+                 (:file "commits" :depends-on ("basket" "files" "yogit"))
                  (:file "diff"    :depends-on ("buffer" "files" "yogit"))
                  (:file "rail"    :depends-on ("basket" "buffer" "custom"
                                                "files" "search-basket"
@@ -107,7 +108,7 @@ are set in a Lisp config file.")
                  (:file "basket"  :depends-on ("window" "echelon" "buffer"
                                               "dired"))
                  (:file "landing" :depends-on ("window" "buffer"))
-                 (:file "yogit"   :depends-on ("window"))
+                 (:file "yogit"   :depends-on ("window" "echelon"))
                  (:file "diff"    :depends-on ("window" "buffer" "editor"))
                  (:file "dired"         :depends-on ("window" "echelon"))
                  (:file "quick-open"    :depends-on ("window" "basket" 
@@ -290,6 +291,8 @@ are set in a Lisp config file.")
                    (:file "process")
                    (:file "rail")
                    (:file "yogit")
+                   (:file "commits")
+                   (:file "diff")
                    (:file "rect")
                    (:file "quick-open")
                    (:file "regex")

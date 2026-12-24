@@ -2,6 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/basket
                 #:basket-act
+                #:basket-current-key
                 #:basket-field-delay
                 #:basket-item
                 #:basket-item-basket
@@ -13,6 +14,7 @@
                 #:item-key
                 #:item-name
                 #:item-path
+                #:notify-basket
                 #:make-row
                 #:row-depth
                 #:row-item
@@ -274,6 +276,10 @@ is one. A :BASKET action goes to the basket, with the chosen item, and a
     (:basket (apply #'basket-act (page-basket page) (second action)
                     (or item (selected-item page)) (cddr action)))
     (:toggle (when item (toggle-item page item)))
+    (:keep (let ((key (basket-current-key (page-basket page))))
+             (when key
+               (setf (page-keep page) key)
+               (notify-basket (page-basket page)))))
     (t (apply #'perform-action (first action) (page-frame page)
               (rest action)))))
 

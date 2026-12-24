@@ -107,6 +107,19 @@ that and :BOLD or :ITALIC."
           "0-.8.8v9a.8.8 0 0 0 .8.8h9a.8.8 0 0 0 .8-.8v-9a.8.8 0 0 "
           "0-.8-.8z'/>"
           "<path d='M7.4 2.7h1.2v10.6H7.4zM2.7 7.4h10.6v1.2H2.7z'/>"))
+   (cons "yogi-cloud-symbolic"
+         (concatenate
+          'string
+          "<path d='M4.6 12.5a3 3 0 0 1-.4-5.97A4 4 0 0 1 12 6.7a2.9 2.9 "
+          "0 0 1-.3 5.8zm0-1.2h7.1a1.7 1.7 0 0 0 .2-3.4l-.6-.1-.1-.6a2.8 "
+          "2.8 0 0 0-5.5-.3l-.2.8-.8.1a1.8 1.8 0 0 0 .1 3.5z' "
+          "fill-rule='evenodd'/>"))
+   (cons "yogi-open-changes-symbolic"
+         (concatenate
+          'string
+          "<path d='M3 1.5h6.2L13 5.3V14.5H3zm1.2 1.2v10.6h7.6V5.8H8.7V2.7z"
+          "M5.6 7.2h1.3V6h1.1v1.2h1.3v1.1H8v1.2H6.9V8.3H5.6zm0 3.4h4.4v1.1"
+          "H5.6z' fill-rule='evenodd'/>"))
    (cons "yogi-more-symbolic"
          (concatenate
           'string

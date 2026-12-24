@@ -17,8 +17,13 @@
   (:import-from :yogi/core/rail
                 #:find-rail-basket
                 #:set-project-root)
+  (:import-from :yogi/core/commits
+                #:commit-item)
   (:import-from :yogi/core/yogit
                 #:change-group
+                #:fetch-repository
+                #:pull-repository
+                #:push-repository
                 #:change-item
                 #:change-item-change
                 #:change-item-root
@@ -201,8 +206,10 @@ answer is yes."
   "Return the action that does OPERATION to ITEM, a change, which
 :STAGE, :UNSTAGE and :DISCARD say, or NIL when the group of the change has
 no such operation: only a staged change can be unstaged, and only one that
-is not can be staged or discarded."
+is not can be staged or discarded. A file that a commit changed has none."
   (let ((group (change-group (change-item-change item))))
+    (when (eq group :commit)
+      (return-from change-action nil))
     (ecase operation
       (:stage
        (and (not (eq group :staged))
@@ -298,6 +305,62 @@ staged or discarded."
         :for action := (group-action operation item)
         :when action
           :collect (list icon tooltip action nil)))
+
+
+;;; The graph
+
+(defun start-share (frame what function)
+  "Run FUNCTION, one of FETCH-REPOSITORY, PULL-REPOSITORY and
+PUSH-REPOSITORY, on the repository that Yogit of FRAME looks at, on a
+thread of its own as it can take long. WHAT, as Fetching, says what it
+does while it runs. Make Yogit look again when it is done, and say so, or
+tell what went wrong as an alert."
+  (let* ((basket (yogit-basket-of frame))
+         (root (and basket (yogit-basket-repository basket))))
+    (cond
+      ((null root)
+       (alert frame "There is no repository"))
+      (t
+       (say frame (format nil "~A..." what))
+       (flet ((finish (done problem)
+                (when basket
+                  (notify-basket basket))
+                (if done
+                    (say frame (format nil "~A done" what))
+                    (alert frame (format nil "~A failed: ~A" what
+                                         problem)))))
+         (start-job (lambda (job)
+                      (declare (ignore job))
+                      (multiple-value-list (funcall function root)))
+                    :name "share"
+                    :on-done (lambda (result)
+                               (destructuring-bind (done &optional problem)
+                                   result
+                                 (finish done problem)))
+                    :on-error (lambda (condition)
+                                (finish nil condition))))))))
+
+(define-command :graph-fetch (frame)
+  "Bring in what every remote of the repository has, and look at the
+graph again."
+  (start-share frame "Fetching" #'fetch-repository))
+
+(define-command :graph-pull (frame)
+  "Bring in what the branch is behind by, and merge it, and look at the
+graph again."
+  (start-share frame "Pulling" #'pull-repository))
+
+(define-command :graph-push (frame)
+  "Send the commits of the branch to where it goes, and look at the graph
+again."
+  (start-share frame "Pushing" #'push-repository))
+
+(defmethod item-operation ((item commit-item) operation)
+  (case operation
+    (:fetch (list :command :graph-fetch))
+    (:pull (list :command :graph-pull))
+    (:push (list :command :graph-push))
+    (:current (list :keep :current))))
 
 
 ;;; The commit box

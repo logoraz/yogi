@@ -13,6 +13,7 @@
                 #:not-text-file
                 #:read-text-file)
   (:import-from :yogi/core/yogit
+                #:change-commit
                 #:change-from
                 #:change-group
                 #:change-path
@@ -167,17 +168,46 @@ not text or cannot be read."
     (error ()
       (note-rows "The file cannot be read"))))
 
+(defparameter *empty-tree* "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+  "What git calls the tree that has nothing in it, which a first commit is
+the difference to.")
+
+(defun short-hash (hash)
+  "Return the first seven characters of HASH."
+  (subseq hash 0 (min 7 (length hash))))
+
+(defun commit-parent (root hash)
+  "Return the first parent of the commit HASH in the repository at ROOT,
+or NIL for the first commit of a history."
+  (multiple-value-bind (output errors code)
+      (run-git root "rev-parse" "--verify" "--quiet"
+               (concatenate 'string hash "^"))
+    (declare (ignore errors))
+    (and (eql code 0)
+         (let ((parent (string-trim '(#\Newline #\Space) output)))
+           (and (plusp (length parent)) parent)))))
+
 (defun change-diff (root change)
   "Return the rows of the difference that CHANGE of the repository at
 ROOT is, and the words that tell the old and the new side: :STAGED is HEAD
-against the index, :UNSTAGED the index against the working tree, and
-:UNTRACKED a file that is all new."
+against the index, :UNSTAGED the index against the working tree,
+:UNTRACKED a file that is all new, and :COMMIT a file as the commit that
+CHANGE says made it, against what its first parent had."
   (let ((paths (remove nil (list (change-from change)
                                  (change-path change)))))
     (ecase (change-group change)
       (:untracked
        (values (added-rows (join-path root (change-path change)))
                nil "Untracked"))
+      (:commit
+       (let* ((hash (change-commit change))
+              (parent (commit-parent root hash)))
+         (values (parse-diff (apply #'run-git root "diff" "--no-color"
+                                    "--no-ext-diff" "-M" "-U1000000"
+                                    (or parent *empty-tree*) hash "--"
+                                    paths))
+                 (if parent (short-hash parent) "Empty")
+                 (short-hash hash))))
       (:staged
        (values (parse-diff (apply #'run-git root "diff" "--cached"
                                   "--no-color" "--no-ext-diff" "-M"
@@ -229,7 +259,9 @@ NIL: the one of the same file and the same group."
                   (equal (change-path change)
                          (change-path (diff-buffer-change buffer)))
                   (eq (change-group change)
-                      (change-group (diff-buffer-change buffer)))))
+                      (change-group (diff-buffer-change buffer)))
+                  (equal (change-commit change)
+                         (change-commit (diff-buffer-change buffer)))))
            *buffers*))
 
 (defun open-diff-buffer (root change)

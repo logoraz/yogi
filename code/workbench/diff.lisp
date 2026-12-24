@@ -8,8 +8,16 @@
                 #:diff-row-target-line
                 #:open-diff-buffer)
   (:import-from :yogi/core/basket
-                #:item-action)
+                #:item-action
+                #:item-buttons)
+  (:import-from :yogi/core/commits
+                #:commit-files
+                #:commit-item
+                #:commit-item-commit
+                #:commit-item-owner
+                #:commit-item-root)
   (:import-from :yogi/core/yogit
+                #:make-change-item
                 #:change-item
                 #:change-item-change
                 #:change-item-root)
@@ -21,6 +29,7 @@
   (:import-from :yogi/workbench/editor
                 #:place-point)
   (:import-from :yogi/workbench/window
+                #:alert
                 #:call-later
                 #:frame-active
                 #:frame-views
@@ -53,6 +62,24 @@ and the panes that show it draw it again."
 
 (defmethod item-action ((item change-item))
   (list :call (lambda (frame) (show-change-diff frame item))))
+
+(defmethod item-buttons ((item commit-item))
+  (list (list "yogi-open-changes-symbolic" "Open Changes"
+              (list :call (lambda (frame)
+                            (open-commit-changes frame item)))
+              nil)))
+
+(defun open-commit-changes (frame item)
+  "Show the difference of the first file that the commit of ITEM changed,
+in the active pane of FRAME, as one file is shown at a time; the others
+are rows of the commit when it is open. Say so when it changed none."
+  (let* ((root (commit-item-root item))
+         (files (commit-files root (commit-item-commit item))))
+    (if files
+        (show-change-diff frame
+                          (make-change-item (commit-item-owner item) root
+                                            (first files)))
+        (alert frame "That commit changed no file"))))
 
 (defun open-diff-line (view buffer index)
   "Edit the file of the diff BUFFER in the pane VIEW, with the cursor at

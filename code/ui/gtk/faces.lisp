@@ -537,6 +537,12 @@ scrollbar slider:active {
   padding: 2px;
   border-radius: 3px;
 }
+menubutton.search-action-bar > button {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+  border-radius: 3px;
+}
 .search-action {
   opacity: 0;
 }
@@ -715,8 +721,7 @@ row:focus-within .buffer-close {
   border-color: transparent;
 }
 .shelf .project-tree:focus-within row:selected {
-  background-color: ~A;
-  color: ~A;
+  background-color: alpha(@accent_bg_color, 0.28);
 }
 .shelf .project-tree row:focus-visible {
   outline: none;
@@ -744,7 +749,6 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :handle) (theme-color :handle)
           (theme-color :handle) (theme-color :handle)
           (theme-color :handle) (theme-color :handle)
-          (theme-color :accent) (theme-color :on-accent)
           (theme-color :edit) (theme-color :edit)
           (theme-color :edit) (theme-color :on-edit)
           (concatenate 'string (opacity-css) (surface-css) (theme-css)
@@ -852,6 +856,47 @@ textview.view.diff-text > text {
 }
 .change-name {
   font-size: 0.88em;
+}
+.graph-line {
+  min-width: 2px;
+  background-color: #d08770;
+}
+.graph-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 50%;
+  background-color: #d08770;
+}
+.graph-dot-current {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 50%;
+  border: 2px solid #d08770;
+  background-color: @window_bg_color;
+}
+.commit-current {
+  font-weight: bold;
+}
+.commit-more {
+  opacity: 0.7;
+}
+.ref-badge {
+  font-size: 0.78em;
+  padding: 0 7px;
+  border-radius: 9px;
+}
+.ref-head {
+  background-color: #d08770;
+  color: #2e3440;
+}
+.ref-branch {
+  background-color: alpha(#5e81ac, 0.45);
+}
+.ref-remote {
+  background-color: alpha(#b48ead, 0.55);
+}
+.ref-tag {
+  background-color: alpha(currentColor, 0.22);
 }
 .group-count {
   font-size: 0.78em;
