@@ -174,11 +174,15 @@
                 #:shelf-add
                 #:shelf-member-p
                 #:shelf-remove
+                #:subsection-item
                 #:watch-basket)
+  (:import-from :yogi/core/buffer
+                #:text-buffer-path)
   (:import-from :yogi/core/rail
                 #:buffer-item
                 #:buffer-item-buffer
                 #:create-project-entry
+                #:file-buffer-item
                 #:find-rail-basket
                 #:note-opened-file
                 #:scribe-basket
@@ -801,6 +805,17 @@ that points down when it is open and right when it is shut, its name, the
 buttons that do something to all of it, and the number of changes in it,
 in a round badge. A click shuts or opens it."
   (declare (ignore owner))
+  (make-heading-widget item page row))
+
+(defmethod make-item-widget ((item subsection-item) page owner row)
+  "A subsection, drawn as a group of changes is."
+  (declare (ignore owner))
+  (make-heading-widget item page row))
+
+(defun make-heading-widget (item page row)
+  "Return the row of ITEM, the heading of a group or of a subsection, in
+the color of the headers of the sections, with the arrow, the buttons of
+ITEM and its count, for the window of PAGE. ROW says whether it is open."
   (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
          (arrow (make-image :icon-name (if (row-open-p row)
                                            "yogi-chevron-down-symbolic"
@@ -817,6 +832,7 @@ in a round badge. A click shuts or opens it."
           (widget-margin-top box) 1
           (widget-margin-bottom box) 1)
     (widget-add-css-class name "change-name")
+    (widget-add-css-class name "subsection-name")
     (widget-add-css-class count "group-count")
     (box-append box arrow)
     (box-append box name)
@@ -889,6 +905,31 @@ through the rows of the files."
                                                 tooltip action)))
       (box-append box actions))
     (box-append box code)
+    box))
+
+(defmethod make-item-widget ((item file-buffer-item) page owner row)
+  "An open file, as a change is in Yogit: the icon of the file, its name
+and, in a lighter color, the folder it is in, which is cut short before
+the name is."
+  (declare (ignore page owner row))
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (icon (make-image :icon-name (file-icon-name (item-name item))))
+         (name (make-label :str (item-name item))))
+    (setf (image-pixel-size icon) 12
+          (label-xalign name) 0.0
+          (label-markup name) (change-markup (item-name item)
+                                             (or (item-detail item) ""))
+          (widget-hexpand-p name) t
+          (widget-margin-start box) 16
+          (widget-margin-end box) 8
+          (widget-margin-top box) 1
+          (widget-margin-bottom box) 1
+          (widget-tooltip-text box)
+          (text-buffer-path (buffer-item-buffer item))
+          (gir:property name "ellipsize") 3)
+    (widget-add-css-class name "change-name")
+    (box-append box icon)
+    (box-append box name)
     box))
 
 (defun make-lane (current-p &optional (dot-p t))

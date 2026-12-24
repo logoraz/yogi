@@ -37,6 +37,9 @@
            #:make-file-item
            #:item-directory-p
            #:command-item
+           #:subsection-item
+           #:subsection-item-members
+           #:make-subsection
            #:make-command-item
            #:basket-item
            #:basket-item-basket
@@ -278,6 +281,32 @@ PATH. DIRECTORY-P says it is a directory."
                 (list-directory (item-path item)
                                 :show-hidden (file-item-show-hidden item)))
       (unreadable-directory () '()))))
+
+(defclass subsection-item (item)
+  ((members :initarg :members :initform '()
+            :reader subsection-item-members))
+  (:documentation "A subsection of a basket: a heading, with an arrow, the
+number of what is under it, and the items under it, which a click on it
+shuts or opens."))
+
+(defun make-subsection (name members)
+  "Return the subsection called NAME over the items MEMBERS."
+  (make-instance 'subsection-item :name name :path name :members members))
+
+(defmethod item-action ((item subsection-item))
+  (list :toggle))
+
+(defmethod item-count ((item subsection-item))
+  (length (subsection-item-members item)))
+
+(defmethod item-branch-p ((item subsection-item))
+  t)
+
+(defmethod item-open-p ((item subsection-item))
+  t)
+
+(defmethod item-children ((item subsection-item))
+  (subsection-item-members item))
 
 (defclass command-item (item)
   ((command :initarg :command :reader command-item-command))

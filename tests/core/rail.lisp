@@ -30,6 +30,9 @@
                 #:basket-members
                 #:item-action
                 #:item-buttons
+                #:item-children
+                #:item-count
+                #:subsection-item
                 #:item-detail
                 #:item-name
                 #:item-path
@@ -38,6 +41,7 @@
                 #:row-item
                 #:watch-basket)
   (:import-from :yogi/core/buffer
+                #:*buffers*
                 #:make-text-buffer
                 #:register-buffer
                 #:unregister-buffer)
@@ -63,6 +67,7 @@
                 #:scribe-basket
                 #:scribe-basket-root
                 #:scribe-basket-start
+                #:file-folder
                 #:rename-project-entry
                 #:rail-entry-basket
                 #:recent-projects
@@ -118,11 +123,13 @@ section under it that is open."
       (is (eq start (scribe-basket-start basket)))
       (is (basket-collapsible-p start))
       (is (basket-open-p start))
-      (is (equal '("Welcome Buffer" "Scratch Buffer" "Open File"
-                   "Open Directory" "Open Project")
-                 (names start)))
-      (is (equal (list :command :show-welcome)
-                 (item-action (first (basket-items start))))))))
+      (let ((subsection (find "Start" (basket-items start)
+                              :key #'item-name :test #'string=)))
+        (is (equal '("Welcome Buffer" "Scratch Buffer" "Open File"
+                     "Open Directory" "Open Project")
+                   (mapcar #'item-name (item-children subsection))))
+        (is (equal (list :command :show-welcome)
+                   (item-action (first (item-children subsection)))))))))
 
 (test project-with-root
   "A project lists the files under its root, as a tree, titled by the
@@ -409,3 +416,79 @@ extensions, in that order, each with a basket."
     (is (typep (find-rail-basket entries "scribe") 'scribe-basket))
     (is (typep (find-rail-basket entries "yogit") 'yogit-basket))
     (is (null (find-rail-basket entries "nothing")))))
+
+(test the-basket-section-lists-the-files-that-were-opened
+  "The Basket section has a File Buffers subsection over the files that
+are open, in the order they were opened, which it tells the basket of
+when they change, and none when there are none. A subsection that is
+shut goes under the one that is open."
+  (let* ((*buffers* '())
+         (scribe (make-instance 'scribe-basket))
+         (start (scribe-basket-start scribe))
+         (calls 0)
+         (one nil)
+         (two nil))
+    (watch-basket start (lambda () (incf calls)))
+    (is (equal '("Start") (mapcar #'item-name (basket-items start))))
+    (unwind-protect
+         (progn
+           (setf one (register-buffer
+                      (make-text-buffer "/tmp/yogi-test-locutus.txt")))
+           (setf two (register-buffer
+                      (make-text-buffer "/tmp/yogi-test-borg.txt")))
+           (is (= 2 calls))
+           (let ((heading (first (basket-items start))))
+             (is (typep heading 'subsection-item))
+             (is (equal "File Buffers" (item-name heading)))
+             (is (= 2 (item-count heading)))
+             (is (notany #'item-peek (item-children heading)))
+             (is (equal (list one two)
+                        (mapcar #'buffer-item-buffer
+                                (item-children heading)))))
+           (setf (basket-item-open-p start (first (basket-items start)))
+                 nil)
+           (is (equal '("Start" "File Buffers")
+                      (mapcar #'item-name (basket-items start)))))
+      (when one (unregister-buffer one))
+      (when two (unregister-buffer two)))))
+
+(test a-file-is-shown-by-its-folder-under-the-root
+  "The folder of an open file is relative to the root, empty at the root,
+and a whole folder, with the home directory as ~, when not under it."
+  (is (equal "code/core" (file-folder "/work/yogi/code/core/a.lisp"
+                                       "/work/yogi/")))
+  (is (equal "" (file-folder "/work/yogi/a.lisp" "/work/yogi")))
+  (is (equal "/work/yogi2" (file-folder "/work/yogi2/a.lisp" "/work/yogi")))
+  (is (equal "/etc" (file-folder "/etc/a.conf" nil)))
+  (is (equal "~/notes"
+             (file-folder (concatenate 'string
+                                       (string-right-trim
+                                        "/" (namestring
+                                             (user-homedir-pathname)))
+                                       "/notes/a.txt")
+                          nil))))
+
+(test a-shut-subsection-goes-down-and-the-last-one-shut-goes-last
+  "A subsection that is shut goes under those that are open, and of two
+that are shut, the one that was shut last is the lower."
+  (let* ((*buffers* '())
+         (scribe (make-instance 'scribe-basket))
+         (start (scribe-basket-start scribe))
+         (file (register-buffer (make-text-buffer "/tmp/yogi-test-a.txt"))))
+    (unwind-protect
+         (flet ((names () (mapcar #'item-name (basket-items start)))
+                (shut (name open)
+                  (setf (basket-item-open-p
+                         start (find name (basket-items start)
+                                     :key #'item-name :test #'string=))
+                        open)))
+           (is (equal '("File Buffers" "Start") (names)))
+           (shut "File Buffers" nil)
+           (is (equal '("Start" "File Buffers") (names)))
+           (shut "Start" nil)
+           (is (equal '("File Buffers" "Start") (names)))
+           (shut "File Buffers" t)
+           (is (equal '("File Buffers" "Start") (names)))
+           (shut "Start" t)
+           (is (equal '("File Buffers" "Start") (names))))
+      (unregister-buffer file))))

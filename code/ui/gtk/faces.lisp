@@ -860,6 +860,10 @@ textview.view.diff-text > text {
 .change-name {
   font-size: 0.88em;
 }
+.subsection-name {
+  font-weight: bold;
+  color: #8fbcbb;
+}
 .graph-line {
   min-width: 2px;
   background-color: #d08770;

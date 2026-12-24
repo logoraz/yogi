@@ -12,6 +12,7 @@
                 #:basket-close-all
                 #:basket-collapsible-p
                 #:basket-footers
+                #:basket-item-open-p
                 #:basket-items
                 #:basket-members
                 #:basket-note
@@ -26,6 +27,7 @@
                 #:item-action
                 #:item-buttons
                 #:item-children
+                #:item-name
                 #:item-directory-p
                 #:item-detail
                 #:item-key
@@ -33,6 +35,7 @@
                 #:item-peek
                 #:make-command-item
                 #:make-file-item
+                #:make-subsection
                 #:nested-basket
                 #:notify-basket
                 #:path-under-p
@@ -46,6 +49,7 @@
                 #:buffer-name
                 #:recent-buffers
                 #:rename-buffer-paths
+                #:text-buffer-path
                 #:watch-buffers)
   (:import-from :yogi/core/custom
                 #:define-setting
@@ -69,6 +73,8 @@
   (:import-from :yogi/core/yogit
                 #:yogit-basket)
   (:export #:scribe-basket
+           #:file-buffer-item
+           #:file-folder
            #:scribe-basket-root
            #:scribe-basket-start
            #:set-project-root
@@ -135,18 +141,117 @@ view is open while a project is.")
 ;;; Scribe
 
 (defclass start-basket (basket)
-  ((scribe :initarg :scribe :reader start-basket-scribe))
+  ((scribe :initarg :scribe :reader start-basket-scribe)
+   (shut :initform '() :accessor start-basket-shut
+         :documentation "The names of the subsections that are shut, in
+the order they were shut in.")
+   (seen :initform '() :accessor start-basket-seen
+         :documentation "The files that were listed last, to tell the
+basket changed only when they are others, not when one is viewed."))
   (:default-initargs :title "BASKET")
   (:documentation "The ways to begin: the welcome buffer first, then
 the scratch buffer, and to open a file, a directory or a project."))
 
+(defclass file-buffer-item (buffer-item)
+  ((folder :initarg :folder :initform "" :reader file-buffer-item-folder))
+  (:documentation "An open file in the subsection of the files, shown by
+its name and the folder it is in. One click on it shows it."))
+
+(defmethod item-detail ((item file-buffer-item))
+  (file-buffer-item-folder item))
+
+(defmethod item-peek ((item file-buffer-item))
+  nil)
+
+(defun file-folder (path root)
+  "Return the folder of the file PATH as it is shown: relative to ROOT,
+the root of the project, as it is in Yogit, and empty for a file at the
+root itself. A file that is not under ROOT, or with no ROOT, has its whole
+folder, with the home directory written as ~."
+  (let* ((folder (string-right-trim "/" (directory-namestring path)))
+         (top (and root (string-right-trim "/" root)))
+         (home (string-right-trim "/" (namestring (user-homedir-pathname)))))
+    (flet ((under-p (directory)
+             (and directory (plusp (length directory))
+                  (>= (length folder) (length directory))
+                  (string= directory folder :end2 (length directory))
+                  (or (= (length folder) (length directory))
+                      (char= #\/ (char folder (length directory)))))))
+      (cond ((under-p top)
+             (string-left-trim "/" (subseq folder (length top))))
+            ((under-p home)
+             (concatenate 'string "~" (subseq folder (length home))))
+            (t folder)))))
+
+(defun visited-files ()
+  "Return the open buffers of files, in the order they were opened in."
+  (remove-if-not (lambda (buffer)
+                   (and (eq (buffer-kind buffer) :text)
+                        (text-buffer-path buffer)))
+                 *buffers*))
+
 (defmethod basket-items ((basket start-basket))
-  (mapcar (lambda (entry) (make-command-item (first entry) (second entry)))
-          '(("Welcome Buffer" :show-welcome)
-            ("Scratch Buffer" :show-scratch)
-            ("Open File" :quick-open)
-            ("Open Directory" :open-directory)
-            ("Open Project" :open-project))))
+  (let* ((files (visited-files))
+         (scribe (start-basket-scribe basket))
+         (root (and scribe (scribe-basket-root scribe)))
+         (subsections
+           (append
+            (and files
+                 (list (make-subsection
+                        "File Buffers"
+                        (mapcar (lambda (buffer)
+                                  (make-instance
+                                   'file-buffer-item
+                                   :buffer buffer
+                                   :name (buffer-name buffer)
+                                   :path (buffer-name buffer)
+                                   :icon "yogi-file-symbolic"
+                                   :folder (file-folder
+                                            (text-buffer-path buffer)
+                                            root)))
+                                files))))
+            (list (make-subsection
+                   "Start"
+                   (mapcar (lambda (entry)
+                             (make-command-item (first entry)
+                                                (second entry)))
+                           '(("Welcome Buffer" :show-welcome)
+                             ("Scratch Buffer" :show-scratch)
+                             ("Open File" :quick-open)
+                             ("Open Directory" :open-directory)
+                             ("Open Project" :open-project))))))))
+    ;; A subsection that is shut goes under those that are open, and the
+    ;; one that was shut last goes at the very bottom.
+    (let ((shut (remove-if (lambda (item) (basket-item-open-p basket item))
+                           subsections)))
+      (setf (start-basket-shut basket)
+            (append (remove-if-not
+                     (lambda (name)
+                       (find name shut :key #'item-name :test #'string=))
+                     (start-basket-shut basket))
+                    (mapcar #'item-name
+                            (remove-if
+                             (lambda (item)
+                               (member (item-name item)
+                                       (start-basket-shut basket)
+                                       :test #'string=))
+                             shut))))
+      (append (remove-if-not (lambda (item) (basket-item-open-p basket item))
+                             subsections)
+              (mapcar (lambda (name)
+                        (find name shut :key #'item-name :test #'string=))
+                      (start-basket-shut basket))))))
+
+(defmethod basket-shape ((basket start-basket))
+  :tree)
+
+(defmethod initialize-instance :after ((basket start-basket) &key)
+  (setf (start-basket-seen basket) (visited-files))
+  (watch-buffers (lambda ()
+                   (let ((files (visited-files)))
+                     (unless (equal files (start-basket-seen basket))
+                       (setf (start-basket-seen basket) files)
+                       (notify-basket basket))))))
 
 (defmethod basket-collapsible-p ((basket start-basket))
   t)
