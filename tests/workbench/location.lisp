@@ -21,6 +21,7 @@
                 #:pane-entries
                 #:refresh-marks)
   (:import-from :yogi/workbench/echelon
+                #:ask-choice
                 #:ask-in-bar
                 #:ask-path)
   (:import-from :yogi/workbench/dired
@@ -57,8 +58,10 @@ for the marks of a range, which need no display."))
 (defmethod show-address ((view bar-pane) kind)
   (declare (ignore kind))
   (setf (bar-text view) ""))
-(defmethod ask-in-bar ((view bar-pane) question text function)
-  (begin-bar-task view question text function))
+(defmethod ask-in-bar ((view bar-pane) question text function
+                       &key (kind :directories) choices)
+  (begin-bar-task view question text function
+                  :kind kind :choices choices))
 
 (defun make-bar-pane ()
   "Return a fake pane with an address bar."
@@ -110,6 +113,20 @@ answer typed there goes to the function."
   "A pane with no address bar asks at the bottom, as it did."
   (let ((view (make-fake-pane)))
     (ask-path view "Move to:" "/tmp/" (lambda (text) text))
+    (is (not (bar-task-p view)))))
+
+(test ask-choice-in-bar-and-without
+  "A choice is asked in the address bar when there is one, and answered
+with the string, and at the bottom when there is none."
+  (let ((view (make-bar-pane))
+        (answer nil))
+    (ask-choice view "Delete x?" '("Yes" "No")
+                (lambda (text) (setf answer text)))
+    (is (bar-task-p view))
+    (finish-bar-task view "Yes")
+    (is (equal "Yes" answer)))
+  (let ((view (make-fake-pane)))
+    (ask-choice view "Delete x?" '("Yes" "No") (lambda (text) text))
     (is (not (bar-task-p view)))))
 
 (test destination-matches

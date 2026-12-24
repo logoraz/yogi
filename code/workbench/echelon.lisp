@@ -117,6 +117,8 @@
            #:prompt-key
            #:ask-yes-or-no
            #:ask-path
+           #:ask-choice
+           #:ask-bar-text
            #:ask-in-bar
            #:ask-secret
            #:ask-text)
@@ -663,13 +665,16 @@ with no arguments, if the answer is y."
                              :function function)
                 nil))
 
-(defgeneric ask-in-bar (view question text function)
+(defgeneric ask-in-bar (view question text function &key kind choices)
   (:documentation "Ask QUESTION in the address bar of VIEW, which then
-holds TEXT, to be answered with the place typed there, and call FUNCTION
-with what was typed. Return true when the bar was used, and NIL when VIEW
-has no address bar to ask in.")
-  (:method (view question text function)
-    (declare (ignore view question text function))
+holds TEXT, and call FUNCTION with the answer. KIND says what the answer
+is, and what is listed under the bar: :DIRECTORIES, the default, for a
+place, with the folders that match, :TEXT for any text, with nothing
+listed, and :CHOICES for one of CHOICES, a list of strings, which are
+listed and which what is typed narrows down. Return true when the bar was
+used, and NIL when VIEW has no address bar to ask in.")
+  (:method (view question text function &key kind choices)
+    (declare (ignore view question text function kind choices))
     nil))
 
 (defun ask-path (view question text function)
@@ -685,11 +690,37 @@ that starts out holding TEXT at the bottom."
 
 (defun ask-text (view question function)
   "Ask QUESTION in VIEW, to be answered with any text typed in an entry,
-and call FUNCTION with what was typed. Tab does not complete it."
+and call FUNCTION with what was typed. Tab does not complete it. This is
+for a question about what the pane shows, as a search in it is."
   (start-prompt view
                 (make-prompt :kind :text :question question
                              :function function)
                 ""))
+
+(defun ask-bar-text (view question function)
+  "Ask QUESTION in VIEW, to be answered with any text, and call FUNCTION
+with what was typed. This is for a question that is not about what the
+pane shows. The text is typed in the address bar, with nothing listed
+under it, when VIEW has one, or else in an entry at the bottom."
+  (or (ask-in-bar view question "" function :kind :text)
+      (start-prompt view
+                    (make-prompt :kind :text :question question
+                                 :function function)
+                    "")))
+
+(defun ask-choice (view question choices function)
+  "Ask QUESTION in VIEW, to be answered with one of CHOICES, a list of
+strings, and call FUNCTION with the one chosen. The choices are listed
+under the address bar, when VIEW has one, and what is typed narrows them
+down. Or else the answer is typed in an entry at the bottom."
+  (or (ask-in-bar view question "" function :kind :choices
+                                            :choices choices)
+      (start-prompt view
+                    (make-prompt :kind :text
+                                 :question (format nil "~A (~{~A~^/~})"
+                                                   question choices)
+                                 :function function)
+                    "")))
 
 (defun ask-secret (view question function)
   "Ask QUESTION in VIEW, to be answered with a secret typed in an entry

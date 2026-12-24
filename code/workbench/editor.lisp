@@ -63,6 +63,8 @@
            #:editor-move
            #:editor-delete
            #:word-offset
+           #:use-clipboard
+           #:*clipboard-stale*
            #:clipboard-send
            #:watch-clipboard
            #:request-paste

@@ -78,7 +78,8 @@
                 #:browser-view-prompt-label
                 #:browser-view-status-label)
   (:import-from :yogi/ui/gtk/location
-                #:connect-keys)
+                #:connect-keys
+                #:entry-key-handler)
   (:export #:make-echelon
            #:make-minibuffer
            #:connect-minibuffer-keys)
@@ -370,6 +371,7 @@ until a question is asked."
           (widget-margin-bottom box) 2
           (widget-hexpand-p entry) t)
     (widget-add-css-class entry "minibuffer-entry")
+    (connect-keys entry (entry-key-handler entry))
     (box-append box label)
     (box-append box entry)
     (stack-add-named stack (browser-view-status-label view) "status")

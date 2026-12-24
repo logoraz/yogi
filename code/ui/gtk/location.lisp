@@ -12,6 +12,8 @@
                 #:box-remove
                 #:connect
                 #:editable-position
+                #:editable-select-region
+                #:editable-selection-bounds
                 #:editable-text
                 #:event-controller-propagation-phase
                 #:label-text
@@ -40,12 +42,21 @@
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:navigate)
+  (:import-from :yogi/core/kill
+                #:current-kill
+                #:kill-new
+                #:kill-receive)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:chord-string
                 #:define-command
                 #:run-command
                 #:run-key)
+  (:import-from :yogi/workbench/editor
+                #:*clipboard-stale*
+                #:use-clipboard)
+  (:import-from :yogi/workbench/find
+                #:field-edit)
   (:import-from :yogi/workbench/faces
                 #:nord-color)
   (:import-from :yogi/workbench/echelon
@@ -73,6 +84,7 @@
                 #:pane-key
                 #:put-address-text
                 #:replace-address
+                #:set-address-question
                 #:setting-bar-p
                 #:show-address
                 #:stop-typing
@@ -83,7 +95,8 @@
                 #:browser-view-location-entry
                 #:browser-view-location-stack
                 #:browser-view-status-label)
-  (:export #:make-location-bar
+  (:export #:entry-key-handler
+           #:make-location-bar
            #:show-crumbs
            #:claim-keys
            #:keys-claimed-p
@@ -297,6 +310,157 @@ C-x."
                (funcall replay))
              nil)))))
 
+(defvar *entry-marks* (make-hash-table :test #'eq :weakness :key)
+  "For each entry that has a mark, as C-SPC sets it, the place of it.")
+
+(defvar *editing-entry* nil
+  "True while an Emacs key changes the text of an entry, as against the
+user typing in it.")
+
+(defparameter *entry-actions*
+  '(("C-f" . :forward-char) ("C-b" . :backward-char)
+    ("C-a" . :line-start) ("C-e" . :line-end)
+    ("M-f" . :forward-word) ("M-b" . :backward-word)
+    ("C-d" . :delete-char) ("C-k" . :kill-line)
+    ("M-d" . :kill-word) ("M-BackSpace" . :backward-kill-word)
+    ("C-SPC" . :set-mark) ("C-w" . :kill-region) ("C-y" . :yank))
+  "The keys that edit an entry as Emacs does, with the action of each.
+They are the ones of the entries of the find bar.")
+
+(defparameter *motions*
+  '(:forward-char :backward-char :line-start :line-end :forward-word
+    :backward-word)
+  "The actions that only move the cursor, which keep the mark.")
+
+(defun entry-region (entry)
+  "Return the start and the end of the region of ENTRY: between the mark
+and the cursor, or what is selected with the pointer. NIL when none."
+  (let ((mark (gethash entry *entry-marks*))
+        (position (editable-position entry)))
+    (if mark
+        (values (min mark position) (max mark position))
+        (multiple-value-bind (selected start end)
+            (editable-selection-bounds entry)
+          (and selected (< start end) (values start end))))))
+
+(defun put-entry (entry text position mark)
+  "Make TEXT what ENTRY holds, with the cursor at POSITION and the text
+between MARK and POSITION selected when MARK is not NIL."
+  (let ((*editing-entry* t))
+    (unless (string= text (editable-text entry))
+      (setf (editable-text entry) text))
+    (setf (editable-position entry) position)
+    (when mark
+      (editable-select-region entry mark position))))
+
+(defun insert-in-entry (entry string)
+  "Put STRING in ENTRY at the cursor, in place of the region if there is
+one, and leave the cursor after it."
+  (let ((text (editable-text entry)))
+    (multiple-value-bind (start end) (entry-region entry)
+      (let ((start (or start (editable-position entry)))
+            (end (or end (editable-position entry))))
+        (remhash entry *entry-marks*)
+        (put-entry entry
+                   (concatenate 'string (subseq text 0 start) string
+                                (subseq text end))
+                   (+ start (length string))
+                   nil)))))
+
+(defun emit-paste (entry)
+  "Have the text inside ENTRY paste what is on the clipboard, as Control+V
+does, by emitting its paste-clipboard signal. GtkEntry has no such action
+of its own; the text widget that it holds does."
+  (let ((pointer (gir::this-of (gir:invoke (entry 'get-delegate))))
+        (name (cffi:foreign-symbol-pointer "g_signal_emit_by_name")))
+    (cffi:foreign-funcall-pointer name () :pointer pointer
+                                          :string "paste-clipboard"
+                                          :void)))
+
+(defun paste-from-program (entry)
+  "Have GTK put in ENTRY what another program put on the clipboard, and
+take that text onto the kill ring when it has come in, so that it can be
+yanked again."
+  (let ((before (editable-text entry))
+        (start (editable-position entry)))
+    (setf *clipboard-stale* nil)
+    (emit-paste entry)
+    (glib:timeout-add
+     150
+     (lambda ()
+       (let ((grew (- (length (editable-text entry)) (length before))))
+         (when (plusp grew)
+           (kill-receive (subseq (editable-text entry) start
+                                 (+ start grew)))))
+       nil))))
+
+(defun yank-in-entry (entry)
+  "Put the newest entry of the kill ring in ENTRY, or, when another
+program put something on the clipboard since, that."
+  (use-clipboard entry)
+  (if *clipboard-stale*
+      (paste-from-program entry)
+      (let ((kill (current-kill 0)))
+        (when kill
+          (insert-in-entry entry kill)))))
+
+(defun edit-entry (entry action)
+  "Do the Emacs key ACTION in ENTRY: one that FIELD-EDIT does, or
+:SET-MARK, :KILL-REGION or :YANK. Kills go on the kill ring, and so on
+the clipboard. Return true."
+  (use-clipboard entry)
+  (let* ((text (editable-text entry))
+         (position (editable-position entry))
+         (mark (let ((mark (gethash entry *entry-marks*)))
+                 (and mark (<= mark (length text)) mark)))
+         (new text) (new-position position) (new-mark mark))
+    (case action
+      (:set-mark (setf new-mark position))
+      (:kill-region
+       (multiple-value-bind (start end) (entry-region entry)
+         (when (and start (< start end))
+           (kill-new (subseq text start end))
+           (setf new (concatenate 'string (subseq text 0 start)
+                                  (subseq text end))
+                 new-position start)))
+       (setf new-mark nil))
+      (:yank
+       (remhash entry *entry-marks*)
+       (yank-in-entry entry)
+       (setf new-mark :done))
+      (t
+       (multiple-value-bind (edited at killed)
+           (field-edit text position action)
+         (setf new edited
+               new-position at)
+         (cond (killed (kill-new killed)
+                       (setf new-mark nil))
+               ((not (member action *motions*))
+                (setf new-mark nil))))))
+    (unless (eq new-mark :done)
+      (if new-mark
+          (setf (gethash entry *entry-marks*) new-mark)
+          (remhash entry *entry-marks*))
+      (put-entry entry new new-position
+                 (and new-mark (min new-mark (length new)))))
+    t))
+
+(defun entry-key-handler (entry)
+  "Return a key handler, for CONNECT-KEYS, that edits ENTRY with the keys
+of *ENTRY-ACTIONS*, as Emacs does, and uses them up. An entry that hides
+what is typed in it takes none, as what it holds is not for the kill ring.
+Typing in ENTRY gives up the mark."
+  (connect entry "changed"
+           (lambda (entry)
+             (unless *editing-entry*
+               (remhash entry *entry-marks*))))
+  (lambda (keyval state)
+    (let ((action (cdr (assoc (chord-string keyval state) *entry-actions*
+                              :test #'equal))))
+      (and action
+           (gir:property entry "visibility")
+           (edit-entry entry action)))))
+
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to
 the location, which Control+L, a slash or a ~ turns into a text entry.
@@ -328,9 +492,11 @@ In the entry Tab completes, Enter goes there and Escape gives up."
              (lambda (entry)
                (declare (ignore entry))
                (go-typed view)))
-    (connect-keys entry
-                  (lambda (keyval state)
-                    (run-key :location-entry keyval state view)))
+    (let ((editing (entry-key-handler entry)))
+      (connect-keys entry
+                    (lambda (keyval state)
+                      (or (run-key :location-entry keyval state view)
+                          (funcall editing keyval state)))))
     stack))
 
 (defun connect-pane-keys (source window)
@@ -340,8 +506,15 @@ SOURCE stands for, except while a question is open."
                 (lambda (keyval state)
                   (pane-key (resolve-view source) keyval state))))
 
-(defmethod ask-in-bar ((view browser-view) question text function)
-  (begin-bar-task view question text function))
+(defmethod ask-in-bar ((view browser-view) question text function
+                       &key (kind :directories) choices)
+  (begin-bar-task view question text function
+                  :kind kind :choices choices))
+
+(defmethod set-address-question ((view browser-view) text)
+  (setf (gir:property (browser-view-location-entry view)
+                      "placeholder-text")
+        text))
 
 (defmethod address-text ((view browser-view))
   (editable-text (browser-view-location-entry view)))

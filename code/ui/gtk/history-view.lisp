@@ -478,6 +478,40 @@ the order of the rows."
     (map 'vector (lambda (match) (concatenate 'string head (first match)))
          matches)))
 
+(defun make-choice-label (name positions)
+  "Return the row for the choice NAME, with the letters at POSITIONS, a
+list of indexes into NAME, underlined."
+  (let ((title (make-label :str name)))
+    (when positions
+      (setf (label-markup title) (match-markup name positions)))
+    (setf (label-xalign title) 0.0
+          (widget-margin-start title) 8
+          (widget-margin-end title) 8
+          (widget-margin-top title) 4
+          (widget-margin-bottom title) 4)
+    title))
+
+(defun fill-choices (list-box choices text)
+  "Replace the rows of LIST-BOX with the strings of CHOICES that the text
+TEXT fuzzy matches, the best first, or all of them when TEXT is empty.
+Return them as a vector of strings, in the order of the rows."
+  (list-box-remove-all list-box)
+  (let ((matches (if (string= (string-trim " " text) "")
+                     (mapcar (lambda (choice) (list choice '())) choices)
+                     (mapcar (lambda (match)
+                               (list (first match) (third match)))
+                             (fuzzy-filter (string-trim " " text)
+                                           choices)))))
+    (dolist (match matches)
+      (list-box-append list-box (make-choice-label (first match)
+                                                   (second match))))
+    (unless matches
+      (list-box-append list-box (make-no-match-label "Nothing matches"))
+      (setf (gir:property (list-box-get-row-at-index list-box 0)
+                          "selectable")
+            nil))
+    (map 'vector #'first matches)))
+
 (defstruct (popup (:copier nil))
   "The history shown under the address bar of a VIEW: the POPOVER, with
 the LIST-BOX in the SCROLLER, which the BUTTON opens, and the PLACES, a
@@ -490,10 +524,13 @@ now: that, or :COMMANDS, when text that starts with > has made them the
 names of commands. The PLACES are history nodes, items of favorites,
 names of commands or candidates of Quick Open, as MODE says, which are
 the CANDIDATES, with what is typed matched on them, and a new file as
-a path, for the ROOT. In the :DIRECTORIES section, which is for a question
-about a place asked in the address bar, the PLACES are the paths of the
-folders that what is typed can be completed to, and EXPLICIT is true when
-a row was chosen with the keys, as against by being first."
+a path, for the ROOT. In the :CHOICES section, which is for a question
+answered with one of some strings, those are the CANDIDATES, and the
+PLACES the ones that what is typed matches. In the :DIRECTORIES section,
+which is for a question about a place asked in the address bar, the PLACES
+are the paths of the folders that what is typed can be completed to, and
+EXPLICIT is true when a row was chosen with the keys, as against by being
+first."
   (view nil :read-only t)
   (button nil)
   (popover nil :read-only t)
@@ -580,6 +617,7 @@ history are shown."
          (query (cond ((eq mode :commands) (palette-query text))
                       ((eq mode :files) (string-trim " " text))
                       ((eq mode :directories) text)
+                      ((eq mode :choices) (string-trim " " text))
                       ((string= text (popup-base popup)) "")
                       (t text))))
     (unless (and (eq mode (popup-mode popup))
@@ -600,15 +638,21 @@ history are shown."
                  (fill-files (popup-list-box popup)
                              (popup-candidates popup) query
                              (popup-root popup)))
+                (:choices
+                 (fill-choices (popup-list-box popup)
+                               (popup-candidates popup) query))
                 (:directories
                  (fill-directories (popup-list-box popup) query
                                    (directory-location
                                     (pane-directory view))))
                 (:history
                  (fill-history history (popup-list-box popup) query))))
+        (setf (scrolled-window-min-content-height (popup-scroller popup))
+              (if (eq mode :choices) 0 200))
         (widget-add-css-class (popup-button popup) "controls-active")
         (setf (popup-explicit popup) nil)
-        (unless (eq mode :directories)
+        (unless (or (eq mode :directories)
+                    (and (eq mode :choices) (string= query "")))
           (choose-row popup
                       (if (and (eq mode :history) (string= query ""))
                           (or (position (history-current history)
@@ -633,7 +677,7 @@ picks what is shown."
           (popup-base popup) (address-text popup)
           (popup-query popup) nil)
     (refresh-history popup)
-    (unless (member (popup-mode popup) '(:commands :directories))
+    (unless (member (popup-mode popup) '(:commands :directories :choices))
       (editable-select-region (browser-view-location-entry view) 0 -1))
     (let ((index (or (position (history-current history)
                                (popup-places popup))
@@ -680,7 +724,7 @@ when it lists commands, run the command of the row, for what it is for."
        (run-command place (if (eq (command-context place) :frame)
                               (pane-frame view)
                               view)))
-      (:directories
+      ((:directories :choices)
        (finish-bar-task view place))
       (:files
        (run-command :stop-typing view)
@@ -787,7 +831,8 @@ far as all the folders that match share."
   "Hide the list, and give up what was typed if it was a command or the
 name of a file."
   (close-history popup)
-  (when (member (popup-mode popup) '(:commands :files :directories))
+  (when (member (popup-mode popup)
+                '(:commands :files :directories :choices))
     (run-command :stop-typing (popup-view popup))))
 
 (bind-key :history "Tab" :history-tab)
@@ -951,10 +996,15 @@ there go on to the address bar, so that it can still be typed in."
                          (popup-open-p popup)
                          (run-key :history keyval state popup))))))
 
-(defmethod show-address-list ((view browser-view) kind)
+(defmethod show-address-list ((view browser-view) kind &optional choices)
   (let ((popup (browser-view-history-popup view)))
-    (when (and popup (eq kind :directories))
-      (open-section popup :directories))))
+    (when popup
+      (case kind
+        (:directories
+         (open-section popup :directories))
+        (:choices
+         (setf (popup-candidates popup) choices)
+         (open-section popup :choices))))))
 
 (defmethod hide-address-list ((view browser-view))
   (let ((popup (browser-view-history-popup view)))

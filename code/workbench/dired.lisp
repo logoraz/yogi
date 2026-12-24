@@ -66,6 +66,7 @@
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/workbench/echelon
+                #:ask-choice
                 #:ask-path
                 #:ask-secret
                 #:ask-yes-or-no)
@@ -263,16 +264,17 @@ path. A name with no slash is in the same directory."
 (defun ask-delete (view &optional (entries (targets view)))
   "Ask whether to delete ENTRIES, which are the target entries of VIEW
 unless given, for good, and do it if the answer is yes. The answer is
-typed in full, since there is no taking it back."
+chosen from the list under the address bar, or typed in full, since there
+is no taking it back."
   (when entries
-    (ask-path view
-              (format nil "Delete ~A? Type yes:"
-                      (describe-entries entries))
-              ""
-              (lambda (text)
-                (if (string-equal (string-trim " " text) "yes")
-                    (start-operation view :delete entries nil)
-                    (say-pane view "Not deleted"))))))
+    (ask-choice view
+                (format nil "Delete ~A for good?"
+                        (describe-entries entries))
+                '("Yes" "No")
+                (lambda (text)
+                  (if (string-equal (string-trim " " text) "yes")
+                      (start-operation view :delete entries nil)
+                      (say-pane view "Not deleted"))))))
 
 (defun ask-trash (view &optional (entries (targets view)))
   "Put ENTRIES, which are the target entries of VIEW unless given, in the

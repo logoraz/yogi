@@ -19,8 +19,8 @@
                 #:repository-root
                 #:yogit-basket-directory)
   (:import-from :yogi/workbench/echelon
-                #:ask-path
-                #:ask-text)
+                #:ask-bar-text
+                #:ask-path)
   (:import-from :yogi/workbench/window
                 #:alert
                 #:frame-active
@@ -138,5 +138,5 @@ at, and start it."
 directory that Yogit looks at, or into one that is asked for when the
 setting :CLONE-ASK-DIRECTORY is true. The clone becomes the root of
 Scribe."
-  (ask-text (frame-active frame) "Clone repository:"
-            (lambda (url) (clone-into frame url))))
+  (ask-bar-text (frame-active frame) "Clone repository (URL):"
+                (lambda (url) (clone-into frame url))))

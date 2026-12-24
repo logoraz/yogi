@@ -42,6 +42,7 @@
            #:typing-p
            #:hide-address-list
            #:show-address-list
+           #:set-address-question
            #:begin-bar-task
            #:bar-task-p
            #:destination-matches
@@ -103,11 +104,19 @@ not a directory, which a path is no use for.")
   "True when the address bar of VIEW is for commands, not for places."
   (gethash view *command-bars*))
 
-(defgeneric show-address-list (view kind)
-  (:documentation "List what KIND says under the address bar of VIEW, as
-the folders that match what is typed when it is :DIRECTORIES.")
-  (:method (view kind)
-    (declare (ignore view kind))
+(defgeneric show-address-list (view kind &optional choices)
+  (:documentation "List what KIND says under the address bar of VIEW: the
+folders that match what is typed when it is :DIRECTORIES, or CHOICES, a
+list of strings, that what is typed narrows down, when it is :CHOICES.")
+  (:method (view kind &optional choices)
+    (declare (ignore view kind choices))
+    nil))
+
+(defgeneric set-address-question (view text)
+  (:documentation "Show TEXT in the address entry of VIEW while it is
+empty, as the question that is asked there. An empty TEXT takes it away.")
+  (:method (view text)
+    (declare (ignore view text))
     nil))
 
 (defgeneric hide-address-list (view)
@@ -125,16 +134,23 @@ takes the answer.")
   "True when the address bar of VIEW holds a question, not a place."
   (and (gethash view *bar-tasks*) t))
 
-(defun begin-bar-task (view question text function)
-  "Ask QUESTION in the address bar of VIEW, which holds TEXT, with the
-folders that match listed under it, and have FUNCTION called with the
-text typed when Enter is pressed. The question is said on the status line.
-Escape, or any other way of leaving the bar, drops the question."
+(defun begin-bar-task (view question text function
+                       &key (kind :directories) choices)
+  "Ask QUESTION in the address bar of VIEW, which holds TEXT, and have
+FUNCTION called with the answer when Enter is pressed. KIND says what is
+listed under the bar: the folders that match what is typed, for
+:DIRECTORIES, nothing, for :TEXT, or CHOICES, a list of strings, for
+:CHOICES, which is also what Enter takes from the row chosen. The question
+is said on the status line, and in the bar while it is empty. Escape, or
+any other way of leaving the bar, drops the question."
   (setf (gethash view *bar-tasks*) function)
   (edit-address view text)
   (focus-zone view :bar)
   (say-pane view question)
-  (show-address-list view :directories)
+  (set-address-question view question)
+  (case kind
+    (:directories (show-address-list view :directories))
+    (:choices (show-address-list view :choices choices)))
   t)
 
 (defun finish-bar-task (view text)
@@ -220,6 +236,7 @@ is for commands, to the empty entry for them, and give the focus to the
 list."
   (when (gethash view *bar-tasks*)
     (remhash view *bar-tasks*)
+    (set-address-question view "")
     (say-pane view ""))
   (hide-address-list view)
   (if (command-bar-p view)
@@ -311,8 +328,10 @@ pane that shows text, a command."
 (defun pane-key (view keyval state)
   "Do what the key with the key value KEYVAL does in VIEW, as the :PANE
 keymap has it, if it does anything. Return true if it did. Nothing is
-done while a question is open or when the pane shows no directory."
+done while a question is open, while a location is typed, or when the
+pane shows no directory."
   (unless (or (pane-prompt view)
+              (typing-p view)
               (shelf-list-focused-p view)
               (not (pane-listing-p view)))
     (run-key :pane keyval state view)))
