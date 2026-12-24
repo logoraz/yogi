@@ -130,7 +130,8 @@ none does."
 (defun enter-rail-view (frame name)
   "Enter the view NAME of the rail of FRAME: show its landing buffer in
 the active pane, if the view has one, and the pane shows a buffer that
-some view owns. Nothing else is taken from the pane."
+some view owns. Nothing else is taken from the pane, except by Dired,
+which always shows its directory."
   (let* ((landing (find name *landings* :key #'landing-view
                                         :test #'string=))
          (buffer (and landing (funcall (landing-buffer landing) frame)))
@@ -139,7 +140,8 @@ some view owns. Nothing else is taken from the pane."
       (funcall (landing-enter landing) frame))
     (when (and buffer
                (not (eq buffer (pane-buffer view)))
-               (rail-view-of (pane-buffer view)))
+               (or (string= name "places")
+                   (rail-view-of (pane-buffer view))))
       (show-buffer view buffer))))
 
 (defun jump-to-rail (frame name)

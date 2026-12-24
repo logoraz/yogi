@@ -144,9 +144,16 @@ view that is entered, and the directory for Dired."
 (test entering-a-view-keeps-a-file
   "A file that is edited stays in the pane whatever view is entered."
   (let ((file (make-text-buffer "/nonexistent/locutus.txt")))
-    (dolist (name '("places" "search" "buffers" "scribe" "yogit"
-                    "extensions"))
+    (dolist (name '("search" "buffers" "scribe" "yogit" "extensions"))
       (is (eq file (entered file name))))))
+
+(test entering-dired-replaces-a-file
+  "Dired shows its directory over a file that is edited."
+  (let* ((file (make-text-buffer "/nonexistent/locutus.txt"))
+         (frame (frame-on file)))
+    (enter-rail-view frame "places")
+    (is (eq (pane-directory (frame-active frame))
+            (pane-buffer (frame-active frame))))))
 
 (test scribe-lands-on-the-scratch-buffer-when-welcome-is-off
   "With the setting :SHOW-WELCOME off, entering Scribe shows the scratch
