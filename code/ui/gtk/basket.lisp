@@ -90,6 +90,9 @@
                 #:commit-item
                 #:commit-item-current-p
                 #:more-item)
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
   (:import-from :yogi/core/yogit
                 #:change-code
                 #:change-item
@@ -98,7 +101,8 @@
                 #:change-path
                 #:group-item
                 #:yogit-basket
-                #:yogit-section)
+                #:yogit-section
+                #:yogit-section-kind)
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-composer
@@ -292,6 +296,7 @@
            #:find-page
            #:frame-pages
            #:make-sidebar
+           #:reset-sections
            #:show-page
            #:focus-page
            #:fill-page
@@ -1155,9 +1160,42 @@ first, so that the lines sit only between the sections."
 (defconstant +least-height+ 24
   "The least height, in pixels, that dragging a line leaves a section.")
 
-(defun fix-height (page part height)
+(define-setting :section-heights '()
+  :type 'list
+  :documentation "The heights, in pixels, that the user gave the sections
+of the pages of the sidebar by dragging the line over them, as (NAME .
+HEIGHT) pairs, which they have again at the next start.")
+
+(defun part-key (page part)
+  "Return the name that the height of PART, a section of PAGE, is kept
+under in the setting :SECTION-HEIGHTS: that of the page and the title of
+the basket of the part."
+  (format nil "~A/~A" (page-name page)
+          (string-downcase (basket-title (page-basket part)))))
+
+(defun remember-height (page part height)
+  "Keep that the user gave the section PART of PAGE the height HEIGHT."
+  (let ((key (part-key page part)))
+    (setf (setting :section-heights)
+          (acons key height
+                 (remove key (setting :section-heights)
+                         :key #'car :test #'string=)))))
+
+(defun restore-heights (page)
+  "Give the sections of PAGE the heights that the user left them with."
+  (dolist (part (section-parts page))
+    (let ((saved (cdr (assoc (part-key page part)
+                             (setting :section-heights)
+                             :test #'string=))))
+      (when (and (integerp saved) (>= saved +least-height+))
+        (fix-height page part saved nil)))))
+
+(defun fix-height (page part height &optional (remember t))
   "Give the body of PART, a section of PAGE, the height HEIGHT, which it
-keeps until it is given another, and scrolls if its rows are more."
+keeps until it is given another, and scrolls if its rows are more. It is
+kept for the next start, unless REMEMBER is NIL."
+  (when remember
+    (remember-height page part height))
   (let ((scroller (page-scroller part)))
     (setf (gethash part (page-heights page)) height
           (scrolled-window-policy scroller)
@@ -1235,30 +1273,65 @@ over it."
   "The least height, in pixels, of the body of the section of a nested
 basket that takes the room that is left.")
 
+(defun graph-part-p (part)
+  "True when PART is the section of the graph of Yogit."
+  (let ((basket (page-basket part)))
+    (and (typep basket 'yogit-section)
+         (eq (yogit-section-kind basket) :graph))))
+
 (defun share-room (page)
   "Give the room that the window has left to one of the sections of PAGE,
 a nested basket: the last that is open and has not been given a height by
 a drag of its line. It scrolls its rows, and the sections under it are
-pushed to the bottom when it is shut, as the sections of VS Code are.
-The others are as high as their rows."
-  (let ((grower (find-if (lambda (footer)
-                           (and (footer-open-p page footer)
-                                (widget-visible-p (page-widget footer))
-                                (not (gethash footer (page-heights page)))))
-                         (page-footers page) :from-end t)))
+pushed to the bottom when it is shut, as the sections of VS Code are. The
+graph of Yogit, when a section is open over it and the user has not given
+it a height, is a third of the page high, and the section over it takes
+the room. The others are as high as their rows."
+  (let* ((open (remove-if-not
+                (lambda (footer)
+                  (and (footer-open-p page footer)
+                       (widget-visible-p (page-widget footer))))
+                (page-footers page)))
+         (free (remove-if (lambda (footer)
+                            (gethash footer (page-heights page)))
+                          open))
+         (capped (and (rest open) (find-if #'graph-part-p free)))
+         (grower (find-if (lambda (footer) (not (eq footer capped)))
+                          free :from-end t)))
     (dolist (footer (page-footers page))
       (unless (gethash footer (page-heights page))
         (let* ((scroller (page-scroller footer))
                (body (gir:invoke (scroller 'get-parent)))
-               (grow (eq footer grower)))
+               (grow (eq footer grower))
+               (third (and (eq footer capped) grower
+                           (max +least-body+
+                                (floor (widget-height (page-widget page))
+                                       3)))))
           (setf (widget-vexpand-p (page-widget footer)) grow
                 (widget-vexpand-p body) grow
                 (widget-vexpand-p scroller) grow
                 (scrolled-window-policy scroller)
                 (list +policy-type-external+
-                      (if grow +policy-type-automatic+ +policy-type-never+))
+                      (if (or grow third)
+                          +policy-type-automatic+
+                          +policy-type-never+))
+                (gir:property scroller "height-request") (or third -1)
                 (gir:property scroller "min-content-height")
                 (if grow +least-body+ 0)))))))
+
+(defun reset-sections (frame)
+  "Give the sections of every page of FRAME the heights they have by
+default, which forgets what the user gave them by dragging."
+  (dolist (page (frame-pages frame))
+    (when (typep page 'basket-page)
+      (clrhash (page-heights page))
+      (dolist (part (section-parts page))
+        (setf (gir:property (page-scroller part) "height-request") -1
+              (scrolled-window-policy (page-scroller part))
+              (if (page-section part)
+                  (list +policy-type-external+ +policy-type-never+)
+                  (list +policy-type-external+ +policy-type-automatic+))))
+      (fill-page page))))
 
 (defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
@@ -1920,6 +1993,12 @@ frame notes, and which is made again whenever the basket changes."
     (setf (page-footers page) (nreverse (page-footers page)))
     (dolist (part (section-parts page))
       (attach-sash page part))
+    (restore-heights page)
+    (when (and (page-members-p page) (typep basket 'yogit-basket))
+      (connect (gir:property widget "vadjustment") "notify::page-size"
+               (lambda (adjustment pspec)
+                 (declare (ignore adjustment pspec))
+                 (share-room page))))
     (register-page frame page)
     (push (cons name (page-list-box page)) (frame-lists frame))
     (dolist (footer (page-footers page))

@@ -35,6 +35,7 @@
   (:import-from :yogi/core/buffer
                 #:unregister-buffer)
   (:import-from :yogi/core/custom
+                #:define-setting
                 #:setting)
   (:import-from :yogi/workbench/window
                 #:alert
@@ -81,6 +82,7 @@
            #:frame-shelf
            #:frame-dock
            #:frame-focusers
+           #:reset-split
            #:frame-lists
            #:connect-frame-keys)
   (:documentation "The widgets of the panes of a window: the holder they
@@ -220,6 +222,24 @@ click in its pane gives the pane the keys, and the focus."
     (mark-views frame)
     view))
 
+(define-setting :split-ratio 0.5
+  :type '(real 0.1 0.9)
+  :documentation "How much of the width the left pane has of the two when
+the window is split, as the user left it by dragging the line between
+them.")
+
+(defun apply-split-ratio (paned holder)
+  "Put the line of PAGED, between two panes, where the setting says, of
+the width of HOLDER."
+  (setf (paned-position paned)
+        (max 200 (floor (* (setting :split-ratio) (widget-width holder))))))
+
+(defun reset-split (frame)
+  "Put the line between the two panes of FRAME, if there are two, in the
+middle."
+  (when (frame-paned frame)
+    (apply-split-ratio (frame-paned frame) (frame-holder frame))))
+
 (defmethod split-frame ((frame window-frame))
   "Split the window of FRAME in two, if it is not, with a new pane to the
 right that starts where the active one is, and has a history of its own.
@@ -244,9 +264,18 @@ The active pane stays the one the keys are for."
                   (paned-resize-end-child-p paned) t
                   (paned-shrink-start-child-p paned) nil
                   (paned-shrink-end-child-p paned) nil
-                  (paned-position paned) (max 200 (floor (widget-width
-                                                          holder)
-                                                         2)))
+                  (paned-position paned) 0)
+            (apply-split-ratio paned holder)
+            (connect paned "notify::position"
+                     (lambda (paned pspec)
+                       (declare (ignore pspec))
+                       (let ((width (widget-width holder)))
+                         (when (and (plusp width)
+                                    (eq paned (frame-paned frame)))
+                           (setf (setting :split-ratio)
+                                 (max 0.1 (min 0.9
+                                               (/ (paned-position paned)
+                                                  width 1.0))))))))
             (box-append holder paned)
             (stack-add-child (frame-header frame) (browser-view-bar new))
             (stack-add-child (frame-nav frame) (browser-view-nav new))

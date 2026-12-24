@@ -127,6 +127,7 @@
                 #:make-logo
                 #:make-rail
                 #:make-sidebar
+                #:reset-sections
                 #:show-baskets)
   (:import-from :yogi/workbench/dired
                 #:toggle-doas)
@@ -152,6 +153,7 @@
                 #:frame-header
                 #:frame-nav
                 #:make-frame
+                #:reset-split
                 #:start-frame)
   (:import-from :yogi/ui/gtk/faces
                 #:install-icons
@@ -397,6 +399,8 @@ each pane shows its entries."
   (when sidebar
     (apply-sidebar-settings sidebar paned))
   (apply-dock-settings frame)
+  (reset-sections frame)
+  (reset-split frame)
   (loop :for view :in (frame-views frame)
         :for name :in '(:left-view-mode :right-view-mode)
         :do (set-view-mode view (setting name)))
