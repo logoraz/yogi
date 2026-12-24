@@ -82,7 +82,7 @@ are set in a Lisp config file.")
                  (:file "search-basket" :depends-on ("basket" "regex" "buffer"
                                                      "custom" "files"
                                                      "process"))
-                 (:file "yogit"   :depends-on ("basket" "files"))
+                 (:file "yogit"   :depends-on ("basket" "custom" "files"))
                  (:file "commits" :depends-on ("basket" "files" "yogit"))
                  (:file "diff"    :depends-on ("buffer" "files" "yogit"))
                  (:file "rail"    :depends-on ("basket" "buffer" "custom"

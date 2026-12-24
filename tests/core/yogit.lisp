@@ -23,6 +23,8 @@
                 #:item-children
                 #:item-count
                 #:item-name)
+  (:import-from :yogi/core/custom
+                #:setting)
   (:import-from :yogi/core/yogit
                 #:change-code
                 #:change-from
@@ -392,10 +394,18 @@ is Commit, with the message it holds, and has none without a repository."
         (is (null (basket-composer section)))
         (initialize-repository work)
         (is (null (basket-composer graph)))
-        (is (equal '("Commit" "Commit (Amend)" "Commit & Push"
+        (is (equal '("Commit & Push" "Commit" "Commit (Amend)"
                      "Commit & Sync")
                    (mapcar #'first
                            (composer-choices (basket-composer section)))))
+        (setf (setting :commit-pushes) nil)
+        (unwind-protect
+             (is (equal '("Commit" "Commit & Push" "Commit (Amend)"
+                          "Commit & Sync")
+                        (mapcar #'first
+                                (composer-choices
+                                 (basket-composer section)))))
+          (setf (setting :commit-pushes) t))
         (is (equal "" (yogit-section-message section)))
         (setf (basket-field-value section :message) "feat: a")
         (is (equal "feat: a" (basket-field-value section :message)))))))

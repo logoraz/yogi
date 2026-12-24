@@ -23,6 +23,9 @@
                 #:item-path
                 #:make-composer
                 #:nested-basket)
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
   (:import-from :yogi/core/files
                 #:join-path
                 #:normalize-path
@@ -734,16 +737,30 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
 (defmethod basket-items ((section yogit-section))
   (yogit-section-items section (yogit-section-kind section)))
 
+(define-setting :commit-pushes t
+  :type 'boolean :kind :config
+  :documentation "True for the Commit button of Yogit, and Ctrl+Enter in
+its box, to push the commit as well. Otherwise they only commit, and the
+menu beside the button has the other ways.")
+
+(defun commit-choices ()
+  "Return the choices of the commit button, (LABEL ACTION) each, the
+first of which the button does: Commit & Push while the setting
+:COMMIT-PUSHES is true, and Commit otherwise."
+  (let ((commit '("Commit" (:command :commit)))
+        (push '("Commit & Push" (:command :commit-push))))
+    (list* (if (setting :commit-pushes) push commit)
+           (if (setting :commit-pushes) commit push)
+           '(("Commit (Amend)" (:command :commit-amend))
+             ("Commit & Sync" (:command :commit-sync))))))
+
 (defmethod basket-composer ((section yogit-section))
   (and (eq (yogit-section-kind section) :changes)
        (section-root section)
        (make-composer
         :key :message
         :placeholder "Message (Ctrl+Enter to commit)"
-        :choices '(("Commit" (:command :commit))
-                   ("Commit (Amend)" (:command :commit-amend))
-                   ("Commit & Push" (:command :commit-push))
-                   ("Commit & Sync" (:command :commit-sync))))))
+        :choices (commit-choices))))
 
 (defmethod basket-field-value ((section yogit-section) key)
   (and (eq key :message) (yogit-section-message section)))
