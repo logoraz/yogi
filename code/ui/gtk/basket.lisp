@@ -7,6 +7,7 @@
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
                 #:+policy-type-automatic+
+                #:+policy-type-external+
                 #:+policy-type-never+
                 #:+position-type-right+
                 #:box-append
@@ -171,6 +172,7 @@
                 #:focus-entries
                 #:focus-zone
                 #:frame-active
+                #:frame-prefix
                 #:frame-rail
                 #:frame-toggle
                 #:pane-baskets
@@ -182,6 +184,7 @@
                 #:rail-focus
                 #:rail-focus-hits
                 #:rail-reveal
+                #:rail-current
                 #:rail-show
                 #:resolve-view
                 #:say
@@ -194,6 +197,7 @@
                 #:rename-entry
                 #:do-action
                 #:fill-page
+                #:fill-scheduled
                 #:find-page
                 #:frame-pages
                 #:heading-rows
@@ -230,10 +234,8 @@
                 #:open-text-file
                 #:peek-buffer
                 #:show-buffer)
-  (:import-from :yogi/core/buffer
-                #:buffer-kind
-                #:the-scratch-buffer
-                #:the-welcome-buffer)
+  (:import-from :yogi/workbench/landing
+                #:rail-view-of)
   (:import-from :yogi/workbench/echelon
                 #:ask-path)
   (:import-from :yogi/ui/gtk/menu
@@ -615,6 +617,7 @@ basket when the user can, or to eject it when it is a drive."
          (icon (make-image :icon-name (item-icon item)))
          (label (make-label :str (item-name item))))
     (setf (label-xalign label) 0.0
+          (gir:property label "ellipsize") 2
           (image-pixel-size icon) 14
           (widget-hexpand-p label) t
           (widget-margin-top box) (if buttons-p 0 2)
@@ -680,6 +683,7 @@ and as close, and in line with them."
   (declare (ignore page owner row))
   (let ((label (make-label :str (item-name item))))
     (setf (label-xalign label) 0.0
+          (gir:property label "ellipsize") 3
           (widget-margin-start label) 24
           (widget-margin-end label) 8
           (widget-margin-top label) 2
@@ -721,7 +725,7 @@ that closes it, when it can be closed."
           (widget-margin-end line) 4
           (widget-margin-top line) 4
           (widget-margin-bottom line) 4
-          (gir:property what "ellipsize") 1)
+          (gir:property what "ellipsize") 3)
     (widget-add-css-class what "dim-label")
     (widget-add-css-class what "caption")
     (box-append box name)
@@ -818,7 +822,7 @@ keeps until it is given another, and scrolls if its rows are more."
   (let ((scroller (page-scroller part)))
     (setf (gethash part (page-heights page)) height
           (scrolled-window-policy scroller)
-          (list +policy-type-never+ +policy-type-automatic+)
+          (list +policy-type-external+ +policy-type-automatic+)
           (gir:property scroller "height-request") height
           (widget-vexpand-p (part-widget page part)) nil)))
 
@@ -1162,7 +1166,7 @@ its caption, which start hidden."
           (page-scroller page) scroller
           (scrolled-window-min-content-width scroller) 120
           (scrolled-window-policy scroller)
-          (list +policy-type-never+ +policy-type-automatic+)
+          (list +policy-type-external+ +policy-type-automatic+)
           (widget-vexpand-p scroller) t
           (widget-hexpand-p scroller) t
           (scrolled-window-child scroller) list-box)
@@ -1280,7 +1284,7 @@ whether the user has it open, for a basket that has no state of that."
       (setf (page-heading page) heading
             (widget-vexpand-p (page-scroller page)) nil
             (scrolled-window-policy (page-scroller page))
-            (list +policy-type-never+ +policy-type-never+)
+            (list +policy-type-external+ +policy-type-never+)
             (page-widget page) section
             (page-show page) show
             (page-sash page) sash))
@@ -1305,7 +1309,7 @@ frame notes, and which is made again whenever the basket changes."
       ;; page scrolls when they are more than the window has room for.
       (let ((outer (make-scrolled-window)))
         (setf (scrolled-window-policy outer)
-              (list +policy-type-never+ +policy-type-automatic+)
+              (list +policy-type-external+ +policy-type-automatic+)
               (widget-vexpand-p outer) t
               (scrolled-window-child outer) inner
               widget outer)))
@@ -1386,13 +1390,9 @@ shown. A hidden sidebar stays hidden."
       (setf (stack-visible-child-name sidebar) name))))
 
 (defun follow-pane (frame)
-  "Show in the sidebar of FRAME the view that goes with the buffer of its
-active pane: the places for a directory, Scribe for the welcome buffer
-and the scratch buffer. Any other buffer leaves it as it is."
-  (let* ((buffer (pane-buffer (frame-active frame)))
-         (name (cond ((eq (buffer-kind buffer) :directory) "places")
-                     ((eq (buffer-kind buffer) :welcome) "project")
-                     ((eq buffer (the-scratch-buffer)) "project"))))
+  "Show in the sidebar of FRAME the view that owns the buffer of its
+active pane, as RAIL-VIEW-OF tells. Any other buffer leaves it as it is."
+  (let ((name (rail-view-of (pane-buffer (frame-active frame)))))
     (when name
       (follow-rail frame name))))
 
@@ -1413,14 +1413,30 @@ and the scratch buffer. Any other buffer leaves it as it is."
         :when (list-box-row-selectable-p row)
           :return row))
 
+(defun shown-buffer-row (page frame)
+  "Return the row of the list of PAGE that holds the buffer that the
+active pane of FRAME shows, which only the list of the buffers has, or
+NIL."
+  (let* ((buffer (pane-buffer (frame-active frame)))
+         (at (position-if (lambda (pair)
+                            (let ((item (row-item (car pair))))
+                              (and (typep item 'buffer-item)
+                                   (eq buffer (buffer-item-buffer item)))))
+                          (page-rows page))))
+    (and at (selectable-row (page-list-box page) at))))
+
 (defun focus-page (frame name)
   "Give the focus to the page called NAME of FRAME: to the line of a
-search, or to the row chosen, or the first one. Return true when there
-was something to give it to."
-  (let* ((page (find-page frame name))
+search, or to the row of the buffer that is shown, or the row chosen, or
+the first one. Return true when there was something to give it to."
+  (let* ((page (let ((page (find-page frame name)))
+                 (when page
+                   (fill-scheduled page))
+                 page))
          (line (and page (gethash :query (page-fields page))))
          (list-box (and page (page-list-box page)))
-         (row (and list-box (or (list-box-selected-row list-box)
+         (row (and list-box (or (shown-buffer-row page frame)
+                                (list-box-selected-row list-box)
                                 (first-selectable list-box)))))
     (cond (line (set-zone frame :shelf)
                 (widget-grab-focus line)
@@ -1547,7 +1563,9 @@ again, so that the tree shows what is on disk."
 
 (defun connect-shelf-keys (source window)
   "Make the keys of the :SHELF-LIST keymap work in WINDOW for the view that
-SOURCE stands for, while a list of the sidebar has the focus."
+SOURCE stands for, while a list of the sidebar has the focus, except
+after the keys of a prefix, such as C-x, which the key that goes with it
+is awaited for."
   (connect-keys window
                 (lambda (keyval state)
                   (let* ((view (resolve-view source))
@@ -1557,6 +1575,7 @@ SOURCE stands for, while a list of the sidebar has the focus."
                                         (focused-list frame window))))
                     (and list-box
                          (not *shelf-typing*)
+                         (not (frame-prefix frame))
                          (run-key :shelf-list keyval state view))))))
 
 
@@ -1629,6 +1648,12 @@ bookmarks, or takes it off."
 
 (defmethod rail-show ((frame window-frame) name)
   (and (show-page frame name) t))
+
+(defmethod rail-current ((frame window-frame))
+  (let ((sidebar (frame-shelf frame)))
+    (and sidebar
+         (widget-visible-p sidebar)
+         (stack-visible-child-name sidebar))))
 
 (defmethod rail-focus ((frame window-frame) name)
   (focus-page frame name))

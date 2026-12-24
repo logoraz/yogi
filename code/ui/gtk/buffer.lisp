@@ -1146,6 +1146,44 @@ main loop is idle, as it moves in SBUF."
                                   (refresh-echelon view)
                                   nil)))))))
 
+(defun make-log-page (scroller)
+  "Return a box with SCROLLER, the text of the messages, under a header
+that says what they are, and that is scrolled to its start when shown."
+  (let ((page (make-box :orientation +orientation-vertical+ :spacing 0))
+        (header (make-box :orientation +orientation-vertical+ :spacing 2))
+        (title (make-label :str "Messages"))
+        (about (make-label
+                :str (concatenate
+                      'string
+                      "The log of what yogi said on its status line, the "
+                      "newest line first. Only the last lines are kept, "
+                      "and they are read only."))))
+    (setf (label-xalign title) 0.0
+          (label-xalign about) 0.0
+          (gir:property about "wrap") t
+          (widget-margin-start header) 12
+          (widget-margin-end header) 12
+          (widget-margin-top header) 10
+          (widget-margin-bottom header) 8)
+    (widget-add-css-class title "title-4")
+    (widget-add-css-class about "dim-label")
+    (widget-add-css-class about "caption")
+    (box-append header title)
+    (box-append header about)
+    (box-append page header)
+    (box-append page scroller)
+    ;; The newest line is the first, so the page is shown from its start.
+    (connect page "map"
+             (lambda (page)
+               (declare (ignore page))
+               (glib:idle-add
+                (lambda ()
+                  (setf (adjustment-value (scrolled-window-vadjustment
+                                           scroller))
+                        0d0)
+                  nil))))
+    page))
+
 (defun make-editor (view buffer)
   "Return a GtkSource view of the text of BUFFER, for the pane VIEW,
 which is in a scrolled window in the stack of the pane. A text is edited,
@@ -1191,7 +1229,10 @@ and the messages are only read."
       (watch-line view sbuf))
     (stack-add-named (browser-view-entry-stack view)
                      (let ((slicing (slicing-of sbuf)))
-                       (or (and slicing (slicing-box slicing)) scroller))
+                       (cond ((and slicing (slicing-box slicing)))
+                             ((eq (buffer-kind buffer) :messages)
+                              (make-log-page scroller))
+                             (t scroller)))
                      (page-name buffer))
     editor))
 

@@ -254,22 +254,43 @@ its keys has the focus, unless OWNED is NIL."
   "The keys that go after C-x, in a widget that takes its own keys, with
 the command of each.")
 
+(defparameter *rail-jump-keys*
+  '(("d" . :jump-places) ("s" . :jump-search) ("b" . :jump-buffers)
+    ("p" . :jump-project) ("e" . :jump-extensions))
+  "The keys that go after C-x v, in a widget that takes its own keys, with
+the command of each.")
+
+(defparameter *ring-keys*
+  '(("C-Tab" . :next-rail-view) ("C-S-Tab" . :previous-rail-view))
+  "The keys that go round the rail, in a widget that takes its own keys,
+with the command of each.")
+
 (defun cycle-key-handler (widget frame &optional replay)
   "Return a key handler, for CONNECT-KEYS, for WIDGET, which takes its own
-keys: C-x and a key of *JUMP-KEYS* run the command of FRAME for it, as
+keys: C-x and a key of *JUMP-KEYS*, C-x v and a key of *RAIL-JUMP-KEYS*,
+and the keys of *RING-KEYS* run the command of FRAME for them, as
 anywhere else in the window, and the handler returns true for them and
-for the C-x that it held back. Any other key after C-x is not used up,
-after REPLAY, a function, was called to give the widget the C-x."
+for the C-x and the v that it held back. Any other key after C-x is not
+used up, after REPLAY, a function, was called to give the widget the
+C-x."
   (lambda (keyval state)
-    (let ((chord (chord-string keyval state))
-          (pending (gethash widget *cycle-pending*)))
+    (let* ((chord (chord-string keyval state))
+           (pending (gethash widget *cycle-pending*))
+           (command (cdr (assoc chord
+                                (case pending
+                                  ((nil) *ring-keys*)
+                                  (:prefix *jump-keys*)
+                                  (:rail *rail-jump-keys*))
+                                :test #'equal))))
       (remhash widget *cycle-pending*)
-      (cond ((and pending (cdr (assoc chord *jump-keys* :test #'equal)))
-             (run-command (cdr (assoc chord *jump-keys* :test #'equal))
-                          frame)
+      (cond (command
+             (run-command command frame)
+             t)
+            ((and (eq pending :prefix) (equal chord "v"))
+             (setf (gethash widget *cycle-pending*) :rail)
              t)
             ((and (not pending) (equal chord "C-x"))
-             (setf (gethash widget *cycle-pending*) t)
+             (setf (gethash widget *cycle-pending*) :prefix)
              t)
             (t
              (when (and pending replay)

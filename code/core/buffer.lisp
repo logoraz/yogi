@@ -818,7 +818,7 @@ any text is."))
 (defmethod buffer-label ((buffer scratch-buffer))
   (if (text-buffer-path buffer)
       (call-next-method)
-      (format nil "Not in a file~:[~;*~]" (text-buffer-modified-p buffer))))
+      (format nil "Lisp Notes~:[~;*~]" (text-buffer-modified-p buffer))))
 
 (defclass messages-buffer (buffer)
   ((lines :initform '() :accessor %messages-lines)
@@ -830,6 +830,9 @@ Only the last LIMIT lines are kept."))
 (defmethod buffer-kind ((buffer messages-buffer))
   :messages)
 
+(defmethod buffer-label ((buffer messages-buffer))
+  "Yogi messages")
+
 (defclass welcome-buffer (buffer) ()
   (:documentation "The page a pane starts on when it edits text, with
 what to open."))
@@ -838,7 +841,7 @@ what to open."))
   :welcome)
 
 (defmethod buffer-label ((buffer welcome-buffer))
-  "Open a file, a directory or a project")
+  "Start Page")
 
 (defclass preview-buffer (buffer)
   ((source :initarg :source :reader preview-buffer-source

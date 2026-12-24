@@ -11,6 +11,8 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/files
+                #:abbreviate-home
+                #:shorten-path
                 #:not-text-file
                 #:read-text-file
                 #:write-text-file
@@ -543,3 +545,28 @@ the file keeps its mode."
         (write-sequence #(255 254 253) out))
       (signals not-text-file (read-text-file one))
       (signals not-text-file (read-text-file two)))))
+
+(test abbreviate-home-writes-the-home-directory-as-a-tilde
+  "A path in the home directory starts with ~, and any other is as it is."
+  (let ((home (home-directory)))
+    (is (string= "~" (abbreviate-home home)))
+    (is (string= "~/Documents/locutus"
+                 (abbreviate-home (concatenate 'string home
+                                               "/Documents/locutus"))))
+    (is (string= "/tmp/locutus" (abbreviate-home "/tmp/locutus")))
+    (is (string= (concatenate 'string home "x/y")
+                 (abbreviate-home (concatenate 'string home "x/y"))))))
+
+(test shorten-path-cuts-the-first-segments-until-it-fits
+  "The segments from the start are cut to a character one by one until
+the path fits, and the last one and a ~ are kept."
+  (is (string= "~/D/s/nested-dir"
+               (shorten-path "~/Documents/some-directory/nested-dir" 20)))
+  (is (string= "~/D/some-directory/nested-dir"
+               (shorten-path "~/Documents/some-directory/nested-dir" 32)))
+  (is (string= "/u/l/bin" (shorten-path "/usr/local/bin" 8)))
+  (is (string= "~/.c/locutus" (shorten-path "~/.config/locutus" 12)))
+  (is (string= "~/Documents/some-directory"
+               (shorten-path "~/Documents/some-directory" 40)))
+  (is (string= "~/a-long-directory-name"
+               (shorten-path "~/a-long-directory-name" 5))))

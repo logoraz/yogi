@@ -55,6 +55,7 @@
                 #:delete-marker
                 #:buffer-kind
                 #:buffer-label
+                #:make-welcome-buffer
                 #:buffer-name
                 #:buffer-busy-p
                 #:buffer-status
@@ -111,7 +112,7 @@ to one, and no search for a file finds it."
       (is (eq :text (buffer-kind scratch)))
       (is (string= "*scratch*" (buffer-name scratch)))
       (is (null (text-buffer-path scratch)))
-      (is (string= "Not in a file" (buffer-label scratch)))
+      (is (string= "Lisp Notes" (buffer-label scratch)))
       (is (eq scratch (the-scratch-buffer)))
       (is (null (find-text-buffer "/tmp/a.lisp")))
       (is (typep (make-scratch-buffer) 'yogi/core/buffer:scratch-buffer)))))
@@ -169,7 +170,8 @@ is not in the list gives the first, or the last going back."
     (is (string= "/tmp/a.lisp" (buffer-label buffer)))
     (setf (text-buffer-modified-p buffer) t)
     (is (string= "/tmp/a.lisp*" (buffer-label buffer))))
-  (is (string= "*messages*" (buffer-label (make-messages-buffer)))))
+  (is (string= "Yogi messages" (buffer-label (make-messages-buffer))))
+  (is (string= "Start Page" (buffer-label (make-welcome-buffer)))))
 
 (test the-messages-buffer-is-opened-once
   "There is one messages buffer, however often it is asked for."

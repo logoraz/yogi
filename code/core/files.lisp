@@ -14,6 +14,8 @@
            #:call-with-replacement-file
            #:hidden-name-p
            #:home-directory
+           #:abbreviate-home
+           #:shorten-path
            #:normalize-path
            #:parent-directory
            #:join-path
@@ -151,6 +153,47 @@ or .. parts. The text is resolved as written; no link is followed."
 (defun home-directory ()
   "Return the home directory of the user."
   (normalize-path (raw-home)))
+
+(defun abbreviate-home (path)
+  "Return PATH with the home directory written as ~, as in ~/Documents,
+and PATH as it is when it is not in the home directory."
+  (let* ((home (home-directory))
+         (end (length home)))
+    (cond ((string= path home) "~")
+          ((and (string/= home "/")
+                (> (length path) end)
+                (string= home path :end2 end)
+                (char= (char path end) #\/))
+           (concatenate 'string "~" (subseq path end)))
+          (t path))))
+
+(defun shorten-path (path limit)
+  "Return PATH with the segments that come first cut to their first
+character, a dot and its next one for a hidden one, one after the other,
+until it is no longer than LIMIT, as ~/D/s/nested-dir is for
+~/Documents/some-directory/nested-dir. The last segment, and a leading ~,
+are never cut."
+  (let* ((root (if (and (plusp (length path)) (char= (char path 0) #\/))
+                   "/"
+                   ""))
+         (segments (loop :with start := (length root)
+                         :for end := (position #\/ path :start start)
+                         :collect (subseq path start end)
+                         :while end
+                         :do (setf start (1+ end)))))
+    (flet ((joined ()
+             (format nil "~A~{~A~^/~}" root segments)))
+      (loop :for cell :on segments
+            :while (and (cdr cell) (> (length (joined)) limit))
+            :do (let ((segment (car cell)))
+                  (when (and (> (length segment) 1)
+                             (string/= segment "~"))
+                    (setf (car cell)
+                          (subseq segment
+                                  0 (if (char= (char segment 0) #\.)
+                                        2
+                                        1))))))
+      (joined))))
 
 (defun parent-directory (path)
   "Return the directory that holds PATH. The root is its own parent."

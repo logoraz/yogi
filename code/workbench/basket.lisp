@@ -56,7 +56,6 @@
                 #:ask-trash)
   (:import-from :yogi/workbench/buffer
                 #:go-to-buffer
-                #:note-scribe-buffer
                 #:open-text-file
                 #:peek-buffer
                 #:show-buffer)
@@ -92,6 +91,7 @@
            #:activate-item
            #:heading-rows
            #:fill-page
+           #:fill-scheduled
            #:later
            #:schedule-fill
            #:schedule-refresh
@@ -308,13 +308,22 @@ nothing under them. A row under a heading is not indented for it."
 
 (defun schedule-fill (page)
   "Make the rows of PAGE again soon, once for any number of changes that
-come before it is done."
+come before it is done, unless they are made sooner, as FILL-SCHEDULED
+does."
   (unless (page-scheduled-p page)
     (setf (page-scheduled-p page) t)
     (later page 0
            (lambda ()
-             (setf (page-scheduled-p page) nil)
-             (fill-page page)))))
+             (when (page-scheduled-p page)
+               (setf (page-scheduled-p page) nil)
+               (fill-page page))))))
+
+(defun fill-scheduled (page)
+  "Make the rows of PAGE again now, if that was waited for, so that they
+show what changed."
+  (when (page-scheduled-p page)
+    (setf (page-scheduled-p page) nil)
+    (fill-page page)))
 
 (defun schedule-refresh (page key)
   "Search again after the pause that the basket of PAGE wants after the
@@ -453,7 +462,6 @@ the Scribe view of the sidebar."
 
 (define-command :show-welcome (frame)
   "Show the welcome page in the active pane."
-  (note-scribe-buffer (the-welcome-buffer))
   (show-buffer (frame-active frame) (the-welcome-buffer)))
 
 (define-command :show-project (frame)

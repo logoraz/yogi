@@ -69,8 +69,8 @@
                 #:define-command
                 #:run-command
                 #:run-key)
-  (:import-from :yogi/workbench/buffer
-                #:enter-scribe)
+  (:import-from :yogi/workbench/landing
+                #:enter-rail-view)
   (:import-from :yogi/workbench/preview
                 #:preview-items
                 #:preview-state)
@@ -376,8 +376,7 @@ mouse is put in them."
                                  (lambda () (rail-user-items frame))
                                  (lambda () (rail-settings-items frame))
                                  (lambda (name)
-                                   (when (string= name "project")
-                                     (enter-scribe frame)))))
+                                   (enter-rail-view frame name))))
           (box-append body paned)
           (values body sidebar paned))
         (values holder nil nil))))

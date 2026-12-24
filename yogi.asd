@@ -104,6 +104,7 @@ are set in a Lisp config file.")
                  (:file "buffer"  :depends-on ("window" "echelon" "dock"))
                  (:file "basket"  :depends-on ("window" "echelon" "buffer"
                                               "dired"))
+                 (:file "landing" :depends-on ("window" "buffer"))
                  (:file "dired"         :depends-on ("window" "echelon"))
                  (:file "quick-open"    :depends-on ("window" "basket" 
                                                      "buffer"))
@@ -329,6 +330,7 @@ are set in a Lisp config file.")
      (:module "workbench"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
+                   (:file "landing")
                    (:file "buffer")
                    (:file "dired")
                    (:file "dock")

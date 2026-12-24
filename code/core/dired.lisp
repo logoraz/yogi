@@ -3,7 +3,9 @@
   (:local-nicknames (:bt2 :bordeaux-threads-2)
                     (:psx :sb-posix))
   (:import-from :yogi/core/files
+                #:abbreviate-home
                 #:home-directory
+                #:shorten-path
                 #:normalize-path
                 #:parent-directory
                 #:entry
@@ -117,8 +119,13 @@ has its own place, history and marks, so many may be open at once."))
 (defmethod buffer-kind ((buffer directory-buffer))
   :directory)
 
+(defparameter *label-limit* 32
+  "The length from which the label of a directory has its first segments
+cut to a character.")
+
 (defmethod buffer-label ((buffer directory-buffer))
-  (directory-location buffer))
+  (shorten-path (abbreviate-home (directory-location buffer))
+                *label-limit*))
 
 (defun make-directory-buffer (&key (location (home-directory))
                                 show-hidden-p history (name "dired"))

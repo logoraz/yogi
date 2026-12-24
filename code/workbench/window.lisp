@@ -77,6 +77,7 @@
            #:*entry-open-functions*
            #:toggle-hidden-listing
            #:rail-show
+           #:rail-current
            #:rail-focus
            #:rail-focus-hits
            #:rail-reveal
@@ -458,6 +459,10 @@ core, each with the basket of this window."))
 (defgeneric rail-show (frame name)
   (:documentation "Show the page called NAME in the sidebar of FRAME, which
 is shown if it was hidden. Return true, or NIL when there is no sidebar."))
+
+(defgeneric rail-current (frame)
+  (:documentation "Return the name of the page that the sidebar of FRAME
+shows, or NIL when there is no sidebar or it is hidden."))
 
 (defgeneric rail-focus (frame name)
   (:documentation "Give the focus to the page called NAME of FRAME: to the

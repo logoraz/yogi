@@ -189,6 +189,7 @@ in it."
     (setf (image-pixel-size icon) 14
           (image-pixel-size arrow) 12
           (label-xalign name) 0.0
+          (gir:property name "ellipsize") 2
           (label-xalign directory) 0.0
           (gir:property directory "ellipsize") 1
           (widget-hexpand-p directory) t

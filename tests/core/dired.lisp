@@ -14,6 +14,7 @@
                 #:with-temp-tree)
   (:import-from :yogi/core/files
                 #:entry
+                #:home-directory
                 #:entry-name
                 #:make-entry
                 #:unreadable-directory)
@@ -543,3 +544,8 @@ to that place, and another place is listed as always."
                              (bt2:signal-semaphore done)))
         (is (bt2:wait-on-semaphore done :timeout 20))
         (is (string= (thumbnail-path entry 80) result))))))
+
+(test a-directory-buffer-is-labelled-with-a-tilde-for-home
+  "The label of a directory in the home directory starts with ~."
+  (is (string= "~" (buffer-label
+                    (make-directory-buffer :location (home-directory))))))

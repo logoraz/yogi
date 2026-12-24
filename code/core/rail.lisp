@@ -112,6 +112,11 @@ was left, which the tree shows again at the next start.")
   :documentation "True to open the project that was open when yogi was
 left, in Scribe, at the next start. Otherwise yogi starts with none.")
 
+(define-setting :show-welcome t
+  :type 'boolean :kind :config
+  :documentation "True to show the welcome page when Scribe is chosen on
+the rail. Otherwise it shows the scratch buffer.")
+
 (define-setting :recent-projects '()
   :type 'list
   :documentation "The directories of the projects that were open, the last
