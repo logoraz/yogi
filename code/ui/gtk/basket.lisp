@@ -201,7 +201,8 @@
                 #:select-name
                 #:watch-outside-clicks)
   (:import-from :yogi/ui/gtk/location
-                #:connect-keys)
+                #:connect-keys
+                #:view-key-handler)
   (:import-from :yogi/workbench/window
                 #:*file-opened-functions*
                 #:*shelf-typing*
@@ -1708,12 +1709,15 @@ and Control+Enter does what the button does."
                  (setf (widget-visible-p placeholder) (zerop (length text)))
                  (unless (equal text (basket-field-value basket key))
                    (setf (basket-field-value basket key) text)))))
-    (connect keys "key-pressed"
-             (lambda (controller keyval keycode state)
-               (declare (ignore controller keycode))
-               (when (equal (chord-string keyval state) "C-Return")
-                 (do-action page (second (first (composer-choices composer))))
-                 t)))
+    (let ((editing (view-key-handler view)))
+      (connect keys "key-pressed"
+               (lambda (controller keyval keycode state)
+                 (declare (ignore controller keycode))
+                 (cond ((equal (chord-string keyval state) "C-Return")
+                        (do-action page
+                          (second (first (composer-choices composer))))
+                        t)
+                       (t (funcall editing keyval state))))))
     (widget-add-controller field keys)
     (box-append box field)
     (box-append box (make-split-button page (composer-choices composer)))

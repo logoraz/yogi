@@ -33,6 +33,7 @@
                 #:close-find-panel
                 #:count-text
                 #:field-edit
+                #:text-edit
                 #:edit-find-entry
                 #:find-field
                 #:find-field-position
@@ -426,3 +427,19 @@ typed."
     (type-query view "a")
     (find-step view nil)
     (is (equal '("a" "b") *find-history*))))
+
+(test text-edit-stays-on-the-line
+  "C-a, C-e and C-k work on the line of the cursor, and C-k at the end of
+a line takes the newline."
+  (is (equal '("ab
+cd" 3) (multiple-value-list (text-edit "ab
+cd" 4 :line-start))))
+  (is (equal '("ab
+cd" 2) (multiple-value-list (text-edit "ab
+cd" 0 :line-end))))
+  (is (equal '("ab
+" 3 "cd") (multiple-value-list (text-edit "ab
+cd" 3 :kill-line))))
+  (is (equal '("abcd" 2 "
+") (multiple-value-list (text-edit "ab
+cd" 2 :kill-line)))))

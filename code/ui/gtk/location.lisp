@@ -30,6 +30,7 @@
                 #:scrolled-window-policy
                 #:stack-add-named
                 #:stack-visible-child-name
+                #:text-view-buffer
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-first-child
@@ -56,7 +57,8 @@
                 #:*clipboard-stale*
                 #:use-clipboard)
   (:import-from :yogi/workbench/find
-                #:field-edit)
+                #:field-edit
+                #:text-edit)
   (:import-from :yogi/workbench/faces
                 #:nord-color)
   (:import-from :yogi/workbench/echelon
@@ -96,6 +98,7 @@
                 #:browser-view-location-stack
                 #:browser-view-status-label)
   (:export #:entry-key-handler
+           #:view-key-handler
            #:make-location-bar
            #:show-crumbs
            #:claim-keys
@@ -460,6 +463,196 @@ Typing in ENTRY gives up the mark."
       (and action
            (gir:property entry "visibility")
            (edit-entry entry action)))))
+
+;;; Text views
+
+(defvar *view-marks* (make-hash-table :test #'eq :weakness :key)
+  "For each text view that has a mark, as C-SPC sets it, the place of it.")
+
+(defparameter *view-actions*
+  (append *entry-actions*
+          '(("C-n" . :next-line) ("C-p" . :previous-line)
+            ("M-w" . :copy-region)))
+  "The keys that edit a text view as Emacs does: those of the entries, and
+the keys for the lines and for copying.")
+
+(defun view-text (view)
+  "Return the text that VIEW holds."
+  (gir:property (text-view-buffer view) "text"))
+
+(defun view-position (view)
+  "Return the offset of the cursor of VIEW."
+  (gir:property (text-view-buffer view) "cursor-position"))
+
+(defun view-iter (view offset)
+  "Return the iterator of VIEW at the character OFFSET."
+  (nth-value 1 (gir:invoke ((text-view-buffer view) 'get-iter-at-offset)
+                           offset)))
+
+(defun view-region (view)
+  "Return the start and the end of the region of VIEW: between the mark
+and the cursor, or what is selected with the pointer. NIL when none."
+  (let ((mark (gethash view *view-marks*))
+        (position (view-position view)))
+    (if mark
+        (values (min mark position) (max mark position))
+        (let ((bounds (multiple-value-list
+                       (gir:invoke ((text-view-buffer view)
+                                    'get-selection-bounds)))))
+          (when (first bounds)
+            (let ((one (gir:invoke ((second bounds) 'get-offset)))
+                  (two (gir:invoke ((third bounds) 'get-offset))))
+              (and (< one two) (values (min one two) (max one two)))))))))
+
+(defun put-view (view text position mark)
+  "Make TEXT what VIEW holds, changing only the part that differs, with the
+cursor at POSITION and the text between MARK and POSITION selected when
+MARK is not NIL."
+  (let* ((*editing-entry* t)
+         (buffer (text-view-buffer view))
+         (old (view-text view))
+         (start (mismatch old text)))
+    (when start
+      (let* ((old-end (mismatch old text :from-end t :start1 start
+                                         :start2 start))
+             (new-end (- (length text) (- (length old) old-end))))
+        (gir:invoke (buffer 'delete) (view-iter view start)
+                    (view-iter view old-end))
+        (gir:invoke (buffer 'insert) (view-iter view start)
+                    (subseq text start new-end) -1)))
+    (if mark
+        (gir:invoke (buffer 'select-range) (view-iter view position)
+                    (view-iter view mark))
+        (gir:invoke (buffer 'place-cursor) (view-iter view position)))
+    (gir:invoke (view 'scroll-mark-onscreen)
+                (gir:invoke (buffer 'get-insert)))))
+
+(defun insert-in-view (view string)
+  "Put STRING in VIEW at the cursor, in place of the region if there is
+one, and leave the cursor after it."
+  (let ((text (view-text view)))
+    (multiple-value-bind (start end) (view-region view)
+      (let ((start (or start (view-position view)))
+            (end (or end (view-position view))))
+        (remhash view *view-marks*)
+        (put-view view
+                  (concatenate 'string (subseq text 0 start) string
+                               (subseq text end))
+                  (+ start (length string))
+                  nil)))))
+
+(defun emit-view (view signal &rest integers)
+  "Emit SIGNAL, a string, on the text view VIEW, with INTEGERS as its
+arguments, of which there are none or three."
+  (let ((pointer (gir::this-of view))
+        (name (cffi:foreign-symbol-pointer "g_signal_emit_by_name")))
+    (if integers
+        (cffi:foreign-funcall-pointer name () :pointer pointer
+                                              :string signal
+                                              :int (first integers)
+                                              :int (second integers)
+                                              :int (third integers)
+                                              :void)
+        (cffi:foreign-funcall-pointer name () :pointer pointer
+                                              :string signal :void))))
+
+(defun paste-in-view (view)
+  "Have GTK put in VIEW what another program put on the clipboard, and
+take that text onto the kill ring when it has come in."
+  (let ((before (view-text view))
+        (start (view-position view)))
+    (setf *clipboard-stale* nil)
+    (emit-view view "paste-clipboard")
+    (glib:timeout-add
+     150
+     (lambda ()
+       (let ((grew (- (length (view-text view)) (length before))))
+         (when (plusp grew)
+           (kill-receive (subseq (view-text view) start (+ start grew)))))
+       nil))))
+
+(defun yank-in-view (view)
+  "Put the newest entry of the kill ring in VIEW, or, when another program
+put something on the clipboard since, that."
+  (use-clipboard view)
+  (if *clipboard-stale*
+      (paste-in-view view)
+      (let ((kill (current-kill 0)))
+        (when kill
+          (insert-in-view view kill)))))
+
+(defun move-view-lines (view step)
+  "Move the cursor of VIEW STEP lines, 1 or -1, keeping the mark."
+  (emit-view view "move-cursor" 3 step 0)
+  (let ((mark (gethash view *view-marks*)))
+    (when mark
+      (put-view view (view-text view) (view-position view)
+                (min mark (length (view-text view)))))))
+
+(defun edit-view (view action)
+  "Do the Emacs key ACTION in VIEW, a text view: one that TEXT-EDIT does,
+or :SET-MARK, :KILL-REGION, :COPY-REGION, :YANK, :NEXT-LINE or
+:PREVIOUS-LINE. Kills and copies go on the kill ring, and so on the
+clipboard. Return true."
+  (use-clipboard view)
+  (let* ((text (view-text view))
+         (position (view-position view))
+         (mark (let ((mark (gethash view *view-marks*)))
+                 (and mark (<= mark (length text)) mark)))
+         (new text) (new-position position) (new-mark mark))
+    (case action
+      (:next-line (move-view-lines view 1) (setf new-mark :done))
+      (:previous-line (move-view-lines view -1) (setf new-mark :done))
+      (:set-mark (setf new-mark position))
+      (:copy-region
+       (multiple-value-bind (start end) (view-region view)
+         (when (and start (< start end))
+           (kill-new (subseq text start end))))
+       (setf new-mark nil))
+      (:kill-region
+       (multiple-value-bind (start end) (view-region view)
+         (when (and start (< start end))
+           (kill-new (subseq text start end))
+           (setf new (concatenate 'string (subseq text 0 start)
+                                  (subseq text end))
+                 new-position start)))
+       (setf new-mark nil))
+      (:yank
+       (remhash view *view-marks*)
+       (yank-in-view view)
+       (setf new-mark :done))
+      (t
+       (multiple-value-bind (edited at killed)
+           (text-edit text position action)
+         (setf new edited
+               new-position at)
+         (cond ((and killed (plusp (length killed)))
+                (kill-new killed)
+                (setf new-mark nil))
+               ((not (member action *motions*))
+                (setf new-mark nil))))))
+    (unless (eq new-mark :done)
+      (if new-mark
+          (setf (gethash view *view-marks*) new-mark)
+          (remhash view *view-marks*))
+      (put-view view new new-position
+                (and new-mark (min new-mark (length new)))))
+    t))
+
+(defun view-key-handler (view)
+  "Return a key handler, for the key controller of the text view VIEW,
+that edits it with the keys of *VIEW-ACTIONS*, as Emacs does, and uses
+them up. Typing in VIEW gives up the mark."
+  (connect (text-view-buffer view) "changed"
+           (lambda (buffer)
+             (declare (ignore buffer))
+             (unless *editing-entry*
+               (remhash view *view-marks*))))
+  (lambda (keyval state)
+    (let ((action (cdr (assoc (chord-string keyval state) *view-actions*
+                              :test #'equal))))
+      (and action
+           (edit-view view action)))))
 
 (defun make-location-bar (view)
   "Return the location bar of VIEW: buttons for the places on the way to

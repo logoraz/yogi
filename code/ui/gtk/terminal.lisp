@@ -23,9 +23,23 @@
                 #:widget-vexpand-p)
   (:import-from :yogi/core/buffer
                 #:log-message
+                #:text-buffer-path
                 #:the-messages-buffer)
   (:import-from :yogi/core/dired
                 #:directory-location)
+  (:import-from :yogi/core/files
+                #:home-directory)
+  (:import-from :yogi/core/kill
+                #:current-kill
+                #:kill-new
+                #:kill-receive)
+  (:import-from :yogi/core/rail
+                #:scribe-basket-root)
+  (:import-from :yogi/workbench/basket
+                #:scribe-of)
+  (:import-from :yogi/workbench/editor
+                #:*clipboard-stale*
+                #:use-clipboard)
   (:import-from :yogi/core/keymap
                 #:chord-string)
   (:import-from :yogi/core/terminal
@@ -71,7 +85,10 @@
                 #:attr-style)
   (:import-from :yogi/workbench/window
                 #:frame-active
-                #:pane-directory)
+                #:pane-buffer
+                #:pane-directory
+                #:pane-editing-p
+                #:pane-listing-p)
   (:export #:make-terminal-page)
   (:documentation "The page of the Terminal tab of the dock, drawn with GTK:
 a text view that shows the screen of a terminal under the lines that have
@@ -421,15 +438,32 @@ whichever thread it is asked."
 
 ;;; The shell
 
+(defun visited-directory (frame view)
+  "Return the directory that the pane VIEW of FRAME is at, as a string, or
+NIL: the directory it lists, or, when it shows a file, the root of the
+project, or else the directory of the file, or, when it shows neither, the
+root of the project."
+  (let ((root (let ((scribe (scribe-of frame)))
+                (and scribe (scribe-basket-root scribe)))))
+    (cond ((pane-listing-p view)
+           (directory-location (pane-directory view)))
+          ((and (pane-editing-p view)
+                (not root)
+                (text-buffer-path (pane-buffer view)))
+           (directory-namestring (text-buffer-path (pane-buffer view))))
+          (t root))))
+
 (defun session-directory (tv)
-  "Return the directory of the active pane of the window of TV, as a string,
-or NIL."
-  (ignore-errors
-   (let ((location (directory-location
-                    (pane-directory (frame-active (tv-frame tv))))))
-     (and (stringp location)
-          (probe-file location)
-          location))))
+  "Return the directory that the shell of TV starts in, as a string: the
+one that the active pane of its window is at, or, when there is none that
+exists, the home directory."
+  (or (ignore-errors
+       (let* ((frame (tv-frame tv))
+              (location (visited-directory frame (frame-active frame))))
+         (and (stringp location)
+              (probe-file location)
+              location)))
+      (home-directory)))
 
 (defun session-listener (tv)
   "Return the function that is told what the shell of TV does."
@@ -513,10 +547,22 @@ have the modifier of BIT, which KEYWORD names."
   "Put the text that is selected on the clipboard."
   (emit (tv-view tv) "copy-clipboard"))
 
+(defun write-paste (tv text)
+  "Write TEXT to the shell of TV as a paste, with the marks round it when
+the program in it asked for them."
+  (let ((session (tv-session tv)))
+    (when (and session (session-alive-p session))
+      (session-write session
+                     (paste-string
+                      text
+                      (with-session-terminal (terminal session)
+                        (terminal-mode-p terminal :bracketed-paste)))))))
+
 (defun paste-clipboard (tv)
   "Write what is on the clipboard to the shell of TV. The text view only
 pastes into itself, so it is made to for a moment, and what it was given is
-taken from it, and the text is made again from the screen."
+taken from it, and the text is made again from the screen. Return the text
+that was pasted, or NIL."
   (let ((view (tv-view tv))
         (sbuf (tv-sbuf tv))
         (pasted '()))
@@ -529,21 +575,39 @@ taken from it, and the text is made again from the screen."
       (setf (gir:property view "editable") t)
       (unwind-protect (emit view "paste-clipboard")
         (setf (gir:property view "editable") nil)))
-    (when pasted
-      (let ((text (apply #'concatenate 'string (reverse pasted)))
-            (session (tv-session tv)))
-        (when (and session (session-alive-p session))
-          (session-write session
-                         (paste-string
-                          text
-                          (with-session-terminal (terminal session)
-                            (terminal-mode-p terminal :bracketed-paste)))))))
-    ;; What was pasted into the text is not the screen.
-    (setf (tv-version tv) -1
-          (tv-dropped tv) 0)
-    (delete-range tv 0 (char-count tv))
-    (setf (fill-pointer (tv-lengths tv)) 0)
-    (request-sync tv)))
+    (let ((text (and pasted (apply #'concatenate 'string (reverse pasted)))))
+      (when text
+        (write-paste tv text))
+      ;; What was pasted into the text is not the screen.
+      (setf (tv-version tv) -1
+            (tv-dropped tv) 0)
+      (delete-range tv 0 (char-count tv))
+      (setf (fill-pointer (tv-lengths tv)) 0)
+      (request-sync tv)
+      text)))
+
+(defun yank-in-terminal (tv)
+  "Write the newest entry of the kill ring to the shell of TV, as a paste,
+or, when another program put something on the clipboard since, that."
+  (use-clipboard (tv-view tv))
+  (let ((kill (and (not *clipboard-stale*) (current-kill 0))))
+    (cond (kill
+           (write-paste tv kill))
+          (t
+           (setf *clipboard-stale* nil)
+           (let ((text (paste-clipboard tv)))
+             (when text
+               (kill-receive text)))))))
+
+(defun copy-to-kill-ring (tv)
+  "Put the text that is selected in TV on the kill ring, and so on the
+clipboard."
+  (let ((sbuf (tv-sbuf tv)))
+    (multiple-value-bind (selected start end)
+        (gir:invoke (sbuf 'get-selection-bounds))
+      (when selected
+        (use-clipboard (tv-view tv))
+        (kill-new (gir:invoke (sbuf 'get-text) start end nil))))))
 
 (defun typed-character (keyval state)
   "Return the character that the key with KEYVAL types, when it types one
@@ -578,10 +642,16 @@ true when it is used up."
       ((and (equal chord "C-c") (selection-p tv))
        (copy-selection tv)
        t)
+      ((and (equal chord "M-w") (selection-p tv))
+       (copy-to-kill-ring tv)
+       t)
       ((or (null session) (not (session-alive-p session)))
        (when (and session (equal chord "Return"))
          (start-shell tv))
        (and chord t))
+      ((equal chord "C-y")
+       (yank-in-terminal tv)
+       t)
       ((typed-character keyval state)
        (session-write session (string (typed-character keyval state)))
        t)

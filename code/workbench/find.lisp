@@ -68,6 +68,7 @@
            #:find-key
            #:apply-find-setting
            #:field-edit
+           #:text-edit
            #:note-field-change
            #:sync-field-history
            #:history-step
@@ -251,6 +252,29 @@ value, the text it took out."
         (:kill-line (cut position length))
         (:kill-word (cut position (word-end text position)))
         (:backward-kill-word (cut (word-start text position) position))))))
+
+(defun text-edit (text position action)
+  "Return what FIELD-EDIT returns for TEXT, which may have several lines:
+the same, but :LINE-START, :LINE-END and :KILL-LINE stay on the line of
+POSITION, and :KILL-LINE at the end of a line takes the newline."
+  (let* ((position (max 0 (min position (length text))))
+         (start (let ((newline (position #\Newline text :end position
+                                                         :from-end t)))
+                  (if newline (1+ newline) 0)))
+         (end (or (position #\Newline text :start position)
+                  (length text))))
+    (case action
+      (:line-start (values text start))
+      (:line-end (values text end))
+      (:kill-line
+       (let ((to (if (and (= position end) (< end (length text)))
+                     (1+ end)
+                     end)))
+         (values (concatenate 'string (subseq text 0 position)
+                              (subseq text to))
+                 position
+                 (subseq text position to))))
+      (t (field-edit text position action)))))
 
 (defun region-of (view which position)
   "Return the start and the end of the region of the entry WHICH of
