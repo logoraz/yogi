@@ -769,10 +769,11 @@ address bar."
 " (theme-color :accent-text) (theme-color :focus)))
 
 (defun change-css ()
-  "Return the CSS of the list of changes: the buttons of a row, seen while
-it is passed over, chosen or has the focus, and the letter at its end, in
-the color of what was done: yellow for a change, green for what is new,
-red for what is deleted, purple for a rename and orange for a conflict."
+  "Return the CSS of the list of changes: the buttons of a row, seen
+while it is passed over, chosen or has the focus, and the letter at its
+end, in the color of what was done: yellow for a change, green for what
+is new, red for what is deleted, purple for a rename and orange for a
+conflict. It has that of the box to commit with, too."
   (format nil ".change-action {
   min-width: 0;
   min-height: 0;
@@ -794,6 +795,35 @@ row:focus-within .change-action {
 .change-68 { color: ~A; }
 .change-82 { color: ~A; }
 .change-85 { color: ~A; }
+.commit-text, .commit-text text {
+  background: none;
+  color: inherit;
+}
+.commit-main,
+.commit-arrow,
+.commit-arrow > button {
+  background-image: none;
+  background-color: #5e81ac;
+  color: #eceff4;
+  min-height: 24px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.commit-main {
+  border-radius: 3px 0 0 3px;
+}
+.commit-arrow,
+.commit-arrow > button {
+  min-width: 0;
+  padding: 2px 6px;
+  border-left: 1px solid alpha(#eceff4, 0.35);
+  border-radius: 0 3px 3px 0;
+}
+.commit-main:hover,
+.commit-arrow:hover,
+.commit-arrow > button:hover {
+  background-color: #81a1c1;
+}
 "
           (nord-color :nord13) (nord-color :nord14) (nord-color :nord11)
           (nord-color :nord15) (nord-color :nord12)))

@@ -10,12 +10,14 @@
                 #:+policy-type-external+
                 #:+policy-type-never+
                 #:+position-type-right+
+                #:+propagation-phase-capture+
                 #:box-append
                 #:box-remove
                 #:button-child
                 #:button-icon-name
                 #:connect
                 #:editable-text
+                #:event-controller-propagation-phase
                 #:image-pixel-size
                 #:label-max-width-chars
                 #:label-text
@@ -41,7 +43,17 @@
                 #:make-label
                 #:make-list-box
                 #:make-list-box-row
+                #:make-event-controller-key
                 #:make-menu-button
+                #:make-overlay
+                #:make-text-view
+                #:overlay-add-overlay
+                #:overlay-child
+                #:popover-popdown
+                #:scrolled-window-max-content-height
+                #:scrolled-window-min-content-height
+                #:text-buffer-text
+                #:text-view-buffer
                 #:make-popover
                 #:make-scrolled-window
                 #:menu-button-icon-name
@@ -76,9 +88,14 @@
                 #:change-code
                 #:change-item
                 #:change-item-change
-                #:change-path)
+                #:change-path
+                #:yogit-section)
   (:import-from :yogi/core/basket
                 #:basket-act
+                #:basket-composer
+                #:composer-choices
+                #:composer-key
+                #:composer-placeholder
                 #:basket-actions
                 #:basket-editable-p
                 #:basket-ejectable-p
@@ -163,6 +180,7 @@
                 #:parent-directory)
   (:import-from :yogi/core/keymap
                 #:bind-key
+                #:chord-string
                 #:define-command
                 #:run-command
                 #:run-key)
@@ -350,6 +368,9 @@ of all that it shows, when it has something of the sort to say.")
            :documentation "The label that says how the search is going.")
    (fields :initform (make-hash-table :test #'eq) :accessor page-fields
            :documentation "The widgets of the inputs, by key.")
+   (composer :initform nil :accessor page-composer
+             :documentation "The box over the rows that holds the box to
+write a message in, for a basket that has a composer, or NIL.")
    (groups :initform (make-hash-table :test #'eq) :accessor page-groups
            :documentation "The widgets of each group of inputs, by name,
 with whether it is shown: a list of that, the arrow and the widgets.")
@@ -996,13 +1017,20 @@ over it."
         (setf (widget-visible-p (page-section page)) any)))
     (when (page-note page)
       (setf (widget-visible-p (page-note page)) (and (not any) note t)))
+    (update-composer page)
     (sync-fields page)
+    (sync-composer page)
     (dolist (footer (page-footers page))
       (let ((filled (fill-page footer))
             (open (footer-open-p page footer)))
         (when (page-show footer)
           (funcall (page-show footer)
-                   (if (page-members-p page) (and open filled t) open)))
+                   (if (page-members-p page)
+                       (and open
+                            (or filled
+                                (basket-composer (page-basket footer)))
+                            t)
+                       open)))
         (when (page-members-p page)
           (setf (widget-visible-p (page-widget footer))
                 (and (or filled (basket-note (page-basket footer))) t)))
@@ -1289,6 +1317,156 @@ its caption, which start hidden."
                          (do-action page peek))))))))
     scroller))
 
+(defun composer-choice-button (page popover choice)
+  "Return the flat button of the menu of POPOVER for CHOICE, a (LABEL
+ACTION) list of a composer of PAGE."
+  (destructuring-bind (label action) choice
+    (let ((button (make-button))
+          (text (make-label :str label)))
+      (setf (label-xalign text) 0.0
+            (button-child button) text)
+      (widget-add-css-class button "flat")
+      (connect button "clicked"
+               (lambda (button)
+                 (declare (ignore button))
+                 (popover-popdown popover)
+                 (do-action page action)))
+      button)))
+
+(defun make-split-button (page choices)
+  "Return a button for PAGE that does the first of CHOICES, a list of
+(LABEL ACTION), with an arrow beside it that opens a menu of all of them."
+  (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
+        (main (make-button :label (first (first choices))))
+        (arrow (make-menu-button))
+        (popover (make-popover))
+        (menu (make-box :orientation +orientation-vertical+ :spacing 0)))
+    (setf (widget-hexpand-p main) t
+          (menu-button-icon-name arrow) "yogi-chevron-down-symbolic"
+          (menu-button-popover arrow) popover
+          (widget-tooltip-text arrow) "More Actions...")
+    (widget-add-css-class main "commit-main")
+    (widget-add-css-class arrow "commit-arrow")
+    (widget-add-css-class menu "tight-menu")
+    (connect main "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (do-action page (second (first choices)))))
+    (dolist (choice choices)
+      (box-append menu (composer-choice-button page popover choice)))
+    (setf (popover-child popover) menu)
+    (box-append row main)
+    (box-append row arrow)
+    row))
+
+(defun make-composer-box (page composer)
+  "Return the box of PAGE to write a message in, as COMPOSER says, with
+the button under it, as the source control view of VS Code has. What is
+written is the value of the input of the basket that the composer names,
+and Control+Enter does what the button does."
+  (let* ((key (composer-key composer))
+         (basket (page-basket page))
+         (box (make-box :orientation +orientation-vertical+ :spacing 6))
+         (view (make-text-view))
+         (scroller (make-scrolled-window))
+         (overlay (make-overlay))
+         (field (make-box :orientation +orientation-horizontal+
+                          :spacing 0))
+         (placeholder (make-label :str (composer-placeholder composer)))
+         (buffer (text-view-buffer view))
+         (keys (make-event-controller-key)))
+    (setf (gir:property view "wrap-mode") 3
+          (gir:property view "left-margin") 6
+          (gir:property view "right-margin") 6
+          (gir:property view "top-margin") 4
+          (gir:property view "bottom-margin") 4
+          (scrolled-window-child scroller) view
+          (scrolled-window-policy scroller)
+          (list +policy-type-never+ +policy-type-automatic+)
+          (scrolled-window-min-content-height scroller) 56
+          (scrolled-window-max-content-height scroller) 160
+          (gir:property scroller "propagate-natural-height") t
+          (widget-hexpand-p scroller) t
+          (label-xalign placeholder) 0.0
+          (label-wrap-p placeholder) t
+          (widget-halign placeholder) +align-start+
+          (widget-valign placeholder) +align-start+
+          (widget-margin-start placeholder) 6
+          (widget-margin-top placeholder) 4
+          (gir:property placeholder "can-target") nil
+          (overlay-child overlay) scroller
+          (widget-hexpand-p overlay) t
+          (widget-hexpand-p field) t
+          (event-controller-propagation-phase keys)
+          +propagation-phase-capture+)
+    (widget-add-css-class view "commit-text")
+    (widget-add-css-class field "search-field")
+    (widget-add-css-class placeholder "dim-label")
+    (overlay-add-overlay overlay placeholder)
+    (box-append field overlay)
+    (setf (gethash key (page-fields page)) view
+          (text-buffer-text buffer) (or (basket-field-value basket key) "")
+          (widget-visible-p placeholder)
+          (zerop (length (text-buffer-text buffer))))
+    (connect buffer "changed"
+             (lambda (buffer)
+               (let ((text (text-buffer-text buffer)))
+                 (setf (widget-visible-p placeholder) (zerop (length text)))
+                 (unless (equal text (basket-field-value basket key))
+                   (setf (basket-field-value basket key) text)))))
+    (connect keys "key-pressed"
+             (lambda (controller keyval keycode state)
+               (declare (ignore controller keycode))
+               (when (equal (chord-string keyval state) "C-Return")
+                 (do-action page (second (first (composer-choices composer))))
+                 t)))
+    (widget-add-controller field keys)
+    (box-append box field)
+    (box-append box (make-split-button page (composer-choices composer)))
+    box))
+
+(defun update-composer (page)
+  "Show the box of PAGE to write a message in when its basket has a
+composer, making it the first time, and leave it out when it has not."
+  (let ((holder (page-composer page)))
+    (when holder
+      (let ((composer (basket-composer (page-basket page))))
+        (cond ((null composer)
+               (setf (widget-visible-p holder) nil))
+              (t
+               (unless (gethash :composer (page-fields page))
+                 (box-append holder (make-composer-box page composer))
+                 (setf (gethash :composer (page-fields page)) t))
+               (setf (widget-visible-p holder) t)))))))
+
+(defun sync-composer (page)
+  "Make the box of PAGE to write a message in hold what its basket does."
+  (let* ((composer (basket-composer (page-basket page)))
+         (view (and composer
+                    (gethash (composer-key composer) (page-fields page)))))
+    (when (and view (not (eq view t)))
+      (let ((text (or (basket-field-value (page-basket page)
+                                          (composer-key composer))
+                      ""))
+            (buffer (text-view-buffer view)))
+        (unless (equal text (text-buffer-text buffer))
+          (setf (text-buffer-text buffer) text))))))
+
+(defun make-composed-body (page scroller)
+  "Return the box that holds SCROLLER, the rows of PAGE, under a box, which
+PAGE-COMPOSER of PAGE is, for what to write a message in."
+  (let ((body (make-box :orientation +orientation-vertical+ :spacing 0))
+        (holder (make-box :orientation +orientation-vertical+ :spacing 0)))
+    (setf (page-composer page) holder
+          (widget-visible-p holder) nil
+          (widget-margin-start holder) 8
+          (widget-margin-end holder) 8
+          (widget-margin-top holder) 6
+          (widget-margin-bottom holder) 8)
+    (box-append body holder)
+    (box-append body scroller)
+    body))
+
 (defun make-page-content (page)
   "Return what PAGE is drawn in: its list, with the inputs over it for a
 basket of fields, and the title, with the buttons of the basket, over
@@ -1381,7 +1559,9 @@ whether the user has it open, for a basket that has no state of that."
     (widget-add-css-class list-box "project-tree")
     (multiple-value-bind (section heading show sash)
         (make-section (string-upcase (basket-title basket))
-                      (page-scroller page)
+                      (if (typep basket 'yogit-section)
+                          (make-composed-body page (page-scroller page))
+                          (page-scroller page))
                       (basket-open-p basket)
                       :on-toggle (lambda (open)
                                    (when remember

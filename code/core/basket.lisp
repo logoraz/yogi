@@ -58,6 +58,12 @@
            #:basket-field-value
            #:basket-field-delay
            #:basket-field-enabled-p
+           #:composer
+           #:make-composer
+           #:composer-key
+           #:composer-placeholder
+           #:composer-choices
+           #:basket-composer
            #:basket-item-open-p
            #:basket-set-open
            #:basket-rows
@@ -431,6 +437,22 @@ for a line, true or false for a toggle."))
 changed before BASKET-REFRESH is called, or NIL for not at all.")
   (:method ((basket basket) key)
     (declare (ignore key))
+    nil))
+
+(defstruct (composer (:copier nil))
+  "A box to write a message in, with a button under it, as the source
+control view of VS Code has to commit. KEY names the input that holds the
+message, as for a FIELD, and PLACEHOLDER is what it says while empty.
+CHOICES are (LABEL ACTION) lists: the first is what the button does and
+is its label, and all of them are in the menu beside the button."
+  (key nil :read-only t)
+  (placeholder "" :read-only t)
+  (choices '() :read-only t))
+
+(defgeneric basket-composer (basket)
+  (:documentation "Return the COMPOSER that goes over the items of BASKET,
+or NIL for none.")
+  (:method ((basket basket))
     nil))
 
 (defun basket-field-enabled-p (basket field)

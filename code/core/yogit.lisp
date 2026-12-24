@@ -3,6 +3,8 @@
   (:local-nicknames (:psx :sb-posix))
   (:import-from :yogi/core/basket
                 #:basket
+                #:basket-composer
+                #:basket-field-value
                 #:basket-items
                 #:basket-members
                 #:basket-note
@@ -18,6 +20,7 @@
                 #:item-key
                 #:item-open-p
                 #:item-path
+                #:make-composer
                 #:nested-basket)
   (:import-from :yogi/core/files
                 #:join-path
@@ -44,6 +47,15 @@
            #:stage-change
            #:unstage-change
            #:discard-change
+           #:staged-changes-p
+           #:blank-p
+           #:stage-all
+           #:commit-changes
+           #:push-repository
+           #:sync-repository
+           #:commit-and-share
+           #:yogit-basket-changes
+           #:yogit-section-message
            #:change-item
            #:change-item-change
            #:change-item-root
@@ -215,10 +227,11 @@ one line."
         :while end
         :do (setf start (1+ end))))
 
-(defun clone-failure-message (text)
+(defun clone-failure-message (text &optional (what "git clone"))
   "Return what to tell the user when a clone failed and git said TEXT:
 what matters of it, and, when the failure was one of signing in or of
-trusting a host, what to set up, as git cannot ask here."
+trusting a host, what to set up, as git cannot ask here. WHAT is the
+command that is said not to have worked when git said nothing."
   (let* ((matters (git-error-lines text))
          (hint (cond ((search "Host key verification failed" matters)
                       "Connect to the host once with ssh to trust it.")
@@ -230,7 +243,8 @@ trusting a host, what to set up, as git cannot ask here."
                                    "Set up SSH, with an ssh-agent that "
                                    "holds your key, or a git credential "
                                    "helper for HTTPS.")))))
-    (cond ((zerop (length matters)) "git clone did not work")
+    (cond ((zerop (length matters))
+           (format nil "~A did not work" what))
           (hint (format nil "~A ~A" matters hint))
           (t matters))))
 
@@ -432,6 +446,93 @@ or NIL and what git said."
       (git-step root "clean" "-f" "-q" "--" (change-path change))
       (git-step root "restore" "--" (change-path change))))
 
+(defun staged-changes-p (root)
+  "True when the repository at ROOT has something in the index to commit."
+  (and (find :staged (repository-changes root) :key #'change-group) t))
+
+(defun stage-all (root)
+  "Put every change of the repository at ROOT in the index. Return true,
+or NIL and what git said."
+  (git-step root "add" "-A"))
+
+
+;;; Commits
+
+(defun blank-p (text)
+  "True when TEXT has nothing in it but white space."
+  (every (lambda (char)
+           (member char '(#\Space #\Tab #\Newline #\Return)))
+         text))
+
+(defun commit-changes (root message &key amend)
+  "Commit what is in the index of the repository at ROOT with MESSAGE.
+With AMEND the last commit is made again instead, and keeps its message
+when MESSAGE is blank. Return true, or NIL and what to tell the user."
+  (cond
+    ((and (not amend) (blank-p message))
+     (values nil "There is no message to commit with"))
+    (t
+     (multiple-value-bind (output errors code)
+         (apply #'run-git root "commit"
+                (append (and amend (list "--amend"))
+                        (if (blank-p message)
+                            (list "--no-edit")
+                            (list "-m" (string-trim
+                                        '(#\Space #\Tab #\Newline
+                                          #\Return)
+                                        message)))))
+       (if (eql code 0)
+           t
+           (values nil
+                   (let ((matters (git-error-lines
+                                   (format nil "~A~%~A" errors output))))
+                     (if (zerop (length matters))
+                         "git commit did not work"
+                         matters))))))))
+
+(defun push-repository (root)
+  "Send the commits of the repository at ROOT to where its branch goes.
+Return true, or NIL and what to tell the user. It may take long, so it is
+for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code) (run-git root "push")
+      (declare (ignore output))
+      (if (eql code 0)
+          t
+          (values nil (clone-failure-message errors "git push"))))))
+
+(defun sync-repository (root)
+  "Bring in what the repository at ROOT is behind by, and then send what
+it is ahead by, as the Sync of VS Code does. Return true, or NIL and what
+to tell the user. It may take long, so it is for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code)
+        (run-git root "pull" "--no-edit")
+      (declare (ignore output))
+      (if (eql code 0)
+          (push-repository root)
+          (values nil (clone-failure-message errors "git pull"))))))
+
+(defun commit-and-share (root message mode)
+  "Commit in the repository at ROOT with MESSAGE, and then do what MODE
+says: :COMMIT nothing more, :AMEND to make the last commit again,
+:PUSH to push, :SYNC to sync. Return :DONE when all was done, :COMMITTED
+and what to tell the user when the commit was made and the rest was not,
+or NIL and what to tell the user when there is no commit."
+  (multiple-value-bind (done problem)
+      (commit-changes root message :amend (eq mode :amend))
+    (if (not done)
+        (values nil problem)
+        (multiple-value-bind (shared problem)
+            (case mode
+              (:push (push-repository root))
+              (:sync (sync-repository root))
+              (t t))
+          (if shared
+              :done
+              (values :committed problem))))))
+
+
 (defclass group-item (item)
   ((group :initarg :group :reader group-item-group)
    (members :initarg :members :reader group-item-members))
@@ -514,7 +615,9 @@ changes under it, in the order of *GROUP-TITLES*."
          :documentation "What the section lists: :CHANGES or :GRAPH.")
    (owner :initform nil :accessor yogit-section-owner
           :documentation "The YOGIT-BASKET that the section is a member
-of, which tells where the repository is."))
+of, which tells where the repository is.")
+   (message :initform "" :accessor yogit-section-message
+            :documentation "What is written in the box to commit with."))
   (:documentation "One section of the view: the changes of the working
 tree, or the graph of the commits."))
 
@@ -533,6 +636,24 @@ tree, or the graph of the commits."))
        (and root (git-available-p)
             (change-groups section root (repository-changes root)))))
     (:graph '())))
+
+(defmethod basket-composer ((section yogit-section))
+  (and (eq (yogit-section-kind section) :changes)
+       (section-root section)
+       (make-composer
+        :key :message
+        :placeholder "Message (Ctrl+Enter to commit)"
+        :choices '(("Commit" (:command :commit))
+                   ("Commit (Amend)" (:command :commit-amend))
+                   ("Commit & Push" (:command :commit-push))
+                   ("Commit & Sync" (:command :commit-sync))))))
+
+(defmethod basket-field-value ((section yogit-section) key)
+  (and (eq key :message) (yogit-section-message section)))
+
+(defmethod (setf basket-field-value) (value (section yogit-section) key)
+  (when (eq key :message)
+    (setf (yogit-section-message section) value)))
 
 (defmethod basket-note ((section yogit-section))
   (ecase (yogit-section-kind section)
@@ -558,6 +679,10 @@ repository, the way to make one."))
 (defmethod initialize-instance :after ((basket yogit-basket) &key)
   (dolist (section (basket-members basket))
     (setf (yogit-section-owner section) basket)))
+
+(defun yogit-basket-changes (basket)
+  "Return the section of BASKET that lists the changes."
+  (find :changes (basket-members basket) :key #'yogit-section-kind))
 
 (defun yogit-basket-directory (basket)
   "Return the directory that BASKET looks at, or NIL when it has none."

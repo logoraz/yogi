@@ -20,14 +20,22 @@
                 #:change-item
                 #:change-item-change
                 #:change-item-root
+                #:blank-p
                 #:change-path
                 #:clone-repository
+                #:commit-and-share
                 #:discard-change
+                #:stage-all
                 #:stage-change
+                #:staged-changes-p
                 #:unstage-change
                 #:initialize-repository
+                #:repository-changes
                 #:repository-root
-                #:yogit-basket-directory)
+                #:yogit-basket-changes
+                #:yogit-basket-directory
+                #:yogit-basket-repository
+                #:yogit-section-message)
   (:import-from :yogi/workbench/echelon
                 #:ask-bar-text
                 #:ask-choice
@@ -213,3 +221,101 @@ is not can be staged or discarded."
         :for action := (change-action operation item)
         :when action
           :collect (list icon tooltip action nil)))
+
+
+;;; The commit box
+
+(defparameter *commit-modes*
+  '((:commit . "Committed")
+    (:amend . "Amended the last commit")
+    (:push . "Committed and pushed")
+    (:sync . "Committed and synced"))
+  "What is said when each way to commit was done: the mode, and the
+words.")
+
+(defun commit-done (frame section status problem mode)
+  "Tell the result of a commit of MODE: STATUS is :DONE, :COMMITTED, or
+NIL, and PROBLEM is what went wrong. The box is emptied once there is
+a commit, and Yogit looks again."
+  (let ((basket (yogit-basket-of frame)))
+    (when status
+      (setf (yogit-section-message section) ""))
+    (when basket
+      (notify-basket basket))
+    (case status
+      (:done (say frame (cdr (assoc mode *commit-modes*))))
+      (:committed
+       (alert frame (format nil "Committed, but not the rest: ~A" problem)))
+      (t (alert frame (format nil "Could not commit: ~A" problem))))))
+
+(defun start-commit (frame section root mode)
+  "Commit the repository at ROOT in the way MODE says, with the message
+of SECTION, on a thread of its own, as a hook, a push or a pull can take
+long."
+  (let ((message (yogit-section-message section)))
+    (say frame "Committing...")
+    (start-job (lambda (job)
+                 (declare (ignore job))
+                 (multiple-value-list
+                  (commit-and-share root message mode)))
+               :name "commit"
+               :on-done (lambda (result)
+                          (destructuring-bind (status &optional problem)
+                              result
+                            (commit-done frame section status problem
+                                         mode)))
+               :on-error (lambda (condition)
+                           (alert frame (format nil "Could not commit: ~A"
+                                                condition))))))
+
+(defun commit-with (frame mode)
+  "Commit as the box of Yogit says, in the way MODE says: :COMMIT, :AMEND,
+:PUSH or :SYNC. A message is needed, except to amend, and something has
+to be staged, except to amend; when nothing is, but there are changes,
+ask whether to stage them all."
+  (let* ((basket (yogit-basket-of frame))
+         (section (and basket (yogit-basket-changes basket)))
+         (root (and basket (yogit-basket-repository basket))))
+    (cond
+      ((null root)
+       (alert frame "There is no repository to commit in"))
+      ((and (not (eq mode :amend))
+            (blank-p (yogit-section-message section)))
+       (alert frame "Write a message to commit with"))
+      ((or (eq mode :amend) (staged-changes-p root))
+       (start-commit frame section root mode))
+      ((null (repository-changes root))
+       (alert frame "There is nothing to commit"))
+      (t
+       (ask-choice (frame-active frame)
+                   "Nothing is staged. Stage all changes and commit?"
+                   '("Yes" "No")
+                   (lambda (answer)
+                     (cond ((not (string-equal answer "yes"))
+                            (say frame "Not committed"))
+                           (t
+                            (multiple-value-bind (done problem)
+                                (stage-all root)
+                              (if done
+                                  (start-commit frame section root mode)
+                                  (alert frame
+                                         (format nil "Could not stage: ~A"
+                                                 problem))))))))))))
+
+(define-command :commit (frame)
+  "Commit what is staged with the message in the box of Yogit."
+  (commit-with frame :commit))
+
+(define-command :commit-amend (frame)
+  "Make the last commit again with what is staged, and the message in the
+box of Yogit when it has one."
+  (commit-with frame :amend))
+
+(define-command :commit-push (frame)
+  "Commit what is staged with the message in the box of Yogit, and push."
+  (commit-with frame :push))
+
+(define-command :commit-sync (frame)
+  "Commit what is staged with the message in the box of Yogit, and sync:
+pull, and push."
+  (commit-with frame :sync))

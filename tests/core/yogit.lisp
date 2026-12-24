@@ -16,7 +16,10 @@
                 #:basket-splash
                 #:basket-title)
   (:import-from :yogi/core/basket
+                #:basket-composer
+                #:basket-field-value
                 #:basket-items
+                #:composer-choices
                 #:item-children
                 #:item-name)
   (:import-from :yogi/core/yogit
@@ -26,6 +29,8 @@
                 #:change-path
                 #:clone-failure-message
                 #:clone-repository
+                #:commit-and-share
+                #:commit-changes
                 #:discard-change
                 #:parse-status
                 #:repository-changes
@@ -37,8 +42,12 @@
                 #:repository-name
                 #:repository-root
                 #:run-git
+                #:stage-all
+                #:staged-changes-p
+                #:sync-repository
                 #:yogit-basket
                 #:yogit-basket-repository
+                #:yogit-section-message
                 #:yogit-section-kind)
   (:documentation "Tests for YOGI/CORE/YOGIT."))
 
@@ -262,3 +271,107 @@ the number of its changes, and nothing when the tree is clean."
                    (mapcar #'item-name
                            (item-children
                             (second (basket-items section))))))))))
+
+
+(defun make-committer (work)
+  "Make the repository at WORK one that can commit, with a name to do it
+as, and no signing."
+  (run-git work "config" "user.name" "locutus")
+  (run-git work "config" "user.email" "locutus@example.com")
+  (run-git work "config" "commit.gpgsign" "false"))
+
+(defun last-subjects (directory)
+  "Return the subjects of the commits of the repository at DIRECTORY, of
+all its branches, newest first, as a list of strings."
+  (let ((output (run-git directory "log" "--all" "--format=%s")))
+    (remove "" (uiop:split-string output :separator '(#\Newline))
+            :test #'string=)))
+
+(test a-commit-needs-a-message-and-something-staged
+  "Commit has what is staged: nothing is committed without a message,
+and with nothing staged git says so."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (make-committer work)
+        (stage-all work)
+        (is (staged-changes-p work))
+        (multiple-value-bind (done problem) (commit-changes work "  ")
+          (is (null done))
+          (is (search "message" problem)))
+        (is (commit-changes work "feat: a"))
+        (is (not (staged-changes-p work)))
+        (is (equal '("feat: a") (last-subjects work)))
+        (multiple-value-bind (done problem)
+            (commit-changes work "feat: b")
+          (is (null done))
+          (is (plusp (length problem))))))))
+
+(test amend-makes-the-last-commit-again
+  "Amending with a message changes the subject of the last commit, and
+with a blank one keeps it while taking in what is staged."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp" "b.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (is (commit-changes work "feat: a"))
+        (is (commit-changes work "feat: a, again" :amend t))
+        (is (equal '("feat: a, again") (last-subjects work)))
+        (run-git work "add" "b.lisp")
+        (is (commit-changes work "" :amend t))
+        (is (equal '("feat: a, again") (last-subjects work)))
+        (is (equal "a.lisp
+b.lisp
+"
+                   (run-git work "ls-tree" "--name-only" "HEAD")))))))
+
+(test commit-and-share-pushes-and-syncs
+  "Commit & Push sends the commit to the remote, Commit & Sync does too,
+and a push with nowhere to go says what failed after the commit was
+made."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp" "b.lisp")))
+      (let ((work (tree-path root "work"))
+            (remote (tree-path root "remote.git")))
+        (run-git root "init" "--bare" "-q" "remote.git")
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (multiple-value-bind (status problem)
+            (commit-and-share work "feat: a" :push)
+          (is (eq :committed status))
+          (is (plusp (length problem))))
+        (run-git work "remote" "add" "origin" remote)
+        (run-git work "push" "-q" "-u" "origin" "HEAD")
+        (run-git work "add" "b.lisp")
+        (is (eq :done (commit-and-share work "feat: b" :push)))
+        (is (equal '("feat: b" "feat: a") (last-subjects remote)))
+        (run-git work "commit" "-q" "--allow-empty" "-m" "feat: c")
+        (is (sync-repository work))
+        (is (equal '("feat: c" "feat: b" "feat: a")
+                   (last-subjects remote)))))))
+
+(test the-changes-section-has-a-box-to-commit-with
+  "A section of changes in a repository has a composer whose first choice
+is Commit, with the message it holds, and has none without a repository."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp") ("plain" "b.lisp")))
+      (let* ((work (tree-path root "work"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () work)))
+             (section (first (basket-members basket)))
+             (graph (second (basket-members basket))))
+        (is (null (basket-composer section)))
+        (initialize-repository work)
+        (is (null (basket-composer graph)))
+        (is (equal '("Commit" "Commit (Amend)" "Commit & Push"
+                     "Commit & Sync")
+                   (mapcar #'first
+                           (composer-choices (basket-composer section)))))
+        (is (equal "" (yogit-section-message section)))
+        (setf (basket-field-value section :message) "feat: a")
+        (is (equal "feat: a" (basket-field-value section :message)))))))
