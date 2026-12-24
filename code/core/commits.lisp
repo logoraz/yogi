@@ -330,15 +330,25 @@ it lists, which lists more when it is chosen."))
                                      :name "Show more commits"
                                      :path "more")))))))))
 
+(defparameter *share-menu*
+  '(("Fetch From All Remotes" (:command :graph-fetch))
+    ("Pull" (:command :graph-pull))
+    ("Push" (:command :graph-push))
+    ("Push (Force)" (:command :graph-force-push)))
+  "The entries of the menu of a section of Yogit that share the branch:
+the name, and the action.")
+
 (defmethod basket-actions ((section yogit-section))
-  (when (eq (yogit-section-kind section) :graph)
-    '(("yogi-cloud-symbolic" "Show Remote Branches" (:basket :remotes))
-      ("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
-      ("yogi-more-symbolic" "More Actions..."
-       (:menu (("Go to Current History Item" (:keep :current))
-               ("Fetch From All Remotes" (:command :graph-fetch))
-               ("Pull" (:command :graph-pull))
-               ("Push" (:command :graph-push))))))))
+  (case (yogit-section-kind section)
+    (:graph
+     `(("yogi-cloud-symbolic" "Show Remote Branches" (:basket :remotes))
+       ("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+       ("yogi-more-symbolic" "More Actions..."
+        (:menu (("Go to Current History Item" (:keep :current))
+                ,@*share-menu*)))))
+    (:changes
+     `(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+       ("yogi-more-symbolic" "More Actions..." (:menu ,*share-menu*))))))
 
 (defmethod basket-act ((section yogit-section) key &rest arguments)
   (declare (ignore arguments))

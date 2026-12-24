@@ -355,6 +355,20 @@ graph again."
 again."
   (start-share frame "Pushing" #'push-repository))
 
+(define-command :graph-force-push (frame)
+  "After asking, replace what the remote has of the branch with the
+commits of it, as long as nobody else has put anything on it that was
+not brought in, and look at the graph again."
+  (ask-choice (frame-active frame)
+              "Force push, replacing the commits of the remote branch?"
+              '("Yes" "No")
+              (lambda (answer)
+                (if (string-equal answer "yes")
+                    (start-share frame "Force pushing"
+                                 (lambda (root)
+                                   (push-repository root :force t)))
+                    (say frame "Not pushed")))))
+
 (defmethod item-operation ((item commit-item) operation)
   (case operation
     (:fetch (list :command :graph-fetch))

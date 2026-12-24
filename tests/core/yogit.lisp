@@ -50,6 +50,7 @@
                 #:run-git
                 #:stage-all
                 #:staged-changes-p
+                #:push-repository
                 #:sync-repository
                 #:yogit-basket
                 #:yogit-basket-repository
@@ -379,6 +380,26 @@ made."
         (is (sync-repository work))
         (is (equal '("feat: c" "feat: b" "feat: a")
                    (last-subjects remote)))))))
+
+(test force-push-replaces-an-amended-commit
+  "After the last commit is amended, a plain push fails and a force push
+replaces the commit on the remote."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp" "b.lisp")))
+      (let ((work (tree-path root "work"))
+            (remote (tree-path root "remote.git")))
+        (run-git root "init" "--bare" "-q" "remote.git")
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (is (eq :done (commit-and-share work "feat: a" :commit)))
+        (run-git work "remote" "add" "origin" remote)
+        (run-git work "push" "-q" "-u" "origin" "HEAD")
+        (run-git work "add" "b.lisp")
+        (is (eq :done (commit-and-share work "feat: b" :amend)))
+        (is (null (push-repository work)))
+        (is (push-repository work :force t))
+        (is (equal '("feat: b") (last-subjects remote)))))))
 
 (test the-changes-section-has-a-box-to-commit-with
   "A section of changes in a repository has a composer whose first choice

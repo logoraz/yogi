@@ -417,8 +417,8 @@ git, and the name of the branch, or NIL when none is checked out."
   "Return the changes of the repository at ROOT, as git status has them,
 and the name of its branch. Untracked files are listed one by one."
   (multiple-value-bind (output errors code)
-      (run-git root "status" "--porcelain=v2" "-z" "--branch"
-               "--untracked-files=all")
+      (run-git root "--no-optional-locks" "status" "--porcelain=v2" "-z"
+               "--branch" "--untracked-files=all")
     (declare (ignore errors))
     (if (eql code 0)
         (parse-status output)
@@ -549,12 +549,16 @@ when MESSAGE is blank. Return true, or NIL and what to tell the user."
                          "git commit did not work"
                          matters))))))))
 
-(defun push-repository (root)
+(defun push-repository (root &key force)
   "Send the commits of the repository at ROOT to where its branch goes.
-Return true, or NIL and what to tell the user. It may take long, so it is
-for a thread of its own."
+With FORCE, replace what is there, as long as nobody else has put anything
+on it that was not brought in. Return true, or NIL and what to tell the
+user. It may take long, so it is for a thread of its own."
   (let ((*git-environment* (clone-environment root)))
-    (multiple-value-bind (output errors code) (run-git root "push")
+    (multiple-value-bind (output errors code)
+        (if force
+            (run-git root "push" "--force-with-lease")
+            (run-git root "push"))
       (declare (ignore output))
       (if (eql code 0)
           t

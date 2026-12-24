@@ -165,9 +165,10 @@ are set in a Lisp config file.")
                                                    "faces" "search-view"
                                                    "preview" "viewer" "diff"))
                  (:file "menu"      :depends-on ("browser-view" "dired"))
+                 (:file "watcher")
                  (:file "basket"    :depends-on ("browser-view" "location"
                                                  "frame" "echelon" "faces"
-                                                 "buffer" "menu"))
+                                                 "buffer" "menu" "watcher"))
                  (:file "coloring"  :depends-on ("buffer"))
                  (:file "editor"    :depends-on ("browser-view" "location"
                                                  "frame" "buffer"))

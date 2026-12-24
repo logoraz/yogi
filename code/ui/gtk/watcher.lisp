@@ -1,0 +1,162 @@
+(defpackage :yogi/ui/gtk/watcher
+  (:use :cl)
+  (:import-from :gtk
+                #:connect)
+  (:import-from :yogi/core/basket
+                #:watch-basket)
+  (:import-from :yogi/core/yogit
+                #:run-git
+                #:yogit-basket-repository)
+  (:export #:follow-repository))
+
+(in-package :yogi/ui/gtk/watcher)
+
+(defparameter *settle* 300
+  "How many milliseconds without a change it takes before the repository
+is looked at again, so that a burst of changes is one look.")
+
+(defparameter *most-watches* 2000
+  "The most directories that are watched, as the system limits them.")
+
+(defparameter *git-names*
+  '("index" "HEAD" "ORIG_HEAD" "MERGE_HEAD" "COMMIT_EDITMSG" "packed-refs")
+  "The files of the .git directory whose change matters.")
+
+(defstruct (tree-watch (:constructor make-tree-watch (root function)))
+  "The watch of the repository at ROOT: the monitors of its directories by
+name, the FUNCTION to call when something changed, and how many changes
+were noted, so that a pause can tell that it is the last."
+  root
+  function
+  (monitors (make-hash-table :test #'equal))
+  (noted 0))
+
+(defun base-name (file)
+  "Return the name of FILE, a GFile, without its directory."
+  (let ((pointer (cffi:foreign-funcall-pointer
+                  (cffi:foreign-symbol-pointer "g_file_get_basename") ()
+                  :pointer (gir::this-of file) :pointer)))
+    (prog1 (cffi:foreign-string-to-lisp pointer)
+      (cffi:foreign-funcall-pointer
+       (cffi:foreign-symbol-pointer "g_free") () :pointer pointer :void))))
+
+(defun split-nul (text)
+  "Return the pieces of TEXT that are between the NUL characters."
+  (loop :for start := 0 :then (1+ end)
+        :for end := (position (code-char 0) text :start start)
+        :when (< start (or end (length text)))
+          :collect (subseq text start end)
+        :while end))
+
+(defun watched-directories (root)
+  "Return the names of the directories of the repository at ROOT that hold
+a file that is not ignored, and all the directories above them, as paths
+that start with ROOT, which is a directory name."
+  (let ((seen (make-hash-table :test #'equal))
+        (top (string-right-trim "/" root)))
+    (setf (gethash top seen) t)
+    (dolist (path (split-nul (run-git root "ls-files" "-z" "-c" "-o"
+                                      "--exclude-standard")))
+      (loop :for slash := (position #\/ path :from-end t)
+              :then (position #\/ path :from-end t :end slash)
+            :while slash
+            :do (setf (gethash (format nil "~A/~A" top (subseq path 0 slash))
+                               seen)
+                      t)))
+    (loop :for directory :being :the :hash-keys :of seen
+          :collect directory)))
+
+(defun poke (watch)
+  "Note a change in WATCH, and call its function once there have been none
+for *SETTLE* milliseconds, after looking for new directories to watch."
+  (let ((noted (incf (tree-watch-noted watch))))
+    (glib:timeout-add
+     *settle*
+     (lambda ()
+       (when (= noted (tree-watch-noted watch))
+         (sync-monitors watch)
+         (funcall (tree-watch-function watch)))
+       nil))))
+
+(defun interesting-p (directory git-p name type)
+  "Say whether the change TYPE of NAME in DIRECTORY, which is the .git
+directory when GIT-P, is one to look again for."
+  (declare (ignore directory))
+  (and (not (member type '(4 6 7)))
+       (not (and (>= (length name) 5)
+                 (string= ".lock" name :start2 (- (length name) 5))))
+       (if git-p
+           (member name *git-names* :test #'string=)
+           (string/= name ".git"))))
+
+(defun add-monitor (watch directory git-p)
+  "Start watching DIRECTORY for WATCH."
+  (ignore-errors
+   (let* ((file (gio:file-new-for-path directory))
+          (monitor (gir:invoke (file 'monitor-directory) 0 nil)))
+     (connect monitor "changed"
+              (lambda (monitor file other type)
+                (declare (ignore monitor other))
+                (when (interesting-p directory git-p (base-name file) type)
+                  (poke watch))))
+     (setf (gethash directory (tree-watch-monitors watch)) monitor))))
+
+(defun sync-monitors (watch)
+  "Watch the directories of the repository of WATCH that are there now, and
+no others."
+  (let* ((root (tree-watch-root watch))
+         (git (format nil "~A/.git" (string-right-trim "/" root)))
+         (wanted (let ((directories (watched-directories root)))
+                   (subseq directories 0 (min (length directories)
+                                              *most-watches*))))
+         (monitors (tree-watch-monitors watch)))
+    (loop :for directory :being :the :hash-keys :of monitors
+            :using (:hash-value monitor)
+          :unless (or (equal directory git) (member directory wanted
+                                                    :test #'string=))
+            :do (ignore-errors (gir:invoke (monitor 'cancel)))
+                (remhash directory monitors))
+    (dolist (directory wanted)
+      (unless (gethash directory monitors)
+        (add-monitor watch directory nil)))
+    (unless (gethash git monitors)
+      (add-monitor watch git t))))
+
+(defun stop-watch (watch)
+  "Stop watching what WATCH watches."
+  (loop :for monitor :being :the :hash-values :of (tree-watch-monitors watch)
+        :do (ignore-errors (gir:invoke (monitor 'cancel))))
+  (clrhash (tree-watch-monitors watch)))
+
+(defun follow-repository (basket widget function)
+  "Call FUNCTION, soon after a change in the files or the history of the
+repository that the Yogit BASKET looks at, while its WIDGET is shown, and
+once when it becomes shown, for what changed while it was not. The watch
+goes to another repository when the basket does."
+  (let ((watch nil)
+        (shown nil))
+    (labels ((stop ()
+               (when watch
+                 (stop-watch watch)
+                 (setf watch nil)))
+             (retarget ()
+               (let ((root (and shown
+                                (ignore-errors
+                                 (yogit-basket-repository basket)))))
+                 (unless (and watch (equal root (tree-watch-root watch)))
+                   (stop)
+                   (when root
+                     (setf watch (make-tree-watch root function))
+                     (sync-monitors watch))))))
+      (connect widget "map"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (setf shown t)
+                 (retarget)
+                 (funcall function)))
+      (connect widget "unmap"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (setf shown nil)
+                 (stop)))
+      (watch-basket basket #'retarget))))

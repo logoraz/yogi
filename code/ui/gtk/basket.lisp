@@ -203,6 +203,8 @@
   (:import-from :yogi/ui/gtk/location
                 #:connect-keys
                 #:view-key-handler)
+  (:import-from :yogi/ui/gtk/watcher
+                #:follow-repository)
   (:import-from :yogi/workbench/window
                 #:*file-opened-functions*
                 #:*shelf-typing*
@@ -1925,6 +1927,9 @@ frame notes, and which is made again whenever the basket changes."
     (push (cons name (lambda () (focus-page frame name)))
           (frame-focusers frame))
     (watch-basket basket (lambda () (schedule-fill page)))
+    (when (typep basket 'yogit-basket)
+      (follow-repository basket (page-widget page)
+                         (lambda () (notify-basket basket))))
     (fill-page page)
     (after-make-page basket page)
     page))
