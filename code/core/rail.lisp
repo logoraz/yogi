@@ -111,7 +111,7 @@ directory when there is none."))
   :documentation "The directory of the project that was open when yogi
 was left, which the tree shows again at the next start.")
 
-(define-setting :restore-project nil
+(define-setting :restore-project t
   :type 'boolean :kind :config
   :documentation "True to open the project that was open when yogi was
 left, in Scribe, at the next start. Otherwise yogi starts with none.")

@@ -148,9 +148,9 @@ it."
       (set-project-root basket nil)
       (is (null (setting :project-root))))))
 
-(test project-is-not-restored-by-default
-  "Without the setting :RESTORE-PROJECT a new project basket has no root,
-though the last one is kept."
+(test project-is-not-restored-when-turned-off
+  "With the setting :RESTORE-PROJECT turned off, a new project basket has
+no root, though the last one is kept."
   (with-temp-tree (root *tree*)
     (with-project (basket)
       (set-project-root basket (tree-path root "app"))
