@@ -2,6 +2,7 @@
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :yogi/core/pty
+                #:*fresh-environment*
                 #:default-shell
                 #:pty-hangup
                 #:pty-resize
@@ -100,13 +101,17 @@ wait for its exit code."
   (notify session :exit))
 
 (defun start-session (&key (rows 24) (cols 80) directory
-                        (program (default-shell)) arguments listener
-                        terminal)
+                        (program (default-shell) program-p) arguments
+                        listener terminal)
   "Run PROGRAM, the shell of the user unless given, in DIRECTORY, on a
 screen of ROWS lines of COLS cells, and read what it writes on a thread of
 its own. LISTENER is a function of the session and :OUTPUT or :EXIT. With
-TERMINAL, that screen is used again, as it is. Return the session."
-  (let* ((session (make-session :listener listener))
+TERMINAL, that screen is used again, as it is. The shell of the user is a
+login shell, in a fresh environment, as *FRESH-ENVIRONMENT* says. Return
+the session."
+  (let* ((fresh (and *fresh-environment* (not program-p)))
+         (arguments (if (and fresh (null arguments)) (list "-l") arguments))
+         (session (make-session :listener listener))
          (terminal (or terminal
                        (make-terminal
                         rows cols
@@ -118,7 +123,8 @@ TERMINAL, that screen is used again, as it is. Return the session."
       (terminal-resize terminal rows cols))
     (setf (session-pty session)
           (spawn-pty program arguments :directory directory
-                                       :rows rows :cols cols)
+                                       :rows rows :cols cols
+                                       :fresh fresh)
           (session-thread session)
           (bt2:make-thread (lambda () (read-loop session))
                            :name "terminal"))

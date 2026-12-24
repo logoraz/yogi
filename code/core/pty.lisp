@@ -12,6 +12,9 @@
            #:pty-wait
            #:pty-hangup
            #:default-shell
+           #:fresh-environment
+           #:*fresh-environment*
+           #:*kept-variables*
            #:*launcher*
            #:*prepare*)
   (:documentation "A program run on a terminal of its own, which yogi holds
@@ -58,9 +61,45 @@ not for two threads, and the one that reads waits in it for the program."
         shell
         "/bin/sh")))
 
-(defun terminal-environment (extra)
-  "Return the environment of the program: that of yogi, with the kind of
-terminal it is told it has, and EXTRA, a list of NAME=VALUE strings."
+(defvar *fresh-environment* t
+  "True to start the shell of a terminal with a fresh environment: only the
+variables of *KEPT-VARIABLES* of the environment of yogi, and a login shell
+that makes the rest as it is made when the user logs in. Then what yogi
+was started in, as a Guix shell, is not what the terminals are in. NIL to
+let the shell have all that yogi has.")
+
+(defvar *kept-variables*
+  '("HOME" "USER" "LOGNAME" "SHELL" "LANG" "LANGUAGE" "LC_*" "TZ"
+    "DISPLAY" "WAYLAND_DISPLAY" "XAUTHORITY" "XDG_RUNTIME_DIR"
+    "XDG_SESSION_*" "XDG_CURRENT_DESKTOP" "XDG_SEAT" "XDG_VTNR"
+    "DBUS_SESSION_BUS_ADDRESS" "SWAYSOCK" "I3SOCK" "SSH_AUTH_SOCK"
+    "SSH_AGENT_PID" "GPG_AGENT_INFO")
+  "The names of the variables that a fresh environment keeps from that of
+yogi; one that ends in * stands for all that start so.")
+
+(defun kept-variable-p (entry)
+  "True when ENTRY, a NAME=VALUE string, is one of *KEPT-VARIABLES*."
+  (let ((name (subseq entry 0 (position #\= entry))))
+    (some (lambda (kept)
+            (if (char= #\* (char kept (1- (length kept))))
+                (let ((prefix (subseq kept 0 (1- (length kept)))))
+                  (and (>= (length name) (length prefix))
+                       (string= prefix name :end2 (length prefix))))
+                (string= kept name)))
+          *kept-variables*)))
+
+(defun fresh-environment (environment)
+  "Return the NAME=VALUE strings of ENVIRONMENT that a shell that starts
+fresh keeps, with a PATH that is enough to start it, which the login of the
+shell makes what it is."
+  (cons (format nil "PATH=~A:/run/current-system/profile/bin:/usr/bin:/bin"
+                (directory-namestring (default-shell)))
+        (remove-if-not #'kept-variable-p environment)))
+
+(defun terminal-environment (extra &optional fresh)
+  "Return the environment of the program: that of yogi, or with FRESH only
+what a fresh one keeps of it, with the kind of terminal it is told it has,
+and EXTRA, a list of NAME=VALUE strings."
   (let ((names (list* "TERM=" "COLORTERM=" (mapcar (lambda (entry)
                                                     (subseq entry 0
                                                             (1+ (position
@@ -72,7 +111,9 @@ terminal it is told it has, and EXTRA, a list of NAME=VALUE strings."
                          (some (lambda (name)
                                  (eql 0 (search name entry)))
                                names))
-                       (sb-ext:posix-environ)))))
+                       (if fresh
+                           (fresh-environment (sb-ext:posix-environ))
+                           (sb-ext:posix-environ))))))
 
 (defun set-window-size (stream rows cols)
   "Tell the terminal that has STREAM that it is ROWS lines of COLS cells.
@@ -101,10 +142,11 @@ file DESCRIPTOR, so that it shares nothing with another stream on it."
                          :external-format '(:utf-8 :replacement #\?)))
 
 (defun spawn-pty (program arguments &key directory (rows 24) (cols 80)
-                                      environment)
+                                      environment fresh)
   "Run PROGRAM, with ARGUMENTS, on a terminal of ROWS lines of COLS cells,
 in DIRECTORY, a string, when given. ENVIRONMENT is a list of NAME=VALUE
-strings that are added to the environment. Return the PTY."
+strings that are added to the environment. With FRESH the environment of
+yogi is not all of it, as for *FRESH-ENVIRONMENT*. Return the PTY."
   (let* ((command (if *prepare*
                       (append (list "/bin/sh" "-c" *prepare* "sh" program)
                               arguments)
@@ -116,7 +158,7 @@ strings that are added to the environment. Return the PTY."
                        (rest command))
                    :search t :pty t :wait nil
                    :directory directory
-                   :environment (terminal-environment environment)
+                   :environment (terminal-environment environment fresh)
                    :external-format '(:utf-8 :replacement #\?)))
          (stream (sb-ext:process-pty process))
          (descriptor (sb-sys:fd-stream-fd stream)))

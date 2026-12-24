@@ -7,7 +7,8 @@
   (:import-from :yogi/tests/suite
                 #:core-suite)
   (:import-from :yogi/core/pty
-                #:*launcher*)
+                #:*launcher*
+                #:fresh-environment)
   (:import-from :yogi/core/terminal
                 #:terminal-screen-lines)
   (:import-from :yogi/core/terminal-session
@@ -103,3 +104,21 @@ changed."
   (with-shell (session "sleep 30")
     (session-close session)
     (is (session-wait session 5))))
+
+(test a-fresh-environment-keeps-only-what-the-session-is-in
+  "A fresh environment drops what yogi was started in, as a Guix shell,
+and keeps who the user is and where the session is."
+  (let ((fresh (fresh-environment
+                '("HOME=/home/locutus" "LC_ALL=C" "LC_TIME=C"
+                  "WAYLAND_DISPLAY=wayland-1" "XDG_SESSION_TYPE=wayland"
+                  "GUIX_ENVIRONMENT=/gnu/store/x" "LD_LIBRARY_PATH=/x/lib"
+                  "PATH=/gnu/store/y/bin" "FOO=1" "LCX=1"))))
+    (dolist (kept '("HOME=/home/locutus" "LC_ALL=C" "LC_TIME=C"
+                    "WAYLAND_DISPLAY=wayland-1" "XDG_SESSION_TYPE=wayland"))
+      (is (member kept fresh :test #'string=)))
+    (dolist (dropped '("GUIX_ENVIRONMENT=/gnu/store/x"
+                       "LD_LIBRARY_PATH=/x/lib" "PATH=/gnu/store/y/bin"
+                       "FOO=1" "LCX=1"))
+      (is (not (member dropped fresh :test #'string=))))
+    (is (= 1 (count-if (lambda (entry) (eql 0 (search "PATH=" entry)))
+                       fresh)))))
