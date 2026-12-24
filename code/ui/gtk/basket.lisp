@@ -1193,23 +1193,39 @@ NIL when either of them is shut, which a line does not move."
                (widget-height (page-scroller above))
                (widget-height (page-scroller part))))))
 
+(defun window-y (widget x y)
+  "Return the height, in the window, of the point (X, Y) of WIDGET. A line
+that is dragged moves with the sections it sets, so what the drag says, as
+a distance from where it began in the line, is not the distance that the
+pointer went; the window does not move."
+  (multiple-value-bind (found at-x at-y)
+      (widget-translate-coordinates widget (gtk:widget-root widget) x y)
+    (declare (ignore at-x))
+    (if found at-y y)))
+
 (defun attach-sash (page part)
   "Let the user drag the line over the section of PART, one of the
 SECTION-PARTS of PAGE, to change the height of that section and of the one
 over it."
   (let ((sash (page-sash part))
         (drag (make-gesture-drag))
-        (start nil))
+        (start nil)
+        (from nil))
     (when sash
       (connect drag "drag-begin"
                (lambda (gesture x y)
-                 (declare (ignore gesture x y))
-                 (setf start (sash-start page part))))
+                 (declare (ignore gesture))
+                 (setf start (sash-start page part)
+                       from (list x y (window-y sash x y)))))
       (connect drag "drag-update"
                (lambda (gesture x y)
-                 (declare (ignore gesture x))
+                 (declare (ignore gesture))
                  (when start
-                   (resize-sections page start y))))
+                   (destructuring-bind (begin-x begin-y begin-window) from
+                     (resize-sections
+                      page start
+                      (- (window-y sash (+ begin-x x) (+ begin-y y))
+                         begin-window))))))
       (widget-add-controller sash drag))))
 
 (defconstant +least-body+ 120
