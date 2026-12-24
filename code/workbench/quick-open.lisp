@@ -15,9 +15,9 @@
                 #:note-recent-file
                 #:quick-open-candidates)
   (:import-from :yogi/core/rail
-                #:project-basket-root)
+                #:scribe-basket-root)
   (:import-from :yogi/workbench/basket
-                #:project-of)
+                #:scribe-of)
   (:import-from :yogi/workbench/buffer
                 #:open-text-file)
   (:import-from :yogi/workbench/window
@@ -54,8 +54,8 @@ is typed."))
 the project of its window, else the project the file it shows is in, else
 the directory of the pane."
   (let* ((frame (pane-frame view))
-         (basket (and frame (project-of frame)))
-         (root (and basket (project-basket-root basket)))
+         (basket (and frame (scribe-of frame)))
+         (root (and basket (scribe-basket-root basket)))
          (buffer (pane-buffer view))
          (path (if (eq (buffer-kind buffer) :text)
                    (text-buffer-path buffer)

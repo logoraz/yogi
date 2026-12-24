@@ -45,6 +45,7 @@
            #:basket-actions
            #:basket-status
            #:basket-note
+           #:basket-splash
            #:basket-footers
            #:basket-collapsible-p
            #:basket-open-p
@@ -307,6 +308,16 @@ as what a search found, or NIL.")
 No favorites added, or NIL for nothing, which leaves the basket out. A
 section of a nested basket that has no items shows it, in capitals, in
 place of its title, as the explorer of VS Code does.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-splash (basket)
+  (:documentation "Return what BASKET says in place of all that it shows,
+or NIL when it has nothing of the sort: a list of a text, which may be
+all there is, the label of a button and the action of the button. A UI
+shows the text with the button under it, and leaves the rest of the
+basket out. It is what the source control view of VS Code says to a
+directory that has no repository.")
   (:method ((basket basket))
     nil))
 

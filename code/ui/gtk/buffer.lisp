@@ -15,6 +15,8 @@
                 #:connect
                 #:label-text
                 #:image-pixel-size
+                #:label-max-width-chars
+                #:label-wrap-p
                 #:label-xalign
                 #:list-box-append
                 #:list-box-get-row-at-index
@@ -127,6 +129,9 @@
                 #:text-buffer-path
                 #:scratch-buffer
                 #:the-scratch-buffer
+                #:splash-buffer-actions
+                #:splash-buffer-text
+                #:splash-buffer-title
                 #:the-welcome-buffer
                 #:the-messages-buffer
                 #:save-buffer-text
@@ -188,6 +193,7 @@
   (:import-from :yogi/ui/gtk/viewer
                 #:make-viewer-page)
   (:export #:make-welcome-page
+           #:make-splash-page
            #:*source-buffer-functions*
            #:*editor-functions*
            #:update-editor-wrap
@@ -385,6 +391,45 @@ its version, in the first column, and the logo in the second."
       (setf (widget-size-request logo) (list *welcome-column-width* -1))
       (box-append header logo))
     header))
+
+(defun make-splash-page (view buffer name)
+  "Make the page of the splash BUFFER for the pane VIEW, add it to the
+stack of VIEW as NAME, and return the first button, which is what takes
+the focus. It is laid out as the empty editor of VS Code is: the logo, the
+title of the page, a few words on it, and a button for each of the
+actions of BUFFER."
+  (let* ((page (make-box :orientation +orientation-vertical+ :spacing 12))
+         (actions (make-box :orientation +orientation-vertical+
+                            :spacing 0))
+         (title (make-label :str (splash-buffer-title buffer)))
+         (text (make-label :str (splash-buffer-text buffer)))
+         (logo (welcome-logo))
+         (first-button nil))
+    (setf (widget-halign page) +align-center+
+          (widget-valign page) +align-start+
+          (widget-margin-top page) *welcome-gap*
+          (widget-hexpand-p page) t
+          (widget-vexpand-p page) t
+          (widget-size-request actions) (list *welcome-column-width* -1)
+          (label-xalign text) 0.0
+          (label-wrap-p text) t
+          (label-max-width-chars text) 40
+          (widget-margin-bottom text) 12)
+    (widget-add-css-class title "title-2")
+    (widget-add-css-class text "dim-label")
+    (when logo
+      (setf (widget-margin-bottom logo) 12)
+      (box-append page logo))
+    (box-append page title)
+    (box-append page text)
+    (dolist (action (splash-buffer-actions buffer))
+      (let ((button (make-action-button view action)))
+        (unless first-button
+          (setf first-button button))
+        (box-append actions button)))
+    (box-append page actions)
+    (stack-add-named (browser-view-entry-stack view) page name)
+    first-button))
 
 (defun make-welcome-page (view buffer name)
   "Make the page of the welcome BUFFER for the pane VIEW, add it to the
@@ -1245,6 +1290,8 @@ the pane has none yet."
               (:search (make-search-page view buffer (page-name buffer)))
               (:welcome
                (make-welcome-page view buffer (page-name buffer)))
+              (:splash
+               (make-splash-page view buffer (page-name buffer)))
               (:preview
                (make-preview-page view buffer (page-name buffer)))
               (:viewer

@@ -60,14 +60,16 @@
                 #:find-rail-basket
                 #:make-rail-entries
                 #:note-opened-file
-                #:project-basket
-                #:project-basket-root
-                #:project-basket-start
+                #:scribe-basket
+                #:scribe-basket-root
+                #:scribe-basket-start
                 #:rename-project-entry
                 #:rail-entry-basket
                 #:recent-projects
                 #:rail-entry-name
                 #:set-project-root)
+  (:import-from :yogi/core/yogit
+                #:yogit-basket)
   (:documentation "Tests for YOGI/CORE/RAIL."))
 
 (in-package :yogi/tests/core/rail)
@@ -94,7 +96,7 @@ settings that keep the root and the recent projects as they were."
      (setf (setting :project-root) nil
            (setting :recent-projects) '()
            (setting :restore-project) t)
-     (unwind-protect (let ((,basket (make-instance 'project-basket)))
+     (unwind-protect (let ((,basket (make-instance 'scribe-basket)))
                        ,@body)
        (setf (setting :project-root) old
              (setting :recent-projects) recent
@@ -108,12 +110,12 @@ settings that keep the root and the recent projects as they were."
   "With no root a project has no items, and the ways to begin are a
 section under it that is open."
   (with-project (basket)
-    (is (null (project-basket-root basket)))
-    (is (equal "PROJECT" (basket-title basket)))
+    (is (null (scribe-basket-root basket)))
+    (is (equal "SCRIBE" (basket-title basket)))
     (is (null (basket-items basket)))
     (is (null (basket-actions basket)))
     (let ((start (first (basket-footers basket))))
-      (is (eq start (project-basket-start basket)))
+      (is (eq start (scribe-basket-start basket)))
       (is (basket-collapsible-p start))
       (is (basket-open-p start))
       (is (equal '("Welcome Buffer" "Scratch Buffer" "Open File"
@@ -132,7 +134,7 @@ name of the root in capitals, and has buttons for the tree."
       (is (equal "APP" (basket-title basket)))
       (is (equal '("src" "app.asd" "README") (names basket)))
       (is (= 4 (length (basket-actions basket))))
-      (is (not (basket-open-p (project-basket-start basket)))))))
+      (is (not (basket-open-p (scribe-basket-start basket)))))))
 
 (test project-keeps-its-root
   "The root is kept in a setting, and a new project basket starts from
@@ -141,8 +143,8 @@ it."
     (with-project (basket)
       (set-project-root basket (tree-path root "app"))
       (is (equal (tree-path root "app") (setting :project-root)))
-      (let ((again (make-instance 'project-basket)))
-        (is (equal (tree-path root "app") (project-basket-root again))))
+      (let ((again (make-instance 'scribe-basket)))
+        (is (equal (tree-path root "app") (scribe-basket-root again))))
       (set-project-root basket nil)
       (is (null (setting :project-root))))))
 
@@ -153,7 +155,7 @@ though the last one is kept."
     (with-project (basket)
       (set-project-root basket (tree-path root "app"))
       (setf (setting :restore-project) nil)
-      (is (null (project-basket-root (make-instance 'project-basket))))
+      (is (null (scribe-basket-root (make-instance 'scribe-basket))))
       (is (equal (tree-path root "app") (setting :project-root))))))
 
 (test recent-projects-are-kept
@@ -177,7 +179,7 @@ one that is gone is left out."
 project is open, and not when there is none."
   (with-temp-tree (root *tree*)
     (with-project (basket)
-      (let ((start (project-basket-start basket))
+      (let ((start (scribe-basket-start basket))
             (old (setting :basket-section-open)))
         (basket-toggled start nil)
         (is (eq old (setting :basket-section-open)))
@@ -194,12 +196,12 @@ under it are opened."
     (with-project (basket)
      (let ((*root-markers* '(".git")))
       (note-opened-file basket (tree-path root "app" "src" "main.lisp"))
-      (is (equal (tree-path root "app") (project-basket-root basket)))
+      (is (equal (tree-path root "app") (scribe-basket-root basket)))
       (note-opened-file basket (tree-path root "app" "README"))
-      (is (equal (tree-path root "app") (project-basket-root basket)))
+      (is (equal (tree-path root "app") (scribe-basket-root basket)))
       (note-opened-file basket (tree-path root "plain" "note.txt"))
       (is (equal (tree-path root "plain")
-                 (project-basket-root basket)))))))
+                 (scribe-basket-root basket)))))))
 
 (test project-toggles-directories
   "A directory opens and shuts as an item, and the rows follow."
@@ -397,11 +399,13 @@ tells those who watch the basket."
                (first (basket-items (first (basket-members basket))))))))))
 
 (test rail-entries
-  "The rail has the places, a search, the buffers, the project and the
+  "The rail has the places, a search, the buffers, Scribe, Yogit and the
 extensions, in that order, each with a basket."
   (let ((entries (make-rail-entries '() :directory-function
                                     (lambda () "/"))))
-    (is (equal '("places" "search" "buffers" "project" "extensions")
+    (is (equal '("places" "search" "buffers" "scribe" "yogit"
+                 "extensions")
                (mapcar #'rail-entry-name entries)))
-    (is (typep (find-rail-basket entries "project") 'project-basket))
+    (is (typep (find-rail-basket entries "scribe") 'scribe-basket))
+    (is (typep (find-rail-basket entries "yogit") 'yogit-basket))
     (is (null (find-rail-basket entries "nothing")))))

@@ -256,7 +256,7 @@ the command of each.")
 
 (defparameter *rail-jump-keys*
   '(("d" . :jump-places) ("s" . :jump-search) ("b" . :jump-buffers)
-    ("p" . :jump-project) ("e" . :jump-extensions))
+    ("p" . :jump-scribe) ("g" . :jump-yogit) ("e" . :jump-extensions))
   "The keys that go after C-x v, in a widget that takes its own keys, with
 the command of each.")
 

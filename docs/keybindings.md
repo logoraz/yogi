@@ -16,7 +16,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x o`                | focus: pane, dock, sidebar (also in the dock) |
 | `C-x l`                | focus the dock                                |
 | `C-x b`                | focus the sidebar (basket)                    |
-| `C-x v` + letter       | jump to a rail view: d s b p e                |
+| `C-x v` + letter       | jump to a rail view: d s b p g e              |
 | `C-Tab` `C-S-Tab`      | next, previous view of the rail               |
 | `C-x w`                | focus the active pane                         |
 | `C-x a`                | focus the address bar                         |

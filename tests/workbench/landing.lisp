@@ -15,7 +15,8 @@
                 #:make-text-buffer
                 #:the-messages-buffer
                 #:the-scratch-buffer
-                #:the-welcome-buffer)
+                #:the-welcome-buffer
+                #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
   (:import-from :yogi/core/keymap
@@ -104,7 +105,8 @@ go round it."
           :in '((("C-x" "v" "d") :jump-places)
                 (("C-x" "v" "s") :jump-search)
                 (("C-x" "v" "b") :jump-buffers)
-                (("C-x" "v" "p") :jump-project)
+                (("C-x" "v" "p") :jump-scribe)
+                (("C-x" "v" "g") :jump-yogit)
                 (("C-x" "v" "e") :jump-extensions)
                 (("C-Tab") :next-rail-view)
                 (("C-S-Tab") :previous-rail-view))
@@ -115,8 +117,9 @@ go round it."
 page and the scratch buffer with Scribe, and a file with no view."
   (is (equal "places" (rail-view-of (pane-directory (make-fake-pane)))))
   (is (equal "buffers" (rail-view-of (the-messages-buffer))))
-  (is (equal "project" (rail-view-of (the-welcome-buffer))))
-  (is (equal "project" (rail-view-of (the-scratch-buffer))))
+  (is (equal "scribe" (rail-view-of (the-welcome-buffer))))
+  (is (equal "scribe" (rail-view-of (the-scratch-buffer))))
+  (is (equal "yogit" (rail-view-of (the-yogit-buffer))))
   (is (null (rail-view-of (make-text-buffer "/nonexistent/locutus.txt")))))
 
 (defun entered (buffer name)
@@ -129,7 +132,8 @@ when it showed BUFFER, or its directory when BUFFER is NIL."
 (test entering-a-view-shows-its-landing-buffer
   "A pane on a buffer that a view owns shows the landing buffer of the
 view that is entered, and the directory for Dired."
-  (is (eq (the-welcome-buffer) (entered nil "project")))
+  (is (eq (the-welcome-buffer) (entered nil "scribe")))
+  (is (eq (the-yogit-buffer) (entered nil "yogit")))
   (is (eq (the-messages-buffer) (entered nil "buffers")))
   (is (eq (the-messages-buffer) (entered (the-welcome-buffer) "buffers")))
   (let ((frame (frame-on (the-welcome-buffer))))
@@ -140,7 +144,8 @@ view that is entered, and the directory for Dired."
 (test entering-a-view-keeps-a-file
   "A file that is edited stays in the pane whatever view is entered."
   (let ((file (make-text-buffer "/nonexistent/locutus.txt")))
-    (dolist (name '("places" "search" "buffers" "project" "extensions"))
+    (dolist (name '("places" "search" "buffers" "scribe" "yogit"
+                    "extensions"))
       (is (eq file (entered file name))))))
 
 (test scribe-lands-on-the-scratch-buffer-when-welcome-is-off
@@ -150,5 +155,5 @@ buffer."
     (unwind-protect
          (progn
            (setf (setting :show-welcome) nil)
-           (is (eq (the-scratch-buffer) (entered nil "project"))))
+           (is (eq (the-scratch-buffer) (entered nil "scribe"))))
       (setf (setting :show-welcome) old))))

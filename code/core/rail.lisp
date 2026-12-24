@@ -65,9 +65,11 @@
                 #:watch-extensions)
   (:import-from :yogi/core/search-basket
                 #:search-basket)
-  (:export #:project-basket
-           #:project-basket-root
-           #:project-basket-start
+  (:import-from :yogi/core/yogit
+                #:yogit-basket)
+  (:export #:scribe-basket
+           #:scribe-basket-root
+           #:scribe-basket-start
            #:set-project-root
            #:restore-project-root
            #:recent-projects
@@ -90,13 +92,14 @@
            #:make-rail-entries
            #:find-rail-basket)
   (:documentation "The baskets on the rail, which the sidebar shows one at
-a time: the places, a search, the open buffers, the files of the project,
-and the extensions. Each is made for one window, with the state of what
-it shows: the root of a project, what a search asks.
+a time: the places, a search, the open buffers, Scribe, which is the tree
+of the files under a root, Yogit, which is source control, and the
+extensions. Each is made for one window, with the state of what it
+shows: the root of Scribe, what a search asks.
 
-The project is a tree of the files under a root that is found from the
-first file that is opened, as the nearest directory above it with a marker
-of a project, or its own directory when there is none."))
+The root of Scribe is found from the first file that is opened, as the
+nearest directory above it with a marker of a project, or its own
+directory when there is none."))
 
 (in-package :yogi/core/rail)
 
@@ -128,10 +131,10 @@ one first, which the welcome page lists.")
 view is open while a project is.")
 
 
-;;; Project
+;;; Scribe
 
 (defclass start-basket (basket)
-  ((project :initarg :project :reader start-basket-project))
+  ((scribe :initarg :scribe :reader start-basket-scribe))
   (:default-initargs :title "BASKET")
   (:documentation "The ways to begin: the welcome buffer first, then
 the scratch buffer, and to open a file, a directory or a project."))
@@ -148,51 +151,51 @@ the scratch buffer, and to open a file, a directory or a project."))
   t)
 
 (defmethod basket-open-p ((basket start-basket))
-  (or (null (project-basket-root (start-basket-project basket)))
+  (or (null (scribe-basket-root (start-basket-scribe basket)))
       (and (setting :basket-section-open) t)))
 
 (defmethod basket-toggled ((basket start-basket) open)
-  (when (project-basket-root (start-basket-project basket))
+  (when (scribe-basket-root (start-basket-scribe basket))
     (setf (setting :basket-section-open) open)))
 
-(defclass project-basket (basket)
-  ((root :initform nil :reader project-basket-root)
-   (pending :initform nil :accessor project-basket-pending)
-   (start :reader project-basket-start))
-  (:default-initargs :title "Project")
-  (:documentation "The files under the root of a project, as a tree whose
+(defclass scribe-basket (basket)
+  ((root :initform nil :reader scribe-basket-root)
+   (pending :initform nil :accessor scribe-basket-pending)
+   (start :reader scribe-basket-start))
+  (:default-initargs :title "Scribe")
+  (:documentation "Scribe: the files under its root, as a tree whose
 directories open and shut. With no root it has nothing, and the ways to
 begin, a section under it, are all there is."))
 
-(defmethod initialize-instance :after ((basket project-basket) &key)
+(defmethod initialize-instance :after ((basket scribe-basket) &key)
   (setf (slot-value basket 'start)
-        (make-instance 'start-basket :project basket))
-  (watch-basket (project-basket-start basket)
+        (make-instance 'start-basket :scribe basket))
+  (watch-basket (scribe-basket-start basket)
                 (lambda () (notify-basket basket)))
   (restore-project-root basket))
 
-(defmethod basket-title ((basket project-basket))
-  (let ((root (project-basket-root basket)))
+(defmethod basket-title ((basket scribe-basket))
+  (let ((root (scribe-basket-root basket)))
     (if root
         (string-upcase (project-name root))
-        "PROJECT")))
+        "SCRIBE")))
 
-(defmethod basket-shape ((basket project-basket))
+(defmethod basket-shape ((basket scribe-basket))
   :tree)
 
-(defmethod basket-footers ((basket project-basket))
-  (list (project-basket-start basket)))
+(defmethod basket-footers ((basket scribe-basket))
+  (list (scribe-basket-start basket)))
 
-(defmethod basket-pending ((basket project-basket))
-  (project-basket-pending basket))
+(defmethod basket-pending ((basket scribe-basket))
+  (scribe-basket-pending basket))
 
-(defmethod basket-items ((basket project-basket))
-  (let ((root (project-basket-root basket)))
+(defmethod basket-items ((basket scribe-basket))
+  (let ((root (scribe-basket-root basket)))
     (when root
       (item-children (make-file-item root :directory-p t)))))
 
-(defmethod basket-actions ((basket project-basket))
-  (when (project-basket-root basket)
+(defmethod basket-actions ((basket scribe-basket))
+  (when (scribe-basket-root basket)
     '(("yogi-new-file-symbolic" "New File..." (:basket :new-file))
       ("yogi-new-folder-symbolic" "New Folder..." (:basket :new-folder))
       ("yogi-refresh-symbolic" "Refresh Explorer" (:basket :refresh))
@@ -203,7 +206,7 @@ begin, a section under it, are all there is."))
   "Make ROOT, a path, or NIL for none, the root of the project of BASKET,
 with every directory shut, and keep it for the next run."
   (setf (slot-value basket 'root) (and root (normalize-path root))
-        (project-basket-pending basket) nil
+        (scribe-basket-pending basket) nil
         (setting :project-root) (slot-value basket 'root))
   (when root
     (note-recent-project (slot-value basket 'root)))
@@ -237,13 +240,13 @@ directory is still there. Return the root, or NIL."
   (let ((root (and (setting :restore-project) (setting :project-root))))
     (when (and root (directory-p root))
       (setf (slot-value basket 'root) (normalize-path root))
-      (project-basket-root basket))))
+      (scribe-basket-root basket))))
 
 (defun note-opened-file (basket path)
   "Called when the file at PATH has been opened: take its project, or its
 directory when it has none, as the root of BASKET, unless the tree
 already holds it."
-  (let ((root (project-basket-root basket)))
+  (let ((root (scribe-basket-root basket)))
     (unless (and root (path-under-p path root))
       (set-project-root basket (or (project-root path)
                                    (parent-directory path))))))
@@ -252,7 +255,7 @@ already holds it."
   "Return the directory a new entry goes in: ITEM, the chosen row, when
 it is a directory, the directory of ITEM when it is a file, or the root
 when none is chosen."
-  (cond ((null item) (project-basket-root basket))
+  (cond ((null item) (scribe-basket-root basket))
         ((item-directory-p item) (item-path item))
         (t (parent-directory (item-path item)))))
 
@@ -260,30 +263,30 @@ when none is chosen."
   "Begin the name of a new file or directory, as KIND, :FILE or
 :DIRECTORY, says, in the directory that ITEM, the chosen row, tells. That
 directory is opened to show the row for the name."
-  (when (project-basket-root basket)
+  (when (scribe-basket-root basket)
     (let ((directory (target-directory basket item)))
-      (unless (string= directory (project-basket-root basket))
+      (unless (string= directory (scribe-basket-root basket))
         (basket-set-open basket directory t))
-      (setf (project-basket-pending basket) (list kind directory))
+      (setf (scribe-basket-pending basket) (list kind directory))
       (notify-basket basket))))
 
 (defun start-rename (basket item)
   "Begin the new name of ITEM, a file or directory of the tree of BASKET,
 which is shown in its row."
-  (when (and item (project-basket-root basket))
-    (setf (project-basket-pending basket)
+  (when (and item (scribe-basket-root basket))
+    (setf (scribe-basket-pending basket)
           (list :rename (item-path item)))
     (notify-basket basket)))
 
-(defmethod basket-act ((basket project-basket) key &rest arguments)
+(defmethod basket-act ((basket scribe-basket) key &rest arguments)
   (case key
     (:rename (start-rename basket (first arguments)))
     (:new-file (start-entry basket :file (first arguments)))
     (:new-folder (start-entry basket :directory (first arguments)))
     (:refresh (notify-basket basket))
     (:collapse (basket-close-all basket))
-    (:give-up (when (project-basket-pending basket)
-                (setf (project-basket-pending basket) nil)
+    (:give-up (when (scribe-basket-pending basket)
+                (setf (scribe-basket-pending basket) nil)
                 (notify-basket basket)))))
 
 (defun rename-project-entry (basket path name)
@@ -296,7 +299,7 @@ new path. Signal an error that says why not, as when the name is taken."
         (when failed
           (error "~A" (cdr (first failed))))
         (rename-buffer-paths path new)))
-    (setf (project-basket-pending basket) nil)
+    (setf (scribe-basket-pending basket) nil)
     (notify-basket basket)
     new))
 
@@ -318,7 +321,7 @@ that says why not, as when it exists already."
             (concatenate 'string (parent-directory path) "/")))
           (close (open (sb-ext:parse-native-namestring path)
                        :direction :output :if-does-not-exist :create))))
-    (setf (project-basket-pending basket) nil)
+    (setf (scribe-basket-pending basket) nil)
     (basket-set-open basket directory t)
     path))
 
@@ -481,10 +484,10 @@ its TITLE, for the tooltip, and the BASKET that it shows."
 (defun make-rail-entries (places &key directory-function)
   "Return the views of the rail of one window, from the top down, as
 RAIL-ENTRYs: the places, which are the baskets PLACES, nested, a search,
-the buffers, the project and the extensions. DIRECTORY-FUNCTION, a
-function with no arguments, tells the search what directory the active
-pane is in when there is no project."
-  (let ((project (make-instance 'project-basket)))
+the buffers, Scribe, Yogit and the extensions. DIRECTORY-FUNCTION, a
+function with no arguments, tells the search and Yogit what directory the
+active pane is in when Scribe has no root."
+  (let ((scribe (make-instance 'scribe-basket)))
    (flet ((entry (name icon title basket)
            (make-rail-entry :name name :icon icon :title title
                             :basket basket)))
@@ -494,11 +497,19 @@ pane is in when there is no project."
           (entry "search" "yogi-search-symbolic" "Search"
                  (make-instance 'search-basket
                                 :root-function
-                                (lambda () (project-basket-root project))
+                                (lambda () (scribe-basket-root scribe))
                                 :directory-function directory-function))
           (entry "buffers" "yogi-buffers-symbolic" "Buffers"
                  (make-instance 'buffers-basket))
-          (entry "project" "yogi-lambda-symbolic" "Scribe" project)
+          (entry "scribe" "yogi-lambda-symbolic" "Scribe" scribe)
+          (entry "yogit" "yogi-branch-symbolic" "Yogit (Source Control)"
+                 (make-instance
+                  'yogit-basket
+                  :directory-function
+                  (lambda ()
+                    (or (scribe-basket-root scribe)
+                        (and directory-function
+                             (funcall directory-function))))))
           (entry "extensions" "yogi-extensions-symbolic" "Extensions"
                  (make-instance 'extensions-basket))))))
 

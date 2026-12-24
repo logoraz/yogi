@@ -100,7 +100,7 @@
            #:open-hit
            #:bookmarks
            #:toggle-bookmark
-           #:project-of
+           #:scribe-of
            #:create-entry)
   (:documentation "The baskets of the sidebar as state, and the project they
 show.
@@ -339,9 +339,9 @@ input KEY changed, unless another change comes before it ends."
 
 ;;; Project
 
-(defun project-of (frame)
-  "Return the project basket of the window FRAME, or NIL."
-  (find-rail-basket (frame-rail frame) "project"))
+(defun scribe-of (frame)
+  "Return the Scribe basket of the window FRAME, or NIL."
+  (find-rail-basket (frame-rail frame) "scribe"))
 
 (defun project-item-menu (view item)
   "Return the items of the menu of the file or directory ITEM of the
@@ -352,7 +352,7 @@ good, which asks first."
                            (item-name item))))
     (when entry
       (let* ((frame (pane-frame view))
-             (basket (and frame (project-of frame))))
+             (basket (and frame (scribe-of frame))))
         (append
          (when basket
            (list (cons "Rename..."
@@ -366,7 +366,7 @@ good, which asks first."
   "Make the project tree of the window of VIEW list what is on disk
 again, as files were made, copied, moved or removed."
   (let* ((frame (pane-frame view))
-         (basket (and frame (project-of frame))))
+         (basket (and frame (scribe-of frame))))
     (when basket
       (basket-refresh basket))))
 
@@ -415,7 +415,7 @@ it holds."
             (lambda (path)
               (let ((directory (existing-directory frame path)))
                 (when directory
-                  (set-project-root (project-of frame) directory))))))
+                  (set-project-root (scribe-of frame) directory))))))
 
 (define-command :open-project (frame)
   "Ask for a path, and show the files of the project it is in, which is
@@ -429,13 +429,13 @@ none."
                                     path
                                     (parent-directory path)))))
                 (when directory
-                  (set-project-root (project-of frame)
+                  (set-project-root (scribe-of frame)
                                     (or (project-root directory)
                                         directory)))))))
 
 (define-command :close-project (frame)
   "Close the project, and show the welcome page in the active pane."
-  (set-project-root (project-of frame) nil)
+  (set-project-root (scribe-of frame) nil)
   (show-buffer (frame-active frame) (the-welcome-buffer)))
 
 (defun open-recent-place (frame path)
@@ -449,8 +449,8 @@ none."
   "Open the directory PATH as the project, and show its tree, which is
 the Scribe view of the sidebar."
   (when (existing-directory frame path)
-    (set-project-root (project-of frame) path)
-    (rail-show frame "project")))
+    (set-project-root (scribe-of frame) path)
+    (rail-show frame "scribe")))
 
 (define-command :open-home (frame)
   "Show the home directory in the active pane."
@@ -464,10 +464,10 @@ the Scribe view of the sidebar."
   "Show the welcome page in the active pane."
   (show-buffer (frame-active frame) (the-welcome-buffer)))
 
-(define-command :show-project (frame)
-  "Show the tree of the project in the sidebar, which is shown if it
-was hidden."
-  (rail-show frame "project"))
+(define-command :show-scribe (frame)
+  "Show the tree of Scribe in the sidebar, which is shown if it was
+hidden."
+  (rail-show frame "scribe"))
 
 (bind-key :frame "C-x p d" :open-directory)
 

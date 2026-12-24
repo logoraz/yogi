@@ -562,6 +562,18 @@ row:focus-within .buffer-close {
   min-height: 0;
   padding: 3px 0;
 }
+.splash-text {
+  font-size: 0.9em;
+  color: #c0bfbc;
+}
+.splash-button {
+  background-image: none;
+  background-color: #5e81ac;
+  color: #eceff4;
+}
+.splash-button:hover {
+  background-color: #81a1c1;
+}
 .search-results row {
   min-height: 0;
   margin: 0;

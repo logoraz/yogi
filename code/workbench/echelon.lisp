@@ -6,6 +6,8 @@
                 #:buffer-store
                 #:editor-point
                 #:preview-buffer-source
+                #:splash-buffer-icon
+                #:splash-buffer-title
                 #:text-buffer-modified-p
                 #:text-buffer-path)
   (:import-from :yogi/core/custom
@@ -532,6 +534,7 @@ when it has changes that are not written, or the name of the folder."
                      (text-buffer-modified-p buffer)))
       (:search "Search")
       (:welcome "Welcome")
+      (:splash (splash-buffer-title buffer))
       (:messages "Messages")
       (:viewer (buffer-name buffer))
       (:preview (format nil "Preview of ~A"
@@ -546,6 +549,7 @@ when it has changes that are not written, or the name of the folder."
       (:text (file-icon-name (buffer-name buffer)))
       (:search "yogi-search-symbolic")
       (:welcome "yogi-lambda-symbolic")
+      (:splash (splash-buffer-icon buffer))
       (:messages "yogi-buffers-symbolic")
       (:preview "view-reveal-symbolic")
       (:viewer (file-icon-name (buffer-name buffer)))

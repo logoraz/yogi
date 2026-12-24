@@ -34,7 +34,8 @@ A configurable GTK4 File Manager in Common Lisp.
   count, all matches shown, replace
 - Text editor with Emacs keys; Lisp colors, eval and completion
 - Projects, a scratch buffer and a messages buffer
-- Sidebar rail of baskets: places, search, buffers, project, extensions
+- Sidebar rail of baskets: places, search, buffers, Scribe, Yogit (source
+  control), extensions
 - Echelon: the status bar, with segments, an echo and a bell
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`

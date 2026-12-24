@@ -11,6 +11,7 @@
                 #:+policy-type-never+
                 #:+position-type-right+
                 #:box-append
+                #:box-remove
                 #:button-child
                 #:button-icon-name
                 #:connect
@@ -56,6 +57,7 @@
                 #:widget-add-css-class
                 #:widget-cursor-from-name
                 #:widget-grab-focus
+                #:widget-first-child
                 #:widget-halign
                 #:widget-height
                 #:widget-hexpand-p
@@ -86,6 +88,7 @@
                 #:basket-items
                 #:basket-members
                 #:basket-note
+                #:basket-splash
                 #:basket-open-p
                 #:basket-pending
                 #:basket-refresh
@@ -136,8 +139,8 @@
                 #:create-project-entry
                 #:find-rail-basket
                 #:note-opened-file
-                #:project-basket
-                #:project-basket-root
+                #:scribe-basket
+                #:scribe-basket-root
                 #:rail-entry-basket
                 #:rail-entry-icon
                 #:rail-entry-name
@@ -211,7 +214,7 @@
                 #:page-scheduled-p
                 #:page-token
                 #:perform-action
-                #:project-of
+                #:scribe-of
                 #:register-page
                 #:schedule-fill
                 #:schedule-refresh
@@ -268,7 +271,7 @@
            #:show-baskets
            #:connect-shelf-keys
            #:make-bookmark-button
-           #:project-of
+           #:scribe-of
            #:make-logo
            #:make-rail)
   (:documentation "The sidebar, drawn with GTK: the baskets, the project view
@@ -334,6 +337,9 @@ the button of the view that is shown hides the sidebar."))
          :documentation "The function that opens or shuts the section.")
    (note :initform nil :accessor page-note
          :documentation "What says that there is nothing to show.")
+   (splash :initform nil :accessor page-splash
+           :documentation "The box that says what the basket says in place
+of all that it shows, when it has something of the sort to say.")
    (status :initform nil :accessor page-status
            :documentation "The label that says how the search is going.")
    (fields :initform (make-hash-table :test #'eq) :accessor page-fields
@@ -509,6 +515,39 @@ hidden and which the caller shows and lets be dragged, the fourth."
     (widget-add-css-class label "dim-label")
     (widget-add-css-class label "caption-heading")
     row))
+
+(defun update-splash (page splash)
+  "Draw SPLASH, what the basket of PAGE says in place of its rows, as
+BASKET-SPLASH has it, in the splash box of PAGE, and leave the sections of
+the page out while it is there. With SPLASH NIL the box is empty and out
+of sight, and the sections are as they were."
+  (let ((box (page-splash page)))
+    (when box
+      (loop :for child := (widget-first-child box)
+            :while child
+            :do (box-remove box child))
+      (setf (widget-visible-p box) (and splash t))
+      (when splash
+        (destructuring-bind (text &optional label action) splash
+          (let ((caption (make-label :str text)))
+            (setf (widget-halign caption) +align-start+
+                  (label-xalign caption) 0.0
+                  (label-wrap-p caption) t
+                  (label-max-width-chars caption) 10)
+            (widget-add-css-class caption "splash-text")
+            (box-append box caption)
+            (when label
+              (let ((button (make-button :label label)))
+                (widget-add-css-class button "splash-button")
+                (connect button "clicked"
+                         (lambda (button)
+                           (declare (ignore button))
+                           (do-action page action)))
+                (box-append box button))))))
+      (when (page-members-p page)
+        (dolist (footer (page-footers page))
+          (when splash
+            (setf (widget-visible-p (page-widget footer)) nil)))))))
 
 (defun make-note-box (title text)
   "Return what says that a basket called TITLE has nothing to show: TITLE
@@ -916,6 +955,7 @@ over it."
     (dolist (entry (page-buttons page))
       (setf (widget-visible-p (car entry))
             (and (group-open-p page (cdr entry)) t)))
+    (update-splash page (basket-splash basket))
     any))
 
 ;;; Inputs
@@ -1257,10 +1297,18 @@ both."
                (page-sash page) sash)
          (box-append box section))))
     (let ((note (make-note-box (basket-title basket)
-                               (or (basket-note basket) ""))))
+                               (or (basket-note basket) "")))
+          (splash (make-box :orientation +orientation-vertical+
+                            :spacing 12)))
       (setf (page-note page) note
-            (widget-visible-p note) nil)
-      (box-append box note))
+            (widget-visible-p note) nil
+            (widget-margin-start splash) 12
+            (widget-margin-end splash) 12
+            (widget-margin-top splash) 12
+            (widget-visible-p splash) nil
+            (page-splash page) splash)
+      (box-append box note)
+      (box-append box splash))
     box))
 
 (defun make-footer (frame name basket &optional remember)
@@ -1743,7 +1791,7 @@ what the entry holds to begin with."
   "The function that stops the watch for a click outside the entry of the
 row of the tree in which a name is typed, or NIL.")
 
-(defmethod after-fill ((basket project-basket) page)
+(defmethod after-fill ((basket scribe-basket) page)
   (let ((pending (basket-pending basket)))
     (when *name-row-watch*
       (funcall *name-row-watch*)
@@ -1784,7 +1832,7 @@ row of the tree in which a name is typed, or NIL.")
                  (select-name entry (item-name item))
                  nil)))))))))
 
-(defmethod after-make-page ((basket project-basket) page)
+(defmethod after-make-page ((basket scribe-basket) page)
   (declare (ignore page))
   (push (lambda (path) (note-opened-file basket path))
         *file-opened-functions*))

@@ -67,7 +67,8 @@ load without GTK.
 | rect           | rectangles of text, as spans and edits                     |
 | basket         | items and baskets: places, nested, derived; row flattening |
 | search-basket  | the search as a basket: inputs, job, hits, replace         |
-| rail           | the baskets of the rail: project, buffers, extensions      |
+| rail           | the baskets of the rail: Scribe, buffers, extensions       |
+| yogit          | source control: runs git, finds repositories, the basket   |
 | about          | the version of yogi and the Lisp that runs it              |
 
 ## Workbench
@@ -90,6 +91,8 @@ One package per file. For the Emacs file each one stands for, see
 | rect       | rectangle selection; the `C-x r` commands                   |
 | menu       | menu items; the welcome page's actions                      |
 | basket     | basket pages as state; item actions; bookmarks; projects    |
+| landing    | what each view of the rail lands on; `C-x v`, `C-Tab`       |
+| yogit      | commands of Yogit, the source control view                  |
 | location   | address bar: typing, completion, going to a place           |
 | search     | commands of the Search view                                 |
 | extensions | commands that list, switch, fetch and remove extensions     |

@@ -109,6 +109,12 @@
            #:welcome-buffer
            #:make-welcome-buffer
            #:the-welcome-buffer
+           #:splash-buffer
+           #:splash-buffer-actions
+           #:splash-buffer-icon
+           #:splash-buffer-text
+           #:splash-buffer-title
+           #:the-yogit-buffer
            #:special-buffer
            #:make-special-buffer
            #:search-buffer
@@ -768,7 +774,7 @@ KIND is :REGION or :RECTANGLE."
 
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
-:MESSAGES, :SEARCH, :WELCOME, :PREVIEW or :SPECIAL."))
+:MESSAGES, :SEARCH, :WELCOME, :SPLASH, :PREVIEW or :SPECIAL."))
 
 (defgeneric buffer-label (buffer)
   (:documentation "Return the words that say what BUFFER holds, for a
@@ -842,6 +848,28 @@ what to open."))
 
 (defmethod buffer-label ((buffer welcome-buffer))
   "Start Page")
+
+(defclass splash-buffer (buffer)
+  ((title :initarg :title :initform "" :reader splash-buffer-title
+          :documentation "What the page is called, over its text.")
+   (text :initarg :text :initform "" :reader splash-buffer-text
+         :documentation "A few words on what the view is for.")
+   (icon :initarg :icon :initform "yogi-lambda-symbolic"
+         :reader splash-buffer-icon
+         :documentation "The name of the icon of the page.")
+   (actions :initarg :actions :initform '() :reader splash-buffer-actions
+            :documentation "What to offer, each as a list of an icon, a
+title, the keys that do it too and the command that does it, as the
+actions of the welcome page are."))
+  (:documentation "The page that a view of the rail lands on when it has
+nothing of its own to show yet, as the empty editor of VS Code is: the
+logo, what the view is for and the first things to do."))
+
+(defmethod buffer-kind ((buffer splash-buffer))
+  :splash)
+
+(defmethod buffer-label ((buffer splash-buffer))
+  (splash-buffer-title buffer))
 
 (defclass preview-buffer (buffer)
   ((source :initarg :source :reader preview-buffer-source
@@ -1095,6 +1123,23 @@ name of the file unless given."
   "Return the welcome buffer of yogi, which is opened the first time."
   (or (find-buffer "*welcome*")
       (register-buffer (make-welcome-buffer))))
+
+(defun the-yogit-buffer ()
+  "Return the page that the Yogit view lands on, which is opened the
+first time."
+  (or (find-buffer "*yogit*")
+      (register-buffer
+       (make-instance
+        'splash-buffer
+        :name "*yogit*" :title "Source Control"
+        :icon "yogi-branch-symbolic"
+        :text (concatenate 'string
+                           "The changes and the history of a Git "
+                           "repository, powered by git.")
+        :actions '(("yogi-branch-symbolic" "Initialize Repository" ""
+                    :initialize-repository)
+                   ("yogi-folder-symbolic" "Clone Git Repository" ""
+                    :clone-repository))))))
 
 (defun make-scratch-buffer (&optional (name "*scratch*"))
   "Return a scratch buffer called NAME."

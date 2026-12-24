@@ -29,7 +29,8 @@ display."))
 own that yogi draws, and a title."
   (let ((entries (make-rail-entries '() :directory-function
                                     (lambda () "/"))))
-    (is (equal '("places" "search" "buffers" "project" "extensions")
+    (is (equal '("places" "search" "buffers" "scribe" "yogit"
+                 "extensions")
                (mapcar #'rail-entry-name entries)))
     (dolist (entry entries)
       (is (member (rail-entry-icon entry) (icon-names)

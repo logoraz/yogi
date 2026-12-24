@@ -192,6 +192,17 @@ that and :BOLD or :ITALIC."
           'string
           "<path d='M3 2h2l8 12h-2z'/>"
           "<path d='M3 14l4.3-6.6 1.2 1.8L5.2 14z'/>"))
+   (cons "yogi-branch-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M4.5 1.5a2 2 0 1 0 0 4 2 2 0 1 0 "
+          "0-4zm0 1.1a.9.9 0 1 1 0 1.8.9.9 0 1 1 0-1.8z'/>"
+          "<path fill-rule='evenodd' d='M4.5 10.5a2 2 0 1 0 0 4 2 2 0 1 0 "
+          "0-4zm0 1.1a.9.9 0 1 1 0 1.8.9.9 0 1 1 0-1.8z'/>"
+          "<path fill-rule='evenodd' d='M11.5 3a2 2 0 1 0 0 4 2 2 0 1 0 "
+          "0-4zm0 1.1a.9.9 0 1 1 0 1.8.9.9 0 1 1 0-1.8z'/>"
+          "<path d='M4 5.5h1v5H4z'/>"
+          "<path d='M11 7h1v.5c0 1.5-2 2-7 2.3V8.7c4.2-.3 6-.6 6-1.6z'/>"))
    (cons "yogi-folder-symbolic"
          (concatenate
           'string

@@ -4,15 +4,20 @@
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
+                #:buffer-name
                 #:the-messages-buffer
                 #:the-scratch-buffer
-                #:the-welcome-buffer)
+                #:the-welcome-buffer
+                #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
+  (:import-from :yogi/core/basket
+                #:notify-basket)
   (:import-from :yogi/core/rail
+                #:find-rail-basket
                 #:rail-entry-name)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
@@ -43,9 +48,9 @@ looking at the buffers of the Buffers view, enters nothing. The other way,
 a pane that shows a buffer that a view owns makes the sidebar show that
 view, which is FOLLOW-PANE of the toolkit.
 
-C-x v d, s, b, p and e jump to Dired, Search, Buffers, Scribe and
-Extensions, and C-Tab and C-S-Tab go to the next and the previous one,
-round the rail."))
+C-x v d, s, b, p, g and e jump to Dired, Search, Buffers, Scribe, Yogit
+and Extensions, and C-Tab and C-S-Tab go to the next and the previous
+one, round the rail."))
 
 (in-package :yogi/workbench/landing)
 
@@ -56,10 +61,13 @@ round the rail."))
   "What a view of the rail shows and owns. VIEW is its name on the rail.
 BUFFER is a function of the frame that returns the buffer that is its
 landing, or NIL for none. OWNS is a function of a buffer that is true for
-the buffers that belong to the view."
+the buffers that belong to the view. ENTER is a function of the frame
+that is called whenever the view is entered, to bring what it shows up to
+date."
   (view "" :type string :read-only t)
   (buffer (constantly nil) :type function :read-only t)
-  (owns (constantly nil) :type function :read-only t))
+  (owns (constantly nil) :type function :read-only t)
+  (enter (constantly nil) :type function :read-only t))
 
 (defun directory-landing (frame)
   "Return the directory that the active pane of FRAME browses."
@@ -78,6 +86,18 @@ the buffers that belong to the view."
   (declare (ignore frame))
   (the-messages-buffer))
 
+(defun yogit-landing (frame)
+  "Return the page that Yogit lands on."
+  (declare (ignore frame))
+  (the-yogit-buffer))
+
+(defun refresh-yogit (frame)
+  "Make the basket of Yogit of FRAME look again at the directory it
+is in, as it is when the view is entered."
+  (let ((basket (find-rail-basket (frame-rail frame) "yogit")))
+    (when basket
+      (notify-basket basket))))
+
 (defparameter *landings*
   (list (make-landing
          :view "places" :buffer #'directory-landing
@@ -87,10 +107,15 @@ the buffers that belong to the view."
          :view "buffers" :buffer #'messages-landing
          :owns (lambda (buffer) (eq (buffer-kind buffer) :messages)))
         (make-landing
-         :view "project" :buffer #'scribe-landing
+         :view "scribe" :buffer #'scribe-landing
          :owns (lambda (buffer)
                  (or (eq (buffer-kind buffer) :welcome)
                      (eq buffer (the-scratch-buffer)))))
+        (make-landing
+         :view "yogit" :buffer #'yogit-landing :enter #'refresh-yogit
+         :owns (lambda (buffer)
+                 (and (eq (buffer-kind buffer) :splash)
+                      (string= (buffer-name buffer) "*yogit*"))))
         (make-landing :view "extensions"))
   "The landings of the views of the rail, in the order of the rail.")
 
@@ -110,6 +135,8 @@ some view owns. Nothing else is taken from the pane."
                                         :test #'string=))
          (buffer (and landing (funcall (landing-buffer landing) frame)))
          (view (frame-active frame)))
+    (when landing
+      (funcall (landing-enter landing) frame))
     (when (and buffer
                (not (eq buffer (pane-buffer view)))
                (rail-view-of (pane-buffer view)))
@@ -152,9 +179,13 @@ forward goes to the first one and a step back to the last."
   "Jump to the Buffers view of the rail."
   (jump-to-rail frame "buffers"))
 
-(define-command :jump-project (frame)
+(define-command :jump-scribe (frame)
   "Jump to the Scribe view of the rail."
-  (jump-to-rail frame "project"))
+  (jump-to-rail frame "scribe"))
+
+(define-command :jump-yogit (frame)
+  "Jump to the Yogit view of the rail."
+  (jump-to-rail frame "yogit"))
 
 (define-command :jump-extensions (frame)
   "Jump to the Extensions view of the rail."
@@ -174,7 +205,9 @@ forward goes to the first one and a step back to the last."
 
 (bind-key :frame "C-x v b" :jump-buffers)
 
-(bind-key :frame "C-x v p" :jump-project)
+(bind-key :frame "C-x v p" :jump-scribe)
+
+(bind-key :frame "C-x v g" :jump-yogit)
 
 (bind-key :frame "C-x v e" :jump-extensions)
 

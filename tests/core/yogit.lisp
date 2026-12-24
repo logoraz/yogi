@@ -1,0 +1,118 @@
+(defpackage :yogi/tests/core/yogit
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:skip
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:core-suite)
+  (:import-from :yogi/tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
+  (:import-from :yogi/core/basket
+                #:basket-members
+                #:basket-note
+                #:basket-splash
+                #:basket-title)
+  (:import-from :yogi/core/yogit
+                #:git-available-p
+                #:git-version
+                #:initialize-repository
+                #:repository-root
+                #:run-git
+                #:yogit-basket
+                #:yogit-basket-repository
+                #:yogit-section-kind)
+  (:documentation "Tests for YOGI/CORE/YOGIT."))
+
+(in-package :yogi/tests/core/yogit)
+
+;;; Code:
+
+(in-suite core-suite)
+
+(defmacro with-git (&body body)
+  "Run BODY when there is a git program, and skip the test when there is
+none."
+  `(if (git-available-p)
+       (progn ,@body)
+       (skip "git is not installed")))
+
+(test repository-root-is-the-nearest-directory-with-a-dot-git
+  "The root is the nearest directory above the path that has a .git, which
+may be a file, as it is in a worktree. Git is not asked."
+  (with-temp-tree (root '(("app" (".git") ("src" "a.lisp"))
+                          ("tree" (".git" . "gitdir: elsewhere")
+                           ("src" "b.lisp"))
+                          ("plain" "c.lisp")))
+    (is (equal (tree-path root "app")
+               (repository-root (tree-path root "app"))))
+    (is (equal (tree-path root "app")
+               (repository-root (tree-path root "app" "src"))))
+    (is (equal (tree-path root "app")
+               (repository-root (tree-path root "app" "src" "a.lisp"))))
+    (is (equal (tree-path root "tree")
+               (repository-root (tree-path root "tree" "src" "b.lisp"))))
+    (is (null (repository-root (tree-path root "plain"))))))
+
+(test git-runs-and-says-its-version
+  "RUN-GIT gives what git printed and its exit code, and the version is
+the number in it."
+  (with-git
+    (multiple-value-bind (output errors code) (run-git "/" "--version")
+      (declare (ignore errors))
+      (is (eql 0 code))
+      (is (search "git version" output)))
+    (is (stringp (git-version)))
+    (is (digit-char-p (char (git-version) 0)))))
+
+(test initialize-repository-makes-a-repository
+  "A directory with no repository has one after it is initialized, and
+the answer is the directory."
+  (with-git
+    (with-temp-tree (root '(("app" "a.lisp")))
+      (let ((app (tree-path root "app")))
+        (is (null (repository-root app)))
+        (is (equal app (initialize-repository app)))
+        (is (equal app (repository-root app)))))))
+
+(test initialize-repository-says-why-not
+  "A directory that is not there cannot be initialized, and git says so."
+  (with-git
+    (multiple-value-bind (done problem)
+        (initialize-repository "/nonexistent/locutus")
+      (is (null done))
+      (is (plusp (length problem))))))
+
+(test yogit-has-a-changes-and-a-graph-section
+  "The basket of Yogit has two sections, Changes then Graph."
+  (let ((basket (make-instance 'yogit-basket)))
+    (is (equal '("Changes" "Graph")
+               (mapcar #'basket-title (basket-members basket))))
+    (is (equal '(:changes :graph)
+               (mapcar #'yogit-section-kind (basket-members basket))))
+    (is (every #'basket-note (basket-members basket)))))
+
+(test yogit-offers-to-initialize-a-directory-with-no-repository
+  "With no repository the basket has a splash that says so, with a button
+that runs the command that makes one, and with a repository it has none."
+  (with-git
+    (with-temp-tree (root '(("app" "a.lisp")))
+      (let* ((app (tree-path root "app"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () app))))
+        (is (null (yogit-basket-repository basket)))
+        (destructuring-bind (text label action) (basket-splash basket)
+          (is (plusp (length text)))
+          (is (equal "Initialize Repository" label))
+          (is (equal '(:command :initialize-repository) action)))
+        (initialize-repository app)
+        (is (equal app (yogit-basket-repository basket)))
+        (is (null (basket-splash basket)))))))
+
+(test yogit-with-no-directory-has-no-repository
+  "A basket that has no directory to look at finds no repository."
+  (let ((basket (make-instance 'yogit-basket)))
+    (is (null (yogit-basket-repository basket)))))

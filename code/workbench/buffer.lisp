@@ -302,7 +302,7 @@ yogi opens itself, and return true. Otherwise do nothing."
 or a viewer is: not a directory, a preview, or what yogi says or shows
 at the start, which go away by showing something else."
   (not (member (buffer-kind buffer)
-               '(:directory :preview :messages :welcome))))
+               '(:directory :preview :messages :welcome :splash))))
 
 (defun close-buffer-asking (frame buffer)
   "Close BUFFER, which is closable, in FRAME, asking first when its text
@@ -325,7 +325,7 @@ not been saved. A directory has nothing to close."
            (say frame "Nothing to close"))
           ((eq (buffer-kind buffer) :preview)
            (show-buffer view (preview-buffer-source buffer)))
-          ((member (buffer-kind buffer) '(:messages :welcome))
+          ((member (buffer-kind buffer) '(:messages :welcome :splash))
            (show-home view))
           (t (close-buffer-asking frame buffer)))))
 
