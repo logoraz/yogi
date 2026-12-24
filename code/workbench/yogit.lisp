@@ -3,7 +3,9 @@
   (:import-from :yogi/core/basket
                 #:directory-p
                 #:item-buttons
+                #:item-children
                 #:item-operation
+                #:item-path
                 #:notify-basket)
   (:import-from :yogi/core/custom
                 #:define-setting
@@ -25,10 +27,15 @@
                 #:clone-repository
                 #:commit-and-share
                 #:discard-change
+                #:discard-changes
+                #:group-item
+                #:group-item-group
                 #:stage-all
                 #:stage-change
+                #:stage-changes
                 #:staged-changes-p
                 #:unstage-change
+                #:unstage-changes
                 #:initialize-repository
                 #:repository-changes
                 #:repository-root
@@ -214,11 +221,81 @@ is not can be staged or discarded."
   (change-action operation item))
 
 (defmethod item-buttons ((item change-item))
+  (append
+   (let ((path (item-path item)))
+     (and (probe-file path)
+          (list (list "yogi-open-file-symbolic" "Open File"
+                      (list :open path) nil))))
+   (loop :for (operation icon tooltip) :in
+         '((:discard "yogi-discard-symbolic" "Discard Changes")
+           (:unstage "yogi-unstage-symbolic" "Unstage Changes")
+           (:stage "yogi-stage-symbolic" "Stage Changes"))
+         :for action := (change-action operation item)
+         :when action
+           :collect (list icon tooltip action nil))))
+
+(defun do-group (frame item verb function)
+  "Call FUNCTION, one of STAGE-CHANGES, UNSTAGE-CHANGES and
+DISCARD-CHANGES, on every change of the group ITEM, and make Yogit look
+again. Say what was done, VERB being its past tense, or, as an alert, what
+git said when it could not be done."
+  (let* ((members (item-children item))
+         (changes (mapcar #'change-item-change members)))
+    (multiple-value-bind (done problem)
+        (funcall function (change-item-root (first members)) changes)
+      (let ((basket (yogit-basket-of frame)))
+        (when basket
+          (notify-basket basket)))
+      (if done
+          (say frame (format nil "~A ~D change~:P" verb (length changes)))
+          (alert frame (format nil "Could not do that: ~A" problem))))))
+
+(defun ask-discard-group (frame item)
+  "Ask whether to give up every change of the group ITEM for good, and do
+it if the answer is yes."
+  (ask-choice (frame-active frame)
+              (format nil "Discard all ~D ~A for good?"
+                      (length (item-children item))
+                      (if (eq (group-item-group item) :untracked)
+                          "untracked files"
+                          "changes"))
+              '("Yes" "No")
+              (lambda (answer)
+                (if (string-equal answer "yes")
+                    (do-group frame item "Discarded" #'discard-changes)
+                    (say frame "Not discarded")))))
+
+(defun group-action (operation item)
+  "Return the action that does OPERATION, :STAGE, :UNSTAGE or :DISCARD, to
+every change of the group ITEM, or NIL when the group has no such
+operation: the staged group can only be unstaged, and the others can be
+staged or discarded."
+  (let ((staged (eq (group-item-group item) :staged)))
+    (ecase operation
+      (:stage
+       (and (not staged)
+            (list :call (lambda (frame)
+                          (do-group frame item "Staged"
+                            #'stage-changes)))))
+      (:unstage
+       (and staged
+            (list :call (lambda (frame)
+                          (do-group frame item "Unstaged"
+                            #'unstage-changes)))))
+      (:discard
+       (and (not staged)
+            (list :call (lambda (frame)
+                          (ask-discard-group frame item))))))))
+
+(defmethod item-operation ((item group-item) operation)
+  (group-action operation item))
+
+(defmethod item-buttons ((item group-item))
   (loop :for (operation icon tooltip) :in
-        '((:discard "yogi-discard-symbolic" "Discard Changes")
-          (:unstage "yogi-unstage-symbolic" "Unstage Changes")
-          (:stage "yogi-stage-symbolic" "Stage Changes"))
-        :for action := (change-action operation item)
+        '((:discard "yogi-discard-symbolic" "Discard All Changes")
+          (:unstage "yogi-unstage-symbolic" "Unstage All Changes")
+          (:stage "yogi-stage-symbolic" "Stage All Changes"))
+        :for action := (group-action operation item)
         :when action
           :collect (list icon tooltip action nil)))
 

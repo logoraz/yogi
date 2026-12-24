@@ -192,6 +192,8 @@
                 #:make-preview-page)
   (:import-from :yogi/ui/gtk/viewer
                 #:make-viewer-page)
+  (:import-from :yogi/ui/gtk/diff
+                #:make-diff-page)
   (:export #:make-welcome-page
            #:make-splash-page
            #:*source-buffer-functions*
@@ -1296,6 +1298,8 @@ the pane has none yet."
                (make-preview-page view buffer (page-name buffer)))
               (:viewer
                (make-viewer-page view buffer (page-name buffer)))
+              (:diff
+               (make-diff-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
 (defmethod show-buffer ((view browser-view) buffer &key (focus t))
@@ -1334,7 +1338,7 @@ the pane has none yet."
 (defmethod forget-editor ((view browser-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
     (cond ((null editor))
-          ((member (buffer-kind buffer) '(:preview :viewer))
+          ((member (buffer-kind buffer) '(:preview :viewer :diff))
            (stack-remove (browser-view-entry-stack view) editor)
            (remhash buffer (pane-editors view)))
           (t

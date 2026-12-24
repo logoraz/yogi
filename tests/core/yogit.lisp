@@ -21,6 +21,7 @@
                 #:basket-items
                 #:composer-choices
                 #:item-children
+                #:item-count
                 #:item-name)
   (:import-from :yogi/core/yogit
                 #:change-code
@@ -32,10 +33,13 @@
                 #:commit-and-share
                 #:commit-changes
                 #:discard-change
+                #:discard-changes
                 #:parse-status
                 #:repository-changes
                 #:stage-change
+                #:stage-changes
                 #:unstage-change
+                #:unstage-changes
                 #:git-available-p
                 #:git-version
                 #:initialize-repository
@@ -251,9 +255,27 @@ unstaging puts it back, and discarding it deletes it."
           (is (null (changes)))
           (is (not (probe-file (tree-path root "work" "a.lisp")))))))))
 
+(test a-list-of-changes-is-staged-unstaged-and-discarded-at-once
+  "Staging, unstaging and discarding take a list of changes, which is one
+run of git."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp" "b.lisp" "c.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (flet ((groups () (mapcar #'change-group
+                                  (repository-changes work))))
+          (is (equal '(:untracked :untracked :untracked) (groups)))
+          (is (stage-changes work (repository-changes work)))
+          (is (equal '(:staged :staged :staged) (groups)))
+          (is (unstage-changes work (repository-changes work)))
+          (is (equal '(:untracked :untracked :untracked) (groups)))
+          (is (stage-changes work '()))
+          (is (discard-changes work (repository-changes work)))
+          (is (null (groups))))))))
+
 (test the-changes-section-lists-groups-in-the-order-of-magit
-  "The section of changes has a heading for each group that has any, with
-the number of its changes, and nothing when the tree is clean."
+  "The section of changes has a group for each that has any, with the
+number of its changes, and nothing when the tree is clean."
   (with-git
     (with-temp-tree (root '(("work" "a.lisp" "b.lisp")))
       (let* ((work (tree-path root "work"))
@@ -262,11 +284,13 @@ the number of its changes, and nothing when the tree is clean."
                                     (lambda () work)))
              (section (first (basket-members basket))))
         (initialize-repository work)
-        (is (equal '("Untracked files (2)")
+        (is (equal '("Untracked files")
                    (mapcar #'item-name (basket-items section))))
+        (is (equal '(2) (mapcar #'item-count (basket-items section))))
         (stage-change work (first (repository-changes work)))
-        (is (equal '("Untracked files (1)" "Staged changes (1)")
+        (is (equal '("Untracked files" "Staged changes")
                    (mapcar #'item-name (basket-items section))))
+        (is (equal '(1 1) (mapcar #'item-count (basket-items section))))
         (is (equal '("a.lisp")
                    (mapcar #'item-name
                            (item-children

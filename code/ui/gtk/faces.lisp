@@ -777,13 +777,23 @@ conflict. It has that of the box to commit with, too."
   (format nil ".change-action {
   min-width: 0;
   min-height: 0;
-  padding: 2px;
+  padding: 0;
+  margin: 0;
   opacity: 0;
+}
+.change-action image {
+  -gtk-icon-size: 1px;
 }
 row:hover .change-action,
 row:selected .change-action,
 row:focus-within .change-action {
   opacity: 1;
+  padding: 2px 1px;
+}
+row:hover .change-action image,
+row:selected .change-action image,
+row:focus-within .change-action image {
+  -gtk-icon-size: 14px;
 }
 .change-code {
   font-weight: bold;
@@ -795,34 +805,59 @@ row:focus-within .change-action {
 .change-68 { color: ~A; }
 .change-82 { color: ~A; }
 .change-85 { color: ~A; }
+.diff-text {
+  font-size: 0.9em;
+}
+.diff-caption {
+  color: #9aa7bf;
+  font-size: 0.85em;
+}
+textview.view.diff-text,
+textview.view.diff-text > text {
+  background-color: transparent;
+}
 .commit-text, .commit-text text {
   background: none;
   color: inherit;
 }
+.commit-text,
+.commit-placeholder {
+  font-size: 0.82em;
+}
 .commit-main,
-.commit-arrow,
 .commit-arrow > button {
   background-image: none;
   background-color: #5e81ac;
   color: #eceff4;
-  min-height: 24px;
-  border-radius: 0;
+  border: none;
   box-shadow: none;
+  outline: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 5px 10px;
+  border-radius: 0;
+  font-size: 0.88em;
 }
 .commit-main {
   border-radius: 3px 0 0 3px;
 }
-.commit-arrow,
 .commit-arrow > button {
-  min-width: 0;
-  padding: 2px 6px;
-  border-left: 1px solid alpha(#eceff4, 0.35);
+  padding: 5px 6px;
+  border-left: 1px solid alpha(#eceff4, 0.4);
   border-radius: 0 3px 3px 0;
 }
 .commit-main:hover,
-.commit-arrow:hover,
 .commit-arrow > button:hover {
   background-color: #81a1c1;
+}
+.change-name {
+  font-size: 0.88em;
+}
+.group-count {
+  font-size: 0.78em;
+  padding: 0 6px;
+  border-radius: 9px;
+  background-color: alpha(currentColor, 0.22);
 }
 "
           (nord-color :nord13) (nord-color :nord14) (nord-color :nord11)

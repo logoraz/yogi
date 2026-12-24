@@ -197,14 +197,17 @@ that and :BOLD or :ITALIC."
    (cons "yogi-discard-symbolic"
          (concatenate
           'string
-          "<path d='M3.6 2.5L8 6.9l4.4-4.4 1.1 1.1L9.1 8l4.4 4.4-1.1 "
-          "1.1L8 9.1l-4.4 4.4-1.1-1.1L6.9 8 2.5 3.6z'/>"))
-   (cons "yogi-unstage-symbolic"
-         (concatenate
-          'string
           "<path d='M5.90 2.81A5.6 5.6 0 1 1 2.59 9.45L4.04 9.06A4.1 4.1 "
           "0 1 0 6.46 4.20Z'/>"
           "<path d='M5.28 1.28L3.40 4.63L7.08 5.73Z'/>"))
+   (cons "yogi-unstage-symbolic"
+         "<path d='M2.5 7.2h11v1.6h-11z'/>")
+   (cons "yogi-open-file-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M3 1h6.5L14 5.5V15H3zM4.5 "
+          "2.5v11h8V6.5H8V2.5z"
+          "M6 9.5h3.2L8 8.3l.8-.8 2.6 2.5-2.6 2.5-.8-.8 1.2-1.2H6z'/>"))
    (cons "yogi-branch-symbolic"
          (concatenate
           'string

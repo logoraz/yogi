@@ -44,6 +44,7 @@
                 #:buffer-kind
                 #:buffer-label
                 #:buffer-name
+                #:recent-buffers
                 #:rename-buffer-paths
                 #:watch-buffers)
   (:import-from :yogi/core/custom
@@ -364,7 +365,7 @@ special ones, which no pane shows."
                                         :name (buffer-name buffer)
                                         :path (buffer-name buffer)
                                         :icon "yogi-file-symbolic"))
-          (listed-buffers)))
+          (recent-buffers (listed-buffers))))
 
 
 ;;; Extensions

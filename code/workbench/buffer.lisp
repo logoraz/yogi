@@ -6,6 +6,7 @@
                 #:buffer-size
                 #:buffer-store
                 #:buffer-string
+                #:buffer-viewed
                 #:cancel-buffer-job
                 #:find-preview-buffer
                 #:find-text-buffer
@@ -13,7 +14,9 @@
                 #:make-text-buffer
                 #:neighbor-buffer
                 #:notify-buffers
+                #:note-buffer-viewed
                 #:preview-buffer-source
+                #:recent-buffers
                 #:register-buffer
                 #:save-buffer-text
                 #:scratch-buffer
@@ -149,6 +152,13 @@ look at it."))
 (defgeneric forget-editor (view buffer)
   (:documentation "Take what shows BUFFER out of the pane VIEW."))
 
+(defmethod show-buffer :before ((view yogi/workbench/window:pane) buffer
+                                &key (focus t))
+  "Note that BUFFER is viewed, unless it is only looked at, as the list
+of buffers does while its rows are passed over, which would move them."
+  (when focus
+    (note-buffer-viewed buffer)))
+
 (defmethod show-home ((view yogi/workbench/window:pane))
   (show-buffer view (pane-directory view)))
 
@@ -204,14 +214,27 @@ file that was not there yet is a change of the files."
     (error (condition)
       (alert-pane view (princ-to-string condition)))))
 
+(defun show-previous (view closing)
+  "Show in the pane VIEW the buffer that was viewed last before the
+buffers CLOSING, which are going away, so that closing a buffer goes back
+to where it was opened from. When that is a directory, or there is none,
+the pane goes home."
+  (let ((target (find-if (lambda (buffer)
+                           (and (not (member buffer closing))
+                                (plusp (buffer-viewed buffer))))
+                         (recent-buffers (listed-buffers)))))
+    (if (and target (not (eq (buffer-kind target) :directory)))
+        (show-buffer view target)
+        (show-home view))))
+
 (defun close-text-buffer (frame buffer)
   "Close the text BUFFER: every pane of FRAME that shows it, or its
-preview, goes back to its directory, and the text and its preview are let
-go."
+preview, goes back to the buffer that was viewed before it, or to its
+directory, and the text and its preview are let go."
   (let ((preview (find-preview-buffer buffer)))
     (dolist (view (frame-views frame))
       (when (member (pane-buffer view) (list buffer preview))
-        (show-home view))
+        (show-previous view (list buffer preview)))
       (when preview
         (forget-editor view preview))
       (forget-editor view buffer)))

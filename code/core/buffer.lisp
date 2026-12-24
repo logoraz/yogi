@@ -94,6 +94,9 @@
            #:*edit-log-size*
            #:*mode-hooks-function*
            #:neighbor-buffer
+           #:buffer-viewed
+           #:note-buffer-viewed
+           #:recent-buffers
            #:*lisp-types*
            #:*scratch-text*
            #:preview-buffer
@@ -220,7 +223,10 @@ count that only goes up, and that work done on a copy is told it by.")
              :documentation "The last changes, newest first, each
 (VERSION START DELETED INSERTED), as many as *EDIT-LOG-SIZE* allows.")
    (edit-log-count :initform 0 :accessor buffer-edit-log-count
-                   :documentation "How many changes the log has."))
+                   :documentation "How many changes the log has.")
+   (viewed :initform 0 :accessor buffer-viewed
+           :documentation "When a pane last showed the buffer to be looked
+at, as a count that only goes up, or 0 when none has."))
   (:documentation "What a pane shows. It holds a text, with the markers in
 it, whatever the kind of the buffer, though only some kinds have one."))
 
@@ -1010,6 +1016,24 @@ or closed, or changes in a way a list of buffers shows."
   "Tell those who watch the buffers that they changed."
   (dolist (watcher (reverse *buffer-watchers*))
     (funcall watcher)))
+
+(defvar *view-clock* 0
+  "How many times a buffer was noted as viewed, which is the count of the
+buffer that was viewed last.")
+
+(defun note-buffer-viewed (buffer)
+  "Note that a pane shows BUFFER to be looked at, now. Tell those who
+watch the buffers when that changes the order they are in by when each was
+viewed last, which it does not when BUFFER was the last already."
+  (unless (and (plusp *view-clock*)
+               (= (buffer-viewed buffer) *view-clock*))
+    (setf (buffer-viewed buffer) (incf *view-clock*))
+    (notify-buffers)))
+
+(defun recent-buffers (buffers)
+  "Return a list of BUFFERS, the one viewed last first. Those that were
+never viewed come after, in the order they are in."
+  (stable-sort (copy-list buffers) #'> :key #'buffer-viewed))
 
 (defun find-buffer (name)
   "Return the open buffer called NAME, or NIL."

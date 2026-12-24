@@ -20,6 +20,7 @@
                 #:event-controller-propagation-phase
                 #:image-pixel-size
                 #:label-max-width-chars
+                #:label-markup
                 #:label-text
                 #:label-wrap-p
                 #:label-xalign
@@ -89,6 +90,7 @@
                 #:change-item
                 #:change-item-change
                 #:change-path
+                #:group-item
                 #:yogit-section)
   (:import-from :yogi/core/basket
                 #:basket-act
@@ -497,6 +499,7 @@ hidden and which the caller shows and lets be dragged, the fourth."
       (setf (image-pixel-size down) 12
             (image-pixel-size right) 12
             (label-xalign label) 0.0
+            (gir:property label "ellipsize") 3
             (widget-margin-start row) 6
             (button-child header) row)
       (widget-add-css-class header "flat")
@@ -771,40 +774,94 @@ focus."
                (do-action page action item)))
     button))
 
+(defmethod make-item-widget ((item group-item) page owner row)
+  "A group of changes, as the source control of VS Code has it: the arrow
+that points down when it is open and right when it is shut, its name, the
+buttons that do something to all of it, and the number of changes in it,
+in a round badge. A click shuts or opens it."
+  (declare (ignore owner))
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (arrow (make-image :icon-name (if (row-open-p row)
+                                           "yogi-chevron-down-symbolic"
+                                           "yogi-chevron-right-symbolic")))
+         (name (make-label :str (item-name item)))
+         (count (make-label :str (format nil "~D" (item-count item)))))
+    (setf (image-pixel-size arrow) 12
+          (label-xalign name) 0.0
+          (widget-hexpand-p name) t
+          (gir:property name "ellipsize") 3
+          (widget-valign count) +align-center+
+          (widget-margin-start box) 4
+          (widget-margin-end box) 8
+          (widget-margin-top box) 1
+          (widget-margin-bottom box) 1)
+    (widget-add-css-class name "change-name")
+    (widget-add-css-class count "group-count")
+    (box-append box arrow)
+    (box-append box name)
+    (let ((actions (make-box :orientation +orientation-horizontal+
+                             :spacing 0)))
+      (loop :for (button-icon tooltip action) :in (item-buttons item)
+            :do (box-append actions
+                            (make-change-button page item button-icon
+                                                tooltip action)))
+      (box-append box actions))
+    (box-append box count)
+    box))
+
+(defun change-markup (name folder)
+  "Return the markup of the line of a change: NAME, then FOLDER in a
+lighter, smaller type. They are one label, so that the folder is the first
+to be cut short and the name the last, as in VS Code."
+  (flet ((escape (text)
+           (with-output-to-string (out)
+             (loop :for char :across text
+                   :do (case char
+                         (#\& (write-string "&amp;" out))
+                         (#\< (write-string "&lt;" out))
+                         (#\> (write-string "&gt;" out))
+                         (t (write-char char out)))))))
+    (if (zerop (length folder))
+        (escape name)
+        (format nil "~A <span alpha=\"55%\" size=\"smaller\">~A</span>"
+                (escape name) (escape folder)))))
+
 (defmethod make-item-widget ((item change-item) page owner row)
   "A change of the working tree, as the source control of VS Code has it:
-the icon of the file, its name, the folder it is in, in a lighter color,
+the icon of the file, its name and the folder it is in, in a lighter color,
 the buttons that do something to it, and at the end the letter of what was
-done to it."
+done to it. The name and the folder are one label that is cut short at its
+end, so it never takes more room than the sidebar has."
   (declare (ignore owner row))
   (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
          (icon (make-image :icon-name (file-icon-name (item-name item))))
          (name (make-label :str (item-name item)))
-         (folder (make-label :str (or (item-detail item) "")))
          (change (change-item-change item))
          (code (make-label :str (string (change-code change)))))
-    (setf (image-pixel-size icon) 14
+    (setf (image-pixel-size icon) 12
           (label-xalign name) 0.0
-          (label-xalign folder) 0.0
-          (widget-hexpand-p folder) t
-          (widget-margin-start box) 18
+          (label-markup name) (change-markup (item-name item)
+                                             (or (item-detail item) ""))
+          (widget-hexpand-p name) t
+          (widget-margin-start box) 16
           (widget-margin-end box) 8
-          (widget-margin-top box) 2
-          (widget-margin-bottom box) 2
+          (widget-margin-top box) 1
+          (widget-margin-bottom box) 1
           (widget-tooltip-text box) (change-path change)
-          (gir:property name "ellipsize") 3
-          (gir:property folder "ellipsize") 3)
-    (widget-add-css-class folder "dim-label")
-    (widget-add-css-class folder "caption")
+          (gir:property name "ellipsize") 3)
+    (widget-add-css-class name "change-name")
     (widget-add-css-class code "change-code")
     (widget-add-css-class code (format nil "change-~A"
                                        (char-code (change-code change))))
     (box-append box icon)
     (box-append box name)
-    (box-append box folder)
-    (loop :for (button-icon tooltip action) :in (item-buttons item)
-          :do (box-append box (make-change-button page item button-icon
-                                                  tooltip action)))
+    (let ((actions (make-box :orientation +orientation-horizontal+
+                             :spacing 0)))
+      (loop :for (button-icon tooltip action) :in (item-buttons item)
+            :do (box-append actions
+                            (make-change-button page item button-icon
+                                                tooltip action)))
+      (box-append box actions))
     (box-append box code)
     box))
 
@@ -864,12 +921,24 @@ that closes it, when it can be closed."
           (make-heading-row (item-name item))
           (make-item-widget item page (or owner (page-basket page)) row)))))
 
+(defun focused-key (page)
+  "Return the key of the item of the row of PAGE that has the focus, or NIL
+when no row has it. The rows are made again more than once when a basket
+is a member of another, and the focus must stay on the row it was on."
+  (let* ((row (list-box-selected-row (page-list-box page)))
+         (index (and row (list-box-row-index row)))
+         (rows (page-rows page)))
+    (and row
+         (gir:property row "has-focus")
+         (< -1 index (length rows))
+         (item-key (row-item (car (aref rows index)))))))
+
 (defun fill-rows (page)
   "Make the rows of the list of PAGE again, from its basket."
   (let* ((list-box (page-list-box page))
          (basket (page-basket page))
          (pairs (heading-rows (basket-rows basket)))
-         (keep (page-keep page))
+         (keep (or (page-keep page) (focused-key page)))
          (chosen nil))
     (list-box-remove-all list-box)
     (setf (page-buttons page) '()
@@ -1337,14 +1406,22 @@ ACTION) list of a composer of PAGE."
   "Return a button for PAGE that does the first of CHOICES, a list of
 (LABEL ACTION), with an arrow beside it that opens a menu of all of them."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
-        (main (make-button :label (first (first choices))))
+        (main (make-button))
+        (content (make-box :orientation +orientation-horizontal+
+                           :spacing 6))
+        (check (make-image :icon-name "object-select-symbolic"))
         (arrow (make-menu-button))
         (popover (make-popover))
         (menu (make-box :orientation +orientation-vertical+ :spacing 0)))
     (setf (widget-hexpand-p main) t
+          (image-pixel-size check) 14
+          (widget-halign content) +align-center+
+          (button-child main) content
           (menu-button-icon-name arrow) "yogi-chevron-down-symbolic"
           (menu-button-popover arrow) popover
           (widget-tooltip-text arrow) "More Actions...")
+    (box-append content check)
+    (box-append content (make-label :str (first (first choices))))
     (widget-add-css-class main "commit-main")
     (widget-add-css-class arrow "commit-arrow")
     (widget-add-css-class menu "tight-menu")
@@ -1383,7 +1460,7 @@ and Control+Enter does what the button does."
           (scrolled-window-child scroller) view
           (scrolled-window-policy scroller)
           (list +policy-type-never+ +policy-type-automatic+)
-          (scrolled-window-min-content-height scroller) 56
+          (scrolled-window-min-content-height scroller) 48
           (scrolled-window-max-content-height scroller) 160
           (gir:property scroller "propagate-natural-height") t
           (widget-hexpand-p scroller) t
@@ -1402,6 +1479,7 @@ and Control+Enter does what the button does."
     (widget-add-css-class view "commit-text")
     (widget-add-css-class field "search-field")
     (widget-add-css-class placeholder "dim-label")
+    (widget-add-css-class placeholder "commit-placeholder")
     (overlay-add-overlay overlay placeholder)
     (box-append field overlay)
     (setf (gethash key (page-fields page)) view

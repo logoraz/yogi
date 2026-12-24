@@ -65,7 +65,7 @@ commands of yogi do, with the keys that do it too."))
   :type 'boolean
   :documentation "True when the sidebar is shown.")
 
-(define-setting :sidebar-width 220
+(define-setting :sidebar-width 280
   :type '(integer 100 1000)
   :documentation "The width, in pixels, of the sidebar when it is shown.")
 

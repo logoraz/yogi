@@ -14,6 +14,7 @@
                 #:item
                 #:item-action
                 #:item-branch-p
+                #:item-count
                 #:item-children
                 #:item-detail
                 #:item-heading-p
@@ -61,6 +62,10 @@
            #:change-item-root
            #:change-item-owner
            #:group-item
+           #:group-item-group
+           #:stage-changes
+           #:unstage-changes
+           #:discard-changes
            #:yogit-basket
            #:yogit-basket-directory
            #:yogit-basket-directory-function
@@ -446,6 +451,45 @@ or NIL and what git said."
       (git-step root "clean" "-f" "-q" "--" (change-path change))
       (git-step root "restore" "--" (change-path change))))
 
+(defun changes-paths (changes)
+  "Return the paths a git command has to be given for CHANGES, a list."
+  (loop :for change :in changes
+        :append (change-paths change)))
+
+(defun stage-changes (root changes)
+  "Put CHANGES, a list, of the repository at ROOT in the index, with one
+run of git. Return true, or NIL and what git said."
+  (if changes
+      (apply #'git-step root "add" "--" (changes-paths changes))
+      t))
+
+(defun unstage-changes (root changes)
+  "Take CHANGES, a list, of the repository at ROOT out of the index,
+leaving the files as they are. Return true, or NIL and what git said."
+  (cond ((null changes) t)
+        ((head-p root)
+         (apply #'git-step root "restore" "--staged" "--"
+                (changes-paths changes)))
+        (t
+         (apply #'git-step root "rm" "--cached" "-q" "--"
+                (changes-paths changes)))))
+
+(defun discard-changes (root changes)
+  "Give up CHANGES, a list, of the repository at ROOT, for good, as
+DISCARD-CHANGE does for one. Return true, or NIL and what git said."
+  (let ((new (remove :untracked changes :key #'change-group
+                                        :test-not #'eq))
+        (old (remove :untracked changes :key #'change-group)))
+    (multiple-value-bind (done problem)
+        (if new
+            (apply #'git-step root "clean" "-f" "-q" "--"
+                   (mapcar #'change-path new))
+            t)
+      (cond ((not done) (values nil problem))
+            (old (apply #'git-step root "restore" "--"
+                        (mapcar #'change-path old)))
+            (t t)))))
+
 (defun staged-changes-p (root)
   "True when the repository at ROOT has something in the index to commit."
   (and (find :staged (repository-changes root) :key #'change-group) t))
@@ -536,11 +580,15 @@ or NIL and what to tell the user when there is no commit."
 (defclass group-item (item)
   ((group :initarg :group :reader group-item-group)
    (members :initarg :members :reader group-item-members))
-  (:documentation "A heading in the list of changes, Untracked files,
-Unstaged changes or Staged changes, over the changes of its group."))
+  (:documentation "A section of the list of changes, Untracked files,
+Unstaged changes or Staged changes, that can be shut, over the changes of
+its group."))
 
-(defmethod item-heading-p ((item group-item))
-  t)
+(defmethod item-action ((item group-item))
+  (list :toggle))
+
+(defmethod item-count ((item group-item))
+  (length (group-item-members item)))
 
 (defmethod item-branch-p ((item group-item))
   t)
@@ -564,9 +612,6 @@ what was done to it."))
   (format nil "~(~A~):~A" (change-group (change-item-change item))
           (change-path (change-item-change item))))
 
-(defmethod item-action ((item change-item))
-  (list :open (item-path item)))
-
 (defmethod item-detail ((item change-item))
   (let* ((path (change-path (change-item-change item)))
          (slash (position #\/ path :from-end t)))
@@ -581,8 +626,8 @@ them.")
 
 (defun change-groups (section root changes)
   "Return the items of the Changes of SECTION, for CHANGES of the
-repository at ROOT: a heading for each group that has any, with its
-changes under it, in the order of *GROUP-TITLES*."
+repository at ROOT: a group that can be shut for each that has any, with
+its changes under it, in the order of *GROUP-TITLES*."
   (loop :for (group . title) :in *group-titles*
         :for members := (remove group changes :key #'change-group
                                               :test-not #'eq)
@@ -590,7 +635,7 @@ changes under it, in the order of *GROUP-TITLES*."
           :collect (make-instance
                     'group-item
                     :group group
-                    :name (format nil "~A (~D)" title (length members))
+                    :name title
                     :path title
                     :members
                     (mapcar (lambda (change)

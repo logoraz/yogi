@@ -83,6 +83,7 @@ are set in a Lisp config file.")
                                                      "custom" "files"
                                                      "process"))
                  (:file "yogit"   :depends-on ("basket" "files"))
+                 (:file "diff"    :depends-on ("buffer" "files" "yogit"))
                  (:file "rail"    :depends-on ("basket" "buffer" "custom"
                                                "files" "search-basket"
                                                "extension" "yogit"))))))
@@ -107,6 +108,7 @@ are set in a Lisp config file.")
                                               "dired"))
                  (:file "landing" :depends-on ("window" "buffer"))
                  (:file "yogit"   :depends-on ("window"))
+                 (:file "diff"    :depends-on ("window" "buffer" "editor"))
                  (:file "dired"         :depends-on ("window" "echelon"))
                  (:file "quick-open"    :depends-on ("window" "basket" 
                                                      "buffer"))
@@ -152,6 +154,7 @@ are set in a Lisp config file.")
                  (:file "preview"   :depends-on ("browser-view"))
                  (:file "viewer"    :depends-on ("browser-view" "location"))
                  (:file "pdf-viewer" :depends-on ("viewer" "browser-view"))
+                 (:file "diff"      :depends-on ("browser-view"))
                  (:file "dired"     :depends-on ("browser-view" "location"
                                                  "echelon"))
                  (:file "faces")
@@ -159,7 +162,7 @@ are set in a Lisp config file.")
                  (:file "buffer"      :depends-on ("browser-view" "location"
                                                    "frame" "echelon" "dired"
                                                    "faces" "search-view"
-                                                   "preview" "viewer"))
+                                                   "preview" "viewer" "diff"))
                  (:file "menu"      :depends-on ("browser-view" "dired"))
                  (:file "basket"    :depends-on ("browser-view" "location"
                                                  "frame" "echelon" "faces"
