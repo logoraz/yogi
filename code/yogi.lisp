@@ -106,6 +106,32 @@ jobs have handed over.")
 one, else the home directory."
   (or (first args) (home-directory)))
 
+(defun synchronize-table (symbol)
+  "Replace the hash table that is the value of SYMBOL by one that is
+locked by itself, holding what it held. Do nothing when it is."
+  (let ((old (symbol-value symbol)))
+    (unless (sb-ext:hash-table-synchronized-p old)
+      (let ((new (make-hash-table :test (hash-table-test old)
+                                  :synchronized t)))
+        (maphash (lambda (key value) (setf (gethash key new) value)) old)
+        (setf (symbol-value symbol) new)))))
+
+(defun make-callbacks-safe ()
+  "Make the tables of callbacks of GLib and of GObject introspection safe
+for threads. One holds what an idle function or a timeout is to call, the
+other what a signal handler is, and both are plain hash tables that are
+changed from more than one thread: the thread of the window, a thread that
+reads a terminal, and the one that frees what is no longer used, as the
+handlers of a row that was thrown away. SBCL then stops with an error about
+unsafe concurrent operations on the table."
+  (dolist (name '("*OBJECTS*" "*TRAMPOLINES*"))
+    (let ((symbol (find-symbol name (if (string= name "*OBJECTS*")
+                                        :glib
+                                        :gir))))
+      (when (and symbol (boundp symbol)
+                 (hash-table-p (symbol-value symbol)))
+        (synchronize-table symbol)))))
+
 (defun main (&optional (args (rest sb-ext:*posix-argv*)))
   "Start yogi on the directory first in ARGS, or on the home directory,
 and return when its window is closed. The places visited, and how the
@@ -129,6 +155,7 @@ not a backtrace, when that directory cannot be read."
         (log-message (the-messages-buffer)
                      (format nil "Could not make ~A: ~A"
                              (car problem) (cdr problem)))))
+    (make-callbacks-safe)
     (the-scratch-buffer)
     (load-state)
     (restore-command-usage (setting :command-usage))
