@@ -2,6 +2,8 @@
   (:use :cl)
   (:import-from :yogi/core/basket
                 #:directory-p
+                #:item-buttons
+                #:item-operation
                 #:notify-basket)
   (:import-from :yogi/core/custom
                 #:define-setting
@@ -14,12 +16,21 @@
                 #:find-rail-basket
                 #:set-project-root)
   (:import-from :yogi/core/yogit
+                #:change-group
+                #:change-item
+                #:change-item-change
+                #:change-item-root
+                #:change-path
                 #:clone-repository
+                #:discard-change
+                #:stage-change
+                #:unstage-change
                 #:initialize-repository
                 #:repository-root
                 #:yogit-basket-directory)
   (:import-from :yogi/workbench/echelon
                 #:ask-bar-text
+                #:ask-choice
                 #:ask-path)
   (:import-from :yogi/workbench/window
                 #:alert
@@ -140,3 +151,65 @@ setting :CLONE-ASK-DIRECTORY is true. The clone becomes the root of
 Scribe."
   (ask-bar-text (frame-active frame) "Clone repository (URL):"
                 (lambda (url) (clone-into frame url))))
+
+
+;;; The changes
+
+(defun do-change (frame item verb function)
+  "Call FUNCTION, one of STAGE-CHANGE, UNSTAGE-CHANGE and DISCARD-CHANGE,
+on the change of ITEM, and make Yogit look again. Say what was done, VERB
+being its past tense, or, as an alert, what git said when it could not
+be done."
+  (let ((change (change-item-change item)))
+    (multiple-value-bind (done problem)
+        (funcall function (change-item-root item) change)
+      (let ((basket (yogit-basket-of frame)))
+        (when basket
+          (notify-basket basket)))
+      (if done
+          (say frame (format nil "~A ~A" verb (change-path change)))
+          (alert frame (format nil "Could not do that: ~A" problem))))))
+
+(defun ask-discard (frame item)
+  "Ask whether to give up the change of ITEM for good, and do it if the
+answer is yes."
+  (ask-choice (frame-active frame)
+              (format nil "Discard the changes to ~A for good?"
+                      (change-path (change-item-change item)))
+              '("Yes" "No")
+              (lambda (answer)
+                (if (string-equal answer "yes")
+                    (do-change frame item "Discarded" #'discard-change)
+                    (say frame "Not discarded")))))
+
+(defun change-action (operation item)
+  "Return the action that does OPERATION to ITEM, a change, which
+:STAGE, :UNSTAGE and :DISCARD say, or NIL when the group of the change has
+no such operation: only a staged change can be unstaged, and only one that
+is not can be staged or discarded."
+  (let ((group (change-group (change-item-change item))))
+    (ecase operation
+      (:stage
+       (and (not (eq group :staged))
+            (list :call (lambda (frame)
+                          (do-change frame item "Staged" #'stage-change)))))
+      (:unstage
+       (and (eq group :staged)
+            (list :call (lambda (frame)
+                          (do-change frame item "Unstaged"
+                            #'unstage-change)))))
+      (:discard
+       (and (not (eq group :staged))
+            (list :call (lambda (frame) (ask-discard frame item))))))))
+
+(defmethod item-operation ((item change-item) operation)
+  (change-action operation item))
+
+(defmethod item-buttons ((item change-item))
+  (loop :for (operation icon tooltip) :in
+        '((:discard "yogi-discard-symbolic" "Discard Changes")
+          (:unstage "yogi-unstage-symbolic" "Unstage Changes")
+          (:stage "yogi-stage-symbolic" "Stage Changes"))
+        :for action := (change-action operation item)
+        :when action
+          :collect (list icon tooltip action nil)))

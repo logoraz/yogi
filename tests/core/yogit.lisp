@@ -15,9 +15,22 @@
                 #:basket-note
                 #:basket-splash
                 #:basket-title)
+  (:import-from :yogi/core/basket
+                #:basket-items
+                #:item-children
+                #:item-name)
   (:import-from :yogi/core/yogit
+                #:change-code
+                #:change-from
+                #:change-group
+                #:change-path
                 #:clone-failure-message
                 #:clone-repository
+                #:discard-change
+                #:parse-status
+                #:repository-changes
+                #:stage-change
+                #:unstage-change
                 #:git-available-p
                 #:git-version
                 #:initialize-repository
@@ -176,3 +189,76 @@ repository, and the answer is its path."
                             (tree-path root "target"))
         (is (null path))
         (is (search "does not exist" problem))))))
+
+(defun nul-join (&rest records)
+  "Return RECORDS as git prints them with -z, each ended by a NUL."
+  (with-output-to-string (out)
+    (dolist (record records)
+      (write-string record out)
+      (write-char (code-char 0) out))))
+
+(test parse-status-reads-every-kind-of-record
+  "The staged and the unstaged state of a file are two changes, a rename
+has where it came from, and a file git does not know is untracked."
+  (multiple-value-bind (changes branch)
+      (parse-status
+       (nul-join "# branch.oid abc" "# branch.head main"
+                 "1 MM N... 100644 100644 100644 aa bb a b.lisp"
+                 "1 .D N... 100644 100644 000000 aa bb gone.lisp"
+                 "2 R. N... 100644 100644 100644 aa bb R100 new.lisp"
+                 "old.lisp"
+                 "u UU N... 1 2 3 4 aa bb cc clash.lisp"
+                 "? loose file.txt"))
+    (is (equal "main" branch))
+    (is (equal '((:staged #\M "a b.lisp") (:unstaged #\M "a b.lisp")
+                 (:unstaged #\D "gone.lisp") (:staged #\R "new.lisp")
+                 (:unstaged #\U "clash.lisp")
+                 (:untracked #\? "loose file.txt"))
+               (mapcar (lambda (change)
+                         (list (change-group change) (change-code change)
+                               (change-path change)))
+                       changes)))
+    (is (equal "old.lisp" (change-from (fourth changes))))))
+
+(test parse-status-of-a-detached-head-has-no-branch
+  "A checkout with no branch has none."
+  (is (null (nth-value 1 (parse-status
+                          (nul-join "# branch.head (detached)"))))))
+
+(test changes-are-staged-unstaged-and-discarded
+  "A file that is new is untracked, staging it makes it a staged change,
+unstaging puts it back, and discarding it deletes it."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (flet ((changes () (repository-changes work)))
+          (is (equal '(:untracked) (mapcar #'change-group (changes))))
+          (is (stage-change work (first (changes))))
+          (is (equal '(:staged) (mapcar #'change-group (changes))))
+          (is (unstage-change work (first (changes))))
+          (is (equal '(:untracked) (mapcar #'change-group (changes))))
+          (is (discard-change work (first (changes))))
+          (is (null (changes)))
+          (is (not (probe-file (tree-path root "work" "a.lisp")))))))))
+
+(test the-changes-section-lists-groups-in-the-order-of-magit
+  "The section of changes has a heading for each group that has any, with
+the number of its changes, and nothing when the tree is clean."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp" "b.lisp")))
+      (let* ((work (tree-path root "work"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () work)))
+             (section (first (basket-members basket))))
+        (initialize-repository work)
+        (is (equal '("Untracked files (2)")
+                   (mapcar #'item-name (basket-items section))))
+        (stage-change work (first (repository-changes work)))
+        (is (equal '("Untracked files (1)" "Staged changes (1)")
+                   (mapcar #'item-name (basket-items section))))
+        (is (equal '("a.lisp")
+                   (mapcar #'item-name
+                           (item-children
+                            (second (basket-items section))))))))))

@@ -11,6 +11,7 @@
                 #:cache-directory
                 #:join-path)
   (:import-from :yogi/workbench/faces
+                #:nord-color
                 #:theme-color
                 #:theme-css
                 #:write-icons)
@@ -747,7 +748,7 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :edit) (theme-color :edit)
           (theme-color :edit) (theme-color :on-edit)
           (concatenate 'string (opacity-css) (surface-css) (theme-css)
-                       (button-css))))
+                       (button-css) (change-css))))
 
 (defun button-css ()
   "Return the CSS of the header buttons that tell a state: the preview
@@ -766,6 +767,36 @@ address bar."
   outline: none;
 }
 " (theme-color :accent-text) (theme-color :focus)))
+
+(defun change-css ()
+  "Return the CSS of the list of changes: the buttons of a row, seen while
+it is passed over, chosen or has the focus, and the letter at its end, in
+the color of what was done: yellow for a change, green for what is new,
+red for what is deleted, purple for a rename and orange for a conflict."
+  (format nil ".change-action {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+  opacity: 0;
+}
+row:hover .change-action,
+row:selected .change-action,
+row:focus-within .change-action {
+  opacity: 1;
+}
+.change-code {
+  font-weight: bold;
+  font-size: 0.85em;
+  min-width: 14px;
+}
+.change-77, .change-84 { color: ~A; }
+.change-65, .change-63, .change-67 { color: ~A; }
+.change-68 { color: ~A; }
+.change-82 { color: ~A; }
+.change-85 { color: ~A; }
+"
+          (nord-color :nord13) (nord-color :nord14) (nord-color :nord11)
+          (nord-color :nord15) (nord-color :nord12)))
 
 (defvar *provider* nil
   "The CSS provider of the style of the window, once it has been added to

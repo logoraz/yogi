@@ -192,6 +192,19 @@ that and :BOLD or :ITALIC."
           'string
           "<path d='M3 2h2l8 12h-2z'/>"
           "<path d='M3 14l4.3-6.6 1.2 1.8L5.2 14z'/>"))
+   (cons "yogi-stage-symbolic"
+         "<path d='M7.2 2.5h1.6v4.7h4.7v1.6H8.8v4.7H7.2V8.8H2.5V7.2h4.7z'/>")
+   (cons "yogi-discard-symbolic"
+         (concatenate
+          'string
+          "<path d='M3.6 2.5L8 6.9l4.4-4.4 1.1 1.1L9.1 8l4.4 4.4-1.1 "
+          "1.1L8 9.1l-4.4 4.4-1.1-1.1L6.9 8 2.5 3.6z'/>"))
+   (cons "yogi-unstage-symbolic"
+         (concatenate
+          'string
+          "<path d='M5.90 2.81A5.6 5.6 0 1 1 2.59 9.45L4.04 9.06A4.1 4.1 "
+          "0 1 0 6.46 4.20Z'/>"
+          "<path d='M5.28 1.28L3.40 4.63L7.08 5.73Z'/>"))
    (cons "yogi-branch-symbolic"
          (concatenate
           'string

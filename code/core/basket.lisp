@@ -24,6 +24,7 @@
            #:item-detail
            #:item-count
            #:item-buttons
+           #:item-operation
            #:item-branch-p
            #:item-children
            #:item-key
@@ -181,6 +182,14 @@ ACTION GROUP). GROUP is NIL for a button that is always shown, or the
 group of a field of the basket that has to be revealed first.")
   (:method ((item item))
     '()))
+
+(defgeneric item-operation (item operation)
+  (:documentation "Return the action that does OPERATION, a keyword such
+as :STAGE, to ITEM, as a list in the form of ITEM-ACTION, or NIL when
+ITEM has no such operation. The keys of the sidebar run it.")
+  (:method ((item item) operation)
+    (declare (ignore operation))
+    nil))
 
 (defgeneric item-branch-p (item)
   (:documentation "True when ITEM may have children, which are asked for

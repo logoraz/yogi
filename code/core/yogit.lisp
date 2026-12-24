@@ -4,9 +4,20 @@
   (:import-from :yogi/core/basket
                 #:basket
                 #:basket-items
+                #:basket-members
                 #:basket-note
+                #:basket-shape
                 #:basket-splash
                 #:directory-p
+                #:item
+                #:item-action
+                #:item-branch-p
+                #:item-children
+                #:item-detail
+                #:item-heading-p
+                #:item-key
+                #:item-open-p
+                #:item-path
                 #:nested-basket)
   (:import-from :yogi/core/files
                 #:join-path
@@ -22,6 +33,22 @@
            #:forget-git-version
            #:repository-root
            #:initialize-repository
+           #:change
+           #:make-change
+           #:change-group
+           #:change-code
+           #:change-path
+           #:change-from
+           #:parse-status
+           #:repository-changes
+           #:stage-change
+           #:unstage-change
+           #:discard-change
+           #:change-item
+           #:change-item-change
+           #:change-item-root
+           #:change-item-owner
+           #:group-item
            #:yogit-basket
            #:yogit-basket-directory
            #:yogit-basket-directory-function
@@ -244,20 +271,272 @@ a thread of its own."
                    (values nil (clone-failure-message errors)))))))))
 
 
+;;; Changes
+
+(defstruct (change (:copier nil))
+  "One change of the working tree. GROUP says where it is as Magit lists
+it: :UNTRACKED, :UNSTAGED or :STAGED. CODE is the letter of what was
+done: M, A, D, R, C, T, U for a conflict, or ? for a file git does not
+know. PATH is relative to the root of the repository, and FROM is where a
+renamed or copied file came from, or NIL."
+  (group :unstaged :type (member :untracked :unstaged :staged)
+         :read-only t)
+  (code #\M :type character :read-only t)
+  (path "" :type string :read-only t)
+  (from nil :read-only t))
+
+(defun split-nul (text)
+  "Return the pieces of TEXT between the NUL characters in it, with no
+empty piece at the end."
+  (let ((pieces '())
+        (start 0))
+    (loop :for end := (position (code-char 0) text :start start)
+          :while end
+          :do (push (subseq text start end) pieces)
+              (setf start (1+ end)))
+    (when (< start (length text))
+      (push (subseq text start) pieces))
+    (nreverse pieces)))
+
+(defun fields-of (record count)
+  "Return the first COUNT minus one space separated fields of RECORD, and
+the rest of it, which is a path and may have spaces, as COUNT strings."
+  (let ((fields '())
+        (start 0))
+    (dotimes (index (1- count))
+      (let ((end (position #\Space record :start start)))
+        (unless end
+          (return-from fields-of nil))
+        (push (subseq record start end) fields)
+        (setf start (1+ end))))
+    (push (subseq record start) fields)
+    (nreverse fields)))
+
+(defun status-changes (code path from)
+  "Return the changes that the two letters CODE, the state in the index
+and the state in the working tree, make for PATH: one that is staged when
+the first is not a dot, and one that is not when the second is not."
+  (let ((changes '()))
+    (unless (char= (char code 0) #\.)
+      (push (make-change :group :staged :code (char code 0) :path path
+                         :from from)
+            changes))
+    (unless (char= (char code 1) #\.)
+      (push (make-change :group :unstaged :code (char code 1) :path path
+                         :from from)
+            changes))
+    (nreverse changes)))
+
+(defun parse-status (output)
+  "Read OUTPUT, what git status --porcelain=v2 -z --branch printed, and
+return the list of its changes, as CHANGE structures, in the order of
+git, and the name of the branch, or NIL when none is checked out."
+  (let ((changes '())
+        (branch nil)
+        (pieces (split-nul output)))
+    (loop :while pieces
+          :do (let* ((record (pop pieces))
+                     (kind (and (plusp (length record)) (char record 0))))
+                (case kind
+                  (#\#
+                   (let ((prefix "# branch.head "))
+                     (when (eql 0 (search prefix record))
+                       (let ((name (subseq record (length prefix))))
+                         (setf branch (and (string/= name "(detached)")
+                                           name))))))
+                  (#\1
+                   (destructuring-bind (&optional type code &rest more)
+                       (fields-of record 9)
+                     (declare (ignore type))
+                     (when code
+                       (setf changes
+                             (append (reverse (status-changes
+                                               code (car (last more)) nil))
+                                     changes)))))
+                  (#\2
+                   (destructuring-bind (&optional type code &rest more)
+                       (fields-of record 10)
+                     (declare (ignore type))
+                     (let ((from (pop pieces)))
+                       (when code
+                         (setf changes
+                               (append (reverse (status-changes
+                                                 code (car (last more))
+                                                 from))
+                                       changes))))))
+                  (#\u
+                   (destructuring-bind (&optional type code &rest more)
+                       (fields-of record 11)
+                     (declare (ignore type code))
+                     (when more
+                       (push (make-change :group :unstaged :code #\U
+                                          :path (car (last more)))
+                             changes))))
+                  (#\?
+                   (push (make-change :group :untracked :code #\?
+                                      :path (subseq record 2))
+                         changes))))
+          )
+    (values (nreverse changes) branch)))
+
+(defun repository-changes (root)
+  "Return the changes of the repository at ROOT, as git status has them,
+and the name of its branch. Untracked files are listed one by one."
+  (multiple-value-bind (output errors code)
+      (run-git root "status" "--porcelain=v2" "-z" "--branch"
+               "--untracked-files=all")
+    (declare (ignore errors))
+    (if (eql code 0)
+        (parse-status output)
+        (values '() nil))))
+
+(defun git-step (root &rest arguments)
+  "Run git in ROOT with ARGUMENTS. Return true, or NIL and what git said
+when it did not work."
+  (multiple-value-bind (output errors code) (apply #'run-git root arguments)
+    (declare (ignore output))
+    (if (eql code 0)
+        t
+        (values nil (if (plusp (length errors))
+                        errors
+                        "git did not work")))))
+
+(defun head-p (root)
+  "True when the repository at ROOT has a commit to compare with."
+  (eql 0 (nth-value 2 (run-git root "rev-parse" "--verify" "-q" "HEAD"))))
+
+(defun change-paths (change)
+  "Return the paths a git command has to be given for CHANGE: the file,
+and where it came from when it was renamed."
+  (remove nil (list (change-from change) (change-path change))))
+
+(defun stage-change (root change)
+  "Put CHANGE of the repository at ROOT in the index. Return true, or NIL
+and what git said."
+  (apply #'git-step root "add" "--" (change-paths change)))
+
+(defun unstage-change (root change)
+  "Take CHANGE of the repository at ROOT out of the index, leaving the
+file as it is. Return true, or NIL and what git said."
+  (if (head-p root)
+      (apply #'git-step root "restore" "--staged" "--"
+             (change-paths change))
+      (apply #'git-step root "rm" "--cached" "-q" "--"
+             (change-paths change))))
+
+(defun discard-change (root change)
+  "Give up CHANGE of the repository at ROOT, for good: a file git does not
+know is deleted, and one it does is made what the index has. Return true,
+or NIL and what git said."
+  (if (eq (change-group change) :untracked)
+      (git-step root "clean" "-f" "-q" "--" (change-path change))
+      (git-step root "restore" "--" (change-path change))))
+
+(defclass group-item (item)
+  ((group :initarg :group :reader group-item-group)
+   (members :initarg :members :reader group-item-members))
+  (:documentation "A heading in the list of changes, Untracked files,
+Unstaged changes or Staged changes, over the changes of its group."))
+
+(defmethod item-heading-p ((item group-item))
+  t)
+
+(defmethod item-branch-p ((item group-item))
+  t)
+
+(defmethod item-open-p ((item group-item))
+  t)
+
+(defmethod item-children ((item group-item))
+  (group-item-members item))
+
+(defclass change-item (item)
+  ((change :initarg :change :reader change-item-change)
+   (root :initarg :root :reader change-item-root)
+   (owner :initarg :owner :reader change-item-owner
+          :documentation "The section that lists it, to tell to look
+again after it is done something to."))
+  (:documentation "A change of the working tree, as a row: the file, and
+what was done to it."))
+
+(defmethod item-key ((item change-item))
+  (format nil "~(~A~):~A" (change-group (change-item-change item))
+          (change-path (change-item-change item))))
+
+(defmethod item-action ((item change-item))
+  (list :open (item-path item)))
+
+(defmethod item-detail ((item change-item))
+  (let* ((path (change-path (change-item-change item)))
+         (slash (position #\/ path :from-end t)))
+    (and slash (subseq path 0 slash))))
+
+(defparameter *group-titles*
+  '((:untracked . "Untracked files")
+    (:unstaged . "Unstaged changes")
+    (:staged . "Staged changes"))
+  "The headings of the groups of changes, in the order that Magit lists
+them.")
+
+(defun change-groups (section root changes)
+  "Return the items of the Changes of SECTION, for CHANGES of the
+repository at ROOT: a heading for each group that has any, with its
+changes under it, in the order of *GROUP-TITLES*."
+  (loop :for (group . title) :in *group-titles*
+        :for members := (remove group changes :key #'change-group
+                                              :test-not #'eq)
+        :when members
+          :collect (make-instance
+                    'group-item
+                    :group group
+                    :name (format nil "~A (~D)" title (length members))
+                    :path title
+                    :members
+                    (mapcar (lambda (change)
+                              (make-instance
+                               'change-item
+                               :change change :root root :owner section
+                               :name (let ((path (change-path change)))
+                                       (subseq path
+                                               (1+ (or (position
+                                                        #\/ path
+                                                        :from-end t)
+                                                       -1))))
+                               :path (join-path root (change-path change))
+                               :icon "text-x-generic-symbolic"))
+                            members))))
+
+
 ;;; The basket
 
 (defclass yogit-section (basket)
   ((kind :initarg :kind :reader yogit-section-kind
-         :documentation "What the section lists: :CHANGES or :GRAPH."))
+         :documentation "What the section lists: :CHANGES or :GRAPH.")
+   (owner :initform nil :accessor yogit-section-owner
+          :documentation "The YOGIT-BASKET that the section is a member
+of, which tells where the repository is."))
   (:documentation "One section of the view: the changes of the working
 tree, or the graph of the commits."))
 
+(defun section-root (section)
+  "Return the root of the repository that SECTION looks at, or NIL."
+  (let ((owner (yogit-section-owner section)))
+    (and owner (yogit-basket-repository owner))))
+
+(defmethod basket-shape ((section yogit-section))
+  :tree)
+
 (defmethod basket-items ((section yogit-section))
-  '())
+  (ecase (yogit-section-kind section)
+    (:changes
+     (let ((root (section-root section)))
+       (and root (git-available-p)
+            (change-groups section root (repository-changes root)))))
+    (:graph '())))
 
 (defmethod basket-note ((section yogit-section))
   (ecase (yogit-section-kind section)
-    (:changes "Changes are not shown yet")
+    (:changes "No changes")
     (:graph "The graph is not shown yet")))
 
 (defclass yogit-basket (nested-basket)
@@ -275,6 +554,10 @@ returns the directory to find a repository from, or NIL."))
   (:documentation "The view of source control: the Changes and the Graph
 of the repository that the directory of the window is in, or, with no
 repository, the way to make one."))
+
+(defmethod initialize-instance :after ((basket yogit-basket) &key)
+  (dolist (section (basket-members basket))
+    (setf (yogit-section-owner section) basket)))
 
 (defun yogit-basket-directory (basket)
   "Return the directory that BASKET looks at, or NIL when it has none."

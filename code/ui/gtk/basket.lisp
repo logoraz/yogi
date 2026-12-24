@@ -72,6 +72,11 @@
                 #:widget-vexpand-p
                 #:widget-visible-p
                 #:window-focus)
+  (:import-from :yogi/core/yogit
+                #:change-code
+                #:change-item
+                #:change-item-change
+                #:change-path)
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-actions
@@ -119,6 +124,7 @@
                 #:item-icon
                 #:item-key
                 #:item-name
+                #:item-operation
                 #:item-path
                 #:item-peek
                 #:make-row
@@ -728,6 +734,58 @@ and as close, and in line with them."
           (widget-margin-top label) 2
           (widget-margin-bottom label) 2)
     label))
+
+(defun make-change-button (page item icon tooltip action)
+  "Return a button with ICON that does ACTION to ITEM, a change, in the
+window of PAGE. It is seen while its row is passed over, chosen or has the
+focus."
+  (let ((button (make-button :icon-name icon)))
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "change-action")
+    (setf (widget-tooltip-text button) tooltip
+          (widget-valign button) +align-center+)
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (do-action page action item)))
+    button))
+
+(defmethod make-item-widget ((item change-item) page owner row)
+  "A change of the working tree, as the source control of VS Code has it:
+the icon of the file, its name, the folder it is in, in a lighter color,
+the buttons that do something to it, and at the end the letter of what was
+done to it."
+  (declare (ignore owner row))
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (icon (make-image :icon-name (file-icon-name (item-name item))))
+         (name (make-label :str (item-name item)))
+         (folder (make-label :str (or (item-detail item) "")))
+         (change (change-item-change item))
+         (code (make-label :str (string (change-code change)))))
+    (setf (image-pixel-size icon) 14
+          (label-xalign name) 0.0
+          (label-xalign folder) 0.0
+          (widget-hexpand-p folder) t
+          (widget-margin-start box) 18
+          (widget-margin-end box) 8
+          (widget-margin-top box) 2
+          (widget-margin-bottom box) 2
+          (widget-tooltip-text box) (change-path change)
+          (gir:property name "ellipsize") 3
+          (gir:property folder "ellipsize") 3)
+    (widget-add-css-class folder "dim-label")
+    (widget-add-css-class folder "caption")
+    (widget-add-css-class code "change-code")
+    (widget-add-css-class code (format nil "change-~A"
+                                       (char-code (change-code change))))
+    (box-append box icon)
+    (box-append box name)
+    (box-append box folder)
+    (loop :for (button-icon tooltip action) :in (item-buttons item)
+          :do (box-append box (make-change-button page item button-icon
+                                                  tooltip action)))
+    (box-append box code)
+    box))
 
 (defun make-buffer-close-button (page buffer)
   "Return a button that closes BUFFER, in the window of PAGE, asking first
@@ -1590,6 +1648,49 @@ again, so that the tree shows what is on disk."
           (t (basket-refresh (page-basket page))
              t))))
 
+(defun reselect-row (page index)
+  "Choose the row of PAGE at INDEX, or the nearest one above it that can
+be chosen, and give it the focus, so that the keys go on from where they
+were when the rows were made again."
+  (let ((list-box (page-list-box page)))
+    (loop :for at :from index :downto 0
+          :do (let ((row (list-box-get-row-at-index list-box at)))
+                (when (and row (list-box-row-selectable-p row))
+                  (list-box-select-row list-box row)
+                  (widget-grab-focus row)
+                  (return))))))
+
+(defun run-item-operation (view operation)
+  "Do OPERATION, such as :STAGE, to the chosen row of the sidebar, when it
+has such an operation. Return true when it did, and :PASS when not, so
+that the key is for something else. The rows are made again by what was
+done, and the one at the place of the chosen row is chosen then."
+  (let* ((page (key-page view))
+         (item (and page (selected-item page)))
+         (action (and item (item-operation item operation)))
+         (selected (and action
+                        (list-box-selected-row (page-list-box page))))
+         (index (and selected (list-box-row-index selected))))
+    (cond (action
+           (do-action page action item)
+           (glib:idle-add (lambda ()
+                            (reselect-row page index)
+                            nil))
+           t)
+          (t :pass))))
+
+(define-command :shelf-stage (view)
+  "Stage the chosen change of the list of changes."
+  (run-item-operation view :stage))
+
+(define-command :shelf-unstage (view)
+  "Unstage the chosen change of the list of changes."
+  (run-item-operation view :unstage))
+
+(define-command :shelf-discard (view)
+  "Discard the chosen change of the list of changes, after asking."
+  (run-item-operation view :discard))
+
 (define-command :shelf-rename (view)
   "Type a new name for the chosen row of the project tree, in the row."
   (let* ((page (key-page view))
@@ -1599,6 +1700,9 @@ again, so that the tree shows what is on disk."
              t))))
 
 (bind-key :shelf-list "g" :shelf-refresh)
+(bind-key :shelf-list "s" :shelf-stage)
+(bind-key :shelf-list "u" :shelf-unstage)
+(bind-key :shelf-list "k" :shelf-discard)
 (bind-key :shelf-list "F2" :shelf-rename)
 (bind-key :shelf-list "r" :shelf-rename)
 (bind-key :shelf-list "n" :shelf-next)
