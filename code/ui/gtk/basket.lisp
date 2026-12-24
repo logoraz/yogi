@@ -3,6 +3,7 @@
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+align-center+
+                #:+align-end+
                 #:+align-start+
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
@@ -101,6 +102,9 @@
                 #:change-path
                 #:group-item
                 #:yogit-basket
+                #:yogit-basket-count
+                #:update-yogit-count
+                #:watch-yogit-count
                 #:yogit-section
                 #:yogit-section-kind)
   (:import-from :yogi/core/basket
@@ -2008,7 +2012,8 @@ frame notes, and which is made again whenever the basket changes."
     (watch-basket basket (lambda () (schedule-fill page)))
     (when (typep basket 'yogit-basket)
       (follow-repository basket (page-widget page)
-                         (lambda () (notify-basket basket))))
+                         (lambda () (notify-basket basket))
+                         (lambda () (update-yogit-count basket))))
     (fill-page page)
     (after-make-page basket page)
     page))
@@ -2581,6 +2586,30 @@ items are asked for each time the menu opens."
                  (setf (popover-child popover) box))))
     button))
 
+(defun badged (button basket)
+  "Return BUTTON, a button of the rail for BASKET, with a round badge over
+its corner that says how many files are changed when BASKET is the one of
+Yogit and that is not none, as VS Code does for source control."
+  (if (not (typep basket 'yogit-basket))
+      button
+      (let ((overlay (make-overlay))
+            (badge (make-label :str "")))
+        (setf (overlay-child overlay) button
+              (widget-halign badge) +align-end+
+              (widget-valign badge) +align-end+
+              (gir:property badge "can-target") nil)
+        (widget-add-css-class badge "rail-badge")
+        (overlay-add-overlay overlay badge)
+        (flet ((show (count)
+                 (if (and count (plusp count))
+                     (setf (gir:property badge "label")
+                           (if (> count 99) "99+" (princ-to-string count))
+                           (widget-visible-p badge) t)
+                     (setf (widget-visible-p badge) nil))))
+          (show (yogit-basket-count basket))
+          (watch-yogit-count basket #'show))
+        overlay)))
+
 (defun make-rail (stack entries toggle visible-p user-items settings-items
                   &optional on-view)
   "Return the rail for STACK, the stack of the views of the sidebar, with
@@ -2618,7 +2647,7 @@ if given, is called with the name of a view when its button shows it."
                              (funcall toggle))
                            (when on-view
                              (funcall on-view name))))))
-          (box-append rail button))))
+          (box-append rail (badged button (rail-entry-basket entry))))))
     (flet ((mark ()
              (loop :for (name . button) :in buttons
                    :do (if (string= name (stack-visible-child-name stack))

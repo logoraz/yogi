@@ -439,24 +439,23 @@ whichever thread it is asked."
 ;;; The shell
 
 (defun visited-directory (frame view)
-  "Return the directory that the pane VIEW of FRAME is at, as a string, or
-NIL: the directory it lists, or, when it shows a file, the root of the
-project, or else the directory of the file, or, when it shows neither, the
-root of the project."
+  "Return the directory that a shell of FRAME starts in, as a string, or
+NIL: the root of Scribe, the project, when it has one. Otherwise what the
+pane VIEW is at: the directory it lists, or, when it shows a file, the
+directory of the file."
   (let ((root (let ((scribe (scribe-of frame)))
                 (and scribe (scribe-basket-root scribe)))))
-    (cond ((pane-listing-p view)
+    (cond (root root)
+          ((pane-listing-p view)
            (directory-location (pane-directory view)))
           ((and (pane-editing-p view)
-                (not root)
                 (text-buffer-path (pane-buffer view)))
-           (directory-namestring (text-buffer-path (pane-buffer view))))
-          (t root))))
+           (directory-namestring (text-buffer-path (pane-buffer view)))))))
 
 (defun session-directory (tv)
   "Return the directory that the shell of TV starts in, as a string: the
-one that the active pane of its window is at, or, when there is none that
-exists, the home directory."
+root of Scribe, or, when it has none, the one that the active pane of its
+window is at, or, when there is none that exists, the home directory."
   (or (ignore-errors
        (let* ((frame (tv-frame tv))
               (location (visited-directory frame (frame-active frame))))

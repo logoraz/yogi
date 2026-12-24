@@ -883,6 +883,17 @@ textview.view.diff-text > text {
 .commit-more {
   opacity: 0.7;
 }
+.rail-badge {
+  font-size: 0.7em;
+  font-weight: bold;
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0 4px;
+  margin: 0 2px 4px 0;
+  border-radius: 8px;
+  background-color: #5e81ac;
+  color: #eceff4;
+}
 .ref-badge {
   font-size: 0.78em;
   padding: 0 7px;

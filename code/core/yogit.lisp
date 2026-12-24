@@ -65,6 +65,9 @@
            #:sync-repository
            #:commit-and-share
            #:yogit-basket-changes
+           #:yogit-basket-count
+           #:update-yogit-count
+           #:watch-yogit-count
            #:yogit-section-message
            #:change-item
            #:make-change-item
@@ -783,7 +786,13 @@ first of which the button does: Commit & Push while the setting
                        :initform (constantly nil)
                        :reader yogit-basket-directory-function
                        :documentation "A function with no arguments that
-returns the directory to find a repository from, or NIL."))
+returns the directory to find a repository from, or NIL.")
+   (count :initform nil :reader yogit-basket-count
+          :documentation "How many files are changed in the repository,
+or NIL when there is none, as of the last look.")
+   (count-watchers :initform '() :accessor yogit-basket-count-watchers
+                   :documentation "The functions to call with the count
+when it changes."))
   (:default-initargs
    :title "Yogit"
    :members (list (make-instance 'yogit-section :title "Changes"
@@ -801,6 +810,24 @@ repository, the way to make one."))
 (defun yogit-basket-changes (basket)
   "Return the section of BASKET that lists the changes."
   (find :changes (basket-members basket) :key #'yogit-section-kind))
+
+(defun watch-yogit-count (basket function)
+  "Have FUNCTION called with the count of the changed files of BASKET, or
+NIL when it has no repository, whenever that changes."
+  (push function (yogit-basket-count-watchers basket))
+  basket)
+
+(defun update-yogit-count (basket)
+  "Look at the repository of BASKET again and tell those that watch its
+count if it changed. Return the count."
+  (let* ((root (ignore-errors (yogit-basket-repository basket)))
+         (count (and root (git-available-p)
+                     (length (ignore-errors (repository-changes root))))))
+    (unless (eql count (slot-value basket 'count))
+      (setf (slot-value basket 'count) count)
+      (dolist (watcher (reverse (yogit-basket-count-watchers basket)))
+        (funcall watcher count)))
+    count))
 
 (defun yogit-basket-directory (basket)
   "Return the directory that BASKET looks at, or NIL when it has none."

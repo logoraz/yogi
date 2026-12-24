@@ -53,7 +53,10 @@
                 #:push-repository
                 #:sync-repository
                 #:yogit-basket
+                #:yogit-basket-count
                 #:yogit-basket-repository
+                #:update-yogit-count
+                #:watch-yogit-count
                 #:yogit-section-message
                 #:yogit-section-kind)
   (:documentation "Tests for YOGI/CORE/YOGIT."))
@@ -430,3 +433,22 @@ is Commit, with the message it holds, and has none without a repository."
         (is (equal "" (yogit-section-message section)))
         (setf (basket-field-value section :message) "feat: a")
         (is (equal "feat: a" (basket-field-value section :message)))))))
+
+(test yogit-counts-the-changed-files-and-tells-its-watchers
+  "The count of the changed files is NIL with no repository, follows the
+repository, and is told to the watchers only when it changes."
+  (with-git
+    (with-temp-tree (root '(("app" "a.lisp")))
+      (let* ((app (tree-path root "app"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () app)))
+             (told '()))
+        (watch-yogit-count basket (lambda (count) (push count told)))
+        (is (null (update-yogit-count basket)))
+        (is (null told))
+        (initialize-repository app)
+        (is (eql 1 (update-yogit-count basket)))
+        (update-yogit-count basket)
+        (is (equal '(1) told))
+        (is (eql 1 (yogit-basket-count basket)))))))

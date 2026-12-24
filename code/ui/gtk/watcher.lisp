@@ -128,26 +128,33 @@ no others."
         :do (ignore-errors (gir:invoke (monitor 'cancel))))
   (clrhash (tree-watch-monitors watch)))
 
-(defun follow-repository (basket widget function)
+(defun follow-repository (basket widget function &optional noticed)
   "Call FUNCTION, soon after a change in the files or the history of the
 repository that the Yogit BASKET looks at, while its WIDGET is shown, and
-once when it becomes shown, for what changed while it was not. The watch
-goes to another repository when the basket does."
+once when it becomes shown, for what changed while it was not. NOTICED, a
+function with no arguments, is called after a change whether the WIDGET is
+shown or not, and when the repository is another. The watch goes to
+another repository when the basket does."
   (let ((watch nil)
         (shown nil))
-    (labels ((stop ()
+    (labels ((changed ()
+               (when shown
+                 (funcall function))
+               (when noticed
+                 (funcall noticed)))
+             (stop ()
                (when watch
                  (stop-watch watch)
                  (setf watch nil)))
              (retarget ()
-               (let ((root (and shown
-                                (ignore-errors
-                                 (yogit-basket-repository basket)))))
+               (let ((root (ignore-errors (yogit-basket-repository basket))))
                  (unless (and watch (equal root (tree-watch-root watch)))
                    (stop)
                    (when root
-                     (setf watch (make-tree-watch root function))
-                     (sync-monitors watch))))))
+                     (setf watch (make-tree-watch root #'changed))
+                     (sync-monitors watch))
+                   (when noticed
+                     (funcall noticed))))))
       (connect widget "map"
                (lambda (widget)
                  (declare (ignore widget))
@@ -157,6 +164,6 @@ goes to another repository when the basket does."
       (connect widget "unmap"
                (lambda (widget)
                  (declare (ignore widget))
-                 (setf shown nil)
-                 (stop)))
-      (watch-basket basket #'retarget))))
+                 (setf shown nil)))
+      (watch-basket basket #'retarget)
+      (glib:idle-add (lambda () (retarget) nil)))))
