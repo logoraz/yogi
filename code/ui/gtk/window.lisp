@@ -237,6 +237,11 @@ them the minibuffer."
   (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
         (stack (make-stack))
         (status (browser-view-status-label view)))
+    ;; The pages of the buffers that the pane has shown are in this stack
+    ;; as well, and a stack is as wide as its widest page unless it is
+    ;; told that only the one that is shown counts.
+    (setf (gir:property stack "hhomogeneous") nil
+          (gir:property stack "vhomogeneous") nil)
     (flet ((scrolled (child)
              (let ((scroller (make-scrolled-window)))
                (setf (widget-vexpand-p scroller) t
