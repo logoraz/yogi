@@ -63,8 +63,8 @@ is:
 
 Whatever `:enable` defines or binds is taken back when the extension is
 switched off, for commands, keys, keymaps, modes, mode hooks, lexers,
-settings, and functions put on a hook with `add-hook`. `:disable` is only
-for what that cannot undo.
+token kinds, settings, and functions put on a hook with `add-hook`.
+`:disable` is only for what that cannot undo.
 
 ## The sidebar
 

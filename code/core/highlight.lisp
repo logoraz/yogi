@@ -23,6 +23,12 @@
            #:lexer-name
            #:define-lexer
            #:find-lexer
+           #:define-token-kind
+           #:token-kind-p
+           #:token-kind-parent
+           #:token-kind-documentation
+           #:token-kind-chain
+           #:token-kinds
            #:highlighter
            #:make-highlighter
            #:highlighter-buffer
@@ -45,6 +51,12 @@ out again when they are wanted. This costs about the lines of the window
 when the state before it is known, and about the lines before it when it
 is not, which is done in steps, so that the window is colored at once
 for a text that is not large, and later for one that is.
+
+The kinds of token that lexers give are named by DEFINE-TOKEN-KIND, each
+with the kind it is a kind of, as :LIFETIME of a language may be one of
+:KEYWORD. A theme colors the kinds it knows, and one that does not know
+a kind has it colored as the kind it is a kind of, so that a lexer of an
+extension needs no colors of its own.
 
 A line longer than *MAX-TOKENIZED-LINE* is not read, and is left plain,
 so that a text of one huge line does not take the time that a text of many
@@ -91,6 +103,67 @@ and the state, and returns the tokens of the line and the next state."
 (defun find-lexer (name)
   "Return the lexer called NAME, or NIL."
   (gethash name *lexers*))
+
+;;; Kinds of token
+
+(defvar *token-kinds* (make-hash-table :test 'eq)
+  "The kinds of token there are, by name, each a list of the kind it is a
+kind of, or NIL, what it is, and the number it was made as.")
+
+(defvar *token-kind-count* 0
+  "How many kinds of token were made, to give each its number.")
+
+(defun define-token-kind (kind &key parent (documentation ""))
+  "Make KIND, a keyword, a kind of token, that is a kind of PARENT, a kind
+of token that was made, or NIL for a kind that is of no other. Say what it
+is in DOCUMENTATION. A kind that is made again keeps its place in the
+order. What it did is undone when an extension that made it is switched
+off. Return KIND."
+  (check-type kind keyword)
+  (when (and parent (not (token-kind-p parent)))
+    (error "There is no kind of token ~S to be the parent of ~S."
+           parent kind))
+  (when (eq kind parent)
+    (error "The kind of token ~S cannot be a kind of itself." kind))
+  (when (and parent (member kind (token-kind-chain parent)))
+    (error "~S cannot be a kind of ~S, which is a kind of it." kind parent))
+  (let ((old (gethash kind *token-kinds*)))
+    (record-undo (lambda ()
+                   (if old
+                       (setf (gethash kind *token-kinds*) old)
+                       (remhash kind *token-kinds*))))
+    (setf (gethash kind *token-kinds*)
+          (list parent documentation
+                (if old (third old) (incf *token-kind-count*)))))
+  kind)
+
+(defun token-kind-p (kind)
+  "True when KIND is a kind of token that was made."
+  (and (gethash kind *token-kinds*) t))
+
+(defun token-kind-parent (kind)
+  "Return the kind of token that KIND is a kind of, or NIL."
+  (first (gethash kind *token-kinds*)))
+
+(defun token-kind-documentation (kind)
+  "Return what the kind of token KIND is, as text, or NIL when there is
+no such kind."
+  (second (gethash kind *token-kinds*)))
+
+(defun token-kind-chain (kind)
+  "Return KIND and the kinds it is a kind of, KIND first and the most
+general last. A kind that was not made has only itself."
+  (loop :for each := kind :then (token-kind-parent each)
+        :while each
+        :collect each
+        :until (null (gethash each *token-kinds*))))
+
+(defun token-kinds ()
+  "Return the kinds of token there are, in the order they were made."
+  (let ((kinds '()))
+    (maphash (lambda (kind entry) (push (cons kind (third entry)) kinds))
+             *token-kinds*)
+    (mapcar #'car (sort kinds #'< :key #'cdr))))
 
 (defstruct (highlighter (:constructor %make-highlighter))
   "The states of the lines of a buffer, read by a lexer. STATES holds the
@@ -227,3 +300,57 @@ not told yet, and the first value is NIL and the second too."
   (lambda (text start end base state)
     (lex-lisp-line text start end base state :scheme)))
 (define-lexer :markdown #'markdown-initial-state #'lex-markdown-line)
+
+
+;;; The kinds that the lexers of yogi give
+
+(define-token-kind :comment :documentation "A comment.")
+(define-token-kind :string :documentation "A text in quotes.")
+(define-token-kind :number :documentation "A number.")
+(define-token-kind :constant :documentation "A name of a value that is
+fixed.")
+(define-token-kind :keyword :documentation "A word of the language, or a
+keyword of Lisp.")
+(define-token-kind :function :documentation "A name that is called or
+defined as a function.")
+(define-token-kind :type :documentation "A name of a type or a class.")
+(define-token-kind :operator :documentation "A sign that works on values.")
+(define-token-kind :punctuation :documentation "A sign that sets the text
+apart, such as a bracket or a quote.")
+(define-token-kind :preprocessor :documentation "A line or a sign that
+is read before the language.")
+(define-token-kind :namespace :parent :type :documentation "A name of a
+package or a module.")
+
+(define-token-kind :character :parent :string
+  :documentation "A character written out, as #\\a of Lisp.")
+(define-token-kind :quote :parent :punctuation
+  :documentation "A sign of Lisp that quotes: ' ` , and ,@.")
+(define-token-kind :reader :parent :punctuation
+  :documentation "A sign of Lisp that the reader takes: #' and the like.")
+(define-token-kind :uninterned :parent :keyword
+  :documentation "A symbol of Lisp that has no package, as #:name.")
+(define-token-kind :lambda-keyword :parent :keyword
+  :documentation "A word of a lambda list, as &optional.")
+(define-token-kind :special :parent :keyword
+  :documentation "A form of Lisp that is no function or macro.")
+(define-token-kind :definer :parent :keyword
+  :documentation "The word that starts a definition, as defun.")
+(define-token-kind :defined :parent :function
+  :documentation "The name that a definition makes.")
+(define-token-kind :package-keyword :parent :namespace
+  :documentation "A package, as in package:name.")
+(define-token-kind :feature-test :parent :preprocessor
+  :documentation "A sign of Lisp that reads by a feature, as #+ and #-.")
+
+(define-token-kind :heading :documentation "A heading of a text of
+Markdown.")
+(define-token-kind :strong :documentation "Text that is strong.")
+(define-token-kind :emphasis :documentation "Text that is emphasized.")
+(define-token-kind :code :documentation "Code in a text of Markdown.")
+(define-token-kind :markup :documentation "A sign of Markdown.")
+(define-token-kind :fence :parent :markup
+  :documentation "The line that opens or closes a block of code.")
+(define-token-kind :link :documentation "The text of a link.")
+(define-token-kind :url :parent :link
+  :documentation "The address of a link.")

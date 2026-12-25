@@ -9,8 +9,12 @@
                 #:workbench-suite)
   (:import-from :yogi/tests/harness/tree
                 #:with-temp-tree)
+  (:import-from :yogi/core/highlight
+                #:define-token-kind
+                #:token-kinds)
   (:import-from :yogi/workbench/faces
                 #:current-theme
+                #:define-syntax-theme
                 #:define-theme
                 #:file-icon-name
                 #:find-theme
@@ -18,7 +22,10 @@
                 #:icon-svg
                 #:nord-color
                 #:nord-names
+                #:register-syntax
                 #:register-theme
+                #:syntax-palette
+                #:syntax-spec
                 #:theme-color
                 #:theme-css
                 #:theme-error
@@ -104,9 +111,9 @@ and the plain one when it has none; each of them is drawn."
 ;;; Theme
 
 (defmacro with-themes (&body body)
-  "Run BODY, then forget the themes it made and use Nord again."
+  "Run BODY, then forget the themes it made and use Nord Graphite again."
   `(unwind-protect (progn ,@body)
-     (use-theme :nord)
+     (use-theme :nord-graphite)
      (dolist (name '(:test-dusk :test-night :test-lone))
        (remhash name yogi/workbench/faces::*themes*))))
 
@@ -149,7 +156,7 @@ and the plain one when it has none; each of them is drawn."
   "The current theme is what colors are asked of, unless a theme is
 given, and define-theme with enable has it used."
   (with-themes
-    (is (eq :nord (current-theme)))
+    (is (eq :nord-graphite (current-theme)))
     (define-theme test-dusk :colors (:accent "#112233") :enable t)
     (is (eq :test-dusk (current-theme)))
     (is (string= "#112233" (theme-color :accent)))
@@ -177,3 +184,116 @@ not there and a theme to use that is not there are all errors."
     (signals theme-error (theme-color :blue))
     (is (null (find-theme :test-lone)))
     (is (member :nord (theme-names)))))
+
+
+;;; Nord Graphite
+
+(test nord-graphite-is-the-theme-in-use
+  "Yogi starts with Nord Graphite, which spells out every role itself, on
+the grays of graphite."
+  (is (eq :nord-graphite (current-theme)))
+  (is (string= "#181818" (theme-color :window-bg)))
+  (is (string= "#1f1f1f" (theme-color :editor-bg)))
+  (is (string= "#262626" (theme-color :pane-bg)))
+  (let ((own (yogi/workbench/faces::%theme-colors
+              (find-theme :nord-graphite))))
+    (dolist (role (theme-roles))
+      (is (getf own role) "Nord Graphite does not spell out ~S." role))))
+
+(test nord-has-the-polar-night-for-the-window
+  "Nord, as its makers have it, is dark blue-gray and not graphite."
+  (is (string= (nord-color :nord0) (theme-color :window-bg :nord)))
+  (is (string= (nord-color :nord1) (theme-color :editor-bg :nord)))
+  (is (string= (nord-color :nord2) (theme-color :pane-bg :nord))))
+
+(test the-rail-basket-and-dock-are-the-window-until-a-theme-says-another
+  "The roles of the rail, the basket and the dock are the window's, and
+a theme may give them a color, or the color of another role."
+  (with-themes
+    (is (string= "#181818" (theme-color :rail-bg)))
+    (define-theme test-dusk
+      :inherit nord-graphite
+      :colors (:rail-bg "#101010" :dock-bg :editor-bg)
+      :enable t)
+    (is (string= "#101010" (theme-color :rail-bg)))
+    (is (string= "#181818" (theme-color :basket-bg)))
+    (is (string= "#1f1f1f" (theme-color :dock-bg)))))
+
+(test roles-that-name-each-other-in-a-circle-are-refused
+  "Two roles that are each other's color have none, and that is an
+error when it is asked for."
+  (with-themes
+    (register-theme :test-lone
+                    :colors '(:rail-bg :dock-bg :dock-bg :rail-bg))
+    (signals theme-error (theme-color :rail-bg :test-lone))))
+
+
+;;; Syntax
+
+(defmacro with-test-kinds (&body body)
+  "Run BODY, then forget the kinds of token that the tests make."
+  `(unwind-protect (progn ,@body)
+     (dolist (kind '(:test-lifetime))
+       (remhash kind yogi/core/highlight::*token-kinds*))))
+
+(test nord-graphite-colors-the-kinds-as-vsclide-does
+  "The kinds of Lisp and of Markdown have their colors, and a color may
+be bold or italic."
+  (is (string= "#e0a8e8" (syntax-spec :definer)))
+  (is (string= "#707070" (syntax-spec :comment)))
+  (is (equal '("#e8b068" :bold) (syntax-spec :heading)))
+  (is (equal '("#e0a8e8" :italic) (syntax-spec :emphasis)))
+  (let ((palette (syntax-palette)))
+    (is (string= "#b0c870" (cdr (assoc :code palette))))
+    (is (equal '(:heading "#e8b068" :bold) (assoc :heading palette)))
+    (dolist (kind (token-kinds))
+      (is (assoc kind palette) "~S has no color." kind))))
+
+(test a-kind-has-the-color-of-the-kind-it-is-a-kind-of
+  "A kind that a theme does not name is colored as the kind it is a kind
+of, and one that is of no kind there is has none."
+  (with-test-kinds
+    (define-token-kind :test-lifetime :parent :keyword)
+    (is (equal (syntax-spec :keyword) (syntax-spec :test-lifetime)))
+    (is (assoc :test-lifetime (syntax-palette)))
+    (is (null (syntax-spec :test-none)))))
+
+(test a-theme-colors-the-kinds-it-names
+  "A theme names some kinds, and has the rest of the theme it started
+from; a color may be a Nord color."
+  (with-themes
+    (with-test-kinds
+      (define-token-kind :test-lifetime :parent :keyword)
+      (define-theme test-dusk :inherit nord-graphite)
+      (define-syntax-theme test-dusk
+        (:test-lifetime :nord12 :italic)
+        (:keyword :nord9))
+      (is (equal (list (nord-color :nord12) :italic)
+                 (syntax-spec :test-lifetime :test-dusk)))
+      (is (string= (nord-color :nord9) (syntax-spec :keyword :test-dusk)))
+      (is (string= "#e8b068" (syntax-spec :number :test-dusk)))
+      (is (string= "#b8d0f8" (syntax-spec :keyword :nord-graphite))))))
+
+(test the-theme-that-is-asked-says-before-the-one-it-started-from
+  "A theme that names :KEYWORD and not :DEFINER has :DEFINER as :KEYWORD,
+though the theme it started from names :DEFINER."
+  (with-themes
+    (define-theme test-dusk :inherit nord-graphite)
+    (define-syntax-theme test-dusk (:keyword "#112233"))
+    (is (string= "#112233" (syntax-spec :definer :test-dusk)))
+    (is (string= "#e0a8e8" (syntax-spec :definer :nord-graphite)))))
+
+(test bad-syntax-is-refused
+  "A theme that is not there, a color that is none, a kind that is no
+keyword and a word that is none are errors that change nothing."
+  (with-themes
+    (define-theme test-dusk)
+    (signals theme-error (register-syntax :test-none '((:comment "#111111"))))
+    (signals theme-error (register-syntax :test-dusk '((:comment "red"))))
+    (signals theme-error (register-syntax :test-dusk '((:comment))))
+    (signals theme-error
+      (register-syntax :test-dusk '(("comment" "#111111"))))
+    (signals theme-error
+      (register-syntax :test-dusk '((:comment "#111111" :underline))))
+    (is (null (yogi/workbench/faces::%theme-syntax
+               (find-theme :test-dusk))))))

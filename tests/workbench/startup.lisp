@@ -74,7 +74,7 @@ loader logged, so they do not show up in a running yogi."
          (let ((messages (find-buffer "*messages*")))
            (when messages
              (unregister-buffer messages)))
-         (use-theme :nord)
+         (use-theme :nord-graphite)
          (yogi/core/keymap:unbind-key :frame "s-j")
          (yogi/core/keymap:unbind-key :frame "s-k")
          (remhash :test-config yogi/workbench/faces::*themes*)))))

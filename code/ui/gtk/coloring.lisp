@@ -28,7 +28,7 @@
                 #:store-line-start)
   (:import-from :yogi/workbench/faces
                 #:*decoration-faces*
-                #:*palettes*)
+                #:syntax-palette)
   (:import-from :yogi/ui/gtk/buffer
                 #:*editor-functions*
                 #:*source-buffer-functions*
@@ -262,7 +262,7 @@ its mode, when it has one, and keep it colored as it changes."
       (let ((coloring
               (make-coloring
                buffer sbuf (make-highlighter buffer lexer)
-               (loop :for (kind . color) :in (gethash name *palettes*)
+               (loop :for (kind . color) :in (syntax-palette)
                      :collect (cons kind (make-tag sbuf color)))
                (make-faces sbuf))))
         (setf (gethash sbuf *colorings*) coloring)

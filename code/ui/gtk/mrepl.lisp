@@ -87,7 +87,7 @@
                 #:frame-active
                 #:pane-directory)
   (:import-from :yogi/workbench/faces
-                #:*palettes*
+                #:syntax-palette
                 #:nord-color)
   (:import-from :yogi/ui/gtk/location
                 #:claim-keys
@@ -175,7 +175,7 @@ style each."
                         (append (list "foreground" (nord-color color))
                                 (and bold (list "weight" 700)))))
   (setf *lisp-kinds* '())
-  (loop :for (kind . spec) :in (gethash :lisp *palettes*)
+  (loop :for (kind . spec) :in (syntax-palette)
         :for color := (if (consp spec) (first spec) spec)
         :for words := (and (consp spec) (rest spec))
         :do (push kind *lisp-kinds*)

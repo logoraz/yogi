@@ -14,12 +14,15 @@
                 #:nord-color
                 #:theme-color
                 #:theme-css
+                #:theme-error
+                #:theme-roles
                 #:write-icons)
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
   (:export #:install-icons
            #:css-text
+           #:expand-roles
            #:window-translucent-p
            #:install-style
            #:apply-theme)
@@ -92,6 +95,54 @@ textview.view.dock-text > text {
   background-color: transparent;
 }
 " (theme-color :window-bg) (float opacity 1d0)))))
+
+(defun expand-roles (text)
+  "Return TEXT, CSS, with each ${ROLE}, a role of a color written as in
+THEME-ROLES, but in lower case, replaced by the color the current theme
+has for it. Signal a THEME-ERROR for a role that there is none of."
+  (with-output-to-string (out)
+    (loop :with start := 0
+          :for open := (search "${" text :start2 start)
+          :do (write-string text out :start start
+                                     :end (or open (length text)))
+          :while open
+          :do (let* ((close (position #\} text :start open))
+                     (role (and close
+                                (find-symbol
+                                 (string-upcase
+                                  (subseq text (+ open 2) close))
+                                 :keyword))))
+                (unless (member role (theme-roles))
+                  (theme-error "There is no role of a color ~A, which ~
+                                are ~{~S~^, ~}."
+                               (subseq text open (if close
+                                                     (1+ close)
+                                                     (length text)))
+                               (theme-roles)))
+                (write-string (theme-color role) out)
+                (setf start (1+ close))))))
+
+(defun area-css ()
+  "Return the CSS that gives the rail, the basket and the dock the
+backgrounds that the theme gives them, when it gives one that is not the
+color of the window, which they have when it does not. The color is
+see-through as the window is."
+  (let ((window (theme-color :window-bg)))
+    (with-output-to-string (out)
+      (loop :for (selector role) :in '((".rail" :rail-bg)
+                                       (".shelf" :basket-bg)
+                                       (".dock" :dock-bg))
+            :for color := (theme-color role)
+            :unless (string= color window)
+              :do (format out "~A {
+  background-color: ~A;
+}
+" selector
+                          (if (window-translucent-p)
+                              (format nil "alpha(~A, ~,2F)" color
+                                      (float (setting :window-opacity)
+                                             1d0))
+                              color))))))
 
 (defun hex-channels (color)
   "Return the red, green and blue, from 0 to 255, of COLOR, CSS text of
@@ -173,7 +224,8 @@ behind the close icon turns red when the pointer is over it and a darker
 red when it is pressed, while the button around it stays clear. The colors
 are those of the current theme, by role (see YOGI/WORKBENCH/FACES), and the CSS
 the theme adds comes last."
-  (format nil "@define-color accent_bg_color ~A;
+  (expand-roles
+   (format nil "@define-color accent_bg_color ~A;
 @define-color accent_fg_color ~A;
 @define-color accent_color ~A;
 @define-color selected_bg_color ~A;
@@ -574,15 +626,15 @@ row:focus-within .buffer-close {
 }
 .splash-text {
   font-size: 0.9em;
-  color: #c0bfbc;
+  color: ${muted-text};
 }
 .splash-button {
   background-image: none;
-  background-color: #5e81ac;
-  color: #eceff4;
+  background-color: ${accent};
+  color: ${on-accent};
 }
 .splash-button:hover {
-  background-color: #81a1c1;
+  background-color: ${accent-hover};
 }
 .search-results row {
   min-height: 0;
@@ -623,7 +675,7 @@ row:focus-within .buffer-close {
   border: none;
 }
 .section-progress progress {
-  background-color: #81a1c1;
+  background-color: ${progress};
   border: none;
   margin: 0;
   min-width: 0;
@@ -631,10 +683,10 @@ row:focus-within .buffer-close {
 .section-header label {
   font-size: 0.8em;
   font-weight: bold;
-  color: #88c0d0;
+  color: ${section-title};
 }
 .sidebar-title {
-  color: #a3be8c;
+  color: ${sidebar-title};
 }
 .dock {
   border-top: 1px solid alpha(currentColor, 0.12);
@@ -656,7 +708,7 @@ row:focus-within .buffer-close {
 }
 .dock-tab-active {
   opacity: 1;
-  border-bottom-color: #88c0d0;
+  border-bottom-color: ${section-title};
 }
 .dock-text {
   font-size: 0.9em;
@@ -769,8 +821,8 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :handle) (theme-color :handle)
           (theme-color :edit) (theme-color :edit)
           (theme-color :edit) (theme-color :on-edit)
-          (concatenate 'string (opacity-css) (surface-css) (theme-css)
-                       (button-css) (change-css))))
+          (concatenate 'string (opacity-css) (surface-css) (area-css)
+                       (theme-css) (button-css) (change-css)))))
 
 (defun button-css ()
   "Return the CSS of the header buttons that tell a state: the preview
@@ -831,7 +883,7 @@ row:focus-within .change-action image {
   font-size: 0.9em;
 }
 .diff-caption {
-  color: #9aa7bf;
+  color: ${caption};
   font-size: 0.85em;
 }
 textview.view.diff-text,
@@ -849,8 +901,8 @@ textview.view.diff-text > text {
 .commit-main,
 .commit-arrow > button {
   background-image: none;
-  background-color: #5e81ac;
-  color: #eceff4;
+  background-color: ${accent};
+  color: ${on-accent};
   border: none;
   box-shadow: none;
   outline: none;
@@ -865,44 +917,44 @@ textview.view.diff-text > text {
 }
 .commit-arrow > button {
   padding: 5px 6px;
-  border-left: 1px solid alpha(#eceff4, 0.4);
+  border-left: 1px solid alpha(${on-accent}, 0.4);
   border-radius: 0 3px 3px 0;
 }
 .commit-main:hover,
 .commit-arrow > button:hover {
-  background-color: #81a1c1;
+  background-color: ${accent-hover};
 }
 .commit-idle .commit-main,
 .commit-idle .commit-main:hover,
 .commit-idle .commit-arrow > button {
-  background-color: alpha(#5e81ac, 0.4);
-  color: alpha(#eceff4, 0.5);
+  background-color: alpha(${accent}, 0.4);
+  color: alpha(${on-accent}, 0.5);
 }
 .commit-idle .commit-arrow > button:hover {
-  background-color: alpha(#5e81ac, 0.6);
+  background-color: alpha(${accent}, 0.6);
 }
 .change-name {
   font-size: 0.88em;
 }
 .subsection-name {
   font-weight: bold;
-  color: #8fbcbb;
+  color: ${subsection-title};
 }
 .graph-line {
   min-width: 2px;
-  background-color: #d08770;
+  background-color: ${graph-line};
 }
 .graph-dot {
   min-width: 8px;
   min-height: 8px;
   border-radius: 50%;
-  background-color: #d08770;
+  background-color: ${graph-line};
 }
 .graph-dot-current {
   min-width: 6px;
   min-height: 6px;
   border-radius: 50%;
-  border: 2px solid #d08770;
+  border: 2px solid ${graph-line};
   background-color: @window_bg_color;
 }
 .commit-current {
@@ -919,8 +971,8 @@ textview.view.diff-text > text {
   padding: 0 4px;
   margin: 0 2px 4px 0;
   border-radius: 8px;
-  background-color: #5e81ac;
-  color: #eceff4;
+  background-color: ${accent};
+  color: ${on-accent};
 }
 .ref-badge {
   font-size: 0.78em;
@@ -928,14 +980,14 @@ textview.view.diff-text > text {
   border-radius: 9px;
 }
 .ref-head {
-  background-color: #d08770;
-  color: #2e3440;
+  background-color: ${graph-line};
+  color: ${on-graph-line};
 }
 .ref-branch {
-  background-color: alpha(#5e81ac, 0.45);
+  background-color: alpha(${ref-branch}, 0.45);
 }
 .ref-remote {
-  background-color: alpha(#b48ead, 0.55);
+  background-color: alpha(${ref-remote}, 0.55);
 }
 .ref-tag {
   background-color: alpha(currentColor, 0.22);

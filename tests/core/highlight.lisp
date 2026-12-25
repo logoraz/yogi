@@ -3,6 +3,7 @@
   (:import-from :fiveam
                 #:in-suite
                 #:is
+                #:signals
                 #:test)
   (:import-from :yogi/tests/suite
                 #:core-suite)
@@ -16,12 +17,18 @@
                 #:*chunk-lines*
                 #:*max-tokenized-line*
                 #:*sync-lines*
+                #:define-token-kind
                 #:find-lexer
                 #:highlight-advance
                 #:highlight-complete-p
                 #:highlight-window
                 #:highlighter-valid
-                #:make-highlighter)
+                #:make-highlighter
+                #:token-kind-chain
+                #:token-kind-documentation
+                #:token-kind-p
+                #:token-kind-parent
+                #:token-kinds)
   (:import-from :yogi/core/lisp
                 #:scan)
   (:documentation "Tests for YOGI/CORE/HIGHLIGHT."))
@@ -188,3 +195,75 @@ block has open, colors the string and the code after it."
          (highlighter (make-highlighter buffer (find-lexer :markdown))))
     (is (equal '((20 22 :string) (23 25 :character))
                (highlight-window highlighter 2 2)))))
+
+
+;;; Kinds of token
+
+(defmacro with-test-kinds (&body body)
+  "Run BODY, then forget the kinds of token that the tests make."
+  `(unwind-protect (progn ,@body)
+     (dolist (kind '(:test-lifetime :test-label))
+       (remhash kind yogi/core/highlight::*token-kinds*))))
+
+(test a-kind-of-token-is-a-kind-of-another
+  "A kind has the kind it was made a kind of, and the chain goes up to the
+most general."
+  (with-test-kinds
+    (define-token-kind :test-lifetime :parent :keyword
+      :documentation "A lifetime.")
+    (define-token-kind :test-label :parent :test-lifetime)
+    (is (eq :keyword (token-kind-parent :test-lifetime)))
+    (is (null (token-kind-parent :keyword)))
+    (is (equal '(:test-label :test-lifetime :keyword)
+               (token-kind-chain :test-label)))
+    (is (equal '(:keyword) (token-kind-chain :keyword)))
+    (is (equal '(:test-none) (token-kind-chain :test-none)))
+    (is (string= "A lifetime." (token-kind-documentation :test-lifetime)))
+    (is (token-kind-p :test-label))
+    (is (not (token-kind-p :test-none)))))
+
+(test kinds-are-in-the-order-they-were-made
+  "A kind that is made again keeps its place."
+  (with-test-kinds
+    (define-token-kind :test-lifetime :parent :keyword)
+    (define-token-kind :test-label :parent :keyword)
+    (define-token-kind :test-lifetime :parent :string)
+    (let ((kinds (token-kinds)))
+      (is (< (position :comment kinds)
+             (position :test-lifetime kinds)
+             (position :test-label kinds)))
+      (is (eq :string (token-kind-parent :test-lifetime))))))
+
+(test bad-kinds-are-refused
+  "A kind of a kind that is not there, of itself, or in a circle, is an
+error that changes nothing."
+  (with-test-kinds
+    (signals error (define-token-kind :test-lifetime :parent :test-none))
+    (signals error (define-token-kind :keyword :parent :keyword))
+    (signals error (define-token-kind "lifetime"))
+    (define-token-kind :test-lifetime :parent :keyword)
+    (define-token-kind :test-label :parent :test-lifetime)
+    (signals error (define-token-kind :test-lifetime :parent :test-label))
+    (is (eq :keyword (token-kind-parent :test-lifetime)))))
+
+(defun kinds-of-text (lexer text)
+  "Return the kinds of token that the lexer called LEXER gives for TEXT."
+  (let* ((buffer (buffer-with text))
+         (highlighter (make-highlighter buffer (find-lexer lexer))))
+    (remove-duplicates
+     (mapcar #'third (highlight-window highlighter 0 50)))))
+
+(test the-kinds-the-lexers-give-are-made
+  "Every kind of token that the lexers of Lisp and Markdown give is a kind
+that was made, so that a theme may color it."
+  (let ((lisp (format nil "(defun f (&optional x) #+sbcl 'a \"s\" ~
+                          ; c~% :k #:u #\\a 1 cl:car #'g `(,x))~%"))
+        (markdown (format nil "# H~%*e* **s** `c` [t](http://u)~%~
+                               ```~%x~%```~%")))
+    (dolist (lexer '(:lisp :elisp :scheme))
+      (dolist (kind (kinds-of-text lexer lisp))
+        (is (token-kind-p kind))))
+    (dolist (kind (kinds-of-text :markdown markdown))
+      (is (token-kind-p kind)))
+    (is (> (length (kinds-of-text :lisp lisp)) 8))
+    (is (> (length (kinds-of-text :markdown markdown)) 5))))

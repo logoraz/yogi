@@ -2,10 +2,15 @@
   (:use :cl)
   (:import-from :yogi/core/files
                 #:join-path)
-  (:export #:*palettes*
-           #:*decoration-faces*
-           #:define-palette
+  (:import-from :yogi/core/highlight
+                #:token-kind-chain
+                #:token-kinds)
+  (:export #:*decoration-faces*
            #:define-decoration-face
+           #:syntax-palette
+           #:syntax-spec
+           #:define-syntax-theme
+           #:register-syntax
            #:icon-names
            #:icon-svg
            #:file-icon-name
@@ -27,8 +32,9 @@
 icons, the Nord colors and the themes made of them.
 
 The colors of text, as names of colors: the color of
-each kind of token of a lexer, and of each kind of decoration. What draws
-the text, whatever the toolkit, takes the colors from here.
+each kind of token, as the theme in use gives it (see SYNTAX-PALETTE), and
+of each kind of decoration. What draws the text, whatever the toolkit,
+takes the colors from here.
 
 The icons that yogi draws for itself, so that the
 buttons look the same whatever icon theme is in use. They are symbolic
@@ -69,18 +75,8 @@ USE-PACKAGE, as keyword and value:
 
 ;;; Code:
 
-(defvar *palettes* (make-hash-table :test 'eq)
-  "The colors of the kinds of token of each lexer, as lists of the kind and
-the color.")
-
 (defvar *decoration-faces* '()
   "The kind of each decoration that is colored and its color.")
-
-(defun define-palette (lexer colors)
-  "Give the tokens of the lexer called LEXER, a keyword, COLORS, a list of
-the kind of a token and its color, as a name that GTK knows, or a list of
-that and :BOLD or :ITALIC."
-  (setf (gethash lexer *palettes*) colors))
 
 (defun define-decoration-face (kind color)
   "Show the decorations of KIND in COLOR, the text of the range."
@@ -88,11 +84,6 @@ that and :BOLD or :ITALIC."
         (cons (cons kind color)
               (remove kind *decoration-faces* :key #'car)))
   kind)
-
-(define-palette :markdown
-  '((:heading "#e8b068" :bold) (:strong "#f8d078" :bold)
-    (:emphasis "#e0a8e8" :italic) (:code . "#b0c870") (:fence . "#707070")
-    (:markup . "#80a8c8") (:link . "#b8d0f8") (:url . "#707070")))
 
 
 ;;; Icons
@@ -507,7 +498,25 @@ listing.")
 shelf and the dock.")
     (:editor-bg "The background of the text of an editor, a shade
 lighter than the window.")
-    (:pane-bg "The background of a listing, lighter than the editor."))
+    (:pane-bg "The background of a listing, lighter than the editor.")
+    (:rail-bg "The background of the rail, the window's own unless a theme
+gives it one.")
+    (:basket-bg "The background of the basket, the window's own unless a
+theme gives it one.")
+    (:dock-bg "The background of the dock, the window's own unless a theme
+gives it one.")
+    (:muted-text "The text of a hint, as in the splash.")
+    (:accent-hover "The accent of a button while the pointer is over it.")
+    (:progress "The bar that shows work going on.")
+    (:section-title "The title of a section of a basket, and what marks
+the tab of the dock that is shown.")
+    (:sidebar-title "The title of a sidebar.")
+    (:subsection-title "The title of a part of a section.")
+    (:caption "The caption of a diff.")
+    (:graph-line "The line and the dots of the graph, and the head.")
+    (:on-graph-line "What is written on the head of the graph.")
+    (:ref-branch "The branches that the graph shows.")
+    (:ref-remote "The remotes that the graph shows."))
   "The roles a color has in the window, each with what it is for.")
 
 (defun theme-roles ()
@@ -516,11 +525,14 @@ lighter than the window.")
 
 (defstruct (theme (:conc-name %theme-) (:copier nil))
   "A theme: its NAME, what it is, the theme it INHERITs from, or NIL, the
-COLORS it changes, as a list of a role and a color, and the CSS it adds."
+COLORS it changes, as a list of a role and a color, the SYNTAX colors of
+the kinds of token, as a list of the kind and what SYNTAX-SPEC returns,
+and the CSS it adds."
   (name :nord :type keyword :read-only t)
   (documentation "" :type string)
   (inherit nil)
   (colors '() :type list)
+  (syntax '() :type list)
   (css "" :type string))
 
 (defvar *themes* (make-hash-table :test #'eq)
@@ -567,10 +579,12 @@ role one there is, and each color a Nord color or CSS in hex."
               (theme-error "~S is no role of a color, which are ~
                             ~{~S~^, ~}." role (theme-roles)))
             (unless (or (color-text-p color)
-                        (member color (nord-names)))
+                        (member color (nord-names))
+                        (member color (theme-roles)))
               (theme-error "~S, the color of ~S, is neither a Nord ~
                             color, such as :NORD10, nor hex, such as ~
-                            \"#5e81ac\"." color role))))
+                            \"#5e81ac\", nor another role." color
+                           role))))
 
 (defun register-theme (name &key (documentation "") (inherit :nord)
                               colors (css ""))
@@ -637,17 +651,30 @@ first and NAME last."
               (push theme themes))
     themes))
 
+(defun own-color (role name)
+  "Return what the theme NAME says the color of ROLE is, or the theme it
+started from does, and so on: a Nord color, hex text, a role or NIL."
+  (loop :for theme :in (reverse (chain name))
+        :do (let ((own (getf (%theme-colors theme) role)))
+              (when own (return own)))))
+
 (defun theme-color (role &optional (name *current*))
   "Return the color of ROLE in the theme NAME, which is the current theme
 unless given, as CSS text. A color in the theme itself is used, or else
-the one it started from has, and so on. Signal a THEME-ERROR when ROLE is
-none that there is."
+the one it started from has, and so on. A role that has another role
+for its color has the color of that one. Signal a THEME-ERROR when ROLE is
+none that there is, or the roles name each other in a circle."
   (unless (member role (theme-roles))
     (theme-error "~S is no role of a color, which are ~{~S~^, ~}." role
                  (theme-roles)))
-  (let ((color (loop :for theme :in (reverse (chain name))
-                     :do (let ((own (getf (%theme-colors theme) role)))
-                           (when own (return own))))))
+  (let ((color (own-color role name))
+        (seen (list role)))
+    (loop :while (and (keywordp color) (member color (theme-roles)))
+          :do (when (member color seen)
+                (theme-error "The roles ~{~S~^, ~} are each other's ~
+                              color." (reverse seen)))
+              (push color seen)
+              (setf color (own-color color name)))
     (if (keywordp color)
         (nord-color color)
         color)))
@@ -659,8 +686,88 @@ unless given, after what the themes it started from add."
           (remove "" (mapcar #'%theme-css (chain name))
                   :test #'string=)))
 
+;;; Syntax
+
+(defun syntax-color (color)
+  "Return COLOR, a Nord color or CSS in hex, as CSS text, or signal a
+THEME-ERROR."
+  (cond ((color-text-p color) color)
+        ((member color (nord-names)) (nord-color color))
+        (t (theme-error "~S is neither a Nord color, such as :NORD10, ~
+                         nor hex, such as \"#5e81ac\"." color))))
+
+(defun syntax-entry (entry)
+  "Return what a theme keeps of ENTRY, a list of a kind of token, its
+color and :BOLD or :ITALIC if it is to be: the kind and the color when
+there is no more, as a dotted pair, and else the kind, the color and the
+words. Signal a THEME-ERROR for what is not so."
+  (destructuring-bind (&optional kind color &rest words) entry
+    (unless (keywordp kind)
+      (theme-error "~S is no kind of token, which is a keyword." kind))
+    (let ((color (syntax-color color)))
+      (dolist (word words)
+        (unless (member word '(:bold :italic))
+          (theme-error "~S, with the color of ~S, is neither :BOLD nor ~
+                        :ITALIC." word kind)))
+      (if words
+          (list* kind color (remove-duplicates words))
+          (cons kind color)))))
+
+(defun register-syntax (name entries)
+  "Give the theme NAME, a keyword, the colors of the kinds of token that
+ENTRIES has, each a list of the kind, a color, a Nord color or CSS in hex,
+and :BOLD or :ITALIC if the kind is to be, in place of those it had. A
+kind that is not here has the color of the kind it is a kind of (see
+YOGI/CORE/HIGHLIGHT:DEFINE-TOKEN-KIND), or else the color that the theme
+it started from gives it. Signal a THEME-ERROR for a theme that is not
+there, or an entry that is none. Return NAME."
+  (let ((theme (find-theme name)))
+    (unless theme
+      (theme-error "There is no theme ~S to give colors to the syntax of."
+                   name))
+    (setf (%theme-syntax theme) (mapcar #'syntax-entry entries))
+    name))
+
+(defmacro define-syntax-theme (name &body entries)
+  "Give the theme NAME, a symbol of a theme made with DEFINE-THEME, the
+colors of the kinds of token that ENTRIES has, as REGISTER-SYNTAX does,
+but with nothing evaluated:
+
+  (define-syntax-theme dusk
+    (:comment \"#707070\")
+    (:heading :nord12 :bold))
+
+Return the name, as a keyword."
+  `(register-syntax ,(intern (symbol-name name) :keyword) ',entries))
+
+(defun syntax-spec (kind &optional (name *current*))
+  "Return the color of the kind of token KIND in the theme NAME, which is
+the current theme unless given: CSS text, or a list of that and :BOLD
+or :ITALIC; or NIL when no color is given to it. The theme itself says
+first, for KIND and then for the kinds it is a kind of, the most
+particular first, and then the theme it started from does, and so on."
+  (let ((kinds (token-kind-chain kind)))
+    (loop :for theme :in (reverse (chain name))
+          :do (loop :for each :in kinds
+                    :do (let ((entry (assoc each (%theme-syntax theme))))
+                          (when entry
+                            (return-from syntax-spec (cdr entry))))))))
+
+(defun syntax-palette (&optional (name *current*))
+  "Return the color of each kind of token that has one in the theme NAME,
+which is the current theme unless given, in the order the kinds were
+made, as a list of the kind and what SYNTAX-SPEC returns for it."
+  (loop :for kind :in (token-kinds)
+        :for spec := (syntax-spec kind name)
+        :when spec
+          :collect (cons kind spec)))
+
+
+;;; Nord
+
 (register-theme :nord
-                :documentation "Nord: a blue accent, on the theme of GTK."
+                :documentation "Nord, as its makers have it: the Polar
+Night for the window, a blue accent, on the theme of GTK."
                 :colors '(:accent :nord10
                           :on-accent :nord6
                           :accent-text :nord9
@@ -673,6 +780,38 @@ unless given, after what the themes it started from add."
                           :handle :nord14
                           :edit :nord14
                           :on-edit :nord0
-                          :window-bg "#181818"
-                          :editor-bg "#1f1f1f"
-                          :pane-bg "#262626"))
+                          :window-bg :nord0
+                          :editor-bg :nord1
+                          :pane-bg :nord2
+                          :rail-bg :window-bg
+                          :basket-bg :window-bg
+                          :dock-bg :window-bg
+                          :muted-text :nord4
+                          :accent-hover :nord9
+                          :progress :nord9
+                          :section-title :nord8
+                          :sidebar-title :nord14
+                          :subsection-title :nord7
+                          :caption "#9aa7bf"
+                          :graph-line :nord12
+                          :on-graph-line :nord0
+                          :ref-branch :nord10
+                          :ref-remote :nord15))
+
+(define-syntax-theme nord
+  (:comment "#616e88")
+  (:string :nord14)
+  (:number :nord15)
+  (:constant :nord15)
+  (:keyword :nord9)
+  (:function :nord8)
+  (:type :nord7)
+  (:operator :nord9)
+  (:punctuation :nord4)
+  (:preprocessor :nord10)
+  (:heading :nord8 :bold)
+  (:strong :nord13 :bold)
+  (:emphasis :nord15 :italic)
+  (:code :nord14)
+  (:markup :nord9)
+  (:link :nord8))

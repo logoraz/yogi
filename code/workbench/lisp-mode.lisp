@@ -62,18 +62,17 @@
                 #:kill-offsets
                 #:place-point
                 #:selection-offsets)
-  (:import-from :yogi/workbench/faces
-                #:*palettes*
-                #:define-palette)
   (:export #:lisp-buffer-p)
   (:documentation "The Lisp mode: its colors, evaluation, completion and
 indent, and the keys that edit Lisp by its forms.
 
 Lisp in the text of a pane, as Emacs has it. The text
-of a Lisp file, and of the scratch buffer, is colored by the palette of
-vsclide: purple for definers and macros, gray-blue for the name that is
-defined, olive for strings, and so on, with no color for what a theme
-colors, as calls and variables. Nothing is set but the colors of tokens.
+of a Lisp file, and of the scratch buffer, is colored by the theme in use,
+which gives a color to each kind of token (see YOGI/WORKBENCH/FACES:
+SYNTAX-PALETTE): in Nord Graphite purple for definers and macros,
+gray-blue for the name that is defined, olive for strings, and so on, with
+no color for what the theme leaves plain, as calls and variables. Nothing
+is set but the colors of tokens.
 
 C-x C-e evaluates the form before the cursor and says what it gave,
 C-M-x evaluates the top level form the cursor is in, and C-M-i completes
@@ -104,33 +103,10 @@ or take the comments away."))
 
 ;;; Code:
 
-(defparameter *palette*
-  '((:comment . "#707070") (:string . "#b0c870") (:character . "#e8b068")
-    (:number . "#e8b068") (:quote . "#b0b0b0") (:reader . "#b0b0b0")
-    (:keyword . "#b8d0f8") (:uninterned . "#b0c8f0")
-    (:lambda-keyword . "#e8b068") (:special . "#e0a8e8")
-    (:definer . "#e0a8e8") (:defined . "#80a8c8")
-    (:package-keyword . "#f8d078") (:feature-test . "#e0a8e8")
-    (:namespace . "#b8d0f8"))
-  "The color of each kind of token of Lisp, as vsclide has them for a dark
-theme.")
-
 (defun lisp-buffer-p (buffer)
   "True when the text BUFFER is Lisp: its mode is Lisp, or one built on
 it, as the scratch buffer and the config file have."
   (and (buffer-in-mode-p buffer :lisp) t))
-
-;;; Colors
-
-(define-palette :lisp *palette*)
-(define-palette :elisp *palette*)
-(define-palette :scheme *palette*)
-
-;; The blocks of Lisp in Markdown are colored as Lisp is.
-(define-palette
-    :markdown
-  (remove-duplicates (append (gethash :markdown *palettes*) *palette*)
-                     :key #'car :from-end t))
 
 
 ;;; Evaluating
