@@ -13,6 +13,7 @@
   (:import-from :yogi/core/keymap
                 #:define-command)
   (:import-from :yogi/core/process
+                #:job-post
                 #:start-job)
   (:import-from :yogi/core/rail
                 #:find-rail-basket
@@ -45,6 +46,8 @@
                 #:repository-changes
                 #:repository-root
                 #:yogit-basket-changes
+                #:yogit-basket-graph
+                #:yogit-section-busy
                 #:yogit-basket-directory
                 #:yogit-basket-repository
                 #:last-commit-message
@@ -304,11 +307,24 @@ staged or discarded."
 
 ;;; The graph
 
-(defun start-share (frame what function)
+(defun set-busy (basket kind busy)
+  "Make the section of BASKET that KIND, :CHANGES or :GRAPH, says show that
+work is going on when BUSY is true, and not when it is not, and have it
+drawn again."
+  (when basket
+    (let ((section (if (eq kind :changes)
+                       (yogit-basket-changes basket)
+                       (yogit-basket-graph basket))))
+      (when section
+        (setf (yogit-section-busy section) busy)
+        (notify-basket basket)))))
+
+(defun start-share (frame what function &optional (kind :graph))
   "Run FUNCTION, one of FETCH-REPOSITORY, PULL-REPOSITORY and
 PUSH-REPOSITORY, on the repository that Yogit of FRAME looks at, on a
 thread of its own as it can take long. WHAT, as Fetching, says what it
-does while it runs. Make Yogit look again when it is done, and say so, or
+does while it runs, and the section KIND, :GRAPH or :CHANGES, shows a line
+that moves meanwhile. Make Yogit look again when it is done, and say so, or
 tell what went wrong as an alert."
   (let* ((basket (yogit-basket-of frame))
          (root (and basket (yogit-basket-repository basket))))
@@ -317,9 +333,9 @@ tell what went wrong as an alert."
        (alert frame "There is no repository"))
       (t
        (say frame (format nil "~A..." what))
+       (set-busy basket kind t)
        (flet ((finish (done problem)
-                (when basket
-                  (notify-basket basket))
+                (set-busy basket kind nil)
                 (if done
                     (say frame (format nil "~A done" what))
                     (alert frame (format nil "~A failed: ~A" what
@@ -391,7 +407,7 @@ a commit, and Yogit looks again."
       (setf (yogit-section-message section) ""
             (yogit-section-amending section) nil))
     (when basket
-      (notify-basket basket))
+      (set-busy basket :changes nil))
     (case status
       (:done (say frame (cdr (assoc mode *commit-modes*))))
       (:committed
@@ -401,20 +417,31 @@ a commit, and Yogit looks again."
 (defun start-commit (frame section root mode)
   "Commit the repository at ROOT in the way MODE says, with the message
 of SECTION, on a thread of its own, as a hook, a push or a pull can take
-long."
-  (let ((message (yogit-section-message section)))
+long. Yogit looks again as soon as the commit is made, while the rest goes
+on, and its section shows a line that moves until then."
+  (let ((message (yogit-section-message section))
+        (basket (yogit-basket-of frame)))
     (say frame "Committing...")
+    (set-busy basket :changes t)
     (start-job (lambda (job)
-                 (declare (ignore job))
                  (multiple-value-list
-                  (commit-and-share root message mode)))
+                  (commit-and-share
+                   root message mode
+                   :after-commit (lambda () (job-post job :committed)))))
                :name "commit"
+               :on-result (lambda (piece)
+                            (declare (ignore piece))
+                            (setf (yogit-section-message section) ""
+                                  (yogit-section-amending section) nil)
+                            (when basket
+                              (notify-basket basket)))
                :on-done (lambda (result)
                           (destructuring-bind (status &optional problem)
                               result
                             (commit-done frame section status problem
                                          mode)))
                :on-error (lambda (condition)
+                           (set-busy basket :changes nil)
                            (alert frame (format nil "Could not commit: ~A"
                                                 condition))))))
 
@@ -476,7 +503,7 @@ ask whether to stage them all."
 
 (define-command :sync-changes (frame)
   "Bring in what the branch is behind by, and send what it is ahead by."
-  (start-share frame "Syncing" #'sync-repository))
+  (start-share frame "Syncing" #'sync-repository :changes))
 
 (define-command :commit-amend (frame)
   "Make the last commit again with what is staged. With a message in the

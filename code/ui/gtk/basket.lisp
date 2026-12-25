@@ -130,6 +130,7 @@
                 #:basket-item-open-p
                 #:basket-items
                 #:basket-members
+                #:basket-busy-p
                 #:basket-note
                 #:basket-splash
                 #:basket-open-p
@@ -416,6 +417,12 @@ state of its own; :UNSET until the user has touched it.")
    (members-p :initform nil :accessor page-members-p
               :documentation "True when the footers of this page are the
 members of its basket, each a section of its own.")
+   (progress :initform nil :accessor page-progress
+             :documentation "The line that moves under the header of the
+section of this page while its basket is busy, or NIL.")
+   (pulse :initform nil :accessor page-pulse
+          :documentation "The mark of the timer that moves the line, or NIL
+while it is still.")
    (sash :initform nil :accessor page-sash
          :documentation "The line over the section of this page, which the
 user drags to change how high it is.")
@@ -510,7 +517,8 @@ a function of whether it is open now, is called when the header is
 clicked. ACTIONS, a list of buttons, are put at the end of the header,
 always shown. The label of the header is the second value, the function
 that opens or shuts the section the third, and the line over it, which is
-hidden and which the caller shows and lets be dragged, the fourth."
+hidden and which the caller shows and lets be dragged, the fourth, and the
+line that moves while work is going on, which is hidden, the fifth."
   (let* ((section (make-box :orientation +orientation-vertical+
                             :spacing 0))
          (sash (make-box :orientation +orientation-vertical+ :spacing 0))
@@ -518,7 +526,9 @@ hidden and which the caller shows and lets be dragged, the fourth."
          (row (make-box :orientation +orientation-horizontal+ :spacing 6))
          (down (make-image :icon-name "yogi-chevron-down-symbolic"))
          (right (make-image :icon-name "yogi-chevron-right-symbolic"))
-         (label (make-label :str title)))
+         (label (make-label :str title))
+         (progress (gir:invoke ((gir:require-namespace "Gtk" "4.0")
+                                "ProgressBar" 'new))))
     (flet ((show (open)
              (setf (widget-visible-p body) open
                    (widget-visible-p down) open
@@ -549,6 +559,9 @@ hidden and which the caller shows and lets be dragged, the fourth."
               (box-append top action))
             (box-append section top))
           (box-append section header))
+      (setf (widget-visible-p progress) nil)
+      (widget-add-css-class progress "section-progress")
+      (box-append section progress)
       (box-append section body)
       (show open)
       (connect header "clicked"
@@ -557,7 +570,7 @@ hidden and which the caller shows and lets be dragged, the fourth."
                  (let ((open (not (widget-visible-p body))))
                    (show open)
                    (when on-toggle (funcall on-toggle open)))))
-      (values section label #'show sash))))
+      (values section label #'show sash progress))))
 
 (defun make-heading-row (title)
   "Return a row that says TITLE, which no click does anything to."
@@ -1381,6 +1394,24 @@ default, which forgets what the user gave them by dragging."
                   (list +policy-type-external+ +policy-type-automatic+))))
       (fill-page page))))
 
+(defun update-progress (page)
+  "Show the line under the header of the section of PAGE, and move it,
+while its basket is busy, and hide it when it is not."
+  (let* ((bar (page-progress page))
+         (busy (and bar (basket-busy-p (page-basket page)) t)))
+    (when bar
+      (setf (widget-visible-p bar) busy)
+      (cond ((and busy (null (page-pulse page)))
+             (let ((mark (gensym "PULSE")))
+               (setf (page-pulse page) mark)
+               (glib:timeout-add 50
+                                 (lambda ()
+                                   (when (eq mark (page-pulse page))
+                                     (gir:invoke (bar 'pulse))
+                                     t)))))
+            ((and (not busy) (page-pulse page))
+             (setf (page-pulse page) nil))))))
+
 (defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
          (any (and (not (page-members-p page)) (fill-rows page)))
@@ -1407,6 +1438,7 @@ default, which forgets what the user gave them by dragging."
     (update-composer page)
     (sync-fields page)
     (sync-composer page)
+    (update-progress page)
     (dolist (footer (page-footers page))
       (let ((filled (fill-page footer))
             (open (footer-open-p page footer)))
@@ -2011,7 +2043,7 @@ opened, once the page has noted it."
          (list-box (page-list-box page)))
     (declare (ignore body))
     (widget-add-css-class list-box "project-tree")
-    (multiple-value-bind (section heading show sash)
+    (multiple-value-bind (section heading show sash progress)
         (make-section (string-upcase (basket-title basket))
                       (if (typep basket 'yogit-section)
                           (make-composed-body page (page-scroller page))
@@ -2032,6 +2064,7 @@ opened, once the page has noted it."
             (list +policy-type-external+ +policy-type-never+)
             (page-widget page) section
             (page-show page) show
+            (page-progress page) progress
             (page-sash page) sash))
     (setf (gir:property list-box "activate-on-single-click") t)
     (unless remember

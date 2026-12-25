@@ -12,6 +12,7 @@
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
                 #:basket-members
+                #:basket-busy-p
                 #:basket-note
                 #:basket-splash
                 #:basket-title)
@@ -36,6 +37,7 @@
                 #:commit-and-share
                 #:commit-changes
                 #:last-commit-message
+                #:yogit-section-busy
                 #:sync-label
                 #:yogit-section-amending
                 #:discard-change
@@ -529,3 +531,34 @@ file brings back the commit button."
         (basket-items section)
         (is (equal "Commit"
                    (first (composer-main (basket-composer section)))))))))
+
+
+(test a-section-is-busy-while-work-is-going-on
+  "A section says it is busy when it is told it is, and only then."
+  (let ((section (first (basket-members
+                         (make-instance 'yogit-basket
+                                        :directory-function
+                                        (constantly nil))))))
+    (is (not (basket-busy-p section)))
+    (setf (yogit-section-busy section) t)
+    (is (basket-busy-p section))
+    (setf (yogit-section-busy section) nil)
+    (is (not (basket-busy-p section)))))
+
+(test the-commit-is-told-of-before-the-rest-is-done
+  "The function for after the commit is called once, after a commit that
+was made, and not when there is nothing to commit."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work"))
+            (calls 0))
+        (initialize-repository work)
+        (make-committer work)
+        (is (null (commit-and-share work "feat: none" :commit
+                                    :after-commit (lambda () (incf calls)))))
+        (is (= 0 calls))
+        (stage-all work)
+        (is (eq :done (commit-and-share work "feat: a" :commit
+                                        :after-commit
+                                        (lambda () (incf calls)))))
+        (is (= 1 calls))))))

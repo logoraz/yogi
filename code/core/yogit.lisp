@@ -5,6 +5,7 @@
                 #:basket
                 #:basket-composer
                 #:basket-field-value
+                #:basket-busy-p
                 #:basket-items
                 #:basket-members
                 #:basket-note
@@ -50,6 +51,7 @@
            #:fetch-repository
            #:pull-repository
            #:yogit-section-items
+           #:yogit-section-busy
            #:yogit-section-limit
            #:yogit-section-all-refs
            #:parse-status
@@ -69,6 +71,7 @@
            #:sync-repository
            #:commit-and-share
            #:yogit-basket-changes
+           #:yogit-basket-graph
            #:yogit-basket-count
            #:update-yogit-count
            #:watch-yogit-count
@@ -636,24 +639,29 @@ long, so it is for a thread of its own."
           t
           (values nil (clone-failure-message errors "git pull"))))))
 
-(defun commit-and-share (root message mode)
+(defun commit-and-share (root message mode &key after-commit)
   "Commit in the repository at ROOT with MESSAGE, and then do what MODE
 says: :COMMIT nothing more, :AMEND to make the last commit again,
-:PUSH to push, :SYNC to sync. Return :DONE when all was done, :COMMITTED
-and what to tell the user when the commit was made and the rest was not,
-or NIL and what to tell the user when there is no commit."
+:PUSH to push, :SYNC to sync. AFTER-COMMIT, a function of no arguments, is
+called once the commit is made, before the rest. Return :DONE when all was
+done, :COMMITTED and what to tell the user when the commit was made and the
+rest was not, or NIL and what to tell the user when there is no commit."
   (multiple-value-bind (done problem)
       (commit-changes root message :amend (eq mode :amend))
-    (if (not done)
-        (values nil problem)
-        (multiple-value-bind (shared problem)
-            (case mode
-              (:push (push-repository root))
-              (:sync (sync-repository root))
-              (t t))
-          (if shared
-              :done
-              (values :committed problem))))))
+    (cond
+      ((not done)
+       (values nil problem))
+      (t
+       (when after-commit
+         (funcall after-commit))
+       (multiple-value-bind (shared problem)
+           (case mode
+             (:push (push-repository root))
+             (:sync (sync-repository root))
+             (t t))
+         (if shared
+             :done
+             (values :committed problem)))))))
 
 
 (defclass group-item (item)
@@ -744,6 +752,9 @@ its changes under it, in the order of *GROUP-TITLES*."
 of, which tells where the repository is.")
    (message :initform "" :accessor yogit-section-message
             :documentation "What is written in the box to commit with.")
+   (busy :initform nil :accessor yogit-section-busy
+         :documentation "True while a commit, a push, a pull or a sync that
+this section shows is being done.")
    (amending :initform nil :accessor yogit-section-amending
              :documentation "True while the box holds the message of the
 last commit to change it, and the button amends.")
@@ -787,6 +798,9 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
                  (and counts (list (length changes) (car counts)
                                    (cdr counts))))
            (change-groups section root changes)))))
+
+(defmethod basket-busy-p ((section yogit-section))
+  (yogit-section-busy section))
 
 (defmethod basket-items ((section yogit-section))
   (yogit-section-items section (yogit-section-kind section)))
@@ -882,6 +896,10 @@ repository, the way to make one."))
 (defun yogit-basket-changes (basket)
   "Return the section of BASKET that lists the changes."
   (find :changes (basket-members basket) :key #'yogit-section-kind))
+
+(defun yogit-basket-graph (basket)
+  "Return the section of BASKET that draws the graph."
+  (find :graph (basket-members basket) :key #'yogit-section-kind))
 
 (defun watch-yogit-count (basket function)
   "Have FUNCTION called with the count of the changed files of BASKET, or

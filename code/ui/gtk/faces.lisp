@@ -613,6 +613,19 @@ row:focus-within .buffer-close {
   padding: 3px;
   margin: 0 1px;
 }
+.section-progress,
+.section-progress trough,
+.section-progress progress {
+  min-height: 2px;
+}
+.section-progress trough {
+  background: transparent;
+  border: none;
+}
+.section-progress progress {
+  background-color: #81a1c1;
+  border: none;
+}
 .section-header label {
   font-size: 0.8em;
   font-weight: bold;

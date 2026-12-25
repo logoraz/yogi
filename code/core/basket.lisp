@@ -52,6 +52,7 @@
            #:basket-actions
            #:basket-status
            #:basket-note
+           #:basket-busy-p
            #:basket-splash
            #:basket-footers
            #:basket-collapsible-p
@@ -362,6 +363,12 @@ list of (ICON TOOLTIP ACTION).")
 (defgeneric basket-status (basket)
   (:documentation "Return a line to say under the inputs of BASKET, such
 as what a search found, or NIL.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-busy-p (basket)
+  (:documentation "True while BASKET has work going on that takes time, as
+a push does, which its section shows as a line that moves.")
   (:method ((basket basket))
     nil))
 
