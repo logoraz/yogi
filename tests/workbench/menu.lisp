@@ -28,9 +28,13 @@
   (:import-from :yogi/core/files
                 #:entry-name)
   (:import-from :yogi/tests/harness/pane
+                #:fake-pane-said
                 #:make-fake-pane)
   (:import-from :yogi/workbench/window
-                #:pane-directory)
+                #:pane-directory
+                #:pane-prompt)
+  (:import-from :yogi/workbench/dired
+                #:ask-empty-trash)
   (:documentation "Tests for YOGI/WORKBENCH/MENU, the parts that need no
 display, and for its menu bar."))
 
@@ -109,14 +113,41 @@ itself."
                          (context-targets browser (third entries))))))))
 
 (test background-items
-  "The empty part of the listing offers a new file or directory."
-  (with-temp-tree (root '(("a.txt" . "a")))
-    (let ((view (make-fake-pane :location root)))
-      (is (equal '("New File..." "New Folder...")
-                 (mapcar #'car (background-items view)))))))
+  "The empty part of the listing offers a new file or directory, and in the
+trash, after a line, to empty it."
+  (with-temp-tree (root '(("a.txt" . "a")
+                          ("data" ("Trash" ("files" ("b.txt" . "b"))))))
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((view (make-fake-pane :location root)))
+        (is (equal '("New File..." "New Folder...")
+                   (mapcar #'car (background-items view)))))
+      (let ((view (make-fake-pane
+                   :location (tree-path root "data/Trash/files"))))
+        (is (equal '("New File..." "New Folder..." nil "Empty Trash...")
+                   (mapcar #'car (background-items view))))))))
+
+(test emptying-the-trash-asks-first
+  "An empty trash is said to be empty, and one with files in it asks
+before it deletes them."
+  (with-temp-tree (root '(("data" ("Trash" ("files") ("info")))))
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((view (make-fake-pane
+                   :location (tree-path root "data/Trash/files"))))
+        (ask-empty-trash view)
+        (is (string= "The trash is empty" (first (fake-pane-said view))))
+        (is (null (pane-prompt view))))))
+  (with-temp-tree (root '(("data" ("Trash" ("files" ("b.txt" . "b"))
+                                   ("info")))))
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((view (make-fake-pane
+                   :location (tree-path root "data/Trash/files"))))
+        (ask-empty-trash view)
+        (is (not (null (pane-prompt view))))
+        (is (probe-file (tree-path root "data/Trash/files/b.txt")))))))
 
 (test menu-items
-  "The menu offers to mark or unmark, and to trash except in the trash."
+  "The menu has what the empty part has, a line, then what is done to the
+entry: mark or unmark, and trash except in the trash."
   (with-temp-tree (root '(("a.txt" . "a")
                           ("data" ("Trash" ("files" ("b.txt" . "b"))))))
     (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
@@ -124,15 +155,17 @@ itself."
              (browser (pane-directory view))
              (entry (find "a.txt" (directory-entries browser)
                           :key #'entry-name :test #'string=)))
-        (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
+        (is (equal '("New File..." "New Folder..." nil
+                     "Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Move to Trash" "Delete...")
                    (labels-of view entry)))
         (mark-entry browser entry)
-        (is (equal "Unmark" (second (labels-of view entry)))))
+        (is (equal "Unmark" (fifth (labels-of view entry)))))
       (let* ((view (make-fake-pane
                     :location (tree-path root "data/Trash/files")))
              (browser (pane-directory view))
              (entry (first (directory-entries browser))))
-        (is (equal '("Open" "Mark" nil "Rename..." "Copy to..."
+        (is (equal '("New File..." "New Folder..." nil "Empty Trash..." nil
+                     "Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Delete...")
                    (labels-of view entry)))))))

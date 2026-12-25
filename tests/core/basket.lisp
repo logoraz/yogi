@@ -19,6 +19,7 @@
                 #:basket-title
                 #:drives
                 #:favorites
+                #:item-buttons
                 #:item-icon
                 #:item-name
                 #:item-path
@@ -87,7 +88,8 @@ Tests for YOGI/CORE/BASKET."))
 (test favorites
   "Favorites are home and the folders that exist, where the desktop put
 them."
-  (with-temp-tree (root '(("Documents") ("Pictures") ("dl") ("Videos" . "")
+  (with-temp-tree (root '(("Desktop") ("Documents") ("Pictures") ("dl")
+                          ("Videos" . "")
                           ("config"
                            ("user-dirs.dirs"
                             . "XDG_DOWNLOAD_DIR=\"$HOME/dl\"
@@ -101,11 +103,13 @@ XDG_VIDEOS_DIR=\"$HOME/Videos\"
           (is (string= "Favorites" (basket-title basket)))
           (is (not (basket-editable-p basket)))
           (is (equal (list (cons "Home" root)
+                           (cons "Desktop" (tree-path root "Desktop"))
                            (cons "Documents" (tree-path root "Documents"))
                            (cons "dl" (tree-path root "dl"))
                            (cons "Pictures" (tree-path root "Pictures")))
                      (summary basket)))
-          (is (equal '("user-home-symbolic" "folder-documents-symbolic"
+          (is (equal '("user-home-symbolic" "user-desktop-symbolic"
+                       "folder-documents-symbolic"
                        "folder-download-symbolic"
                        "folder-pictures-symbolic")
                      (mapcar #'item-icon (basket-items basket))))))))))
@@ -123,7 +127,19 @@ XDG_VIDEOS_DIR=\"$HOME/Videos\"
                      (cons (item-name (car (last items)))
                            (item-path (car (last items))))))
           (is (string= "user-trash-symbolic"
-                       (item-icon (car (last items))))))))))
+                       (item-icon (car (last items)))))
+          (is (equal '(("user-trash-symbolic" "Empty Trash"
+                        (:command :empty-trash)))
+                     (item-buttons (car (last items)))))
+          (is (null (item-buttons (first items))))
+          (with-open-file (out (tree-path root "data/Trash/files/a.txt")
+                               :direction :output)
+            (write-string "a" out))
+          (is (equal '(("user-trash-full-symbolic" "Empty Trash"
+                        (:command :empty-trash)))
+                     (item-buttons
+                      (car (last (basket-items
+                                  (make-instance 'favorites))))))))))))
 
 (test favorites-without-settings
   "With no settings file, the usual names under home are used."

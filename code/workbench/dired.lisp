@@ -42,10 +42,12 @@
                 #:entry-path
                 #:entry-size
                 #:in-trash-p
+                #:list-directory
                 #:parent-directory
                 #:path-segments
                 #:perform
-                #:resolve-path)
+                #:resolve-path
+                #:trash-directory)
   (:import-from :yogi/workbench/window
                 #:act
                 #:act-load
@@ -54,6 +56,7 @@
                 #:call-later
                 #:*files-changed-functions*
                 #:entry-at-point
+                #:frame-active
                 #:pane-entries
                 #:move-point
                 #:move-row
@@ -87,6 +90,7 @@
            #:ask-rename
            #:ask-trash
            #:ask-delete
+           #:ask-empty-trash
            #:ask-make-directory
            #:ask-make-file
            #:commit-inline-edit
@@ -339,6 +343,23 @@ itself, ask to delete them instead."
          (ask-delete view entries))
         (t (start-operation view :trash entries nil))))
 
+(defun ask-empty-trash (view)
+  "Ask whether to delete everything in the trash for good, and do it if the
+answer is yes, as ask-delete does. Say so when the trash has nothing in it."
+  (let ((entries (ignore-errors
+                  (list-directory (join-path (trash-directory) "files")
+                                  :show-hidden t))))
+    (if (null entries)
+        (say-pane view "The trash is empty")
+        (ask-choice view
+                    (format nil "Empty the trash, deleting ~A for good?"
+                            (describe-entries entries))
+                    '("Yes" "No")
+                    (lambda (text)
+                      (if (string-equal (string-trim " " text) "yes")
+                          (start-operation view :delete entries nil)
+                          (say-pane view "The trash was not emptied")))))))
+
 (defun make-named (view operation text)
   "Make what OPERATION, :MAKE-FILE or :MAKE-DIRECTORY, makes, named TEXT,
 in the background. A name with no slash is in the directory of VIEW.
@@ -503,6 +524,11 @@ line."
 (define-command :previous-entry (view)
   "Move the point to the entry before, across a row in a grid."
   (move-point view -1))
+
+(define-command :empty-trash (frame)
+  "Ask whether to delete everything in the trash for good, and do it if the
+answer is yes."
+  (ask-empty-trash (frame-active frame)))
 
 (define-command :toggle-view-mode (view)
   "Show the entries as a list, or as a grid."

@@ -16,6 +16,7 @@
                 #:unreadable-directory)
   (:export #:item
            #:make-item
+           #:trash-item
            #:item-name
            #:item-path
            #:item-icon
@@ -167,6 +168,10 @@ match. A place is the plain sort."))
 (defun make-item (&key (name "") (path "/") (icon "folder-symbolic"))
   "Return the place called NAME, a directory at PATH, shown with ICON."
   (make-instance 'item :name name :path path :icon icon))
+
+(defclass trash-item (item) ()
+  (:documentation "The trash, among the favorites: a place that has a
+button to empty it."))
 
 (defgeneric item-action (item)
   (:documentation "Return what to do when ITEM is chosen, as a list, the
@@ -707,7 +712,8 @@ returns for each item of SOURCE."
 trash, once there is one."))
 
 (defparameter *user-folders*
-  '(("XDG_DOCUMENTS_DIR" "Documents" "folder-documents-symbolic")
+  '(("XDG_DESKTOP_DIR" "Desktop" "user-desktop-symbolic")
+    ("XDG_DOCUMENTS_DIR" "Documents" "folder-documents-symbolic")
     ("XDG_DOWNLOAD_DIR" "Downloads" "folder-download-symbolic")
     ("XDG_MUSIC_DIR" "Music" "folder-music-symbolic")
     ("XDG_PICTURES_DIR" "Pictures" "folder-pictures-symbolic")
@@ -744,6 +750,16 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
                                     "user-dirs.dirs"))))
     (and text (parse-user-dirs text (home-directory)))))
 
+(defmethod item-buttons ((item trash-item))
+  (let ((empty-p (null (ignore-errors
+                        (list-directory (item-path item)
+                                        :show-hidden t)))))
+    (list (list (if empty-p
+                    "user-trash-symbolic"
+                    "user-trash-full-symbolic")
+                "Empty Trash"
+                (list :command :empty-trash)))))
+
 (defmethod basket-note ((basket favorites))
   "No favorites added")
 
@@ -760,8 +776,8 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
                       items))
     (let ((trash (join-path (trash-directory) "files")))
       (when (directory-exists-p trash)
-        (push (make-item :name "Trash" :path trash
-                         :icon "user-trash-symbolic")
+        (push (make-instance 'trash-item :name "Trash" :path trash
+                                         :icon "user-trash-symbolic")
               items)))
     (nreverse items)))
 

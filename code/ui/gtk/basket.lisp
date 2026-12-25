@@ -249,6 +249,7 @@
                 #:say
                 #:set-zone)
   (:import-from :yogi/workbench/basket
+                #:place-item-menu
                 #:project-item-menu
                 #:activate-item
                 #:bookmarks
@@ -720,10 +721,12 @@ show the places again. When VIEW was in the drive, it goes home."
 
 (defmethod make-item-widget ((item yogi/core/basket:item) page owner row)
   "A place: its icon and its name, and a button to take it out of its
-basket when the user can, or to eject it when it is a drive."
+basket when the user can, or to eject it when it is a drive, and the
+buttons that it has, seen while the row is passed over."
   (declare (ignore row))
   (let* ((buttons-p (or (basket-editable-p owner)
-                        (basket-ejectable-p owner)))
+                        (basket-ejectable-p owner)
+                        (item-buttons item)))
          (box (make-box :orientation +orientation-horizontal+
                         :spacing 6))
          (icon (make-image :icon-name (item-icon item)))
@@ -743,18 +746,24 @@ basket when the user can, or to eject it when it is a drive."
       (box-append box (remove-button page owner item)))
     (when (basket-ejectable-p owner)
       (box-append box (make-eject-button page item)))
+    (loop :for (button-icon tooltip action) :in (item-buttons item)
+          :do (box-append box (make-change-button page item button-icon
+                                                  tooltip action)))
+    (connect-item-menu page item box #'place-item-menu)
     box))
 
-(defun connect-item-menu (page item widget)
-  "Make a click with the right button on WIDGET, which shows the file or
-directory ITEM in PAGE, open the menu of what can be done to it."
+(defun connect-item-menu (page item widget
+                          &optional (menu #'project-item-menu))
+  "Make a click with the right button on WIDGET, which shows the file,
+directory or place ITEM in PAGE, open the menu of what can be done to it,
+which MENU returns for the pane and ITEM, as items, or NIL for no menu."
   (let ((gesture (make-gesture-click)))
     (setf (gesture-single-button gesture) 3)
     (connect gesture "pressed"
              (lambda (gesture presses x y)
                (declare (ignore gesture presses))
                (let* ((view (frame-active (page-frame page)))
-                      (items (and view (project-item-menu view item))))
+                      (items (and view (funcall menu view item))))
                  (when items
                    (popup-items view items widget x y)))))
     (widget-add-controller widget gesture)))

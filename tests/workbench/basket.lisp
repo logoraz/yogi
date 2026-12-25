@@ -12,8 +12,15 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
-                #:make-file-item)
+                #:make-file-item
+                #:make-item)
+  (:import-from :yogi/core/files
+                #:join-path
+                #:trash-directory)
+  (:import-from :yogi/tests/harness/env
+                #:with-environment)
   (:import-from :yogi/workbench/basket
+                #:place-item-menu
                 #:project-item-menu)
   (:documentation "Tests for YOGI/WORKBENCH/BASKET."))
 
@@ -39,3 +46,20 @@ what is not there offers nothing."
                                       :directory-p t)))))
       (is (null (project-item-menu
                  view (make-file-item (tree-path root "nothing"))))))))
+
+(test place-item-menu-empties-the-trash
+  "The trash among the favorites offers to be emptied, and another place
+offers nothing."
+  (with-temp-tree (root '(("data" ("Trash" ("files") ("info"))) ("docs")))
+    (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
+      (let ((view (make-instance 'fake-pane)))
+        (is (equal '("Empty Trash...")
+                   (mapcar #'car
+                           (place-item-menu
+                            view (make-item
+                                  :name "Trash"
+                                  :path (join-path (trash-directory)
+                                                   "files"))))))
+        (is (null (place-item-menu
+                   view (make-item :name "docs"
+                                   :path (tree-path root "docs")))))))))

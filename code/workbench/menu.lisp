@@ -31,6 +31,7 @@
                 #:toggle-view-mode)
   (:import-from :yogi/workbench/dired
                 #:ask-delete
+                #:ask-empty-trash
                 #:ask-make-directory
                 #:ask-make-file
                 #:ask-rename
@@ -91,10 +92,26 @@ marked ones when ENTRY is one of them, else ENTRY alone."
       (marked-entries browser)
       (list entry)))
 
+(defun background-items (view)
+  "Return what the context menu of the empty part of the listing of VIEW
+offers, as a list of (LABEL . FUNCTION), the most general first: a new
+file or directory in the directory shown, then a line, then what is only
+for the place it is, which is to empty the trash when it is the trash."
+  (append
+   (list (cons "New File..."
+               (lambda () (ask-make-file view)))
+         (cons "New Folder..."
+               (lambda () (ask-make-directory view))))
+   (when (in-trash-p (directory-location (pane-directory view)))
+     (list (cons nil nil)
+           (cons "Empty Trash..."
+                 (lambda () (ask-empty-trash view)))))))
+
 (defun menu-items (view entry)
   "Return what the context menu of ENTRY in VIEW offers, as a list of
-(LABEL . FUNCTION), a function with no arguments, in order. A label of
-NIL is a line between two groups."
+(LABEL . FUNCTION), a function with no arguments, in order: first what
+the menu of the empty part of the listing offers, then a line, then what
+can be done to ENTRY. A label of NIL is a line between two groups."
   (let* ((browser (pane-directory view))
          (targets (context-targets browser entry))
          (marked (entry-marked-p browser entry)))
@@ -105,7 +122,9 @@ NIL is a line between two groups."
              (refresh-marks view)
              (show-status view)))
       (append
-       (list (cons "Open"
+       (background-items view)
+       (list (cons nil nil)
+             (cons "Open"
                    (lambda ()
                      (act-open view entry)))
              (cons (if marked "Unmark" "Mark") #'mark)
@@ -122,15 +141,6 @@ NIL is a line between two groups."
                      (lambda () (ask-trash view targets)))))
        (list (cons "Delete..."
                    (lambda () (ask-delete view targets))))))))
-
-(defun background-items (view)
-  "Return what the context menu of the empty part of the listing of VIEW
-offers, as a list of (LABEL . FUNCTION): a new file or directory in the
-directory shown."
-  (list (cons "New File..."
-              (lambda () (ask-make-file view)))
-        (cons "New Folder..."
-              (lambda () (ask-make-directory view)))))
 
 (defun rail-user-items (frame)
   "Return the items of the menu of the user button of the rail: the user

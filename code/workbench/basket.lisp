@@ -8,6 +8,7 @@
                 #:basket-item-basket
                 #:basket-item-open-p
                 #:basket-refresh
+                #:favorites
                 #:directory-p
                 #:item-action
                 #:item-heading-p
@@ -35,7 +36,9 @@
                 #:make-entry
                 #:normalize-path
                 #:parent-directory
-                #:stat-entry)
+                #:stat-entry
+                #:trash-directory
+                #:join-path)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
@@ -56,6 +59,7 @@
                 #:show-home)
   (:import-from :yogi/workbench/dired
                 #:ask-delete
+                #:ask-empty-trash
                 #:ask-trash)
   (:import-from :yogi/workbench/buffer
                 #:go-to-buffer
@@ -73,6 +77,7 @@
   (:import-from :yogi/workbench/echelon
                 #:ask-path)
   (:export #:project-item-menu
+           #:place-item-menu
            #:open-recent-place
            #:open-recent-project
            #:rename-entry
@@ -374,6 +379,15 @@ good, which asks first."
                (cons "Delete..."
                      (lambda () (ask-delete view (list entry))))))))))
 
+(defun place-item-menu (view item)
+  "Return the items of the menu of the place ITEM, such as one of the
+favorites, as the context menu takes them, for the pane VIEW: to empty the
+trash when ITEM is the trash, and nothing for any other place."
+  (when (string= (string-right-trim "/" (item-path item))
+                 (join-path (trash-directory) "files"))
+    (list (cons "Empty Trash..."
+                (lambda () (ask-empty-trash view))))))
+
 (defun refresh-project (view)
   "Make the project tree of the window of VIEW list what is on disk
 again, as files were made, copied, moved or removed."
@@ -383,6 +397,16 @@ again, as files were made, copied, moved or removed."
       (basket-refresh basket))))
 
 (pushnew 'refresh-project *files-changed-functions*)
+
+(defun refresh-places (view)
+  "Make the favorites of the window of VIEW work out their items again, as
+files were put in the trash or taken out of it, so that the button of the
+trash shows whether there is something in it."
+  (dolist (basket (pane-baskets view))
+    (when (typep basket 'favorites)
+      (basket-refresh basket))))
+
+(pushnew 'refresh-places *files-changed-functions*)
 
 (defun create-entry (frame basket kind directory name)
   "Make the file or directory called NAME, as KIND says, in DIRECTORY of
