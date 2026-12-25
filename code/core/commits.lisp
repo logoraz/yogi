@@ -334,9 +334,14 @@ it lists, which lists more when it is chosen."))
   '(("Fetch From All Remotes" (:command :graph-fetch))
     ("Pull" (:command :graph-pull))
     ("Push" (:command :graph-push))
-    ("Push (Force)" (:command :graph-force-push)))
+    ("Push (Force)" (:command :graph-force-push))
+    :separator
+    ("Tags" (:submenu (("Create Tag..." (:command :graph-tag))
+                       :separator
+                       ("Push Tags" (:command :graph-push-tags))))))
   "The entries of the menu of a section of Yogit that share the branch:
-the name, and the action.")
+the name, and the action, which is (:SUBMENU ENTRIES) for an entry that
+opens a menu of its own; :SEPARATOR stands for a line between entries.")
 
 (defmethod basket-actions ((section yogit-section))
   (case (yogit-section-kind section)

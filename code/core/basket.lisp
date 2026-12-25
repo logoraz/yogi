@@ -71,6 +71,7 @@
            #:composer-placeholder
            #:composer-main
            #:composer-groups
+           #:composer-enabled
            #:basket-composer
            #:basket-item-open-p
            #:basket-set-open
@@ -505,11 +506,13 @@ control view of VS Code has to commit. KEY names the input that holds the
 message, as for a FIELD, and PLACEHOLDER is what it says while empty.
 MAIN is the (LABEL ACTION) that the button does, and is its label. GROUPS
 are lists of (LABEL ACTION), which are the menu beside the button, with a
-separator between the groups."
+separator between the groups. ENABLED is false when the button has nothing
+to do, and is then drawn dimmed and does not act."
   (key nil :read-only t)
   (placeholder "" :read-only t)
   (main nil :read-only t)
-  (groups '() :read-only t))
+  (groups '() :read-only t)
+  (enabled t :read-only t))
 
 (defgeneric basket-composer (basket)
   (:documentation "Return the COMPOSER that goes over the items of BASKET,

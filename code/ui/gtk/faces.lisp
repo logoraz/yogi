@@ -625,6 +625,8 @@ row:focus-within .buffer-close {
 .section-progress progress {
   background-color: #81a1c1;
   border: none;
+  margin: 0;
+  min-width: 0;
 }
 .section-header label {
   font-size: 0.8em;
@@ -869,6 +871,15 @@ textview.view.diff-text > text {
 .commit-main:hover,
 .commit-arrow > button:hover {
   background-color: #81a1c1;
+}
+.commit-idle .commit-main,
+.commit-idle .commit-main:hover,
+.commit-idle .commit-arrow > button {
+  background-color: alpha(#5e81ac, 0.4);
+  color: alpha(#eceff4, 0.5);
+}
+.commit-idle .commit-arrow > button:hover {
+  background-color: alpha(#5e81ac, 0.6);
 }
 .change-name {
   font-size: 0.88em;

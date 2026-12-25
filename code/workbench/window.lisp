@@ -81,6 +81,7 @@
            #:rail-focus
            #:rail-focus-hits
            #:rail-focus-field
+           #:*action-basket*
            #:rail-reveal
            #:frame
            #:frame-maker
@@ -469,6 +470,11 @@ shows, or NIL when there is no sidebar or it is hidden."))
   (:documentation "Give the focus to the page called NAME of FRAME: to the
 line of a search, or to the row chosen, or the first one. Return true when
 there was something to give it to."))
+
+(defvar *action-basket* nil
+  "The basket of the page that an action is being done for, while it is
+done, so that a command can tell which part of a page it was asked from,
+or NIL when it was not asked from a page, as by a key.")
 
 (defgeneric rail-focus-field (frame name key)
   (:documentation "Give the focus to the input KEY of the page called NAME

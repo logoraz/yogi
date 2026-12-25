@@ -25,6 +25,8 @@
                 #:fetch-repository
                 #:pull-repository
                 #:push-repository
+                #:push-tags
+                #:tag-and-push
                 #:change-item
                 #:change-item-change
                 #:change-item-root
@@ -51,7 +53,9 @@
                 #:yogit-basket-directory
                 #:yogit-basket-repository
                 #:last-commit-message
+                #:yogit-section
                 #:yogit-section-amending
+                #:yogit-section-kind
                 #:yogit-section-message
                 #:sync-repository)
   (:import-from :yogi/workbench/echelon
@@ -63,6 +67,7 @@
                 #:frame-active
                 #:frame-rail
                 #:rail-focus-field
+                #:*action-basket*
                 #:say)
   (:export #:yogit-basket-of)
   (:documentation "The commands of Yogit, which is source control: what
@@ -319,11 +324,21 @@ drawn again."
         (setf (yogit-section-busy section) busy)
         (notify-basket basket)))))
 
-(defun start-share (frame what function &optional (kind :graph))
+(defun share-kind ()
+  "Return the section that the line that moves is drawn in for work that
+was asked for from a menu: :CHANGES when the menu is that of the section of
+changes, and else :GRAPH."
+  (if (and (typep *action-basket* 'yogit-section)
+           (eq (yogit-section-kind *action-basket*) :changes))
+      :changes
+      :graph))
+
+(defun start-share (frame what function &optional (kind (share-kind)))
   "Run FUNCTION, one of FETCH-REPOSITORY, PULL-REPOSITORY and
 PUSH-REPOSITORY, on the repository that Yogit of FRAME looks at, on a
 thread of its own as it can take long. WHAT, as Fetching, says what it
-does while it runs, and the section KIND, :GRAPH or :CHANGES, shows a line
+does while it runs, and the section KIND, :GRAPH or :CHANGES, which is
+that of the menu it was asked from unless it is given, shows a line
 that moves meanwhile. Make Yogit look again when it is done, and say so, or
 tell what went wrong as an alert."
   (let* ((basket (yogit-basket-of frame))
@@ -370,15 +385,46 @@ again."
   "After asking, replace what the remote has of the branch with the
 commits of it, as long as nobody else has put anything on it that was
 not brought in, and look at the graph again."
-  (ask-choice (frame-active frame)
-              "Force push, replacing the commits of the remote branch?"
-              '("Yes" "No")
-              (lambda (answer)
-                (if (string-equal answer "yes")
-                    (start-share frame "Force pushing"
-                                 (lambda (root)
-                                   (push-repository root :force t)))
-                    (say frame "Not pushed")))))
+  (let ((kind (share-kind)))
+    (ask-choice (frame-active frame)
+                "Force push, replacing the commits of the remote branch?"
+                '("Yes" "No")
+                (lambda (answer)
+                  (if (string-equal answer "yes")
+                      (start-share frame "Force pushing"
+                                   (lambda (root)
+                                     (push-repository root :force t))
+                                   kind)
+                      (say frame "Not pushed"))))))
+
+(define-command :graph-push-tags (frame)
+  "Send the tags that the remote of the branch does not have, and look at
+the graph again."
+  (start-share frame "Pushing tags" #'push-tags))
+
+(define-command :graph-tag (frame)
+  "Ask for the name of a tag, and for the words that go with it, make the
+tag on the commit that is checked out, an annotated one, or a plain one
+when no words are given, and send it to the remote that the branch goes
+to, and look at the graph again."
+  (let ((kind (share-kind)))
+    (ask-bar-text
+     (frame-active frame) "Tag name:"
+     (lambda (name)
+       (let ((name (string-trim '(#\Space #\Newline) name)))
+         (if (zerop (length name))
+             (say frame "No tag was made")
+             (ask-bar-text
+              (frame-active frame)
+              (format nil "Annotation for ~A:" name)
+              (lambda (message)
+                (start-share frame (format nil "Tagging ~A" name)
+                             (lambda (root)
+                               (tag-and-push
+                                root name
+                                (string-trim '(#\Space #\Newline)
+                                             message)))
+                             kind)))))))))
 
 (defmethod item-operation ((item commit-item) operation)
   (case operation

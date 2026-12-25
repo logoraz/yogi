@@ -43,6 +43,7 @@
   (:import-from :yogi/workbench/window
                 #:act
                 #:act-load
+                #:*action-basket*
                 #:*files-changed-functions*
                 #:frame-active
                 #:frame-rail
@@ -272,6 +273,11 @@ it again when the rows are made again."
 row or on a button of it means: ITEM is the row that it is for, if there
 is one. A :BASKET action goes to the basket, with the chosen item, and a
 :TOGGLE opens or shuts ITEM."
+  (let ((*action-basket* (page-basket page)))
+    (do-action-in page action item)))
+
+(defun do-action-in (page action item)
+  "Do ACTION for PAGE and ITEM, as DO-ACTION says."
   (case (first action)
     (:basket (apply #'basket-act (page-basket page) (second action)
                     (or item (selected-item page)) (cddr action)))

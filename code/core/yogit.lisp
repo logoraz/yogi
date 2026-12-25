@@ -68,6 +68,11 @@
            #:yogit-section-sync
            #:sync-label
            #:push-repository
+           #:tag-remote
+           #:create-tag
+           #:push-tag
+           #:push-tags
+           #:tag-and-push
            #:sync-repository
            #:commit-and-share
            #:yogit-basket-changes
@@ -603,6 +608,73 @@ user. It may take long, so it is for a thread of its own."
           t
           (values nil (clone-failure-message errors "git push"))))))
 
+(defun tag-remote (root)
+  "Return the name of the remote that the branch of the repository at
+ROOT goes to, which is what the graph pushes to, or origin when the
+branch has none set."
+  (let* ((branch (string-trim '(#\Newline #\Space)
+                              (run-git root "symbolic-ref" "--quiet"
+                                       "--short" "HEAD")))
+         (remote (and (plusp (length branch))
+                      (string-trim
+                       '(#\Newline #\Space)
+                       (run-git root "config" "--get"
+                                (format nil "branch.~A.remote" branch))))))
+    (if (and remote (plusp (length remote)) (string/= remote "."))
+        remote
+        "origin")))
+
+(defun create-tag (root name message)
+  "Make the tag NAME on the commit that is checked out in the repository
+at ROOT, an annotated one with the words MESSAGE, or a plain one when
+MESSAGE is empty. Return true, or NIL and what to tell the user."
+  (cond ((or (zerop (length name)) (char= (char name 0) #\-)
+             (not (eql 0 (nth-value
+                          2 (run-git root "check-ref-format"
+                                     (format nil "refs/tags/~A" name))))))
+         (values nil (format nil "~S is not a name for a tag" name)))
+        ((plusp (length message))
+         (git-step root "tag" "-a" "-m" message name))
+        (t (git-step root "tag" name))))
+
+(defun push-tag (root name)
+  "Send the tag NAME of the repository at ROOT to the remote that
+TAG-REMOTE names. Return true, or NIL and what to tell the user. It may
+take long, so it is for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code)
+        (run-git root "push" (tag-remote root)
+                 (format nil "refs/tags/~A" name))
+      (declare (ignore output))
+      (if (eql code 0)
+          t
+          (values nil (clone-failure-message errors "git push"))))))
+
+(defun push-tags (root)
+  "Send every tag of the repository at ROOT that the remote that
+TAG-REMOTE names does not have. Return true, or NIL and what to tell the
+user. It may take long, so it is for a thread of its own."
+  (let ((*git-environment* (clone-environment root)))
+    (multiple-value-bind (output errors code)
+        (run-git root "push" (tag-remote root) "--tags")
+      (declare (ignore output))
+      (if (eql code 0)
+          t
+          (values nil (clone-failure-message errors "git push"))))))
+
+(defun tag-and-push (root name message)
+  "Make the tag NAME, as CREATE-TAG does with MESSAGE, and send it with
+PUSH-TAG. Return true, or NIL and what to tell the user, which says that
+the tag was made when only the sending failed."
+  (multiple-value-bind (made problem) (create-tag root name message)
+    (if made
+        (multiple-value-bind (sent trouble) (push-tag root name)
+          (if sent
+              t
+              (values nil (format nil "~A was made but not sent: ~A"
+                                  name trouble))))
+        (values nil problem))))
+
 (defun sync-repository (root)
   "Bring in what the repository at ROOT is behind by, and then send what
 it is ahead by, as the Sync of VS Code does. Return true, or NIL and what
@@ -793,10 +865,10 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
     (and root (git-available-p)
          (multiple-value-bind (changes branch counts)
              (repository-changes root)
-           (declare (ignore branch))
            (setf (yogit-section-sync section)
-                 (and counts (list (length changes) (car counts)
-                                   (cdr counts))))
+                 (and (or counts branch)
+                      (list (length changes) (if counts (car counts) 0)
+                            (if counts (cdr counts) 0))))
            (change-groups section root changes)))))
 
 (defmethod basket-busy-p ((section yogit-section))
@@ -836,6 +908,15 @@ setting :COMMIT-PUSHES is true, and Commit when it is not."
            '("Commit & Push" (:command :commit-push)))
           (t '("Commit" (:command :commit))))))
 
+(defun commit-idle-p (section main)
+  "True when MAIN, what the button of SECTION does, is to commit and
+there is nothing changed to commit. Amending and syncing have their own
+reasons, and when it is not known what is changed, the button is not
+held back."
+  (and (member (second main) '((:command :commit) (:command :commit-push))
+               :test #'equal)
+       (eql 0 (first (yogit-section-sync section)))))
+
 (defun commit-groups ()
   "Return the menu of the commit button, as VS Code groups it: the ways
 to commit, and the ways to commit and share, each as (LABEL ACTION)."
@@ -853,7 +934,8 @@ to commit, and the ways to commit and share, each as (LABEL ACTION)."
                          "Message (Ctrl+Enter to amend)"
                          "Message (Ctrl+Enter to commit)")
         :main (commit-main section)
-        :groups (commit-groups))))
+        :groups (commit-groups)
+        :enabled (not (commit-idle-p section (commit-main section))))))
 
 (defmethod basket-field-value ((section yogit-section) key)
   (and (eq key :message) (yogit-section-message section)))

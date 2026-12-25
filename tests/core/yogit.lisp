@@ -21,6 +21,7 @@
                 #:basket-field-value
                 #:basket-items
                 #:composer-groups
+                #:composer-enabled
                 #:composer-main
                 #:item-children
                 #:item-count
@@ -57,6 +58,9 @@
                 #:stage-all
                 #:staged-changes-p
                 #:push-repository
+                #:push-tags
+                #:tag-and-push
+                #:tag-remote
                 #:sync-repository
                 #:yogit-basket
                 #:yogit-basket-count
@@ -562,3 +566,91 @@ was made, and not when there is nothing to commit."
                                         :after-commit
                                         (lambda () (incf calls)))))
         (is (= 1 calls))))))
+
+
+(test a-tag-is-made-and-sent-to-the-remote-of-the-branch
+  "An annotated tag, with words, and a plain one, without, are made on the
+commit checked out and are on the remote afterwards; a name taken or
+not fit for a tag is refused."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work"))
+            (remote (tree-path root "remote.git")))
+        (run-git root "init" "--bare" "-q" "remote.git")
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (is (eq :done (commit-and-share work "feat: a" :commit)))
+        (is (equal "origin" (tag-remote work)))
+        (run-git work "remote" "add" "origin" remote)
+        (run-git work "push" "-q" "-u" "origin" "HEAD")
+        (is (tag-and-push work "v1.0.0" "first release"))
+        (is (tag-and-push work "v1.0.1" ""))
+        (is (equal "tag" (string-trim
+                          '(#\Newline)
+                          (run-git remote "cat-file" "-t" "v1.0.0"))))
+        (is (equal "commit" (string-trim
+                             '(#\Newline)
+                             (run-git remote "cat-file" "-t" "v1.0.1"))))
+        (is (null (tag-and-push work "v1.0.0" "again")))
+        (is (null (tag-and-push work "-bad" "")))
+        (is (null (tag-and-push work "a b" "")))
+        (is (null (tag-and-push work "" "")))))))
+
+(test a-tag-that-cannot-be-sent-says-it-was-made
+  "With no remote to send to, the tag stays and what is said tells so."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (is (eq :done (commit-and-share work "feat: a" :commit)))
+        (multiple-value-bind (done problem)
+            (tag-and-push work "v0.0.1" "x")
+          (is (null done))
+          (is (search "was made but not sent" problem)))
+        (is (search "v0.0.1" (run-git work "tag" "--list")))))))
+
+
+(test every-tag-is-sent-together
+  "Tags made on their own are on the remote after they are all pushed."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work"))
+            (remote (tree-path root "remote.git")))
+        (run-git root "init" "--bare" "-q" "remote.git")
+        (initialize-repository work)
+        (make-committer work)
+        (run-git work "add" "a.lisp")
+        (is (eq :done (commit-and-share work "feat: a" :commit)))
+        (run-git work "remote" "add" "origin" remote)
+        (run-git work "push" "-q" "-u" "origin" "HEAD")
+        (run-git work "tag" "-a" "-m" "one" "v1")
+        (run-git work "tag" "v2")
+        (is (equal "" (run-git remote "tag" "--list")))
+        (is (push-tags work))
+        (is (equal (format nil "v1~%v2~%")
+                   (run-git remote "tag" "--list")))))))
+
+
+(test the-commit-button-rests-when-nothing-is-changed
+  "The button to commit is enabled with something changed, and is not with
+nothing changed."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let* ((work (tree-path root "work"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () work)))
+             (section (first (basket-members basket))))
+        (initialize-repository work)
+        (make-committer work)
+        (basket-items section)
+        (is (composer-enabled (basket-composer section)))
+        (stage-all work)
+        (is (commit-changes work "feat: a"))
+        (basket-items section)
+        (is (equal "Commit"
+                   (first (composer-main (basket-composer section)))))
+        (is (not (composer-enabled (basket-composer section))))))))

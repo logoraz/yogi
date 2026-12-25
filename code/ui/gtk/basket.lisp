@@ -86,6 +86,7 @@
                 #:widget-tooltip-text
                 #:widget-valign
                 #:widget-vexpand-p
+                #:widget-sensitive-p
                 #:widget-visible-p
                 #:window-focus)
   (:import-from :yogi/core/commits
@@ -115,6 +116,7 @@
                 #:item-tooltip
                 #:composer-main
                 #:composer-groups
+                #:composer-enabled
                 #:composer-key
                 #:composer-placeholder
                 #:basket-actions
@@ -1527,9 +1529,62 @@ box, which turns blue while the entry has the focus."
     (widget-add-css-class label "caption")
     label))
 
+(defun align-submenu (inner button menu)
+  "Move the popover INNER of BUTTON, the entry of a menu, so that the top
+of its MENU is level with the entry, as the submenus of VS Code are, and
+so that it touches the menu it comes from."
+  (let ((shift (round (- (nth-value 1 (gir:invoke (menu 'measure)
+                                                  +orientation-vertical+
+                                                  -1))
+                         (gir:invoke (button 'get-height)))
+                      2)))
+    (gir:invoke (inner 'set-offset) -4 (max 0 shift))))
+
+(defun menu-entry (page popover entry)
+  "Return the widget of the menu of POPOVER for ENTRY, one of a menu of
+PAGE: a line for :SEPARATOR, a flat button that opens a menu to its right
+for (LABEL (:SUBMENU ENTRIES)), or else the button of a (LABEL ACTION)."
+  (cond
+    ((eq entry :separator)
+     (make-separator :orientation +orientation-horizontal+))
+    ((and (consp (second entry)) (eq (first (second entry)) :submenu))
+     (let ((button (make-menu-button))
+           (inner (make-popover))
+           (menu (make-box :orientation +orientation-vertical+
+                           :spacing 0))
+           (row (make-box :orientation +orientation-horizontal+
+                          :spacing 6))
+           (text (make-label :str (first entry))))
+       (setf (label-xalign text) 0.0
+             (widget-hexpand-p text) t
+             (popover-position inner) +position-type-right+
+             (gir:property inner "has-arrow") nil
+             (gir:property button "direction") 3
+             (gir:property button "has-frame") nil
+             (gir:property button "child") row
+             (menu-button-popover button) inner)
+       (box-append row text)
+       (box-append row (make-image :icon-name
+                                   "yogi-chevron-right-symbolic"))
+       (widget-add-css-class button "flat")
+       (widget-add-css-class menu "tight-menu")
+       (dolist (sub (second (second entry)))
+         (box-append menu (menu-entry page inner sub)))
+       (setf (popover-child inner) menu)
+       (connect inner "closed"
+                (lambda (inner)
+                  (declare (ignore inner))
+                  (popover-popdown popover)))
+       (connect inner "show"
+                (lambda (inner)
+                  (align-submenu inner button menu)))
+       button))
+    (t (composer-choice-button page popover entry))))
+
 (defun make-menu-action-button (page icon tooltip choices)
   "Return a flat button with ICON and TOOLTIP, for the header of PAGE,
-that opens a menu of CHOICES, a list of (LABEL ACTION)."
+that opens a menu of CHOICES, a list of (LABEL ACTION), :SEPARATOR, or
+(LABEL (:SUBMENU CHOICES))."
   (let ((button (make-menu-button))
         (popover (make-popover))
         (menu (make-box :orientation +orientation-vertical+ :spacing 0)))
@@ -1540,7 +1595,7 @@ that opens a menu of CHOICES, a list of (LABEL ACTION)."
     (widget-add-css-class button "search-action-bar")
     (widget-add-css-class menu "tight-menu")
     (dolist (choice choices)
-      (box-append menu (composer-choice-button page popover choice)))
+      (box-append menu (menu-entry page popover choice)))
     (setf (popover-child popover) menu)
     button))
 
@@ -1774,10 +1829,12 @@ ACTION) list of a composer of PAGE."
                  (do-action page action)))
       button)))
 
-(defun make-split-button (page main groups)
+(defun make-split-button (page main groups &optional (enabled t))
   "Return a button for PAGE that does MAIN, a (LABEL ACTION), with an arrow
 beside it that opens a menu of the choices in GROUPS, lists of (LABEL
-ACTION), with a separator between the lists."
+ACTION), with a separator between the lists. When ENABLED is false the
+button is dimmed and does nothing, and the arrow goes on opening its
+menu."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
         (button (make-button))
         (content (make-box :orientation +orientation-horizontal+
@@ -1794,9 +1851,15 @@ ACTION), with a separator between the lists."
           (menu-button-popover arrow) popover
           (widget-tooltip-text arrow) "More Actions...")
     (box-append content check)
-    (box-append content (make-label :str (first main)))
+    (let ((text (make-label :str (first main))))
+      (setf (gir:property text "ellipsize") 3
+            (widget-hexpand-p text) nil)
+      (box-append content text))
     (widget-add-css-class button "commit-main")
     (widget-add-css-class arrow "commit-arrow")
+    (unless enabled
+      (setf (widget-sensitive-p button) nil)
+      (widget-add-css-class row "commit-idle"))
     (widget-add-css-class menu "tight-menu")
     (connect button "clicked"
              (lambda (button)
@@ -1819,7 +1882,8 @@ ACTION), with a separator between the lists."
   "Draw the button of the box of PAGE as COMPOSER says, when it is not
 drawn so already."
   (let ((holder (gethash :composer-button (page-fields page)))
-        (shape (list (composer-main composer) (composer-groups composer))))
+        (shape (list (composer-main composer) (composer-groups composer)
+                     (composer-enabled composer))))
     (when (and holder (not (equal shape (gethash :composer-shape
                                                  (page-fields page)))))
       (setf (gethash :composer-shape (page-fields page)) shape)
@@ -1828,7 +1892,8 @@ drawn so already."
             :do (box-remove holder child))
       (box-append holder (make-split-button
                           page (composer-main composer)
-                          (composer-groups composer))))))
+                          (composer-groups composer)
+                          (composer-enabled composer))))))
 
 (defconstant +composer-height-limit+ 160
   "The most height, in pixels, the box to write a message in grows to.")
@@ -1952,7 +2017,7 @@ and Control+Enter does what the button does."
                  (cond ((equal (chord-string keyval state) "C-Return")
                         (let ((current (basket-composer
                                         (page-basket page))))
-                          (when current
+                          (when (and current (composer-enabled current))
                             (do-action page
                               (second (composer-main current)))))
                         t)
