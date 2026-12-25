@@ -86,6 +86,8 @@
            #:frame
            #:frame-maker
            #:frame-views
+           #:frame-layout
+           #:frame-layouts
            #:frame-active
            #:frame-zone
            #:frame-prefix
@@ -461,7 +463,16 @@ layout of the window back to its default, or NIL.")
 sidebar, or hides it, or NIL.")
    (rail :initform '() :accessor frame-rail
          :documentation "The views of the rail, the rail entries of the
-core, each with the basket of this window."))
+core, each with the basket of this window.")
+   (layout :initform "places" :accessor frame-layout
+           :documentation "The name of the view of the rail that the
+panes of the window are laid out for, as ENTER-RAIL-VIEW of the landings
+keeps it.")
+   (layouts :initform (make-hash-table :test #'equal)
+            :accessor frame-layouts
+            :documentation "What the second pane showed when a view was
+left with the window split, by the name of the view, to bring it back
+when the view is entered again."))
   (:documentation "The state of the panes of a window."))
 
 

@@ -34,12 +34,15 @@
   (:import-from :yogi/workbench/window
                 #:frame
                 #:frame-active
+                #:close-view
                 #:frame-rail
+                #:frame-views
                 #:pane-buffer
                 #:pane-directory
                 #:rail-current
                 #:rail-focus
-                #:rail-show)
+                #:rail-show
+                #:split-frame)
   (:documentation "Tests for YOGI/WORKBENCH/LANDING."))
 
 (in-package :yogi/tests/workbench/landing)
@@ -182,3 +185,62 @@ welcome buffer when none was."
     (is (eq two (entered nil "scribe")))
     (setf *buffers* (list one))
     (is (eq one (entered nil "scribe")))))
+
+(defclass split-frame-fake (fake-frame)
+  ((splits :initform 0 :accessor splits)
+   (closed :initform 0 :accessor closed))
+  (:documentation "A fake frame that can be split in two and closed."))
+
+(defmethod split-frame ((frame split-frame-fake))
+  (incf (splits frame))
+  (let* ((old (frame-active frame))
+         (new (make-instance 'landing-pane
+                             :directory (make-directory-buffer
+                                         :location "/tmp")
+                             :buffer nil)))
+    (setf (pane-buffer new) (pane-directory new)
+          (frame-views frame) (list old new))))
+
+(defmethod close-view ((frame split-frame-fake) view)
+  (incf (closed frame))
+  (setf (frame-views frame) (list (frame-active frame))))
+
+(defun split-frame-on-directory ()
+  "Return a fake frame split in two, both panes on a directory."
+  (let ((frame (frame-on nil)))
+    (change-class frame 'split-frame-fake)
+    (split-frame frame)
+    (setf (splits frame) 0)
+    frame))
+
+(test a-split-belongs-to-its-view
+  "Entering a view with a landing leaves one pane, and entering Dired
+again splits the window as it was."
+  (let ((frame (split-frame-on-directory)))
+    (enter-rail-view frame "yogit")
+    (is (= 1 (length (frame-views frame))))
+    (is (eq (the-yogit-buffer) (pane-buffer (frame-active frame))))
+    (enter-rail-view frame "places")
+    (is (= 2 (length (frame-views frame))))
+    (is (= 1 (splits frame)))))
+
+(test a-view-without-a-landing-keeps-the-split
+  "Search and Extensions put nothing in a pane, so the window stays as it
+is."
+  (let ((frame (split-frame-on-directory)))
+    (enter-rail-view frame "search")
+    (enter-rail-view frame "extensions")
+    (is (= 2 (length (frame-views frame))))
+    (is (= 0 (closed frame)))))
+
+(test an-unsplit-view-is-not-split-again
+  "A view that was left with one pane does not split when it is entered,
+even after it was split before."
+  (let ((frame (split-frame-on-directory)))
+    (enter-rail-view frame "yogit")
+    (enter-rail-view frame "places")
+    (setf (frame-views frame) (list (frame-active frame)))
+    (enter-rail-view frame "yogit")
+    (enter-rail-view frame "places")
+    (is (= 1 (length (frame-views frame))))
+    (is (= 1 (splits frame)))))

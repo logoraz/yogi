@@ -14,6 +14,9 @@
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi/core/dired
+                #:directory-location
+                #:navigate)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
@@ -25,14 +28,22 @@
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
   (:import-from :yogi/workbench/window
+                #:act-load
+                #:close-view
                 #:frame-active
+                #:frame-layout
+                #:frame-layouts
                 #:frame-rail
+                #:frame-views
+                #:other-view
                 #:pane-buffer
                 #:pane-directory
+                #:pane-listing-p
                 #:rail-current
                 #:rail-focus
                 #:rail-show
-                #:say)
+                #:say
+                #:split-frame)
   (:export #:enter-rail-view
            #:jump-to-rail
            #:rail-view-of
@@ -46,8 +57,11 @@ Choosing a view from outside it, with its button on the rail, with C-x v
 and a letter or with C-Tab and C-S-Tab, enters it: the landing buffer is
 shown in the active pane, if the pane shows a buffer that some view owns.
 A file that is being edited, a terminal or any other buffer that no view
-owns is never taken from the pane. What is done inside a view, such as
-looking at the buffers of the Buffers view, enters nothing. The other way,
+owns is never taken from the pane. The window split in two belongs to the
+view it was split in: entering another view leaves one pane, and entering
+the view again brings the second pane back as it was. What is done inside
+a view, such as looking at the buffers of the Buffers view, enters
+nothing. The other way,
 a pane that shows a buffer that a view owns makes the sidebar show that
 view, which is FOLLOW-PANE of the toolkit.
 
@@ -145,11 +159,45 @@ none does."
                           *landings*)))
     (and landing (landing-view landing))))
 
+(defun leave-layout (frame)
+  "Close the pane of FRAME that is not the active one, if there is one,
+and keep what it showed under the view that the panes are laid out for,
+to bring it back. When the window is not split, keep nothing."
+  (let ((other (other-view frame))
+        (layouts (frame-layouts frame)))
+    (cond (other
+           (setf (gethash (frame-layout frame) layouts)
+                 (list (pane-buffer other)
+                       (directory-location (pane-directory other))))
+           (close-view frame other))
+          (t (remhash (frame-layout frame) layouts)))))
+
+(defun restore-layout (frame name)
+  "Split the window of FRAME again, if it was split when the view NAME was
+left, and show in the new pane what the second pane showed: the directory
+it browsed, or the buffer it showed when that is still open and is not a
+directory."
+  (let ((saved (gethash name (frame-layouts frame))))
+    (when (and saved (null (rest (frame-views frame))))
+      (split-frame frame)
+      (let ((peer (other-view frame)))
+        (when peer
+          (destructuring-bind (buffer location) saved
+            (if (and (not (eq (buffer-kind buffer) :directory))
+                     (member buffer *buffers*))
+                (show-buffer peer buffer)
+                (act-load peer location
+                          (lambda ()
+                            (navigate (pane-directory peer)
+                                      location))))))))))
+
 (defun enter-rail-view (frame name)
   "Enter the view NAME of the rail of FRAME: show its landing buffer in
 the active pane, if the view has one, and the pane shows a buffer that
 some view owns. Nothing else is taken from the pane, except by Dired,
-which always shows its directory."
+which always shows its directory. The panes are laid out for the view that
+is entered then: a split window is one pane in another view, and splits
+again when the view it was split in is entered."
   (let* ((landing (find name *landings* :key #'landing-view
                                         :test #'string=))
          (buffer (and landing (funcall (landing-buffer landing) frame)))
@@ -160,7 +208,12 @@ which always shows its directory."
                (not (eq buffer (pane-buffer view)))
                (or (string= name "places")
                    (rail-view-of (pane-buffer view))))
-      (show-buffer view buffer))))
+      (unless (string= name (frame-layout frame))
+        (leave-layout frame)
+        (setf (frame-layout frame) name
+              view (frame-active frame)))
+      (show-buffer view buffer)
+      (restore-layout frame name))))
 
 (defun jump-to-rail (frame name)
   "Show the view NAME of the rail of FRAME, in the sidebar, which is shown
