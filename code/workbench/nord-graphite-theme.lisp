@@ -27,7 +27,7 @@ The Nord palette, by the names the Nord project gives the colors:
   |             | nord8  | #88c0d0 | titles of sections, the tab    |
   |             | nord9  | #81a1c1 | the accent as text, hovering   |
   |             | nord10 | #5e81ac | the accent, the focus          |
-  | Aurora      | nord11 | #bf616a | danger                         |
+  | Aurora      | nord11 | #bf616a | danger, rows to delete         |
   |             | nord12 | #d08770 | the graph                      |
   |             | nord13 | #ebcb8b | folders, marked rows           |
   |             | nord14 | #a3be8c | handles, editing, sidebar      |
@@ -66,6 +66,8 @@ what a lexer of an extension gives needs no color here."))
            ;; The icon of a folder, and the rows that are marked.
            :folder :nord13
            :marked :nord13
+           ;; The rows that are flagged for deletion.
+           :flagged :nord11
            ;; The close button.
            :danger :nord11
            :danger-pressed "#a14f57"

@@ -41,7 +41,11 @@
                 #:directory-history
                 #:directory-marks
                 #:call-with-listing
+                #:entry-flagged-p
                 #:entry-marked-p
+                #:flag-entry
+                #:flagged-entries
+                #:directory-flags
                 #:go-forward
                 #:go-to-place
                 #:go-up
@@ -323,6 +327,48 @@ of (DEPTH . PATH) pairs."
       (is (equal '("two" "top.txt") (marked-names browser)))
       (unmark-all browser)
       (is (null (directory-marks browser))))))
+
+(test flags
+  "An entry is plain, marked or flagged for deletion, never two of them,
+and a flag goes with u and U, and is left alone by t."
+  (with-temp-tree (root *spec*)
+    (let* ((browser (make-directory-buffer :location root))
+           (one (entry-named browser "one"))
+           (top (entry-named browser "top.txt")))
+      (flag-entry browser one)
+      (flag-entry browser one)
+      (is (entry-flagged-p browser one))
+      (is (equal '("one") (mapcar #'entry-name (flagged-entries browser))))
+      (mark-entry browser one)
+      (is (not (entry-flagged-p browser one)))
+      (is (entry-marked-p browser one))
+      (flag-entry browser one)
+      (is (not (entry-marked-p browser one)))
+      (invert-marks browser)
+      (is (entry-flagged-p browser one))
+      (is (not (entry-marked-p browser one)))
+      (is (entry-marked-p browser top))
+      (unmark-entry browser one)
+      (is (null (directory-flags browser)))
+      (flag-entry browser top)
+      (unmark-all browser)
+      (is (null (directory-flags browser)))
+      (is (null (directory-marks browser))))))
+
+(test flags-follow-the-place
+  "Flags are dropped when the place changes, and kept on a reload for the
+entries that are still there."
+  (with-temp-tree (root *spec*)
+    (let ((browser (make-directory-buffer :location root)))
+      (flag-entry browser (entry-named browser "one"))
+      (flag-entry browser (entry-named browser "top.txt"))
+      (refresh browser)
+      (is (= 2 (length (directory-flags browser))))
+      (delete-file (tree-path root "top.txt"))
+      (refresh browser)
+      (is (= 1 (length (directory-flags browser))))
+      (navigate browser (tree-path root "two"))
+      (is (null (directory-flags browser))))))
 
 (test marks-follow-the-place
   "Marks are dropped when the place changes, and kept on a reload for

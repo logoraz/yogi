@@ -53,6 +53,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | Key             | Does                                              |
 | --------------- | ------------------------------------------------- |
 | `m` `u`         | mark, unmark, and go down a line                  |
+| `d` `x`         | flag for deletion, then trash the flagged         |
 | `S-Down` `S-Up` | mark a range from where it began                  |
 | `Ctrl` click    | mark or unmark the entry                          |
 | `Shift` click   | mark from the last click to this one              |

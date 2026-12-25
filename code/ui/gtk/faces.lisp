@@ -210,11 +210,12 @@ headerbar {
 (defun css-text ()
   "Return the style of the window, on top of the theme, as CSS. The
 accent of the theme is Nord blue, folder icons are Nord yellow, and
-marked rows are tinted Nord yellow. The selected row is the soft gray of
-a row under the pointer, in the basket as in the panes, and fainter in
-the pane the keys are not for. The panes and the shelf are set apart by
-thin, soft lines, as in a code editor; the selected row, or cell, of the
-one that has the focus has a Nord blue border, which shows where the
+marked rows are tinted Nord yellow, and the ones flagged for deletion
+Nord red, each with a round badge on its icon. The selected row is the
+soft gray of a row under the pointer, in the basket as in the panes, and
+fainter in the pane the keys are not for. The panes and the shelf are set
+apart by thin, soft lines, as in a code editor; the selected row, or cell,
+of the one that has the focus has a Nord blue border, which shows where the
 keys are for. The address bar is a rounded pill whose border turns Nord
 blue when it has the focus. A thin line sets the header apart from them
 too, and another the echelon. The header has no frames: its buttons
@@ -237,8 +238,28 @@ listview > row:selected {
   color: ~A;
 }
 .marked {
-  background-color: alpha(~A, 0.45);
-  box-shadow: inset 3px 0 0 ~A;
+  background-color: alpha(${marked}, 0.13);
+  border-radius: 6px;
+}
+.flagged {
+  background-color: alpha(${flagged}, 0.16);
+  border-radius: 6px;
+}
+.mark-badge {
+  opacity: 0;
+  min-width: 10px;
+  min-height: 10px;
+  padding: 3px;
+  border-radius: 100%;
+  background-color: ${marked};
+  color: ${window-bg};
+}
+.marked .mark-badge,
+.flagged .mark-badge {
+  opacity: 1;
+}
+.flagged .mark-badge {
+  background-color: ${flagged};
 }
 windowcontrols button.close:hover,
 windowcontrols button.close:active {
@@ -812,7 +833,7 @@ entry.inline-edit > text > selection:focus-within {
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent-text)
           (theme-color :accent) (theme-color :on-accent)
-          (theme-color :folder) (theme-color :marked) (theme-color :marked)
+          (theme-color :folder)
           (theme-color :danger) (theme-color :on-danger)
           (theme-color :danger-pressed) (theme-color :on-danger)
           (theme-color :focus) (theme-color :focus)

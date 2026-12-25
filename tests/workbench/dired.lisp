@@ -96,3 +96,9 @@ bottom, with the directory to start."
 other pane only."
   (is (eq :cycle-focus (lookup-key :frame (list "C-x" "o"))))
   (is (eq :other-pane (lookup-key :frame (list "Tab")))))
+
+(test d-flags-and-x-executes
+  "d flags an entry for deletion and x does what the flags ask, as in
+Emacs dired."
+  (is (eq :flag-delete (lookup-key :dired (list "d"))))
+  (is (eq :execute-flags (lookup-key :dired (list "x")))))

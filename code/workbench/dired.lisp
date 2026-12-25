@@ -4,8 +4,11 @@
   (:import-from :yogi/core/dired
                 #:can-go-up-p
                 #:directory-location
+                #:directory-flags
                 #:directory-marks
                 #:format-mtime
+                #:flag-entry
+                #:flagged-entries
                 #:go-up
                 #:human-size
                 #:invert-marks
@@ -96,11 +99,15 @@ marks and files, and how the entries of a listing look.
 
 Keys for working on files, as Emacs dired has them:
 m and u mark and unmark the file at the point and go down a line, U
-takes every mark off and t swaps marked and unmarked. D puts files in
-the trash, C copies them and R moves them, and X, or D in the trash,
-deletes them for good, once yes is typed. Delete does what D does, and
-Shift and Delete what X does. n and p, as Control+N and
-Control+P, move the point, g lists the directory again and ^ goes up.
+takes every mark off and t swaps marked and unmarked. d flags the file
+at the point for deletion, as Emacs does, and goes down a line, and x
+puts the flagged files in the trash, or deletes them for good in the
+trash, once yes is typed; u takes the flag off, as it takes a mark off.
+D puts the marked files in the trash, C copies them and R moves them,
+and X, or D in the trash, deletes them for good, once yes is typed.
+Delete does what D does, and Shift and Delete what X does. n and p, as
+Control+N and Control+P, move the point, g lists the directory again and
+^ goes up.
 
 The commands work on the marked files, or on the one at the point when
 none is marked. They do nothing while the location is being typed or a
@@ -186,7 +193,9 @@ about it."
   (let ((browser (pane-directory view))
         (peer (pane-peer view)))
     (setf (directory-marks browser)
-          (set-difference (directory-marks browser) done :test #'string=))
+          (set-difference (directory-marks browser) done :test #'string=)
+          (directory-flags browser)
+          (set-difference (directory-flags browser) done :test #'string=))
     (act view (lambda () (refresh browser)))
     (when peer
       (act peer (lambda () (refresh (pane-directory peer)))))
@@ -409,8 +418,21 @@ marks starts to there."
   "Mark the entry at the point, and go down a line."
   (mark-at-point view #'mark-entry))
 
+(define-command :flag-delete (view)
+  "Flag the entry at the point for deletion, and go down a line."
+  (mark-at-point view #'flag-entry))
+
+(define-command :execute-flags (view)
+  "Put the entries that are flagged for deletion in the trash, or ask to
+delete them for good in the trash."
+  (let ((entries (flagged-entries (pane-directory view))))
+    (if entries
+        (ask-trash view entries)
+        (say-pane view "Nothing is flagged for deletion"))))
+
 (define-command :unmark (view)
-  "Take the mark off the entry at the point, and go down a line."
+  "Take the mark, or the flag, off the entry at the point, and go down a
+line."
   (mark-at-point view #'unmark-entry))
 
 (define-command :unmark-all (view)
@@ -528,6 +550,8 @@ back to doing them as the user when that is on."
 (bind-key :dired "S-Down" :extend-marks-down)
 (bind-key :dired "S-Up" :extend-marks-up)
 (bind-key :dired "u" :unmark)
+(bind-key :dired "d" :flag-delete)
+(bind-key :dired "x" :execute-flags)
 (bind-key :dired "U" :unmark-all)
 (bind-key :dired "t" :invert-marks)
 (bind-key :dired "n" :next-line)

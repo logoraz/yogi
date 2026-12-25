@@ -38,6 +38,7 @@
            #:directory-entries
            #:directory-history
            #:directory-marks
+           #:directory-flags
            #:directory-show-hidden-p
            #:navigate
            #:go-up
@@ -51,6 +52,9 @@
            #:can-go-back-p
            #:can-go-forward-p
            #:entry-marked-p
+           #:entry-flagged-p
+           #:flag-entry
+           #:flagged-entries
            #:marked-entries
            #:mark-entry
            #:unmark-entry
@@ -108,6 +112,9 @@ makes it. Define methods to add a sort of file."))
 place is always the location.")
    (marks :initform '() :accessor directory-marks :type list
           :documentation "The paths of the entries the user has marked.")
+   (flags :initform '() :accessor directory-flags :type list
+          :documentation "The paths of the entries the user has flagged
+for deletion, which are not marked.")
    (show-hidden-p :initarg :show-hidden-p :initform nil
                   :accessor directory-show-hidden-p
                   :documentation "True when entries that start with a dot
@@ -172,11 +179,18 @@ now. Signal UNREADABLE-DIRECTORY when it cannot be read."
 (defun load-location (dir location
                       &key (show-hidden (directory-show-hidden-p dir)))
   "Make LOCATION the place of DIR, listed with SHOW-HIDDEN. The marks
-are dropped when LOCATION is another place than before, and when it is
-the same, kept for the entries still listed. Nothing changes when
-LOCATION cannot be read."
+and the flags are dropped when LOCATION is another place than before, and
+when it is the same, kept for the entries still listed. Nothing changes
+when LOCATION cannot be read."
   (let ((entries (listing-of location show-hidden))
         (same (string= location (directory-location dir))))
+    (flet ((still-listed (paths)
+             (and same
+                  (remove-if-not (lambda (path)
+                                   (find path entries :key #'entry-path
+                                                      :test #'string=))
+                                 paths))))
+      (setf (directory-flags dir) (still-listed (directory-flags dir))))
     (setf (directory-marks dir)
           (and same
                (remove-if-not (lambda (path)
@@ -266,15 +280,22 @@ them out if they were listed. Return DIR."
                :test #'string=)
        t))
 
+;; An entry is plain, marked or flagged for deletion, never two of them.
+
 (defun mark-entry (dir entry)
-  "Mark ENTRY, if it is not marked. Return DIR."
+  "Mark ENTRY, if it is not marked, and take its flag off. Return DIR."
+  (setf (directory-flags dir)
+        (remove (entry-path entry) (directory-flags dir) :test #'string=))
   (pushnew (entry-path entry) (directory-marks dir) :test #'string=)
   dir)
 
 (defun unmark-entry (dir entry)
-  "Take the mark off ENTRY, if it has one. Return DIR."
+  "Take the mark, or the flag, off ENTRY, if it has one. Return DIR."
   (setf (directory-marks dir)
         (remove (entry-path entry) (directory-marks dir)
+                :test #'string=)
+        (directory-flags dir)
+        (remove (entry-path entry) (directory-flags dir)
                 :test #'string=))
   dir)
 
@@ -286,22 +307,44 @@ DIR."
       (mark-entry dir entry)))
 
 (defun unmark-all (dir)
-  "Take every mark off. Return DIR."
-  (setf (directory-marks dir) '())
+  "Take every mark and every flag off. Return DIR."
+  (setf (directory-marks dir) '()
+        (directory-flags dir) '())
   dir)
 
 (defun invert-marks (dir)
   "Mark the entries that are not marked and take the marks off the ones
-that are. Return DIR."
+that are. The entries that are flagged are left as they are. Return DIR."
   (setf (directory-marks dir)
         (loop :for entry :in (directory-entries dir)
-              :unless (entry-marked-p dir entry)
+              :unless (or (entry-marked-p dir entry)
+                          (entry-flagged-p dir entry))
                 :collect (entry-path entry)))
   dir)
 
 (defun marked-entries (dir)
   "Return the marked entries of DIR, in the order they are listed."
   (remove-if-not (lambda (entry) (entry-marked-p dir entry))
+                 (directory-entries dir)))
+
+(defun entry-flagged-p (dir entry)
+  "True when ENTRY is flagged for deletion in DIR."
+  (and (member (entry-path entry) (directory-flags dir)
+               :test #'string=)
+       t))
+
+(defun flag-entry (dir entry)
+  "Flag ENTRY for deletion, if it is not flagged, and take its mark off.
+Return DIR."
+  (setf (directory-marks dir)
+        (remove (entry-path entry) (directory-marks dir) :test #'string=))
+  (pushnew (entry-path entry) (directory-flags dir) :test #'string=)
+  dir)
+
+(defun flagged-entries (dir)
+  "Return the entries of DIR that are flagged for deletion, in the order
+they are listed."
+  (remove-if-not (lambda (entry) (entry-flagged-p dir entry))
                  (directory-entries dir)))
 
 

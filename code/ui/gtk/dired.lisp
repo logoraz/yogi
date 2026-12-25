@@ -35,6 +35,8 @@
   (:import-from :gtk
                 #:+propagation-phase-capture+
                 #:+list-scroll-flags-none+
+                #:+align-center+
+                #:+align-start+
                 #:+justification-center+
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
@@ -69,6 +71,9 @@
                 #:make-image
                 #:make-label
                 #:make-list-view
+                #:make-overlay
+                #:overlay-add-overlay
+                #:overlay-child
                 #:make-signal-list-item-factory
                 #:make-single-selection
                 #:make-string-list
@@ -77,6 +82,7 @@
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-first-child
+                #:widget-halign
                 #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-margin-bottom
@@ -90,6 +96,7 @@
                 #:widget-remove-controller
                 #:widget-remove-css-class
                 #:widget-translate-coordinates
+                #:widget-valign
                 #:widget-visible-p
                 #:widget-width)
   (:import-from :yogi/core/files
@@ -104,6 +111,7 @@
                 #:cached-thumbnail
                 #:directory-entries
                 #:directory-location
+                #:entry-flagged-p
                 #:entry-marked-p
                 #:format-mtime
                 #:human-size
@@ -179,6 +187,25 @@ renamed, which is hidden until then."
     (widget-add-css-class editor "inline-edit")
     editor))
 
+(defun make-icon-slot (icon)
+  "Return what holds ICON, the icon of an entry, in a row or a cell: an
+overlay with a round badge at the corner of the icon, which is a check
+when the entry is marked and a cross when it is flagged for deletion, and
+is not seen otherwise."
+  (let ((slot (make-overlay))
+        (badge (make-box :orientation +orientation-horizontal+
+                         :spacing 0))
+        (glyph (make-image :icon-name "yogi-check-symbolic")))
+    (setf (image-pixel-size glyph) 10
+          (widget-halign badge) +align-start+
+          (widget-valign badge) +align-start+
+          (widget-halign slot) +align-center+
+          (overlay-child slot) icon)
+    (widget-add-css-class badge "mark-badge")
+    (box-append badge glyph)
+    (overlay-add-overlay slot badge)
+    slot))
+
 (defun make-row ()
   "Return a new, empty row for the list: an icon, then labels for the
 name, the size and the time of the last change, and, hidden, an entry to
@@ -201,16 +228,27 @@ rename it in."
           (image-pixel-size icon) (setting :list-icon-size))
     (widget-add-css-class size "dim-label")
     (widget-add-css-class time "dim-label")
-    (dolist (child (list icon name editor size time))
+    (dolist (child (list (make-icon-slot icon) name editor size time))
       (box-append row child))
     row))
 
 (defun row-children (row)
-  "Return the widgets inside ROW, first to last."
-  (loop :for child := (widget-first-child row)
-          :then (widget-next-sibling child)
-        :while child
-        :collect child))
+  "Return the widgets inside ROW, a row or a cell, first to last, with the
+icon itself, and not the slot that holds it, as the first."
+  (let ((children (loop :for child := (widget-first-child row)
+                          :then (widget-next-sibling child)
+                        :while child
+                        :collect child)))
+    (when children
+      (setf (first children)
+            (overlay-child (gobj:coerce (first children) 'gtk:overlay))))
+    children))
+
+(defun badge-glyph (row)
+  "Return the image in the badge of the icon of ROW, a row or a cell."
+  (let* ((slot (gobj:coerce (widget-first-child row) 'gtk:overlay))
+         (badge (widget-next-sibling (widget-first-child slot))))
+    (gobj:coerce (widget-first-child badge) 'gtk:image)))
 
 (defun hide-editor (name editor)
   "Show the label NAME of a row or a cell, and hide EDITOR, the entry
@@ -273,7 +311,7 @@ has the folder-icon class, so the style can color it."
           (label-ellipsize name) +ellipsize-middle+
           (label-max-width-chars name) 14
           (label-justify name) +justification-center+)
-    (box-append cell icon)
+    (box-append cell (make-icon-slot icon))
     (box-append cell name)
     (box-append cell editor)
     cell))
@@ -334,18 +372,34 @@ out of sight."
       (set-point view (max 0 (min (1- count)
                                   (+ (or (point view) -1) delta)))))))
 
-(defun show-mark (row marked-p)
-  "Give ROW the color of a marked entry if MARKED-P, else the plain one."
-  (if marked-p
+(defun mark-state (browser entry)
+  "Return :MARKED when ENTRY is marked in BROWSER, :FLAGGED when it is
+flagged for deletion, and NIL when it is neither."
+  (cond ((entry-marked-p browser entry) :marked)
+        ((entry-flagged-p browser entry) :flagged)))
+
+(defun show-mark (row state)
+  "Show on ROW, a row or a cell, the STATE of its entry, as MARK-STATE has
+it: the tint of the state, and a badge with a check or a cross, or the
+plain row for NIL."
+  (if (eq state :marked)
       (widget-add-css-class row "marked")
-      (widget-remove-css-class row "marked")))
+      (widget-remove-css-class row "marked"))
+  (if (eq state :flagged)
+      (widget-add-css-class row "flagged")
+      (widget-remove-css-class row "flagged"))
+  (when state
+    (setf (image-from-icon-name (badge-glyph row))
+          (if (eq state :flagged)
+              "yogi-cross-symbolic"
+              "yogi-check-symbolic"))))
 
 (defmethod refresh-marks ((view browser-view))
   (let ((browser (pane-directory view)))
     (maphash (lambda (name row)
                (let ((entry (gethash name (pane-by-name view))))
                  (when entry
-                   (show-mark row (entry-marked-p browser entry)))))
+                   (show-mark row (mark-state browser entry)))))
              (browser-view-bound view))))
 
 (defun empty-selection ()
@@ -684,8 +738,8 @@ while it shows it."
                                              'gtk:box)))
                      (funcall fill-child child entry)
                      (show-mark child
-                                (entry-marked-p
-                                 (pane-directory view) entry))
+                                (mark-state (pane-directory view)
+                                            entry))
                      (setf (gethash (entry-name entry)
                                     (browser-view-bound view))
                            child))))))

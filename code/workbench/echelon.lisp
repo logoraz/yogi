@@ -19,6 +19,7 @@
   (:import-from :yogi/core/dired
                 #:directory-entries
                 #:directory-location
+                #:directory-flags
                 #:directory-marks
                 #:directory-show-hidden-p
                 #:human-size)
@@ -378,10 +379,12 @@ there is, or how many there are, or NIL for none."
 
 (defun items-text (browser)
   "Return how many entries BROWSER lists, and how many of them are
-marked."
-  (format nil "~D item~:P~@[, ~D marked~]"
+marked, and how many are flagged for deletion."
+  (format nil "~D item~:P~@[, ~D marked~]~@[, ~D flagged~]"
           (length (directory-entries browser))
-          (and (directory-marks browser) (length (directory-marks browser)))))
+          (and (directory-marks browser) (length (directory-marks browser)))
+          (and (directory-flags browser)
+               (length (directory-flags browser)))))
 
 (defvar *free-space* (make-hash-table :test #'equal)
   "What FREE-TEXT knows: the time free space was asked for, and the

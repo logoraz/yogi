@@ -307,6 +307,13 @@ USE-PACKAGE, as keyword and value:
           "1-1-1V8a1 1 0 0 1 1-1z'/>"
           "<path d='M5.2 7.2V5a2.8 2.8 0 0 1 5.6 0v2.2H9.6V5a1.6 1.6 0 "
           "0 0-3.2 0v2.2z'/>"))
+   (cons "yogi-check-symbolic"
+         "<path d='M6.3 11.8L2.8 8.3l1-1 2.5 2.5 5.9-5.9 1 1z'/>")
+   (cons "yogi-cross-symbolic"
+         (concatenate
+          'string
+          "<path d='M4.3 3.4L8 7.1l3.7-3.7.9.9L8.9 8l3.7 3.7-.9.9L8 "
+          "8.9l-3.7 3.7-.9-.9L7.1 8 3.4 4.3z'/>"))
    (cons "yogi-edit-symbolic"
          (concatenate
           'string
@@ -485,6 +492,7 @@ makes of ARGUMENTS."
 rail.")
     (:folder "The icon of a folder.")
     (:marked "The tint of the rows that are marked.")
+    (:flagged "The tint of the rows that are flagged for deletion.")
     (:danger "The close button, while the pointer is over it.")
     (:danger-pressed "The close button, while it is pressed.")
     (:on-danger "What is written on the close button.")
@@ -773,6 +781,7 @@ Night for the window, a blue accent, on the theme of GTK."
                           :accent-text :nord9
                           :folder :nord13
                           :marked :nord13
+                          :flagged :nord11
                           :danger :nord11
                           :danger-pressed "#a14f57"
                           :on-danger :nord6
