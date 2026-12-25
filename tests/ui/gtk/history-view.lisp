@@ -23,3 +23,11 @@ need no display."))
   (is (string= "/<u>t</u>mp/<u>m</u>any"
                (match-markup "/tmp/many" '(1 5))))
   (is (string= "a&amp;<u>b</u>&lt;" (match-markup "a&b<" '(2)))))
+
+(test a-path-ends-where-a-name-starts
+  "A path that ends in a slash, or a ~ alone, has no part of a name typed."
+  (is (yogi/ui/gtk/history-view::no-name-typed-p "~"))
+  (is (yogi/ui/gtk/history-view::no-name-typed-p "/tmp/"))
+  (is (yogi/ui/gtk/history-view::no-name-typed-p "  ~/docs/ "))
+  (is (not (yogi/ui/gtk/history-view::no-name-typed-p "/tmp/q")))
+  (is (not (yogi/ui/gtk/history-view::no-name-typed-p ""))))

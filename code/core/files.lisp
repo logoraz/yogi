@@ -6,6 +6,7 @@
                 #:doas-output
                 #:run-doas)
   (:import-from :yogi/core/completion
+                #:fuzzy-filter
                 #:fuzzy-match)
   (:export #:not-text-file
            #:not-text-file-path
@@ -39,6 +40,9 @@
            #:unreadable-directory-path
            #:unreadable-directory-reason
            #:complete-path
+           #:complete-entry
+           #:path-query-p
+           #:path-entries
            #:directory-matches
            #:free-space
            #:writable-p
@@ -334,6 +338,95 @@ TEXT is returned as it is when nothing matches."
                    matches))
           (t (values (concatenate 'string head (first matches) "/")
                      matches)))))
+
+
+(defun path-query-p (query)
+  "True when QUERY, what is typed to open a file, is a path: it starts with
+a slash, a ~, ./ or ../, and not with the part of the name of a file in a
+project."
+  (let ((text (string-left-trim " " query)))
+    (and (plusp (length text))
+         (or (find (char text 0) "/~")
+             (eql 0 (search "./" text))
+             (eql 0 (search "../" text)))
+         t)))
+
+(defun split-path-text (text)
+  "Return the text of the path TEXT up to and with its last slash, and the
+rest, which is the part of a name that is being typed. A ~ alone is the
+home directory, as ~/ is."
+  (let* ((text (if (string= text "~") "~/" text))
+         (slash (position #\/ text :from-end t)))
+    (if slash
+        (values (subseq text 0 (1+ slash)) (subseq text (1+ slash)))
+        (values "" text))))
+
+(defun entry-names (directory fragment)
+  "Return the names in DIRECTORY, files and directories, sorted. Hidden
+ones are there only when FRAGMENT starts with a dot. Nothing is there for
+a directory that cannot be read."
+  (let ((show-hidden (hidden-name-p fragment)))
+    (sort (loop :for name :in (ignore-errors (directory-names directory))
+                :when (or show-hidden (not (hidden-name-p name)))
+                  :collect name)
+          #'string<)))
+
+(defun path-entries (text base &optional (limit 200))
+  "Return the entries that the path TEXT, which is being typed to open a
+file, can be completed to, with BASE for a path that is not absolute: the
+text up to and with its last slash, and a list of (NAME DIRECTORY-P
+POSITIONS) for the entries of that directory, at most LIMIT of them. The
+ones that the rest of TEXT fuzzy matches are there, the best first, with
+POSITIONS, the places of the letters of NAME that matched; when nothing
+follows the slash they are all of them, the directories first."
+  (multiple-value-bind (head fragment) (split-path-text text)
+    (let* ((directory (resolve-path head base))
+           (names (entry-names directory fragment))
+           (found (if (string= fragment "")
+                      (mapcar (lambda (name) (list name '())) names)
+                      (mapcar (lambda (match)
+                                (list (first match) (third match)))
+                              (fuzzy-filter fragment names))))
+           (entries
+             (loop :for (name positions) :in found
+                   :for entry := (stat-entry directory name)
+                   :when entry
+                     :collect (list name (entry-directory-p entry)
+                                    positions))))
+      (when (string= fragment "")
+        (setf entries (stable-sort entries #'> :key
+                                   (lambda (entry) (if (second entry) 1 0)))))
+      (values head
+              (if (> (length entries) limit)
+                  (subseq entries 0 limit)
+                  entries)))))
+
+(defun complete-entry (text base)
+  "Complete the path TEXT, as a Tab does when a file is opened, and return
+the new text and the names that matched. A relative TEXT is taken from the
+directory BASE. The text grows to what all the matches share, and when
+there is one match it ends in a slash if it is a directory. TEXT is
+returned as it is when nothing matches."
+  (multiple-value-bind (head fragment) (split-path-text text)
+    (let* ((directory (resolve-path head base))
+           (matches (remove-if-not
+                     (lambda (name)
+                       (and (>= (length name) (length fragment))
+                            (string= fragment name
+                                     :end2 (length fragment))))
+                     (entry-names directory fragment))))
+      (cond ((null matches) (values text '()))
+            ((rest matches)
+             (values (concatenate 'string head (common-prefix matches))
+                     matches))
+            (t
+             (let ((entry (stat-entry directory (first matches))))
+               (values (concatenate 'string head (first matches)
+                                    (if (and entry
+                                             (entry-directory-p entry))
+                                        "/"
+                                        ""))
+                       matches)))))))
 
 
 ;;; Listing

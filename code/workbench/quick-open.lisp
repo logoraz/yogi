@@ -38,7 +38,12 @@ when its text is: it is the first row when what is typed looks like a
 new file name, else the last, and C-Return makes the file whatever the
 list shows. A > in
 front of what is typed makes it the list of commands, as everywhere in the
-address bar. What a toolkit does is the generic OPEN-QUICK-OPEN."))
+address bar. What is typed as a path, with a /, a ~, ./ or ../ at its
+start, lists the entries of that directory instead, folders first, hidden
+ones once a dot is typed. Tab completes the path, as far as the names agree
+or into the folder that is chosen, and Return goes into a folder or opens a
+file, in the project or out of it. What a toolkit does is the generic
+OPEN-QUICK-OPEN."))
 
 (in-package :yogi/workbench/quick-open)
 

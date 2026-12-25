@@ -16,6 +16,7 @@
                 #:not-text-file
                 #:read-text-file
                 #:write-text-file
+                #:complete-entry
                 #:complete-path
                 #:entry-directory-p
                 #:entry-hidden-p
@@ -39,6 +40,8 @@
                 #:join-path
                 #:normalize-path
                 #:parent-directory
+                #:path-entries
+                #:path-query-p
                 #:path-segments
                 #:resolve-path
                 #:hit-directory-p
@@ -163,6 +166,66 @@ hidden directory.")
                  (complete-path (format nil "~A/be" root) "/")))
     (is (string= ".hid/" (complete-path "." root)))
     (is (not (search ".hid" (complete-path "" root))))))
+
+(test a-path-query-starts-like-a-path
+  "What is typed to open a file is a path when it starts with a slash,
+a ~, ./ or ../, and else it is part of the name of a file."
+  (dolist (text '("/etc" "~" "~/x" "./a" "../a" "  /a"))
+    (is (path-query-p text)))
+  (dolist (text '("" "a" "docs/x" ".hid" "..x" "x/./y"))
+    (is (not (path-query-p text)))))
+
+(test path-entries-are-files-and-directories
+  "Nothing after the slash lists everything but the hidden ones, the
+directories first."
+  (with-temp-tree (root *completion-spec*)
+    (multiple-value-bind (head entries)
+        (path-entries (format nil "~A/" root) "/")
+      (is (string= (format nil "~A/" root) head))
+      (is (equal '(("alpha" t ()) ("alpine" t ()) ("beta" t ())
+                   ("alfile" nil ()))
+                 entries)))))
+
+(test path-entries-are-those-the-end-of-the-text-matches
+  "The part of a name that is typed fuzzy matches, with the places of the
+letters, and dot names are there when a dot is typed."
+  (with-temp-tree (root *completion-spec*)
+    (let ((entries (nth-value 1 (path-entries (format nil "~A/al" root)
+                                              "/"))))
+      (is (equal '("alfile" "alpha" "alpine")
+                 (sort (mapcar #'first entries) #'string<)))
+      (is (equal '(0 1) (third (first entries)))))
+    (is (equal '((".hid" t (0)))
+               (nth-value 1 (path-entries (format nil "~A/." root) "/"))))
+    (is (equal '(("beta" t (0 1)))
+               (nth-value 1 (path-entries "./be" root))))))
+
+(test path-entries-have-a-limit-and-no-directory-no-entries
+  "At most as many entries as asked for are there, and none are in a
+directory that is not."
+  (with-temp-tree (root *completion-spec*)
+    (is (= 2 (length (nth-value 1 (path-entries (format nil "~A/" root)
+                                                "/" 2))))))
+  (multiple-value-bind (head entries) (path-entries "/no/such/dir/x" "/")
+    (is (string= "/no/such/dir/" head))
+    (is (null entries)))
+  (is (string= "~/" (path-entries "~" "/"))))
+
+(test complete-entry-completes-files-too
+  "Tab grows the text to what the matching names share, directories or
+files, and a directory that is the only match is entered."
+  (with-temp-tree (root *completion-spec*)
+    (multiple-value-bind (text matches) (complete-entry "al" root)
+      (is (string= "al" text))
+      (is (equal '("alfile" "alpha" "alpine") matches)))
+    (is (string= "alfile" (complete-entry "alf" root)))
+    (is (string= "alp" (complete-entry "alp" root)))
+    (is (string= "beta/" (complete-entry "b" root)))
+    (is (string= "beta/gamma/" (complete-entry "beta/g" root)))
+    (is (string= "x" (complete-entry "x" root)))
+    (is (string= ".hid/" (complete-entry "." root)))
+    (is (string= (format nil "~A/beta/" root)
+                 (complete-entry (format nil "~A/be" root) "/")))))
 
 ;;; Operations
 

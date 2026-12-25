@@ -33,9 +33,10 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `M-s g`    | search text in the project                        |
 | `M-s d`    | search text in this directory                     |
 | `M-s f`    | search for files by name                          |
-| `C-x C-f`  | Quick Open: recent or project files, or a new one |
+| `C-x C-f`  | Quick Open: project files, a new one, or a path   |
 | `C-x C-d`  | open a file by typing its path                    |
 | `C-Return` | in Quick Open: make the typed file                |
+| `Tab`      | in Quick Open, on a path: complete it             |
 
 ## Projects
 
