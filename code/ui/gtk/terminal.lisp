@@ -72,6 +72,7 @@
   (:import-from :yogi/workbench/dock
                 #:define-dock-tab)
   (:import-from :yogi/ui/gtk/instances
+                #:*close-instance*
                 #:make-instances)
   (:import-from :yogi/workbench/faces
                 #:nord-color)
@@ -118,8 +119,13 @@ of the lines that scrolled off and are in the text, the number of lines that
 DROPPED that the text was told of, the VERSION of the screen last shown, the
 TAGS made for the attributes, whether a call to show the screen is
 SCHEDULED, the LOCK for that, the FRAME, and the CELL, the size in pixels of
-a cell, and whether the page is FOCUSED."
-  view sbuf scroller session
+a cell, whether the page is FOCUSED, the CLOSER that ends the page, and what
+a paste is waiting for: PASTING is true while the clipboard is read for the
+shell, :RING when its text is to go on the kill ring too, and PASTED is the
+text that came."
+  view sbuf scroller session closer
+  (pasting nil)
+  (pasted '())
   (size nil)
   (lengths (make-array 0 :adjustable t :fill-pointer 0))
   (dropped 0)
@@ -467,14 +473,22 @@ window is at, or, when there is none that exists, the home directory."
 (defun session-listener (tv)
   "Return the function that is told what the shell of TV does."
   (lambda (session kind)
-    (when (eq kind :exit)
-      (with-session-terminal (terminal session)
-        (terminal-feed terminal
-                       (format nil "~C~C[process exited with status ~A; ~
+    (let ((closer (tv-closer tv)))
+      (cond ((and (eq kind :exit) closer)
+             ;; The shell is done, as with exit; its page goes too.
+             (glib:idle-add (lambda ()
+                              (funcall closer)
+                              nil)))
+            (t
+             (when (eq kind :exit)
+               (with-session-terminal (terminal session)
+                 (terminal-feed
+                  terminal
+                  (format nil "~C~C[process exited with status ~A; ~
 Return starts another]~C~C"
-                               #\Return #\Newline (session-status session)
-                               #\Return #\Newline))))
-    (request-sync tv)))
+                          #\Return #\Newline (session-status session)
+                          #\Return #\Newline))))
+             (request-sync tv))))))
 
 (defun start-shell (tv)
   "Start a shell for TV, of the size it has, and show what it writes."
@@ -557,33 +571,50 @@ the program in it asked for them."
                       (with-session-terminal (terminal session)
                         (terminal-mode-p terminal :bracketed-paste)))))))
 
-(defun paste-clipboard (tv)
-  "Write what is on the clipboard to the shell of TV. The text view only
-pastes into itself, so it is made to for a moment, and what it was given is
-taken from it, and the text is made again from the screen. Return the text
-that was pasted, or NIL."
-  (let ((view (tv-view tv))
-        (sbuf (tv-sbuf tv))
-        (pasted '()))
-    (let ((handler (connect sbuf "insert-text"
-                            (lambda (sbuf location text length)
-                              (declare (ignore sbuf location length))
-                              (unless (tv-syncing tv)
-                                (push text pasted))))))
-      (declare (ignorable handler))
-      (setf (gir:property view "editable") t)
-      (unwind-protect (emit view "paste-clipboard")
-        (setf (gir:property view "editable") nil)))
-    (let ((text (and pasted (apply #'concatenate 'string (reverse pasted)))))
-      (when text
-        (write-paste tv text))
-      ;; What was pasted into the text is not the screen.
-      (setf (tv-version tv) -1
-            (tv-dropped tv) 0)
-      (delete-range tv 0 (char-count tv))
-      (setf (fill-pointer (tv-lengths tv)) 0)
-      (request-sync tv)
-      text)))
+(defun finish-paste (tv)
+  "Write to the shell of TV the text that the text view took from the
+clipboard, and make the text of the view again from the screen. The text
+goes on the kill ring too when the paste was asked for so."
+  (let ((text (apply #'concatenate 'string (reverse (tv-pasted tv))))
+        (ring (eq (tv-pasting tv) :ring)))
+    (setf (tv-pasting tv) nil
+          (tv-pasted tv) '())
+    (when (plusp (length text))
+      (write-paste tv text)
+      (when ring
+        (kill-receive text)))
+    ;; What was pasted into the text is not the screen.
+    (setf (tv-version tv) -1
+          (tv-dropped tv) 0)
+    (delete-range tv 0 (char-count tv))
+    (setf (fill-pointer (tv-lengths tv)) 0)
+    (request-sync tv)))
+
+(defun watch-paste (tv)
+  "Take the text that the text view of TV is given while a paste is asked
+for. The clipboard is read after the paste is asked for, so it comes later,
+and is dealt with then, when the toolkit is done with it."
+  (connect (tv-sbuf tv) "insert-text"
+           (lambda (sbuf location text length)
+             (declare (ignore sbuf location length))
+             (when (and (tv-pasting tv) (not (tv-syncing tv)))
+               (when (null (tv-pasted tv))
+                 (glib:idle-add (lambda ()
+                                  (finish-paste tv)
+                                  nil)))
+               (push text (tv-pasted tv))))))
+
+(defun paste-clipboard (tv &optional ring)
+  "Ask for what is on the clipboard to be written to the shell of TV, as
+a paste, and on the kill ring too when RING is true. The text view only
+pastes into itself, so it is made to for a moment, and WATCH-PASTE takes
+what it is given, which may be after this returns."
+  (let ((view (tv-view tv)))
+    (setf (tv-pasting tv) (if ring :ring t)
+          (tv-pasted tv) '())
+    (setf (gir:property view "editable") t)
+    (unwind-protect (emit view "paste-clipboard")
+      (setf (gir:property view "editable") nil))))
 
 (defun yank-in-terminal (tv)
   "Write the newest entry of the kill ring to the shell of TV, as a paste,
@@ -594,9 +625,7 @@ or, when another program put something on the clipboard since, that."
            (write-paste tv kill))
           (t
            (setf *clipboard-stale* nil)
-           (let ((text (paste-clipboard tv)))
-             (when text
-               (kill-receive text)))))))
+           (paste-clipboard tv t)))))
 
 (defun copy-to-kill-ring (tv)
   "Put the text that is selected in TV on the kill ring, and so on the
@@ -606,7 +635,9 @@ clipboard."
         (gir:invoke (sbuf 'get-selection-bounds))
       (when selected
         (use-clipboard (tv-view tv))
-        (kill-new (gir:invoke (sbuf 'get-text) start end nil))))))
+        (kill-new (gir:invoke (sbuf 'get-text) start end nil))
+        ;; As in Emacs, the region is let go once it is copied.
+        (gir:invoke (sbuf 'place-cursor) end)))))
 
 (defun typed-character (keyval state)
   "Return the character that the key with KEYVAL types, when it types one
@@ -677,7 +708,9 @@ and the widget that has the keyboard."
   (let* ((view (make-text-view))
          (scroller (make-scrolled-window))
          (tv (make-term-view :view view :sbuf (text-view-buffer view)
-                             :scroller scroller :frame frame)))
+                             :scroller scroller :frame frame
+                             :closer *close-instance*)))
+    (watch-paste tv)
     (setf (gir:property view "monospace") t
           (gir:property view "editable") nil
           (gir:property view "cursor-visible") nil

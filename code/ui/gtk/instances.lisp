@@ -58,7 +58,8 @@
                 #:make-instance-set
                 #:remove-instance
                 #:select-instance)
-  (:export #:make-instances
+  (:export #:*close-instance*
+           #:make-instances
            #:pane
            #:pane-frame
            #:add-page
@@ -93,6 +94,11 @@ the menu with a form."))
 (in-package :yogi/ui/gtk/instances)
 
 ;;; Code:
+
+(defvar *close-instance* nil
+  "While the maker of a page of instances is called, the function that
+ends the instance that is being made and takes its page out, as a page
+that has nothing more to show does when its program is done, or NIL.")
 
 (defstruct (pane (:copier nil))
   "The widgets and the state of a page of instances: the SET of them, the
@@ -295,13 +301,23 @@ of PANE when it is NIL, and show it, beside the ones that are shown when
 SPLIT is true. The keyboard goes to it, unless GRAB is false. Return true
 when there was one made."
   (handler-case
-      (let ((group (or group (target pane))))
+      (let* ((group (or group (target pane)))
+             (cell (list nil))
+             (*close-instance*
+               (lambda ()
+                 (let ((instance (car cell)))
+                   (when (and instance
+                              (member instance
+                                      (instance-set-instances
+                                       (pane-set pane))))
+                     (close-instance pane instance))))))
         (multiple-value-bind (page made close focus)
             (funcall (pane-maker pane) (pane-frame pane) group)
           (when page
             (remhash made (pane-shut pane))
-            (add-instance (pane-set pane) made (pane-prefix pane)
-                          (list page close focus) :split split)
+            (setf (car cell)
+                  (add-instance (pane-set pane) made (pane-prefix pane)
+                                (list page close focus) :split split))
             (refresh pane grab)
             t)))
     (error (condition)

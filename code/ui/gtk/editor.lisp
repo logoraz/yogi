@@ -119,8 +119,22 @@ everywhere else in GTK."))
       (place-point editor here)
       there)))
 
+(defun clipboard-set-text (clipboard string)
+  "Put STRING on CLIPBOARD, a GdkClipboard, with the function of GDK
+itself, for a GTK whose bindings have no method to set text."
+  (let ((name (or (cffi:foreign-symbol-pointer "gdk_clipboard_set_text")
+                  (progn
+                    (cffi:load-foreign-library "libgtk-4.so.1")
+                    (cffi:foreign-symbol-pointer "gdk_clipboard_set_text")))))
+    (cffi:foreign-funcall-pointer name () :pointer (gir::this-of clipboard)
+                                          :string string
+                                          :void)))
+
 (defmethod clipboard-send (editor string)
-  (gir:invoke ((gir:invoke (editor 'get-clipboard)) 'set-text) string))
+  (let ((clipboard (gir:invoke (editor 'get-clipboard))))
+    (handler-case (gir:invoke (clipboard 'set-text) string)
+      (error ()
+        (clipboard-set-text clipboard string)))))
 
 (defmethod watch-clipboard (editor)
   (connect (gir:invoke (editor 'get-clipboard)) "changed"
