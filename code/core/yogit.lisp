@@ -61,6 +61,10 @@
            #:blank-p
            #:stage-all
            #:commit-changes
+           #:last-commit-message
+           #:yogit-section-amending
+           #:yogit-section-sync
+           #:sync-label
            #:push-repository
            #:sync-repository
            #:commit-and-share
@@ -364,23 +368,40 @@ the first is not a dot, and one that is not when the second is not."
             changes))
     (nreverse changes)))
 
+(defun read-branch-counts (text)
+  "Read TEXT, as +3 -1, which git status has after # branch.ab, and
+return the commits ahead and behind of the upstream as (AHEAD . BEHIND),
+or NIL when it is not that."
+  (let* ((space (position #\Space text))
+         (ahead (and space (parse-integer text :end space :junk-allowed t)))
+         (behind (and space (parse-integer text :start (1+ space)
+                                                :junk-allowed t))))
+    (and ahead behind (cons (abs ahead) (abs behind)))))
+
 (defun parse-status (output)
   "Read OUTPUT, what git status --porcelain=v2 -z --branch printed, and
 return the list of its changes, as CHANGE structures, in the order of
-git, and the name of the branch, or NIL when none is checked out."
+git, the name of the branch, or NIL when none is checked out, and, when
+it follows an upstream, the commits it is ahead and behind of it, as
+(AHEAD . BEHIND)."
   (let ((changes '())
         (branch nil)
+        (counts nil)
         (pieces (split-nul output)))
     (loop :while pieces
           :do (let* ((record (pop pieces))
                      (kind (and (plusp (length record)) (char record 0))))
                 (case kind
                   (#\#
-                   (let ((prefix "# branch.head "))
+                   (let ((prefix "# branch.head ")
+                         (ahead "# branch.ab "))
                      (when (eql 0 (search prefix record))
                        (let ((name (subseq record (length prefix))))
                          (setf branch (and (string/= name "(detached)")
-                                           name))))))
+                                           name))))
+                     (when (eql 0 (search ahead record))
+                       (setf counts (read-branch-counts
+                                     (subseq record (length ahead)))))))
                   (#\1
                    (destructuring-bind (&optional type code &rest more)
                        (fields-of record 9)
@@ -414,18 +435,19 @@ git, and the name of the branch, or NIL when none is checked out."
                                       :path (subseq record 2))
                          changes))))
           )
-    (values (nreverse changes) branch)))
+    (values (nreverse changes) branch counts)))
 
 (defun repository-changes (root)
   "Return the changes of the repository at ROOT, as git status has them,
-and the name of its branch. Untracked files are listed one by one."
+the name of its branch and what it is ahead and behind of its upstream,
+as PARSE-STATUS has them. Untracked files are listed one by one."
   (multiple-value-bind (output errors code)
       (run-git root "--no-optional-locks" "status" "--porcelain=v2" "-z"
                "--branch" "--untracked-files=all")
     (declare (ignore errors))
     (if (eql code 0)
         (parse-status output)
-        (values '() nil))))
+        (values '() nil nil))))
 
 (defun git-step (root &rest arguments)
   "Run git in ROOT with ARGUMENTS. Return true, or NIL and what git said
@@ -551,6 +573,17 @@ when MESSAGE is blank. Return true, or NIL and what to tell the user."
                      (if (zerop (length matters))
                          "git commit did not work"
                          matters))))))))
+
+(defun last-commit-message (root)
+  "Return the message of the last commit of the repository at ROOT, with
+no blank space around it, or NIL when it has no commit."
+  (multiple-value-bind (output errors code)
+      (run-git root "log" "-1" "--format=%B")
+    (declare (ignore errors))
+    (and (eql code 0)
+         (let ((text (string-trim '(#\Space #\Tab #\Newline #\Return)
+                                  output)))
+           (and (plusp (length text)) text)))))
 
 (defun push-repository (root &key force)
   "Send the commits of the repository at ROOT to where its branch goes.
@@ -711,6 +744,14 @@ its changes under it, in the order of *GROUP-TITLES*."
 of, which tells where the repository is.")
    (message :initform "" :accessor yogit-section-message
             :documentation "What is written in the box to commit with.")
+   (amending :initform nil :accessor yogit-section-amending
+             :documentation "True while the box holds the message of the
+last commit to change it, and the button amends.")
+   (sync :initform nil :accessor yogit-section-sync
+         :documentation "What the last look at the repository found, as
+(CHANGES AHEAD BEHIND): how many files are changed, and the commits that
+the branch is ahead and behind of its upstream. NIL when the branch
+follows none.")
    (limit :initform 300 :accessor yogit-section-limit
           :documentation "How many commits the graph lists, which grows
 when more are asked for.")
@@ -739,7 +780,13 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
 (defmethod yogit-section-items ((section yogit-section) (kind (eql :changes)))
   (let ((root (section-root section)))
     (and root (git-available-p)
-         (change-groups section root (repository-changes root)))))
+         (multiple-value-bind (changes branch counts)
+             (repository-changes root)
+           (declare (ignore branch))
+           (setf (yogit-section-sync section)
+                 (and counts (list (length changes) (car counts)
+                                   (cdr counts))))
+           (change-groups section root changes)))))
 
 (defmethod basket-items ((section yogit-section))
   (yogit-section-items section (yogit-section-kind section)))
@@ -750,24 +797,49 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
 its box, to push the commit as well. Otherwise they only commit, and the
 menu beside the button has the other ways.")
 
-(defun commit-choices ()
-  "Return the choices of the commit button, (LABEL ACTION) each, the
-first of which the button does: Commit & Push while the setting
-:COMMIT-PUSHES is true, and Commit otherwise."
-  (let ((commit '("Commit" (:command :commit)))
-        (push '("Commit & Push" (:command :commit-push))))
-    (list* (if (setting :commit-pushes) push commit)
-           (if (setting :commit-pushes) commit push)
-           '(("Commit (Amend)" (:command :commit-amend))
-             ("Commit & Sync" (:command :commit-sync))))))
+(defun sync-label (ahead behind)
+  "Return the label of the button that syncs: the commits BEHIND to bring
+in and the AHEAD to send, each with an arrow, and neither when it is none."
+  (with-output-to-string (out)
+    (write-string "Sync Changes" out)
+    (when (plusp behind)
+      (format out " ~D~A" behind (code-char #x2193)))
+    (when (plusp ahead)
+      (format out " ~D~A" ahead (code-char #x2191)))))
+
+(defun commit-main (section)
+  "Return what the button of SECTION does, as (LABEL ACTION): Amend while
+the box is for that, Sync Changes when nothing is changed and the branch
+is ahead or behind of its upstream, and otherwise Commit & Push while the
+setting :COMMIT-PUSHES is true, and Commit when it is not."
+  (destructuring-bind (&optional (changes 1) (ahead 0) (behind 0))
+      (yogit-section-sync section)
+    (cond ((yogit-section-amending section)
+           '("Amend" (:command :commit-amend)))
+          ((and (zerop changes) (plusp (+ ahead behind)))
+           (list (sync-label ahead behind) '(:command :sync-changes)))
+          ((setting :commit-pushes)
+           '("Commit & Push" (:command :commit-push)))
+          (t '("Commit" (:command :commit))))))
+
+(defun commit-groups ()
+  "Return the menu of the commit button, as VS Code groups it: the ways
+to commit, and the ways to commit and share, each as (LABEL ACTION)."
+  '((("Commit" (:command :commit))
+     ("Commit (Amend)" (:command :commit-amend)))
+    (("Commit & Push" (:command :commit-push))
+     ("Commit & Sync" (:command :commit-sync)))))
 
 (defmethod basket-composer ((section yogit-section))
   (and (eq (yogit-section-kind section) :changes)
        (section-root section)
        (make-composer
         :key :message
-        :placeholder "Message (Ctrl+Enter to commit)"
-        :choices (commit-choices))))
+        :placeholder (if (yogit-section-amending section)
+                         "Message (Ctrl+Enter to amend)"
+                         "Message (Ctrl+Enter to commit)")
+        :main (commit-main section)
+        :groups (commit-groups))))
 
 (defmethod basket-field-value ((section yogit-section) key)
   (and (eq key :message) (yogit-section-message section)))

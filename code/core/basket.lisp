@@ -68,7 +68,8 @@
            #:make-composer
            #:composer-key
            #:composer-placeholder
-           #:composer-choices
+           #:composer-main
+           #:composer-groups
            #:basket-composer
            #:basket-item-open-p
            #:basket-set-open
@@ -495,11 +496,13 @@ changed before BASKET-REFRESH is called, or NIL for not at all.")
   "A box to write a message in, with a button under it, as the source
 control view of VS Code has to commit. KEY names the input that holds the
 message, as for a FIELD, and PLACEHOLDER is what it says while empty.
-CHOICES are (LABEL ACTION) lists: the first is what the button does and
-is its label, and all of them are in the menu beside the button."
+MAIN is the (LABEL ACTION) that the button does, and is its label. GROUPS
+are lists of (LABEL ACTION), which are the menu beside the button, with a
+separator between the groups."
   (key nil :read-only t)
   (placeholder "" :read-only t)
-  (choices '() :read-only t))
+  (main nil :read-only t)
+  (groups '() :read-only t))
 
 (defgeneric basket-composer (basket)
   (:documentation "Return the COMPOSER that goes over the items of BASKET,

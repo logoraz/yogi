@@ -80,6 +80,7 @@
            #:rail-current
            #:rail-focus
            #:rail-focus-hits
+           #:rail-focus-field
            #:rail-reveal
            #:frame
            #:frame-maker
@@ -468,6 +469,13 @@ shows, or NIL when there is no sidebar or it is hidden."))
   (:documentation "Give the focus to the page called NAME of FRAME: to the
 line of a search, or to the row chosen, or the first one. Return true when
 there was something to give it to."))
+
+(defgeneric rail-focus-field (frame name key)
+  (:documentation "Give the focus to the input KEY of the page called NAME
+of FRAME, as the box to write a message in. Return true when it was there.")
+  (:method (frame name key)
+    (declare (ignore frame name key))
+    nil))
 
 (defgeneric rail-focus-hits (frame name)
   (:documentation "Give the focus to the first row of the list of the page

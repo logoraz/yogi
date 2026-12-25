@@ -36,6 +36,7 @@
                 #:list-box-selected-row
                 #:list-box-unselect-all
                 #:make-box
+                #:make-separator
                 #:make-button
                 #:make-entry
                 #:make-event-controller-focus
@@ -112,7 +113,8 @@
                 #:basket-composer
                 #:item-badges
                 #:item-tooltip
-                #:composer-choices
+                #:composer-main
+                #:composer-groups
                 #:composer-key
                 #:composer-placeholder
                 #:basket-actions
@@ -236,6 +238,7 @@
                 #:*pane-selected-functions*
                 #:rail-focus
                 #:rail-focus-hits
+                #:rail-focus-field
                 #:rail-reveal
                 #:rail-current
                 #:rail-show
@@ -1739,39 +1742,61 @@ ACTION) list of a composer of PAGE."
                  (do-action page action)))
       button)))
 
-(defun make-split-button (page choices)
-  "Return a button for PAGE that does the first of CHOICES, a list of
-(LABEL ACTION), with an arrow beside it that opens a menu of all of them."
+(defun make-split-button (page main groups)
+  "Return a button for PAGE that does MAIN, a (LABEL ACTION), with an arrow
+beside it that opens a menu of the choices in GROUPS, lists of (LABEL
+ACTION), with a separator between the lists."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
-        (main (make-button))
+        (button (make-button))
         (content (make-box :orientation +orientation-horizontal+
                            :spacing 6))
         (check (make-image :icon-name "object-select-symbolic"))
         (arrow (make-menu-button))
         (popover (make-popover))
         (menu (make-box :orientation +orientation-vertical+ :spacing 0)))
-    (setf (widget-hexpand-p main) t
+    (setf (widget-hexpand-p button) t
           (image-pixel-size check) 14
           (widget-halign content) +align-center+
-          (button-child main) content
+          (button-child button) content
           (menu-button-icon-name arrow) "yogi-chevron-down-symbolic"
           (menu-button-popover arrow) popover
           (widget-tooltip-text arrow) "More Actions...")
     (box-append content check)
-    (box-append content (make-label :str (first (first choices))))
-    (widget-add-css-class main "commit-main")
+    (box-append content (make-label :str (first main)))
+    (widget-add-css-class button "commit-main")
     (widget-add-css-class arrow "commit-arrow")
     (widget-add-css-class menu "tight-menu")
-    (connect main "clicked"
+    (connect button "clicked"
              (lambda (button)
                (declare (ignore button))
-               (do-action page (second (first choices)))))
-    (dolist (choice choices)
-      (box-append menu (composer-choice-button page popover choice)))
+               (do-action page (second main))))
+    (loop :for group :in groups
+          :for first := t :then nil
+          :do (unless first
+                (box-append menu (make-separator
+                                  :orientation +orientation-horizontal+)))
+              (dolist (choice group)
+                (box-append menu
+                            (composer-choice-button page popover choice))))
     (setf (popover-child popover) menu)
-    (box-append row main)
+    (box-append row button)
     (box-append row arrow)
     row))
+
+(defun update-split-button (page composer)
+  "Draw the button of the box of PAGE as COMPOSER says, when it is not
+drawn so already."
+  (let ((holder (gethash :composer-button (page-fields page)))
+        (shape (list (composer-main composer) (composer-groups composer))))
+    (when (and holder (not (equal shape (gethash :composer-shape
+                                                 (page-fields page)))))
+      (setf (gethash :composer-shape (page-fields page)) shape)
+      (loop :for child := (gir:invoke (holder 'get-first-child))
+            :while child
+            :do (box-remove holder child))
+      (box-append holder (make-split-button
+                          page (composer-main composer)
+                          (composer-groups composer))))))
 
 (defun make-composer-box (page composer)
   "Return the box of PAGE to write a message in, as COMPOSER says, with
@@ -1834,13 +1859,20 @@ and Control+Enter does what the button does."
                (lambda (controller keyval keycode state)
                  (declare (ignore controller keycode))
                  (cond ((equal (chord-string keyval state) "C-Return")
-                        (do-action page
-                          (second (first (composer-choices composer))))
+                        (let ((current (basket-composer
+                                        (page-basket page))))
+                          (when current
+                            (do-action page
+                              (second (composer-main current)))))
                         t)
                        (t (funcall editing keyval state))))))
     (widget-add-controller field keys)
     (box-append box field)
-    (box-append box (make-split-button page (composer-choices composer)))
+    (let ((holder (make-box :orientation +orientation-vertical+
+                            :spacing 0)))
+      (setf (gethash :composer-button (page-fields page)) holder)
+      (box-append box holder)
+      (update-split-button page composer))
     box))
 
 (defun update-composer (page)
@@ -1862,6 +1894,8 @@ composer, making it the first time, and leave it out when it has not."
   (let* ((composer (basket-composer (page-basket page)))
          (view (and composer
                     (gethash (composer-key composer) (page-fields page)))))
+    (when composer
+      (update-split-button page composer))
     (when (and view (not (eq view t)))
       (let ((text (or (basket-field-value (page-basket page)
                                           (composer-key composer))
@@ -2455,6 +2489,29 @@ bookmarks, or takes it off."
                    (list-box-get-row-at-index (page-list-box page) 0))))
     (when row
       (widget-grab-focus row)
+      t)))
+
+(defun page-field (page key)
+  "Return the widget of the input KEY of PAGE, or of one of the pages of
+its sections, or NIL."
+  (let ((field (gethash key (page-fields page))))
+    (if (and field (not (eq field t)))
+        field
+        (some (lambda (footer) (page-field footer key))
+              (page-footers page)))))
+
+(defmethod rail-focus-field ((frame window-frame) name key)
+  (let* ((page (let ((page (find-page frame name)))
+                 (when page
+                   (fill-scheduled page))
+                 page))
+         (field (and page (page-field page key))))
+    (when field
+      ;; A menu that closed takes the focus back as the command that it
+      ;; ran is done.
+      (glib:timeout-add 60 (lambda ()
+                             (widget-grab-focus field)
+                             nil))
       t)))
 
 (defmethod rail-reveal ((frame window-frame) name group)

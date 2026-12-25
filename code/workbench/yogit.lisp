@@ -47,7 +47,10 @@
                 #:yogit-basket-changes
                 #:yogit-basket-directory
                 #:yogit-basket-repository
-                #:yogit-section-message)
+                #:last-commit-message
+                #:yogit-section-amending
+                #:yogit-section-message
+                #:sync-repository)
   (:import-from :yogi/workbench/echelon
                 #:ask-bar-text
                 #:ask-choice
@@ -56,6 +59,7 @@
                 #:alert
                 #:frame-active
                 #:frame-rail
+                #:rail-focus-field
                 #:say)
   (:export #:yogit-basket-of)
   (:documentation "The commands of Yogit, which is source control: what
@@ -393,7 +397,8 @@ NIL, and PROBLEM is what went wrong. The box is emptied once there is
 a commit, and Yogit looks again."
   (let ((basket (yogit-basket-of frame)))
     (when status
-      (setf (yogit-section-message section) ""))
+      (setf (yogit-section-message section) ""
+            (yogit-section-amending section) nil))
     (when basket
       (notify-basket basket))
     (case status
@@ -422,6 +427,20 @@ long."
                            (alert frame (format nil "Could not commit: ~A"
                                                 condition))))))
 
+(defun begin-amend (frame basket section root)
+  "Put the message of the last commit of the repository at ROOT in the box
+of SECTION, to change it, as VS Code brings it up to amend, and give the
+box the focus. The button amends until the commit is made."
+  (let ((message (last-commit-message root)))
+    (cond ((null message)
+           (alert frame "There is no commit to amend"))
+          (t
+           (setf (yogit-section-message section) message
+                 (yogit-section-amending section) t)
+           (notify-basket basket)
+           (rail-focus-field frame "yogit" :message)
+           (say frame "Change the message, and amend")))))
+
 (defun commit-with (frame mode)
   "Commit as the box of Yogit says, in the way MODE says: :COMMIT, :AMEND,
 :PUSH or :SYNC. A message is needed, except to amend, and something has
@@ -433,6 +452,10 @@ ask whether to stage them all."
     (cond
       ((null root)
        (alert frame "There is no repository to commit in"))
+      ((and (eq mode :amend)
+            (not (yogit-section-amending section))
+            (blank-p (yogit-section-message section)))
+       (begin-amend frame basket section root))
       ((and (not (eq mode :amend))
             (blank-p (yogit-section-message section)))
        (alert frame "Write a message to commit with"))
@@ -460,9 +483,14 @@ ask whether to stage them all."
   "Commit what is staged with the message in the box of Yogit."
   (commit-with frame :commit))
 
+(define-command :sync-changes (frame)
+  "Bring in what the branch is behind by, and send what it is ahead by."
+  (start-share frame "Syncing" #'sync-repository))
+
 (define-command :commit-amend (frame)
-  "Make the last commit again with what is staged, and the message in the
-box of Yogit when it has one."
+  "Make the last commit again with what is staged. With a message in the
+box of Yogit it is the new one; without, the box gets the message of the
+last commit to change, and amending is then done by the button."
   (commit-with frame :amend))
 
 (define-command :commit-push (frame)

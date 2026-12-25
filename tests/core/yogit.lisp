@@ -19,7 +19,8 @@
                 #:basket-composer
                 #:basket-field-value
                 #:basket-items
-                #:composer-choices
+                #:composer-groups
+                #:composer-main
                 #:item-children
                 #:item-count
                 #:item-name)
@@ -34,6 +35,9 @@
                 #:clone-repository
                 #:commit-and-share
                 #:commit-changes
+                #:last-commit-message
+                #:sync-label
+                #:yogit-section-amending
                 #:discard-change
                 #:discard-changes
                 #:parse-status
@@ -418,18 +422,21 @@ is Commit, with the message it holds, and has none without a repository."
         (is (null (basket-composer section)))
         (initialize-repository work)
         (is (null (basket-composer graph)))
-        (is (equal '("Commit & Push" "Commit" "Commit (Amend)"
-                     "Commit & Sync")
-                   (mapcar #'first
-                           (composer-choices (basket-composer section)))))
+        (is (equal '("Commit & Push" (:command :commit-push))
+                   (composer-main (basket-composer section))))
+        (is (equal '(("Commit" "Commit (Amend)")
+                     ("Commit & Push" "Commit & Sync"))
+                   (mapcar (lambda (group) (mapcar #'first group))
+                           (composer-groups (basket-composer section)))))
         (setf (setting :commit-pushes) nil)
         (unwind-protect
-             (is (equal '("Commit" "Commit & Push" "Commit (Amend)"
-                          "Commit & Sync")
-                        (mapcar #'first
-                                (composer-choices
-                                 (basket-composer section)))))
+             (is (equal '("Commit" (:command :commit))
+                        (composer-main (basket-composer section))))
           (setf (setting :commit-pushes) t))
+        (setf (yogit-section-amending section) t)
+        (is (equal '("Amend" (:command :commit-amend))
+                   (composer-main (basket-composer section))))
+        (setf (yogit-section-amending section) nil)
         (is (equal "" (yogit-section-message section)))
         (setf (basket-field-value section :message) "feat: a")
         (is (equal "feat: a" (basket-field-value section :message)))))))
@@ -452,3 +459,73 @@ repository, and is told to the watchers only when it changes."
         (update-yogit-count basket)
         (is (equal '(1) told))
         (is (eql 1 (yogit-basket-count basket)))))))
+
+
+(test parse-status-reads-ahead-and-behind
+  "What the branch is ahead and behind of its upstream is read, and is
+NIL when it follows none."
+  (is (equal '(2 . 1)
+             (nth-value 2 (parse-status
+                           (nul-join "# branch.head main"
+                                     "# branch.upstream origin/main"
+                                     "# branch.ab +2 -1")))))
+  (is (null (nth-value 2 (parse-status (nul-join "# branch.head main"))))))
+
+(test sync-label-names-what-is-behind-and-ahead
+  "The label has the commits to bring in, then those to send, and leaves
+out what is none."
+  (is (equal (format nil "Sync Changes 1~A 2~A" (code-char #x2193)
+                     (code-char #x2191))
+             (sync-label 2 1)))
+  (is (equal (format nil "Sync Changes 3~A" (code-char #x2191))
+             (sync-label 3 0)))
+  (is (equal (format nil "Sync Changes 4~A" (code-char #x2193))
+             (sync-label 0 4))))
+
+(test the-last-message-is-the-one-to-amend
+  "The last message is the one of the last commit, with its lines, and is
+NIL before there is a commit."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let ((work (tree-path root "work")))
+        (initialize-repository work)
+        (make-committer work)
+        (is (null (last-commit-message work)))
+        (stage-all work)
+        (is (commit-changes work (format nil "feat: a~%~%More of it.")))
+        (is (equal (format nil "feat: a~%~%More of it.")
+                   (last-commit-message work)))))))
+
+(test the-button-syncs-when-nothing-is-changed-and-the-branch-is-ahead
+  "With a commit to send and nothing changed the button syncs; a changed
+file brings back the commit button."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp") ("remote" "x")))
+      (let* ((work (tree-path root "work"))
+             (remote (tree-path root "remote"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () work)))
+             (section (first (basket-members basket))))
+        (run-git remote "init" "--bare")
+        (initialize-repository work)
+        (make-committer work)
+        (stage-all work)
+        (is (commit-changes work "feat: a"))
+        (run-git work "remote" "add" "origin" remote)
+        (is (nth-value 0 (run-git work "push" "-u" "origin" "HEAD")))
+        (basket-items section)
+        (is (equal "Commit & Push"
+                   (first (composer-main (basket-composer section)))))
+        (with-open-file (out (tree-path work "b.lisp") :direction :output)
+          (write-string "(x)" out))
+        (stage-all work)
+        (is (commit-changes work "feat: b"))
+        (basket-items section)
+        (is (equal (sync-label 1 0)
+                   (first (composer-main (basket-composer section)))))
+        (with-open-file (out (tree-path work "c.lisp") :direction :output)
+          (write-string "(y)" out))
+        (basket-items section)
+        (is (equal "Commit & Push"
+                   (first (composer-main (basket-composer section)))))))))
