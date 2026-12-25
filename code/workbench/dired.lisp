@@ -247,22 +247,46 @@ alive for a long copy, and show the result in VIEW when it is done."
   (run-operation view operation (mapcar #'entry-path entries)
                  (describe-entries entries) destination))
 
+(defun same-location-p (a b)
+  "True when the locations A and B name the same directory."
+  (string= (string-right-trim "/" a) (string-right-trim "/" b)))
+
+(defun transfer-target (view)
+  "Return the directory of the other pane of VIEW when it is the plain
+place to take entries to: there is another pane, it shows a directory
+other than the one of VIEW. Return NIL when the place has to be asked."
+  (let ((peer (pane-peer view)))
+    (when peer
+      (let ((here (directory-location (pane-directory view)))
+            (there (directory-location (pane-directory peer))))
+        (and (not (same-location-p here there))
+             (directory-p there)
+             there)))))
+
 (defun ask-transfer (view operation verb &optional (entries (targets view)))
-  "Ask where to take ENTRIES, which are the target entries of VIEW unless
-given, and OPERATION, :COPY or :MOVE, them there. VERB, such as Copy,
-starts the question."
-  (let ((browser (pane-directory view)))
-    (when entries
-      (ask-path view (format nil "~A ~A to:" verb (describe-entries entries))
-                (destination-hint view)
-                (lambda (text)
-                  (let ((destination (resolve-path
-                                      (string-trim " " text)
-                                      (directory-location browser))))
-                    (if (directory-p destination)
-                        (start-operation view operation entries destination)
-                        (alert-pane view (format nil "Not a directory: ~A"
-                                                 destination)))))))))
+  "Take ENTRIES, which are the target entries of VIEW unless given, with
+OPERATION, :COPY or :MOVE, to the directory of the other pane when it shows
+another directory than VIEW. Otherwise ask where to take them. VERB, such
+as Copy, starts the question."
+  (let ((browser (pane-directory view))
+        (target (transfer-target view)))
+    (cond ((null entries))
+          (target
+           (start-operation view operation entries target))
+          (t
+           (ask-path view
+                     (format nil "~A ~A to:" verb (describe-entries entries))
+                     (destination-hint view)
+                     (lambda (text)
+                       (let ((destination (resolve-path
+                                           (string-trim " " text)
+                                           (directory-location browser))))
+                         (if (directory-p destination)
+                             (start-operation view operation entries
+                                              destination)
+                             (alert-pane view
+                                         (format nil "Not a directory: ~A"
+                                                 destination))))))))))
 
 (defun rename-to (view entry text)
   "Rename ENTRY, an entry of VIEW, to TEXT, a name or a path, in the

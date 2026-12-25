@@ -15,6 +15,7 @@
                 #:fake-pane-typed
                 #:make-fake-pane)
   (:import-from :yogi/workbench/window
+                #:pane-peer
                 #:pane-prompt)
   (:import-from :yogi/workbench/dired
                 #:ask-make-directory
@@ -23,7 +24,8 @@
                 #:entry-icon-name
                 #:entry-mtime-text
                 #:entry-size-text
-                #:result-text)
+                #:result-text
+                #:transfer-target)
   (:documentation "Tests for YOGI/WORKBENCH/DIRED, the parts that need no
 display."))
 
@@ -90,6 +92,21 @@ bottom, with the directory to start."
     (is (string= "Nothing made" (first (fake-pane-said view))))
     (commit-inline-edit view :make-directory nil "/tmp/")
     (is (string= "Nothing made" (first (fake-pane-said view))))))
+
+(test transfers-go-to-the-other-pane-when-it-shows-another-place
+  "With two panes that show different directories, entries go to the
+other one without asking. With one pane, or two that show the same
+directory, the place is asked."
+  (let ((view (make-fake-pane :location "/tmp"))
+        (other (make-fake-pane :location "/usr")))
+    (is (null (transfer-target view)))
+    (setf (pane-peer view) other
+          (pane-peer other) view)
+    (is (string= "/usr" (transfer-target view)))
+    (is (string= "/tmp" (transfer-target other)))
+    (setf (pane-peer other) nil
+          (pane-peer view) (make-fake-pane :location "/tmp/"))
+    (is (null (transfer-target view)))))
 
 (test c-x-o-moves-the-focus-and-tab-goes-to-the-other-pane
   "C-x o goes round the sidebar and the panes, and Tab is still for the

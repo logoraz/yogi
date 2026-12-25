@@ -57,7 +57,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `S-Down` `S-Up` | mark a range from where it began                  |
 | `Ctrl` click    | mark or unmark the entry                          |
 | `Shift` click   | mark from the last click to this one              |
-| `C` `R`         | copy, move marked; place typed in the address bar |
+| `C` `R`         | copy, move marked to the other pane or a place    |
 | `D` `X`         | trash, delete marked                              |
 | `+`             | make a directory                                  |
 | `!`             | doas on or off, for file operations               |
