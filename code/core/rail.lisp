@@ -122,15 +122,15 @@ was left, which the tree shows again at the next start.")
   :documentation "True to open the project that was open when yogi was
 left, in Scribe, at the next start. Otherwise yogi starts with none.")
 
-(define-setting :show-welcome t
+(define-setting :show-scribe-page t
   :type 'boolean :kind :config
-  :documentation "True to show the welcome page when Scribe is chosen on
+  :documentation "True to show the Scribe page when Scribe is chosen on
 the rail. Otherwise it shows the scratch buffer.")
 
 (define-setting :recent-projects '()
   :type 'list
   :documentation "The directories of the projects that were open, the last
-one first, which the welcome page lists.")
+one first, which the Scribe page lists.")
 
 (define-setting :basket-section-open nil
   :type 'boolean
@@ -149,7 +149,7 @@ the order they were shut in.")
          :documentation "The files that were listed last, to tell the
 basket changed only when they are others, not when one is viewed."))
   (:default-initargs :title "BASKET")
-  (:documentation "The ways to begin: the welcome buffer first, then
+  (:documentation "The ways to begin: the Scribe buffer first, then
 the scratch buffer, and to open a file, a directory or a project."))
 
 (defclass file-buffer-item (buffer-item)
@@ -215,7 +215,7 @@ folder, with the home directory written as ~."
                    (mapcar (lambda (entry)
                              (make-command-item (first entry)
                                                 (second entry)))
-                           '(("Welcome Buffer" :show-welcome)
+                           '(("Scribe Buffer" :show-scribe-page)
                              ("Scratch Buffer" :show-scratch)
                              ("Open File" :quick-open)
                              ("Open Directory" :open-directory)

@@ -89,7 +89,7 @@ One package per file. For the Emacs file each one stands for, see
 | editor     | editor state, motions, edits, kills, fill, clipboard        |
 | lisp-mode  | Lisp colors, eval, completion, indent; paredit, comments    |
 | rect       | rectangle selection; the `C-x r` commands                   |
-| menu       | menu items; the welcome page's actions                      |
+| menu       | menu items; the Scribe page's actions                      |
 | basket     | basket pages as state; item actions; bookmarks; projects    |
 | landing    | what each view of the rail lands on; `C-x v`, `C-Tab`       |
 | yogit      | commands of Yogit, the source control view                  |

@@ -63,7 +63,7 @@
                 #:peek-buffer
                 #:show-buffer)
   (:import-from :yogi/core/buffer
-                #:the-welcome-buffer)
+                #:the-scribe-buffer)
   (:import-from :yogi/core/rail
                 #:create-project-entry
                 #:rename-project-entry
@@ -116,7 +116,7 @@ bookmarks or taken off, with C-d.
 Opening a directory or a project, closing it, and
 making files and directories in it, whatever shows the project. C-x p d
 opens a directory, C-x p p a project, C-x p c closes it and C-x p w shows
-the welcome page."))
+the Scribe page."))
 
 (in-package :yogi/workbench/basket)
 
@@ -446,9 +446,9 @@ none."
                                         directory)))))))
 
 (define-command :close-project (frame)
-  "Close the project, and show the welcome page in the active pane."
+  "Close the project, and show the Scribe page in the active pane."
   (set-project-root (scribe-of frame) nil)
-  (show-buffer (frame-active frame) (the-welcome-buffer)))
+  (show-buffer (frame-active frame) (the-scribe-buffer)))
 
 (defun open-recent-place (frame path)
   "Show the directory PATH in the active pane of FRAME."
@@ -468,9 +468,9 @@ the Scribe view of the sidebar."
   "Show the home directory in the active pane."
   (open-recent-place frame (home-directory)))
 
-(define-command :show-welcome (frame)
-  "Show the welcome page in the active pane."
-  (show-buffer (frame-active frame) (the-welcome-buffer)))
+(define-command :show-scribe-page (frame)
+  "Show the Scribe page in the active pane."
+  (show-buffer (frame-active frame) (the-scribe-buffer)))
 
 (define-command :show-scribe (frame)
   "Show the tree of Scribe in the sidebar, which is shown if it was
@@ -483,4 +483,4 @@ hidden."
 
 (bind-key :frame "C-x p c" :close-project)
 
-(bind-key :frame "C-x p w" :show-welcome)
+(bind-key :frame "C-x p w" :show-scribe-page)

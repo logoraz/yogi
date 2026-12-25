@@ -11,6 +11,7 @@
                 #:adjustment-upper
                 #:adjustment-value
                 #:box-append
+                #:box-spacing
                 #:button-child
                 #:connect
                 #:label-text
@@ -23,6 +24,7 @@
                 #:list-box-remove-all
                 #:list-box-row-index
                 #:list-box-selected-row
+                #:orientable-orientation
                 #:make-adjustment
                 #:make-box
                 #:make-button
@@ -53,6 +55,7 @@
                 #:widget-margin-top
                 #:widget-opacity
                 #:widget-parent
+                #:widget-width
                 #:widget-valign
                 #:widget-size-request
                 #:widget-vexpand-p)
@@ -90,7 +93,7 @@
   (:import-from :yogi/workbench/find
                 #:close-find)
   (:import-from :yogi/workbench/menu
-                #:*welcome-actions*)
+                #:*scribe-actions*)
   (:import-from :yogi/workbench/echelon
                 #:ask-path
                 #:ask-yes-or-no
@@ -132,7 +135,7 @@
                 #:splash-buffer-actions
                 #:splash-buffer-text
                 #:splash-buffer-title
-                #:the-welcome-buffer
+                #:the-scribe-buffer
                 #:the-messages-buffer
                 #:save-buffer-text
                 #:unregister-buffer
@@ -194,7 +197,7 @@
                 #:make-viewer-page)
   (:import-from :yogi/ui/gtk/diff
                 #:make-diff-page)
-  (:export #:make-welcome-page
+  (:export #:make-scribe-page
            #:make-splash-page
            #:*source-buffer-functions*
            #:*editor-functions*
@@ -243,7 +246,7 @@ file at the point."))
 ;;; Code:
 
 (defun make-action-button (view action)
-  "Return a flat button for ACTION, one of the *WELCOME-ACTIONS*, which
+  "Return a flat button for ACTION, one of the *SCRIBE-ACTIONS*, which
 runs its command on the frame of the pane VIEW."
   (destructuring-bind (icon title keys command) action
     (let ((button (make-button))
@@ -256,7 +259,7 @@ runs its command on the frame of the pane VIEW."
             (widget-margin-end box) 8)
       (widget-add-css-class hint "dim-label")
       (widget-add-css-class button "flat")
-      (widget-add-css-class button "welcome-item")
+      (widget-add-css-class button "scribe-item")
       (box-append box (make-image :icon-name icon))
       (box-append box name)
       (box-append box hint)
@@ -267,31 +270,31 @@ runs its command on the frame of the pane VIEW."
                  (run-command command (pane-frame view))))
       button)))
 
-(defparameter *welcome-recent-count* 5
-  "How many recent places, and how many recent projects, the welcome page
+(defparameter *scribe-recent-count* 5
+  "How many recent places, and how many recent projects, the Scribe page
 lists.")
 
-(defparameter *welcome-column-width* 330
-  "The width, in pixels, of a column of the welcome page.")
+(defparameter *page-column-width* 330
+  "The width, in pixels, of a column of the Scribe page.")
 
-(defparameter *welcome-column-gap* 48
-  "The space, in pixels, between two columns of the welcome page.")
+(defparameter *scribe-column-gap* 48
+  "The space, in pixels, between two columns of the Scribe page.")
 
-(defparameter *welcome-gap* 56
-  "The space, in pixels, over the head of the welcome page and between
+(defparameter *page-gap* 56
+  "The space, in pixels, over the head of the Scribe page and between
 it and the columns.")
 
-(defparameter *welcome-logo-size* 120
-  "The size, in pixels, of the logo on the welcome page.")
+(defparameter *page-logo-size* 120
+  "The size, in pixels, of the logo on the Scribe page.")
 
-(defun welcome-logo ()
-  "Return the logo of yogi as an image for the welcome page, or NIL when
+(defun page-logo ()
+  "Return the logo of yogi as an image for the Scribe page, or NIL when
 the file is not to be found next to the system."
   (let ((file (asdf:system-relative-pathname
                :yogi "data/graphics/yogi.png")))
     (when (probe-file file)
       (let ((image (make-image :filename (namestring file))))
-        (setf (image-pixel-size image) *welcome-logo-size*
+        (setf (image-pixel-size image) *page-logo-size*
               (widget-halign image) +align-center+)
         image))))
 
@@ -325,7 +328,7 @@ no arguments when it is clicked."
     (widget-add-css-class hint "dim-label")
     (widget-add-css-class hint "caption")
     (widget-add-css-class button "flat")
-    (widget-add-css-class button "welcome-item")
+    (widget-add-css-class button "scribe-item")
     (box-append box (make-image :icon-name "yogi-folder-symbolic"))
     (box-append box name)
     (box-append box hint)
@@ -336,13 +339,13 @@ no arguments when it is clicked."
                (funcall function)))
     button))
 
-(defun make-welcome-column (heading)
-  "Return a column of the welcome page, a box of a set width, that begins
+(defun make-scribe-column (heading)
+  "Return a column of the Scribe page, a box of a set width, that begins
 with the label HEADING."
   (let ((column (make-box :orientation +orientation-vertical+
                           :spacing 0))
         (label (make-label :str heading)))
-    (setf (widget-size-request column) (list *welcome-column-width* -1)
+    (setf (widget-size-request column) (list *page-column-width* -1)
           (widget-valign column) +align-start+
           (label-xalign label) 0.0
           (widget-margin-bottom label) 8)
@@ -350,7 +353,7 @@ with the label HEADING."
     (box-append column label)
     column))
 
-(defun add-welcome-paths (column paths function frame)
+(defun add-scribe-paths (column paths function frame)
   "Add to COLUMN a button for each of PATHS that calls FUNCTION on FRAME
 and the path, or a line that says there are none."
   (if paths
@@ -363,26 +366,28 @@ and the path, or a line that says there are none."
         (widget-add-css-class none "dim-label")
         (box-append column none))))
 
-(defun make-welcome-header ()
-  "Return the head of the welcome page: the name of yogi, what it is and
-its version, in the first column, and the logo in the second."
+(defun make-scribe-header ()
+  "Return the head of the Scribe page: the name of yogi, what it is and
+its version, in the first column, and the logo in the second. The second
+value is the list of the parts of the head that have the width of a
+column."
   (let ((header (make-box :orientation +orientation-horizontal+
-                          :spacing *welcome-column-gap*))
+                          :spacing *scribe-column-gap*))
         (text (make-box :orientation +orientation-vertical+ :spacing 2))
         (title (make-label :str "Yogi"))
         (subtitle (make-label :str "Browsing/Editing Reimagined"))
         (version (make-label
                   :str (format nil "Version ~A" (yogi-version))))
-        (logo (welcome-logo)))
-    (setf (widget-size-request text) (list *welcome-column-width* -1)
+        (logo (page-logo)))
+    (setf (widget-size-request text) (list *page-column-width* -1)
           (widget-valign text) +align-center+
           (label-xalign title) 0.0
           (label-xalign subtitle) 0.0
           (label-xalign version) 0.0
-          (widget-margin-bottom header) *welcome-gap*)
+          (widget-margin-bottom header) *page-gap*)
     (widget-add-css-class title "title-1")
     (widget-add-css-class subtitle "dim-label")
-    (widget-add-css-class subtitle "welcome-tagline")
+    (widget-add-css-class subtitle "scribe-tagline")
     (widget-add-css-class version "dim-label")
     (widget-add-css-class version "caption")
     (box-append text title)
@@ -390,9 +395,9 @@ its version, in the first column, and the logo in the second."
     (box-append text version)
     (box-append header text)
     (when logo
-      (setf (widget-size-request logo) (list *welcome-column-width* -1))
+      (setf (widget-size-request logo) (list *page-column-width* -1))
       (box-append header logo))
-    header))
+    (values header (if logo (list text logo) (list text)))))
 
 (defun make-splash-page (view buffer name)
   "Make the page of the splash BUFFER for the pane VIEW, add it to the
@@ -405,14 +410,14 @@ actions of BUFFER."
                             :spacing 0))
          (title (make-label :str (splash-buffer-title buffer)))
          (text (make-label :str (splash-buffer-text buffer)))
-         (logo (welcome-logo))
+         (logo (page-logo))
          (first-button nil))
     (setf (widget-halign page) +align-center+
           (widget-valign page) +align-start+
-          (widget-margin-top page) *welcome-gap*
+          (widget-margin-top page) *page-gap*
           (widget-hexpand-p page) t
           (widget-vexpand-p page) t
-          (widget-size-request actions) (list *welcome-column-width* -1)
+          (widget-size-request actions) (list *page-column-width* -1)
           (label-xalign text) 0.0
           (label-wrap-p text) t
           (label-max-width-chars text) 40
@@ -433,44 +438,92 @@ actions of BUFFER."
     (stack-add-named (browser-view-entry-stack view) page name)
     first-button))
 
-(defun make-welcome-page (view buffer name)
-  "Make the page of the welcome BUFFER for the pane VIEW, add it to the
+(defparameter *scribe-side-margin* 24
+  "The space, in pixels, at each side of the Scribe page when it is
+compact.")
+
+(defun set-scribe-compact (compact page header columns sized)
+  "Lay out the Scribe page PAGE for a pane that is narrow when COMPACT is
+true, and for a wide one when it is not. A wide page is as wide as its
+three COLUMNS side by side, and a compact page is as wide as its pane,
+with the COLUMNS one under the other and the HEADER and the COLUMNS free
+of the width of a column. SIZED are the widgets that have that width when
+the page is wide."
+  (let ((gap (if compact 24 *scribe-column-gap*))
+        (margin (if compact *scribe-side-margin* 0)))
+    (setf (widget-halign page) (if compact +align-fill+ +align-center+)
+          (widget-margin-start page) margin
+          (widget-margin-end page) margin
+          (orientable-orientation columns)
+          (if compact +orientation-vertical+ +orientation-horizontal+)
+          (box-spacing columns) gap
+          (box-spacing header) gap)
+    (dolist (widget sized)
+      (setf (widget-size-request widget)
+            (list (if compact -1 *page-column-width*) -1)))
+    (setf (widget-hexpand-p (first sized)) compact)))
+
+(defun scribe-compact-p (width)
+  "Return true when a pane WIDTH pixels wide is too narrow for the Scribe
+page to have three columns side by side."
+  (< width (+ (* 3 *page-column-width*)
+              (* 2 *scribe-column-gap*)
+              80)))
+
+(defun make-scribe-page (view buffer name)
+  "Make the page of the Scribe BUFFER for the pane VIEW, add it to the
 stack of VIEW as NAME, and return the first button, which is what takes
 the focus. The page is laid out as that of VS Code is: the name, the tag
 line and the version, with the logo over the second column, and under
 them three columns: the ways to start, the directories that were visited
-last and the projects that were opened last."
+last and the projects that were opened last. When the pane is too narrow
+for three columns side by side, the page is as wide as the pane and the
+columns go one under the other."
   (declare (ignore buffer))
   (let* ((frame (pane-frame view))
          (page (make-box :orientation +orientation-vertical+ :spacing 0))
          (columns (make-box :orientation +orientation-horizontal+
-                            :spacing *welcome-column-gap*))
-         (start (make-welcome-column "Start"))
-         (places (make-welcome-column "Recent places"))
-         (projects (make-welcome-column "Recent projects"))
+                            :spacing *scribe-column-gap*))
+         (start (make-scribe-column "Start"))
+         (places (make-scribe-column "Recent places"))
+         (projects (make-scribe-column "Recent projects"))
+         (compact :unknown)
          (first-button nil))
     (setf (widget-halign page) +align-center+
           (widget-valign page) +align-start+
-          (widget-margin-top page) *welcome-gap*
+          (widget-margin-top page) *page-gap*
           (widget-hexpand-p page) t
           (widget-vexpand-p page) t)
-    (dolist (action *welcome-actions*)
+    (dolist (action *scribe-actions*)
       (let ((button (make-action-button view action)))
         (unless first-button
           (setf first-button button))
         (box-append start button)))
-    (add-welcome-paths
-     places (recent-values (frame-history frame) *welcome-recent-count*)
+    (add-scribe-paths
+     places (recent-values (frame-history frame) *scribe-recent-count*)
      #'open-recent-place frame)
-    (add-welcome-paths
-     projects (recent-projects *welcome-recent-count*)
+    (add-scribe-paths
+     projects (recent-projects *scribe-recent-count*)
      #'open-recent-project frame)
     (box-append columns start)
     (box-append columns places)
     (box-append columns projects)
-    (box-append page (make-welcome-header))
-    (box-append page columns)
-    (stack-add-named (browser-view-entry-stack view) page name)
+    (multiple-value-bind (header head-sized) (make-scribe-header)
+      (let ((sized (append head-sized (list start places projects))))
+        (box-append page header)
+        (box-append page columns)
+        (stack-add-named (browser-view-entry-stack view) page name)
+        (glib:timeout-add
+         150
+         (lambda ()
+           (let ((width (widget-width (browser-view-entry-stack view))))
+             (when (plusp width)
+               (let ((wanted (scribe-compact-p width)))
+                 (unless (eq wanted compact)
+                   (setf compact wanted)
+                   (set-scribe-compact
+                    wanted page header columns sized))))
+             (and (widget-parent page) t))))))
     first-button))
 
 
@@ -1290,8 +1343,8 @@ the pane has none yet."
       (setf (gethash buffer (pane-editors view))
             (case (buffer-kind buffer)
               (:search (make-search-page view buffer (page-name buffer)))
-              (:welcome
-               (make-welcome-page view buffer (page-name buffer)))
+              (:scribe
+               (make-scribe-page view buffer (page-name buffer)))
               (:splash
                (make-splash-page view buffer (page-name buffer)))
               (:preview
@@ -1317,7 +1370,7 @@ the pane has none yet."
            (when changed
              (show-browser view)))
           (t
-           (when (and (eq (buffer-kind buffer) :welcome)
+           (when (and (eq (buffer-kind buffer) :scribe)
                       (gethash buffer (pane-editors view)))
              ;; The page lists what was visited last, so it is made
              ;; again each time it is shown.

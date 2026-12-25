@@ -125,10 +125,10 @@ section under it that is open."
       (is (basket-open-p start))
       (let ((subsection (find "Start" (basket-items start)
                               :key #'item-name :test #'string=)))
-        (is (equal '("Welcome Buffer" "Scratch Buffer" "Open File"
+        (is (equal '("Scribe Buffer" "Scratch Buffer" "Open File"
                      "Open Directory" "Open Project")
                    (mapcar #'item-name (item-children subsection))))
-        (is (equal (list :command :show-welcome)
+        (is (equal (list :command :show-scribe-page)
                    (item-action (first (item-children subsection)))))))))
 
 (test project-with-root

@@ -616,11 +616,11 @@ row:selected .buffer-close,
 row:focus-within .buffer-close {
   opacity: 1;
 }
-.welcome-tagline {
+.scribe-tagline {
   font-size: 1.2em;
   font-style: italic;
 }
-.welcome-item {
+.scribe-item {
   min-height: 0;
   padding: 3px 0;
 }

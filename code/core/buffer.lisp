@@ -109,14 +109,15 @@
            #:messages-lines
            #:log-message
            #:watch-messages
-           #:welcome-buffer
-           #:make-welcome-buffer
-           #:the-welcome-buffer
+           #:scribe-buffer
+           #:make-scribe-buffer
+           #:the-scribe-buffer
            #:splash-buffer
            #:splash-buffer-actions
            #:splash-buffer-icon
            #:splash-buffer-text
            #:splash-buffer-title
+           #:the-extensions-buffer
            #:the-yogit-buffer
            #:special-buffer
            #:make-special-buffer
@@ -780,7 +781,7 @@ KIND is :REGION or :RECTANGLE."
 
 (defgeneric buffer-kind (buffer)
   (:documentation "Return the kind of BUFFER: :DIRECTORY, :TEXT,
-:MESSAGES, :SEARCH, :WELCOME, :SPLASH, :PREVIEW or :SPECIAL."))
+:MESSAGES, :SEARCH, :SCRIBE, :SPLASH, :PREVIEW or :SPECIAL."))
 
 (defgeneric buffer-label (buffer)
   (:documentation "Return the words that say what BUFFER holds, for a
@@ -845,14 +846,14 @@ Only the last LIMIT lines are kept."))
 (defmethod buffer-label ((buffer messages-buffer))
   "Yogi messages")
 
-(defclass welcome-buffer (buffer) ()
+(defclass scribe-buffer (buffer) ()
   (:documentation "The page a pane starts on when it edits text, with
 what to open."))
 
-(defmethod buffer-kind ((buffer welcome-buffer))
-  :welcome)
+(defmethod buffer-kind ((buffer scribe-buffer))
+  :scribe)
 
-(defmethod buffer-label ((buffer welcome-buffer))
+(defmethod buffer-label ((buffer scribe-buffer))
   "Start Page")
 
 (defclass splash-buffer (buffer)
@@ -866,7 +867,7 @@ what to open."))
    (actions :initarg :actions :initform '() :reader splash-buffer-actions
             :documentation "What to offer, each as a list of an icon, a
 title, the keys that do it too and the command that does it, as the
-actions of the welcome page are."))
+actions of the Scribe page are."))
   (:documentation "The page that a view of the rail lands on when it has
 nothing of its own to show yet, as the empty editor of VS Code is: the
 logo, what the view is for and the first things to do."))
@@ -1139,14 +1140,14 @@ name of the file unless given."
   (or (find-buffer "*messages*")
       (register-buffer (make-messages-buffer))))
 
-(defun make-welcome-buffer (&optional (name "*welcome*"))
-  "Return a welcome buffer called NAME."
-  (make-instance 'welcome-buffer :name name))
+(defun make-scribe-buffer (&optional (name "*scribe*"))
+  "Return a Scribe buffer called NAME."
+  (make-instance 'scribe-buffer :name name))
 
-(defun the-welcome-buffer ()
-  "Return the welcome buffer of yogi, which is opened the first time."
-  (or (find-buffer "*welcome*")
-      (register-buffer (make-welcome-buffer))))
+(defun the-scribe-buffer ()
+  "Return the Scribe buffer of yogi, which is opened the first time."
+  (or (find-buffer "*scribe*")
+      (register-buffer (make-scribe-buffer))))
 
 (defun the-yogit-buffer ()
   "Return the page that the Yogit view lands on, which is opened the
@@ -1164,6 +1165,28 @@ first time."
                     :initialize-repository)
                    ("yogi-folder-symbolic" "Clone Git Repository" ""
                     :clone-repository))))))
+
+(defun the-extensions-buffer ()
+  "Return the page that the Extensions view lands on, which is opened the
+first time."
+  (or (find-buffer "*extensions*")
+      (register-buffer
+       (make-instance
+        'splash-buffer
+        :name "*extensions*" :title "Extensions"
+        :icon "yogi-extensions-symbolic"
+        :text (concatenate 'string
+                           "What yogi does besides what it comes with: "
+                           "switch extensions on and off, fetch new "
+                           "ones and remove them.")
+        :actions '(("folder-download-symbolic" "Install Extension" ""
+                    :install-extension)
+                   ("media-playback-start-symbolic" "Enable Extension" ""
+                    :enable-extension)
+                   ("media-playback-pause-symbolic" "Disable Extension" ""
+                    :disable-extension)
+                   ("yogi-extensions-symbolic" "List Extensions" ""
+                    :list-extensions))))))
 
 (defun make-scratch-buffer (&optional (name "*scratch*"))
   "Return a scratch buffer called NAME."

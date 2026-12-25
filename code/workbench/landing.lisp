@@ -10,7 +10,8 @@
                 #:text-buffer-path
                 #:the-messages-buffer
                 #:the-scratch-buffer
-                #:the-welcome-buffer
+                #:the-extensions-buffer
+                #:the-scribe-buffer
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
@@ -105,12 +106,12 @@ open, or NIL when no file was shown."
 
 (defun scribe-landing (frame)
   "Return the file that was visited last, as Scribe keeps it, or, when no
-file was, the welcome buffer, or the scratch buffer when the setting
-:SHOW-WELCOME is off."
+file was, the Scribe buffer, or the scratch buffer when the setting
+:SHOW-SCRIBE-PAGE is off."
   (declare (ignore frame))
   (or (visited-file-buffer)
-      (if (setting :show-welcome)
-          (the-welcome-buffer)
+      (if (setting :show-scribe-page)
+          (the-scribe-buffer)
           (the-scratch-buffer))))
 
 (defun messages-landing (frame)
@@ -122,6 +123,11 @@ file was, the welcome buffer, or the scratch buffer when the setting
   "Return the page that Yogit lands on."
   (declare (ignore frame))
   (the-yogit-buffer))
+
+(defun extensions-landing (frame)
+  "Return the page that Extensions lands on."
+  (declare (ignore frame))
+  (the-extensions-buffer))
 
 (defun refresh-yogit (frame)
   "Make the basket of Yogit of FRAME look again at the directory it
@@ -141,14 +147,18 @@ is in, as it is when the view is entered."
         (make-landing
          :view "scribe" :buffer #'scribe-landing
          :owns (lambda (buffer)
-                 (or (eq (buffer-kind buffer) :welcome)
+                 (or (eq (buffer-kind buffer) :scribe)
                      (eq buffer (the-scratch-buffer)))))
         (make-landing
          :view "yogit" :buffer #'yogit-landing :enter #'refresh-yogit
          :owns (lambda (buffer)
                  (and (eq (buffer-kind buffer) :splash)
                       (string= (buffer-name buffer) "*yogit*"))))
-        (make-landing :view "extensions"))
+        (make-landing
+         :view "extensions" :buffer #'extensions-landing
+         :owns (lambda (buffer)
+                 (and (eq (buffer-kind buffer) :splash)
+                      (string= (buffer-name buffer) "*extensions*")))))
   "The landings of the views of the rail, in the order of the rail.")
 
 (defun rail-view-of (buffer)

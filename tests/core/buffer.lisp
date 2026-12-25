@@ -55,7 +55,7 @@
                 #:delete-marker
                 #:buffer-kind
                 #:buffer-label
-                #:make-welcome-buffer
+                #:make-scribe-buffer
                 #:buffer-name
                 #:buffer-busy-p
                 #:buffer-status
@@ -171,7 +171,7 @@ is not in the list gives the first, or the last going back."
     (setf (text-buffer-modified-p buffer) t)
     (is (string= "/tmp/a.lisp*" (buffer-label buffer))))
   (is (string= "Yogi messages" (buffer-label (make-messages-buffer))))
-  (is (string= "Start Page" (buffer-label (make-welcome-buffer)))))
+  (is (string= "Start Page" (buffer-label (make-scribe-buffer)))))
 
 (test the-messages-buffer-is-opened-once
   "There is one messages buffer, however often it is asked for."

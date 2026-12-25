@@ -17,7 +17,8 @@
                 #:note-buffer-viewed
                 #:the-messages-buffer
                 #:the-scratch-buffer
-                #:the-welcome-buffer
+                #:the-scribe-buffer
+                #:the-extensions-buffer
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
@@ -118,13 +119,14 @@ go round it."
         :do (is (eq command (lookup-key :frame keys)))))
 
 (test views-own-their-buffers
-  "A directory goes with Dired, the messages with Buffers, the welcome
+  "A directory goes with Dired, the messages with Buffers, the Scribe
 page and the scratch buffer with Scribe, and a file with no view."
   (is (equal "places" (rail-view-of (pane-directory (make-fake-pane)))))
   (is (equal "buffers" (rail-view-of (the-messages-buffer))))
-  (is (equal "scribe" (rail-view-of (the-welcome-buffer))))
+  (is (equal "scribe" (rail-view-of (the-scribe-buffer))))
   (is (equal "scribe" (rail-view-of (the-scratch-buffer))))
   (is (equal "yogit" (rail-view-of (the-yogit-buffer))))
+  (is (equal "extensions" (rail-view-of (the-extensions-buffer))))
   (is (null (rail-view-of (make-text-buffer "/nonexistent/locutus.txt")))))
 
 (defun entered (buffer name)
@@ -137,11 +139,12 @@ when it showed BUFFER, or its directory when BUFFER is NIL."
 (test entering-a-view-shows-its-landing-buffer
   "A pane on a buffer that a view owns shows the landing buffer of the
 view that is entered, and the directory for Dired."
-  (is (eq (the-welcome-buffer) (entered nil "scribe")))
+  (is (eq (the-scribe-buffer) (entered nil "scribe")))
   (is (eq (the-yogit-buffer) (entered nil "yogit")))
+  (is (eq (the-extensions-buffer) (entered nil "extensions")))
   (is (eq (the-messages-buffer) (entered nil "buffers")))
-  (is (eq (the-messages-buffer) (entered (the-welcome-buffer) "buffers")))
-  (let ((frame (frame-on (the-welcome-buffer))))
+  (is (eq (the-messages-buffer) (entered (the-scribe-buffer) "buffers")))
+  (let ((frame (frame-on (the-scribe-buffer))))
     (enter-rail-view frame "places")
     (is (eq (pane-directory (frame-active frame))
             (pane-buffer (frame-active frame))))))
@@ -160,23 +163,23 @@ view that is entered, and the directory for Dired."
     (is (eq (pane-directory (frame-active frame))
             (pane-buffer (frame-active frame))))))
 
-(test scribe-lands-on-the-scratch-buffer-when-welcome-is-off
-  "With the setting :SHOW-WELCOME off, entering Scribe shows the scratch
+(test scribe-lands-on-the-scratch-buffer-when-its-page-is-off
+  "With the setting :SHOW-SCRIBE-PAGE off, entering Scribe shows the scratch
 buffer."
-  (let ((old (setting :show-welcome)))
+  (let ((old (setting :show-scribe-page)))
     (unwind-protect
          (progn
-           (setf (setting :show-welcome) nil)
+           (setf (setting :show-scribe-page) nil)
            (is (eq (the-scratch-buffer) (entered nil "scribe"))))
-      (setf (setting :show-welcome) old))))
+      (setf (setting :show-scribe-page) old))))
 
 (test scribe-lands-on-the-file-that-was-visited-last
   "Entering Scribe from Dired shows the file that was shown last, and the
-welcome buffer when none was."
+Scribe buffer when none was."
   (let* ((one (make-text-buffer "/nonexistent/locutus.txt"))
          (two (make-text-buffer "/nonexistent/borg.txt"))
          (*buffers* (list one two)))
-    (is (eq (the-welcome-buffer) (entered nil "scribe")))
+    (is (eq (the-scribe-buffer) (entered nil "scribe")))
     (note-buffer-viewed one)
     (note-buffer-viewed two)
     (note-buffer-viewed one)
@@ -225,13 +228,21 @@ again splits the window as it was."
     (is (= 1 (splits frame)))))
 
 (test a-view-without-a-landing-keeps-the-split
-  "Search and Extensions put nothing in a pane, so the window stays as it
-is."
+  "Search puts nothing in a pane, so the window stays as it is."
   (let ((frame (split-frame-on-directory)))
     (enter-rail-view frame "search")
-    (enter-rail-view frame "extensions")
     (is (= 2 (length (frame-views frame))))
     (is (= 0 (closed frame)))))
+
+(test extensions-has-its-own-split
+  "Extensions has a landing, so it leaves one pane, and Dired splits the
+window again."
+  (let ((frame (split-frame-on-directory)))
+    (enter-rail-view frame "extensions")
+    (is (= 1 (length (frame-views frame))))
+    (is (eq (the-extensions-buffer) (pane-buffer (frame-active frame))))
+    (enter-rail-view frame "places")
+    (is (= 2 (length (frame-views frame))))))
 
 (test an-unsplit-view-is-not-split-again
   "A view that was left with one pane does not split when it is entered,

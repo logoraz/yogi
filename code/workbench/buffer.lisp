@@ -24,7 +24,7 @@
                 #:text-buffer-path
                 #:the-messages-buffer
                 #:the-scratch-buffer
-                #:the-welcome-buffer
+                #:the-scribe-buffer
                 #:unregister-buffer)
   (:import-from :yogi/core/files
                 #:entry-directory-p
@@ -108,7 +108,7 @@ through which a big text is shown.
 
 Buffers in panes, whatever draws them. A pane shows its
 directory, or the text of a file, or the messages, which is the log of
-what yogi said, or a search or the welcome page. The toolkit shows a
+what yogi said, or a search or the Scribe page. The toolkit shows a
 buffer, with methods of SHOW-BUFFER and FORGET-EDITOR.
 
 A buffer may be shown in more than one pane. The text is the buffer's,
@@ -264,7 +264,7 @@ which is shown only when that pane is the active one."
 
 (defun cycle-class (buffer)
   "Return what BUFFER is cycled among: a directory with the directories,
-a search with the searches, and any text, the messages and the welcome
+a search with the searches, and any text, the messages and the Scribe
 page with each other."
   (case (buffer-kind buffer)
     (:directory :directory)
@@ -325,7 +325,7 @@ yogi opens itself, and return true. Otherwise do nothing."
 or a viewer is: not a directory, a preview, or what yogi says or shows
 at the start, which go away by showing something else."
   (not (member (buffer-kind buffer)
-               '(:directory :preview :messages :welcome :splash))))
+               '(:directory :preview :messages :scribe :splash))))
 
 (defun close-buffer-asking (frame buffer)
   "Close BUFFER, which is closable, in FRAME, asking first when its text
@@ -348,7 +348,7 @@ not been saved. A directory has nothing to close."
            (say frame "Nothing to close"))
           ((eq (buffer-kind buffer) :preview)
            (show-buffer view (preview-buffer-source buffer)))
-          ((member (buffer-kind buffer) '(:messages :welcome :splash))
+          ((member (buffer-kind buffer) '(:messages :scribe :splash))
            (show-home view))
           (t (close-buffer-asking frame buffer)))))
 

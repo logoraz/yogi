@@ -46,8 +46,8 @@
            #:*menu-bar*
            #:menu-bar-menus
            #:command-item
-           #:*welcome-actions*)
-  (:documentation "What the menus offer and what the welcome page offers,
+           #:*scribe-actions*)
+  (:documentation "What the menus offer and what the Scribe page offers,
 as lists of a label and a function, whatever draws them. The menu over a
 row has what can be done to the file, the ones that the keys of the
 window do, on the marked files when the one clicked is marked, else on
@@ -74,14 +74,14 @@ commands of yogi do, with the keys that do it too."))
   :documentation "The width, in pixels, of the address bar in the header,
 which leaves room at its sides to take the window by.")
 
-(defparameter *welcome-actions*
+(defparameter *scribe-actions*
   '(("yogi-folder-symbolic" "Dired" "" :open-home)
     ("yogi-file-symbolic" "New File" "C-x x n" :new-file)
     ("yogi-file-symbolic" "Open File" "C-x C-f" :quick-open)
     ("yogi-folder-symbolic" "Open Directory" "C-x p d" :open-directory)
     ("yogi-folder-symbolic" "Clone Git Repository" ""
      :clone-repository))
-  "What the welcome page offers, each as an icon, a title, the keys that
+  "What the Scribe page offers, each as an icon, a title, the keys that
 do it too, and the command that does it.")
 
 (defun context-targets (browser entry)
