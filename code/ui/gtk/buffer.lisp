@@ -27,6 +27,7 @@
                 #:orientable-orientation
                 #:make-adjustment
                 #:make-box
+                #:make-drawing-area
                 #:make-button
                 #:make-event-controller-motion
                 #:make-image
@@ -470,6 +471,24 @@ page to have three columns side by side."
               (* 2 *scribe-column-gap*)
               80)))
 
+(defvar *scribe-lists* (make-hash-table :test 'eq :weakness :key)
+  "For each pane, the recent places and projects that its Scribe page was
+made from.")
+
+(defun scribe-lists (view)
+  "Return what the Scribe page of the pane VIEW lists: the recent places
+and the recent projects, as new lists."
+  (let ((frame (pane-frame view)))
+    (list (and frame
+               (copy-list (recent-values (frame-history frame)
+                                         *scribe-recent-count*)))
+          (copy-list (recent-projects *scribe-recent-count*)))))
+
+(defun scribe-page-current-p (view)
+  "Return true when the Scribe page of the pane VIEW lists what it would
+list if it were made now."
+  (equal (gethash view *scribe-lists*) (scribe-lists view)))
+
 (defun make-scribe-page (view buffer name)
   "Make the page of the Scribe BUFFER for the pane VIEW, add it to the
 stack of VIEW as NAME, and return the first button, which is what takes
@@ -487,6 +506,8 @@ columns go one under the other."
          (start (make-scribe-column "Start"))
          (places (make-scribe-column "Recent places"))
          (projects (make-scribe-column "Recent projects"))
+         (outer (make-box :orientation +orientation-vertical+ :spacing 0))
+         (sensor (make-drawing-area))
          (compact :unknown)
          (first-button nil))
     (setf (widget-halign page) +align-center+
@@ -512,18 +533,30 @@ columns go one under the other."
       (let ((sized (append head-sized (list start places projects))))
         (box-append page header)
         (box-append page columns)
-        (stack-add-named (browser-view-entry-stack view) page name)
-        (glib:timeout-add
-         150
-         (lambda ()
-           (let ((width (widget-width (browser-view-entry-stack view))))
-             (when (plusp width)
-               (let ((wanted (scribe-compact-p width)))
-                 (unless (eq wanted compact)
-                   (setf compact wanted)
-                   (set-scribe-compact
-                    wanted page header columns sized))))
-             (and (widget-parent page) t))))))
+        ;; The sensor is as wide as the pane, and tells the page so
+        ;; each time that changes, before the page is drawn.
+        (setf (widget-hexpand-p sensor) t
+              (widget-size-request sensor) (list -1 1)
+              (widget-hexpand-p outer) t
+              (widget-vexpand-p outer) t)
+        (connect sensor "resize"
+                 (lambda (area width height)
+                   (declare (ignore area height))
+                   ;; Not changed here, in the middle of the layout, where
+                   ;; the pane would not be measured again, but at once
+                   ;; after it, before the next frame is drawn.
+                   (let ((wanted (scribe-compact-p width)))
+                     (unless (eq wanted compact)
+                       (setf compact wanted)
+                       (glib:timeout-add
+                        0 (lambda ()
+                            (set-scribe-compact
+                             wanted page header columns sized)
+                            nil))))))
+        (box-append outer sensor)
+        (box-append outer page)
+        (stack-add-named (browser-view-entry-stack view) outer name)))
+    (setf (gethash view *scribe-lists*) (scribe-lists view))
     first-button))
 
 
@@ -1371,9 +1404,11 @@ the pane has none yet."
              (show-browser view)))
           (t
            (when (and (eq (buffer-kind buffer) :scribe)
-                      (gethash buffer (pane-editors view)))
+                      (gethash buffer (pane-editors view))
+                      (not (scribe-page-current-p view)))
              ;; The page lists what was visited last, so it is made
-             ;; again each time it is shown.
+             ;; again when that has changed, and kept when not, which
+             ;; keeps it from being drawn again for nothing.
              (stack-remove stack
                            (stack-get-child-by-name stack
                                                     (page-name buffer)))
