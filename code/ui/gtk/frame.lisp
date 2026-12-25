@@ -262,8 +262,8 @@ The active pane stays the one the keys are for."
                   (paned-end-child paned) (browser-view-pane new)
                   (paned-resize-start-child-p paned) t
                   (paned-resize-end-child-p paned) t
-                  (paned-shrink-start-child-p paned) nil
-                  (paned-shrink-end-child-p paned) nil
+                  (paned-shrink-start-child-p paned) t
+                  (paned-shrink-end-child-p paned) t
                   (paned-position paned) 0)
             (apply-split-ratio paned holder)
             (connect paned "notify::position"
