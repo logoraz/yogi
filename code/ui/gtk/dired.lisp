@@ -6,6 +6,7 @@
                 #:entry-at-point
                 #:focus-entries
                 #:move-point
+                #:move-row
                 #:pane-by-name
                 #:pane-directory
                 #:pane-entries
@@ -366,6 +367,40 @@ out of sight."
                          :key #'entry-path :test #'string=)))
     (when place
       (set-point view place))))
+
+(defun grid-columns (view)
+  "Return how many entries VIEW has in a row: the number of places across
+that its cells that have a place are at when it shows a grid, and one when
+it shows a list."
+  (let ((across '())
+        (grid (browser-view-grid-view view)))
+    (when (eq (pane-mode view) :grid)
+      (maphash (lambda (name cell)
+                 (declare (ignore name))
+                 (multiple-value-bind (found x)
+                     (widget-translate-coordinates cell grid 0.0d0 0.0d0)
+                   (when (and found (plusp (widget-width cell)))
+                     (pushnew (round x) across))))
+               (browser-view-bound view)))
+    (max 1 (length across))))
+
+(defmethod move-row ((view browser-view) rows)
+  (let ((columns (grid-columns view))
+        (count (length (pane-entries view)))
+        (place (point view)))
+    (cond ((= columns 1)
+           (move-point view rows))
+          ((zerop count))
+          ((null place)
+           (set-point view (if (plusp rows) 0 (1- count))))
+          (t
+           (let ((target (+ place (* rows columns))))
+             (cond ((<= 0 target (1- count))
+                    (set-point view target))
+                   ((and (plusp rows)
+                         (< (floor place columns)
+                            (floor (1- count) columns)))
+                    (set-point view (1- count)))))))))
 
 (defmethod move-point ((view browser-view) delta)
   (let ((count (length (pane-entries view))))

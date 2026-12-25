@@ -108,6 +108,14 @@ directory, the place is asked."
           (pane-peer view) (make-fake-pane :location "/tmp/"))
     (is (null (transfer-target view)))))
 
+(test c-n-and-c-f-are-for-rows-and-entries
+  "C-n and C-p go by lines, which in a grid are rows, and C-f and C-b go
+by entries, which in a grid are across a row."
+  (is (eq :next-line (lookup-key :dired (list "C-n"))))
+  (is (eq :previous-line (lookup-key :dired (list "C-p"))))
+  (is (eq :next-entry (lookup-key :dired (list "C-f"))))
+  (is (eq :previous-entry (lookup-key :dired (list "C-b")))))
+
 (test c-x-o-moves-the-focus-and-tab-goes-to-the-other-pane
   "C-x o goes round the sidebar and the panes, and Tab is still for the
 other pane only."

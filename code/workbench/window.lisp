@@ -62,6 +62,7 @@
            #:entry-at-point
            #:toggle-view-mode
            #:move-point
+           #:move-row
            #:refresh-marks
            #:pane-typing-p
            #:call-later
@@ -280,6 +281,13 @@ and as a list if it shows a grid. Return the new mode."))
 (defgeneric move-point (view delta)
   (:documentation "Select the row DELTA rows from the selected one in
 VIEW, or the first or last if that is further than the list goes."))
+
+(defgeneric move-row (view rows)
+  (:documentation "Select the entry ROWS rows down from the selected one
+in VIEW, or up when ROWS is negative, in the same column. A list has one
+column, so there a row is a line.")
+  (:method (view rows)
+    (move-point view rows)))
 
 (defgeneric refresh-marks (view)
   (:documentation "Show which entries are marked in VIEW, without making

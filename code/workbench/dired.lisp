@@ -56,6 +56,7 @@
                 #:entry-at-point
                 #:pane-entries
                 #:move-point
+                #:move-row
                 #:pane-directory
                 #:pane-listing-p
                 #:pane-peer
@@ -488,11 +489,19 @@ line."
   (change-marks view #'invert-marks))
 
 (define-command :next-line (view)
-  "Move the point down a line."
-  (move-point view 1))
+  "Move the point down a line, or in a grid down a row, in its column."
+  (move-row view 1))
 
 (define-command :previous-line (view)
-  "Move the point up a line."
+  "Move the point up a line, or in a grid up a row, in its column."
+  (move-row view -1))
+
+(define-command :next-entry (view)
+  "Move the point to the next entry, across a row in a grid."
+  (move-point view 1))
+
+(define-command :previous-entry (view)
+  "Move the point to the entry before, across a row in a grid."
   (move-point view -1))
 
 (define-command :toggle-view-mode (view)
@@ -602,6 +611,8 @@ back to doing them as the user when that is on."
 (bind-key :dired "C-n" :next-line)
 (bind-key :dired "p" :previous-line)
 (bind-key :dired "C-p" :previous-line)
+(bind-key :dired "C-f" :next-entry)
+(bind-key :dired "C-b" :previous-entry)
 (bind-key :dired "(" :toggle-view-mode)
 (bind-key :dired "g" :refresh)
 (bind-key :dired "^" :go-up)
