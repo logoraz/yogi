@@ -30,7 +30,7 @@ The Nord palette, by the names the Nord project gives the colors:
   | Aurora      | nord11 | #bf616a | danger, rows to delete         |
   |             | nord12 | #d08770 | the graph                      |
   |             | nord13 | #ebcb8b | folders, marked rows           |
-  |             | nord14 | #a3be8c | handles, editing, sidebar      |
+  |             | nord14 | #a3be8c | handles, editing, moved rows   |
   |             | nord15 | #b48ead | remotes                        |
 
 The grays of graphite, from the darkest, which is the window, to the
@@ -68,6 +68,8 @@ what a lexer of an extension gives needs no color here."))
            :marked :nord13
            ;; The rows that are flagged for deletion.
            :flagged :nord11
+           ;; The rows that were just moved or copied.
+           :arrived :nord14
            ;; The close button.
            :danger :nord11
            :danger-pressed "#a14f57"

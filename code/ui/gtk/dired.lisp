@@ -111,6 +111,7 @@
                 #:cached-thumbnail
                 #:directory-entries
                 #:directory-location
+                #:entry-arrived-p
                 #:entry-flagged-p
                 #:entry-marked-p
                 #:format-mtime
@@ -374,25 +375,31 @@ out of sight."
 
 (defun mark-state (browser entry)
   "Return :MARKED when ENTRY is marked in BROWSER, :FLAGGED when it is
-flagged for deletion, and NIL when it is neither."
+flagged for deletion, :ARRIVED when it was just moved or copied there,
+and NIL when it is none of them."
   (cond ((entry-marked-p browser entry) :marked)
-        ((entry-flagged-p browser entry) :flagged)))
+        ((entry-flagged-p browser entry) :flagged)
+        ((entry-arrived-p browser entry) :arrived)))
 
 (defun show-mark (row state)
   "Show on ROW, a row or a cell, the STATE of its entry, as MARK-STATE has
-it: the tint of the state, and a badge with a check or a cross, or the
-plain row for NIL."
+it: the tint of the state, and a badge with a check, a cross or an arrow,
+or the plain row for NIL."
   (if (eq state :marked)
       (widget-add-css-class row "marked")
       (widget-remove-css-class row "marked"))
   (if (eq state :flagged)
       (widget-add-css-class row "flagged")
       (widget-remove-css-class row "flagged"))
+  (if (eq state :arrived)
+      (widget-add-css-class row "arrived")
+      (widget-remove-css-class row "arrived"))
   (when state
     (setf (image-from-icon-name (badge-glyph row))
-          (if (eq state :flagged)
-              "yogi-cross-symbolic"
-              "yogi-check-symbolic"))))
+          (ecase state
+            (:marked "yogi-check-symbolic")
+            (:flagged "yogi-cross-symbolic")
+            (:arrived "yogi-arrow-down-symbolic")))))
 
 (defmethod refresh-marks ((view browser-view))
   (let ((browser (pane-directory view)))

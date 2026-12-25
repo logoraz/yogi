@@ -210,8 +210,9 @@ headerbar {
 (defun css-text ()
   "Return the style of the window, on top of the theme, as CSS. The
 accent of the theme is Nord blue, folder icons are Nord yellow, and
-marked rows are tinted Nord yellow, and the ones flagged for deletion
-Nord red, each with a round badge on its icon. The selected row is the
+marked rows are tinted Nord yellow, the ones flagged for deletion Nord
+red, and the ones just moved or copied Nord green, each with a round
+badge on its icon. The selected row is the
 soft gray of a row under the pointer, in the basket as in the panes, and
 fainter in the pane the keys are not for. The panes and the shelf are set
 apart by thin, soft lines, as in a code editor; the selected row, or cell,
@@ -245,6 +246,10 @@ listview > row:selected {
   background-color: alpha(${flagged}, 0.16);
   border-radius: 6px;
 }
+.arrived {
+  background-color: alpha(${arrived}, 0.13);
+  border-radius: 6px;
+}
 .mark-badge {
   opacity: 0;
   min-width: 10px;
@@ -255,8 +260,12 @@ listview > row:selected {
   color: ${window-bg};
 }
 .marked .mark-badge,
-.flagged .mark-badge {
+.flagged .mark-badge,
+.arrived .mark-badge {
   opacity: 1;
+}
+.arrived .mark-badge {
+  background-color: ${arrived};
 }
 .flagged .mark-badge {
   background-color: ${flagged};

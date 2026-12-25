@@ -16,6 +16,7 @@
                 #:entry
                 #:home-directory
                 #:entry-name
+                #:entry-path
                 #:make-entry
                 #:unreadable-directory)
   (:import-from :yogi/core/history
@@ -45,6 +46,9 @@
                 #:entry-marked-p
                 #:flag-entry
                 #:flagged-entries
+                #:arrive-entries
+                #:directory-arrivals
+                #:entry-arrived-p
                 #:directory-flags
                 #:go-forward
                 #:go-to-place
@@ -369,6 +373,34 @@ entries that are still there."
       (is (= 1 (length (directory-flags browser))))
       (navigate browser (tree-path root "two"))
       (is (null (directory-flags browser))))))
+
+(test arrivals
+  "Entries that just arrived are neither marked nor flagged, and u, U, m
+and d put an end to it."
+  (with-temp-tree (root *spec*)
+    (let* ((browser (make-directory-buffer :location root))
+           (one (entry-named browser "one"))
+           (two (entry-named browser "two"))
+           (top (entry-named browser "top.txt")))
+      (mark-entry browser one)
+      (flag-entry browser two)
+      (arrive-entries browser (list (entry-path one) (entry-path two)
+                                    (entry-path top)))
+      (is (entry-arrived-p browser one))
+      (is (not (entry-marked-p browser one)))
+      (is (not (entry-flagged-p browser two)))
+      (mark-entry browser top)
+      (is (not (entry-arrived-p browser top)))
+      (unmark-entry browser one)
+      (is (not (entry-arrived-p browser one)))
+      (is (entry-arrived-p browser two))
+      (refresh browser)
+      (is (entry-arrived-p browser two))
+      (unmark-all browser)
+      (is (null (directory-arrivals browser)))
+      (arrive-entries browser (list (entry-path one)))
+      (navigate browser (tree-path root "two"))
+      (is (null (directory-arrivals browser))))))
 
 (test marks-follow-the-place
   "Marks are dropped when the place changes, and kept on a reload for

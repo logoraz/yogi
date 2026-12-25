@@ -493,6 +493,7 @@ rail.")
     (:folder "The icon of a folder.")
     (:marked "The tint of the rows that are marked.")
     (:flagged "The tint of the rows that are flagged for deletion.")
+    (:arrived "The tint of the rows that were just moved or copied.")
     (:danger "The close button, while the pointer is over it.")
     (:danger-pressed "The close button, while it is pressed.")
     (:on-danger "What is written on the close button.")
@@ -782,6 +783,7 @@ Night for the window, a blue accent, on the theme of GTK."
                           :folder :nord13
                           :marked :nord13
                           :flagged :nord11
+                          :arrived :nord14
                           :danger :nord11
                           :danger-pressed "#a14f57"
                           :on-danger :nord6

@@ -39,6 +39,7 @@
            #:directory-history
            #:directory-marks
            #:directory-flags
+           #:directory-arrivals
            #:directory-show-hidden-p
            #:navigate
            #:go-up
@@ -53,6 +54,8 @@
            #:can-go-forward-p
            #:entry-marked-p
            #:entry-flagged-p
+           #:entry-arrived-p
+           #:arrive-entries
            #:flag-entry
            #:flagged-entries
            #:marked-entries
@@ -115,6 +118,9 @@ place is always the location.")
    (flags :initform '() :accessor directory-flags :type list
           :documentation "The paths of the entries the user has flagged
 for deletion, which are not marked.")
+   (arrivals :initform '() :accessor directory-arrivals :type list
+             :documentation "The paths of the entries that were just
+moved or copied here, which are neither marked nor flagged.")
    (show-hidden-p :initarg :show-hidden-p :initform nil
                   :accessor directory-show-hidden-p
                   :documentation "True when entries that start with a dot
@@ -178,10 +184,12 @@ now. Signal UNREADABLE-DIRECTORY when it cannot be read."
 
 (defun load-location (dir location
                       &key (show-hidden (directory-show-hidden-p dir)))
-  "Make LOCATION the place of DIR, listed with SHOW-HIDDEN. The marks
-and the flags are dropped when LOCATION is another place than before, and
-when it is the same, kept for the entries still listed. Nothing changes
-when LOCATION cannot be read."
+  "Make LOCATION the place of DIR, listed with SHOW-HIDDEN. The marks,
+the flags and the arrivals are dropped when LOCATION is another place than
+before, and when it is the same, the marks and the flags are kept for the
+entries still listed, and the arrivals for all, as the entries that just
+arrived may not be listed yet. Nothing changes when LOCATION cannot be
+read."
   (let ((entries (listing-of location show-hidden))
         (same (string= location (directory-location dir))))
     (flet ((still-listed (paths)
@@ -191,6 +199,8 @@ when LOCATION cannot be read."
                                                       :test #'string=))
                                  paths))))
       (setf (directory-flags dir) (still-listed (directory-flags dir))))
+    (setf (directory-arrivals dir)
+          (and same (directory-arrivals dir)))
     (setf (directory-marks dir)
           (and same
                (remove-if-not (lambda (path)
@@ -280,22 +290,31 @@ them out if they were listed. Return DIR."
                :test #'string=)
        t))
 
-;; An entry is plain, marked or flagged for deletion, never two of them.
+;; An entry is plain, marked, flagged for deletion or just arrived, never
+;; two of them.
 
 (defun mark-entry (dir entry)
-  "Mark ENTRY, if it is not marked, and take its flag off. Return DIR."
+  "Mark ENTRY, if it is not marked, and take its flag and its arrival
+off. Return DIR."
   (setf (directory-flags dir)
-        (remove (entry-path entry) (directory-flags dir) :test #'string=))
+        (remove (entry-path entry) (directory-flags dir) :test #'string=)
+        (directory-arrivals dir)
+        (remove (entry-path entry) (directory-arrivals dir)
+                :test #'string=))
   (pushnew (entry-path entry) (directory-marks dir) :test #'string=)
   dir)
 
 (defun unmark-entry (dir entry)
-  "Take the mark, or the flag, off ENTRY, if it has one. Return DIR."
+  "Take the mark, the flag or the arrival off ENTRY, if it has one.
+Return DIR."
   (setf (directory-marks dir)
         (remove (entry-path entry) (directory-marks dir)
                 :test #'string=)
         (directory-flags dir)
         (remove (entry-path entry) (directory-flags dir)
+                :test #'string=)
+        (directory-arrivals dir)
+        (remove (entry-path entry) (directory-arrivals dir)
                 :test #'string=))
   dir)
 
@@ -307,19 +326,24 @@ DIR."
       (mark-entry dir entry)))
 
 (defun unmark-all (dir)
-  "Take every mark and every flag off. Return DIR."
+  "Take every mark, every flag and every arrival off. Return DIR."
   (setf (directory-marks dir) '()
-        (directory-flags dir) '())
+        (directory-flags dir) '()
+        (directory-arrivals dir) '())
   dir)
 
 (defun invert-marks (dir)
   "Mark the entries that are not marked and take the marks off the ones
-that are. The entries that are flagged are left as they are. Return DIR."
+that are. The entries that are flagged are left as they are, and the
+ones that become marked are no longer arrivals. Return DIR."
   (setf (directory-marks dir)
         (loop :for entry :in (directory-entries dir)
               :unless (or (entry-marked-p dir entry)
                           (entry-flagged-p dir entry))
                 :collect (entry-path entry)))
+  (setf (directory-arrivals dir)
+        (set-difference (directory-arrivals dir) (directory-marks dir)
+                        :test #'string=))
   dir)
 
 (defun marked-entries (dir)
@@ -338,7 +362,27 @@ that are. The entries that are flagged are left as they are. Return DIR."
 Return DIR."
   (setf (directory-marks dir)
         (remove (entry-path entry) (directory-marks dir) :test #'string=))
+  (setf (directory-arrivals dir)
+        (remove (entry-path entry) (directory-arrivals dir)
+                :test #'string=))
   (pushnew (entry-path entry) (directory-flags dir) :test #'string=)
+  dir)
+
+(defun entry-arrived-p (dir entry)
+  "True when ENTRY was just moved or copied into DIR."
+  (and (member (entry-path entry) (directory-arrivals dir)
+               :test #'string=)
+       t))
+
+(defun arrive-entries (dir paths)
+  "Show the entries at PATHS, which were just moved or copied into DIR, as
+arrived, and take their marks and flags off. Return DIR."
+  (dolist (path paths)
+    (setf (directory-marks dir)
+          (remove path (directory-marks dir) :test #'string=)
+          (directory-flags dir)
+          (remove path (directory-flags dir) :test #'string=))
+    (pushnew path (directory-arrivals dir) :test #'string=))
   dir)
 
 (defun flagged-entries (dir)

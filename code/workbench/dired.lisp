@@ -4,6 +4,7 @@
   (:import-from :yogi/core/dired
                 #:can-go-up-p
                 #:directory-location
+                #:arrive-entries
                 #:directory-flags
                 #:directory-marks
                 #:format-mtime
@@ -99,7 +100,9 @@ marks and files, and how the entries of a listing look.
 
 Keys for working on files, as Emacs dired has them:
 m and u mark and unmark the file at the point and go down a line, U
-takes every mark off and t swaps marked and unmarked. d flags the file
+takes every mark, flag and arrival off and t swaps marked and unmarked.
+The files that C and R just brought to a pane are tinted green until
+then. d flags the file
 at the point for deletion, as Emacs does, and goes down a line, and x
 puts the flagged files in the trash, or deletes them for good in the
 trash, once yes is typed; u takes the flag off, as it takes a mark off.
@@ -178,6 +181,18 @@ slash after it."
         location
         (concatenate 'string location "/"))))
 
+(defun show-arrivals (view destination paths)
+  "Show PATHS, which were just moved or copied to the directory
+DESTINATION, as arrived in the panes of VIEW and its peer that show that
+directory."
+  (flet ((same-place-p (location)
+           (string= (string-right-trim "/" location)
+                    (string-right-trim "/" destination))))
+    (dolist (pane (remove nil (list view (pane-peer view))))
+      (let ((browser (pane-directory pane)))
+        (when (same-place-p (directory-location browser))
+          (arrive-entries browser paths))))))
+
 (defun finish-operation (view operation done failed &optional destination)
   "Show the result of OPERATION, which is over, in VIEW: the directory
 listed again, the marks off what was done, the open buffers of the files
@@ -190,6 +205,11 @@ about it."
     (:move
      (dolist (old done)
        (rename-buffer-paths old (join-path destination (base-name old))))))
+  (when (member operation '(:copy :move))
+    (show-arrivals view destination
+                   (mapcar (lambda (old)
+                             (join-path destination (base-name old)))
+                           done)))
   (let ((browser (pane-directory view))
         (peer (pane-peer view)))
     (setf (directory-marks browser)
