@@ -1830,6 +1830,61 @@ drawn so already."
                           page (composer-main composer)
                           (composer-groups composer))))))
 
+(defconstant +composer-height-limit+ 160
+  "The most height, in pixels, the box to write a message in grows to.")
+
+(defun fit-composer (view scroller follow placeholder)
+  "Give SCROLLER, which holds the text VIEW of a composer, the height of
+the text in it, up to its maximum, so that the box is snug around what
+is written, and show the text from its top when all of it fits. When it
+does not fit and FOLLOW is true, keep the cursor in sight. While the
+PLACEHOLDER shows, the box is as high as it is, wrapped."
+  (let ((width (gir:invoke (view 'get-width))))
+    (when (plusp width)
+      (let* ((wanted (max (nth-value 2 (gir:invoke (view 'measure)
+                                                   +orientation-vertical+
+                                                   width))
+                          (if (widget-visible-p placeholder)
+                              (+ 4 (nth-value
+                                    2 (gir:invoke (placeholder 'measure)
+                                                  +orientation-vertical+
+                                                  (max 1 (- width 6)))))
+                              0)))
+             (height (min wanted +composer-height-limit+)))
+        (setf (scrolled-window-policy scroller)
+              (list +policy-type-never+
+                    (if (> wanted +composer-height-limit+)
+                        +policy-type-automatic+
+                        +policy-type-external+)))
+        (unless (eql height (gir:property scroller "min-content-height"))
+          (setf (gir:property scroller "min-content-height") height))
+        (let* ((adjustment (gir:property scroller "vadjustment"))
+               (value (gir:invoke (adjustment 'get-value)))
+               (last (max 0 (- (gir:invoke (adjustment 'get-upper))
+                               height)))
+               (buffer (text-view-buffer view)))
+          (cond ((<= wanted +composer-height-limit+)
+                 (unless (zerop value)
+                   (gir:invoke (adjustment 'set-value) 0d0)))
+                ((and follow
+                      (= (gir:property buffer "cursor-position")
+                         (length (text-buffer-text buffer))))
+                 (gir:invoke (adjustment 'set-value) (float last 1d0)))
+                ((> value last)
+                 (gir:invoke (adjustment 'set-value)
+                             (float last 1d0)))))))))
+
+(defun fit-composer-later (view scroller pending follow placeholder)
+  "Fit the composer of VIEW and SCROLLER, as FIT-COMPOSER does for
+FOLLOW and PLACEHOLDER, once the layout is done, unless the cell
+PENDING says that this is already waiting."
+  (unless (car pending)
+    (setf (car pending) t)
+    (glib:idle-add (lambda ()
+                     (setf (car pending) nil)
+                     (fit-composer view scroller follow placeholder)
+                     nil))))
+
 (defun make-composer-box (page composer)
   "Return the box of PAGE to write a message in, as COMPOSER says, with
 the button under it, as the source control view of VS Code has. What is
@@ -1845,7 +1900,8 @@ and Control+Enter does what the button does."
                           :spacing 0))
          (placeholder (make-label :str (composer-placeholder composer)))
          (buffer (text-view-buffer view))
-         (keys (make-event-controller-key)))
+         (keys (make-event-controller-key))
+         (fit-pending (list nil)))
     (setf (gir:property view "wrap-mode") 3
           (gir:property view "left-margin") 6
           (gir:property view "right-margin") 6
@@ -1853,9 +1909,10 @@ and Control+Enter does what the button does."
           (gir:property view "bottom-margin") 4
           (scrolled-window-child scroller) view
           (scrolled-window-policy scroller)
-          (list +policy-type-never+ +policy-type-automatic+)
-          (scrolled-window-min-content-height scroller) 48
-          (scrolled-window-max-content-height scroller) 160
+          (list +policy-type-never+ +policy-type-external+)
+          (scrolled-window-min-content-height scroller) 22
+          (scrolled-window-max-content-height scroller)
+          +composer-height-limit+
           (gir:property scroller "propagate-natural-height") t
           (widget-hexpand-p scroller) t
           (label-xalign placeholder) 0.0
@@ -1884,6 +1941,8 @@ and Control+Enter does what the button does."
              (lambda (buffer)
                (let ((text (text-buffer-text buffer)))
                  (setf (widget-visible-p placeholder) (zerop (length text)))
+                 (fit-composer-later view scroller fit-pending nil
+                                     placeholder)
                  (unless (equal text (basket-field-value basket key))
                    (setf (basket-field-value basket key) text)))))
     (let ((editing (view-key-handler view)))
@@ -1898,6 +1957,19 @@ and Control+Enter does what the button does."
                               (second (composer-main current)))))
                         t)
                        (t (funcall editing keyval state))))))
+    (let ((pending fit-pending))
+      (loop :for (signal follow) :in '(("changed" t) ("value-changed" nil))
+            :do (let ((follow follow))
+                  (connect (gir:property scroller "vadjustment") signal
+                           (lambda (adjustment)
+                             (declare (ignore adjustment))
+                             (fit-composer-later view scroller pending
+                                                 follow placeholder)))))
+      (connect view "map"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (fit-composer-later view scroller pending t
+                                     placeholder))))
     (widget-add-controller field keys)
     (box-append box field)
     (let ((holder (make-box :orientation +orientation-vertical+
