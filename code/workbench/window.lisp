@@ -403,6 +403,15 @@ as it was. Return true when the listing was started."
 return true when they do, and nothing when it is not for them to open. A
 file that none of them opens goes to the program of the desktop.")
 
+(defun open-externally (view browser entry)
+  "Open ENTRY of BROWSER with the program of the desktop. Nothing is
+shown again, as nothing in the window changed, so the list does not
+reload its rows, and the thumbnails in them, when the program starts. When
+it cannot be started, say so in VIEW."
+  (handler-case (open-entry browser entry)
+    (error (condition)
+      (alert-pane view (princ-to-string condition)))))
+
 (defun act-open (view entry)
   "Open ENTRY in VIEW: a directory is listed in the background, as
 ACT-LOAD does, a file that yogi opens itself is shown in the pane (see
@@ -413,7 +422,7 @@ ACT-LOAD does, a file that yogi opens itself is shown in the pane (see
                      (lambda () (open-entry browser entry))))
           ((some (lambda (function) (funcall function view entry))
                  *entry-open-functions*))
-          (t (act view (lambda () (open-entry browser entry)))))))
+          (t (open-externally view browser entry)))))
 
 (defun toggle-hidden-listing (view)
   "List the hidden entries of the directory of VIEW if they were left
