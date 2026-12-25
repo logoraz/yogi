@@ -422,17 +422,17 @@ is Commit, with the message it holds, and has none without a repository."
         (is (null (basket-composer section)))
         (initialize-repository work)
         (is (null (basket-composer graph)))
-        (is (equal '("Commit & Push" (:command :commit-push))
+        (is (equal '("Commit" (:command :commit))
                    (composer-main (basket-composer section))))
         (is (equal '(("Commit" "Commit (Amend)")
                      ("Commit & Push" "Commit & Sync"))
                    (mapcar (lambda (group) (mapcar #'first group))
                            (composer-groups (basket-composer section)))))
-        (setf (setting :commit-pushes) nil)
+        (setf (setting :commit-pushes) t)
         (unwind-protect
-             (is (equal '("Commit" (:command :commit))
+             (is (equal '("Commit & Push" (:command :commit-push))
                         (composer-main (basket-composer section))))
-          (setf (setting :commit-pushes) t))
+          (setf (setting :commit-pushes) nil))
         (setf (yogit-section-amending section) t)
         (is (equal '("Amend" (:command :commit-amend))
                    (composer-main (basket-composer section))))
@@ -515,7 +515,7 @@ file brings back the commit button."
         (run-git work "remote" "add" "origin" remote)
         (is (nth-value 0 (run-git work "push" "-u" "origin" "HEAD")))
         (basket-items section)
-        (is (equal "Commit & Push"
+        (is (equal "Commit"
                    (first (composer-main (basket-composer section)))))
         (with-open-file (out (tree-path work "b.lisp") :direction :output)
           (write-string "(x)" out))
@@ -527,5 +527,5 @@ file brings back the commit button."
         (with-open-file (out (tree-path work "c.lisp") :direction :output)
           (write-string "(y)" out))
         (basket-items section)
-        (is (equal "Commit & Push"
+        (is (equal "Commit"
                    (first (composer-main (basket-composer section)))))))))

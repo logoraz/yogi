@@ -194,18 +194,6 @@ be done."
           (say frame (format nil "~A ~A" verb (change-path change)))
           (alert frame (format nil "Could not do that: ~A" problem))))))
 
-(defun ask-discard (frame item)
-  "Ask whether to give up the change of ITEM for good, and do it if the
-answer is yes."
-  (ask-choice (frame-active frame)
-              (format nil "Discard the changes to ~A for good?"
-                      (change-path (change-item-change item)))
-              '("Yes" "No")
-              (lambda (answer)
-                (if (string-equal answer "yes")
-                    (do-change frame item "Discarded" #'discard-change)
-                    (say frame "Not discarded")))))
-
 (defun change-action (operation item)
   "Return the action that does OPERATION to ITEM, a change, which
 :STAGE, :UNSTAGE and :DISCARD say, or NIL when the group of the change has
@@ -226,7 +214,10 @@ is not can be staged or discarded. A file that a commit changed has none."
                             #'unstage-change)))))
       (:discard
        (and (not (eq group :staged))
-            (list :call (lambda (frame) (ask-discard frame item))))))))
+            (list :call
+                  (lambda (frame)
+                    (do-change frame item "Discarded"
+                      #'discard-change))))))))
 
 (defmethod item-operation ((item change-item) operation)
   (change-action operation item))

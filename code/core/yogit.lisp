@@ -791,11 +791,11 @@ says. The graph is made by YOGI/CORE/COMMITS, which adds its method.")
 (defmethod basket-items ((section yogit-section))
   (yogit-section-items section (yogit-section-kind section)))
 
-(define-setting :commit-pushes t
+(define-setting :commit-pushes nil
   :type 'boolean :kind :config
   :documentation "True for the Commit button of Yogit, and Ctrl+Enter in
-its box, to push the commit as well. Otherwise they only commit, and the
-menu beside the button has the other ways.")
+its box, to push the commit as well. Otherwise, as by default, they only
+commit, and the menu beside the button has the other ways.")
 
 (defun sync-label (ahead behind)
   "Return the label of the button that syncs: the commits BEHIND to bring
