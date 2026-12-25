@@ -6,14 +6,20 @@
                 #:test)
   (:import-from :yogi/tests/suite
                 #:core-suite)
+  (:import-from :yogi/core/custom
+                #:setting)
   (:import-from :yogi/tests/harness/env
                 #:with-environment)
   (:import-from :yogi/tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
+                #:basket-act
+                #:basket-actions
                 #:basket-editable-p
                 #:basket-ejectable-p
+                #:basket-editing-p
+                #:basket-movable-p
                 #:basket-items
                 #:basket-note
                 #:basket-title
@@ -30,6 +36,7 @@
                 #:shelf-add
                 #:shelf-member-p
                 #:shelf-remove
+                #:watch-basket
                 #:*root-markers*
                 #:path-under-p
                 #:project-name
@@ -113,6 +120,59 @@ XDG_VIDEOS_DIR=\"$HOME/Videos\"
                        "folder-download-symbolic"
                        "folder-pictures-symbolic")
                      (mapcar #'item-icon (basket-items basket))))))))))
+
+(test places-baskets-have-a-refresh-button-and-a-menu
+  "Favorites, bookmarks and drives each have a button in the header to list
+them again, which notifies those who watch, and one for a menu to move the
+items about."
+  (dolist (basket (list (make-instance 'favorites)
+                        (make-instance 'shelf)
+                        (make-instance 'drives)))
+    (is (equal '("yogi-refresh-symbolic" "yogi-more-symbolic")
+               (mapcar #'first (basket-actions basket))))
+    (is (basket-movable-p basket))
+    (let ((noticed 0))
+      (watch-basket basket (lambda () (incf noticed)))
+      (basket-act basket :refresh)
+      (is (= 1 noticed))
+      (basket-act basket :edit)
+      (is (basket-editing-p basket))
+      (basket-act basket :done)
+      (is (not (basket-editing-p basket)))
+      (is (= 3 noticed)))))
+
+(test items-are-moved-about
+  "Favorites move up and down and keep their order, and the layout puts
+them back; bookmarks move and are saved."
+  (with-temp-tree (root '(("Documents") ("Pictures") ("dl") ("config")))
+    (with-environment ("HOME" root)
+     (with-environment ("XDG_DATA_HOME" (tree-path root "nodata"))
+      (with-environment ("XDG_CONFIG_HOME" (tree-path root "config"))
+        (let ((old (setting :favorites-order))
+              (basket (make-instance 'favorites)))
+          (unwind-protect
+               (flet ((names ()
+                        (mapcar #'item-name (basket-items basket))))
+                 (setf (setting :favorites-order) '())
+                 (is (equal '("Home" "Documents" "Pictures") (names)))
+                 (basket-act basket :move-up
+                             (third (basket-items basket)))
+                 (is (equal '("Home" "Pictures" "Documents") (names)))
+                 (basket-act basket :move-down
+                             (first (basket-items basket)))
+                 (is (equal '("Pictures" "Home" "Documents") (names)))
+                 (basket-act basket :move-up
+                             (first (basket-items basket)))
+                 (is (equal '("Pictures" "Home" "Documents") (names)))
+                 (basket-act basket :reset)
+                 (is (equal '("Home" "Documents" "Pictures") (names))))
+            (setf (setting :favorites-order) old)))
+        (let ((shelf (make-instance 'shelf :file nil)))
+          (shelf-add shelf (tree-path root "Documents"))
+          (shelf-add shelf (tree-path root "Pictures"))
+          (basket-act shelf :move-up (second (basket-items shelf)))
+          (is (equal '("Pictures" "Documents")
+                     (mapcar #'item-name (basket-items shelf))))))))))
 
 (test favorites-show-trash
   "The trash is listed last once it exists, and not before."

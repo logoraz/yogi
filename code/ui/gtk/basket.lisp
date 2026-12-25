@@ -121,6 +121,8 @@
                 #:composer-placeholder
                 #:basket-actions
                 #:basket-editable-p
+                #:basket-editing-p
+                #:basket-movable-p
                 #:basket-ejectable-p
                 #:basket-field-delay
                 #:basket-field-enabled-p
@@ -131,6 +133,7 @@
                 #:basket-item-basket
                 #:basket-item-open-p
                 #:basket-items
+                #:drives
                 #:basket-members
                 #:basket-busy-p
                 #:basket-note
@@ -221,6 +224,7 @@
                 #:connect-keys
                 #:view-key-handler)
   (:import-from :yogi/ui/gtk/watcher
+                #:follow-mounts
                 #:follow-repository)
   (:import-from :yogi/workbench/window
                 #:*file-opened-functions*
@@ -722,7 +726,8 @@ show the places again. When VIEW was in the drive, it goes home."
 (defmethod make-item-widget ((item yogi/core/basket:item) page owner row)
   "A place: its icon and its name, and a button to take it out of its
 basket when the user can, or to eject it when it is a drive, and the
-buttons that it has, seen while the row is passed over."
+buttons that it has, seen while the row is passed over, and while the
+items are moved about, buttons to move it up and down."
   (declare (ignore row))
   (let* ((buttons-p (or (basket-editable-p owner)
                         (basket-ejectable-p owner)
@@ -749,6 +754,15 @@ buttons that it has, seen while the row is passed over."
     (loop :for (button-icon tooltip action) :in (item-buttons item)
           :do (box-append box (make-change-button page item button-icon
                                                   tooltip action)))
+    (when (and (basket-movable-p owner) (basket-editing-p owner))
+      (box-append box (make-icon-button
+                       "go-up-symbolic" "Move Up"
+                       (lambda ()
+                         (do-action page (list :basket :move-up) item))))
+      (box-append box (make-icon-button
+                       "go-down-symbolic" "Move Down"
+                       (lambda ()
+                         (do-action page (list :basket :move-down) item)))))
     (connect-item-menu page item box #'place-item-menu)
     box))
 
@@ -2218,6 +2232,8 @@ opened, once the page has noted it."
       ;; its last row, which is not a section of a nested basket.
       (setf (widget-margin-bottom (page-scroller page)) 24))
     (watch-basket basket (lambda () (schedule-fill page)))
+    (when (typep basket 'drives)
+      (follow-mounts basket (page-widget page)))
     page))
 
 (defun make-basket-page (frame name basket)

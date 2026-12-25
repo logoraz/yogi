@@ -3,11 +3,13 @@
   (:import-from :gtk
                 #:connect)
   (:import-from :yogi/core/basket
+                #:notify-basket
                 #:watch-basket)
   (:import-from :yogi/core/yogit
                 #:run-git
                 #:yogit-basket-repository)
-  (:export #:follow-repository))
+  (:export #:follow-repository
+           #:follow-mounts))
 
 (in-package :yogi/ui/gtk/watcher)
 
@@ -167,3 +169,81 @@ another repository when the basket does."
                  (setf shown nil)))
       (watch-basket basket #'retarget)
       (glib:idle-add (lambda () (retarget) nil)))))
+
+
+;;; Mounts
+
+(defparameter *mount-table* "/proc/self/mountinfo"
+  "The file that the kernel changes when something is mounted or
+unmounted, and says so to a poll.")
+
+(defconstant +poll-priority+ 2
+  "The event of poll that asks to be told of urgent data, which is what the
+mount table says a change with.")
+
+(cffi:defcstruct poll-descriptor
+  (descriptor :int)
+  (events :short)
+  (returned :short))
+
+(cffi:defcfun ("poll" %poll) :int
+  (descriptors :pointer)
+  (count :unsigned-long)
+  (milliseconds :int))
+
+(defun wait-for-mounts (descriptor milliseconds)
+  "Wait for up to MILLISECONDS for the mount table, open as DESCRIPTOR, to
+change. Return true if it did."
+  (cffi:with-foreign-object (entry '(:struct poll-descriptor))
+    (setf (cffi:foreign-slot-value entry '(:struct poll-descriptor)
+                                   'descriptor) descriptor
+          (cffi:foreign-slot-value entry '(:struct poll-descriptor)
+                                   'events) +poll-priority+
+          (cffi:foreign-slot-value entry '(:struct poll-descriptor)
+                                   'returned) 0)
+    (let ((result (%poll entry 1 milliseconds)))
+      (and (plusp result)
+           (plusp (cffi:foreign-slot-value
+                   entry '(:struct poll-descriptor) 'returned))))))
+
+(defun watch-mounts (function &key (file *mount-table*))
+  "Call FUNCTION, on the main loop, soon after what is mounted changes,
+once for a burst of changes. Return a function with no arguments that stops
+the watch."
+  (let ((descriptor (cffi:foreign-funcall "open" :string file :int 0 :int))
+        (stopped nil)
+        (noted 0))
+    (when (minusp descriptor)
+      (return-from watch-mounts (lambda ())))
+    (bt2:make-thread
+     (lambda ()
+       (unwind-protect
+            (loop :until stopped
+                  :do (when (wait-for-mounts descriptor 500)
+                        (glib:idle-add
+                         (lambda ()
+                           (let ((mine (incf noted)))
+                             (glib:timeout-add
+                              *settle*
+                              (lambda ()
+                                (when (and (= mine noted) (not stopped))
+                                  (funcall function))
+                                nil))
+                             nil)))))
+         (cffi:foreign-funcall "close" :int descriptor :int)))
+     :name "yogi-mounts")
+    (lambda () (setf stopped t))))
+
+(defun follow-mounts (basket widget)
+  "Make the drives BASKET list again as soon as something is mounted or
+unmounted, while the window of WIDGET lives, and when WIDGET is shown, for
+what changed while it was not."
+  (let ((stop (watch-mounts (lambda () (notify-basket basket)))))
+    (connect widget "map"
+             (lambda (widget)
+               (declare (ignore widget))
+               (notify-basket basket)))
+    (connect widget "destroy"
+             (lambda (widget)
+               (declare (ignore widget))
+               (funcall stop)))))

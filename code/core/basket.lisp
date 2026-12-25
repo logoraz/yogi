@@ -1,6 +1,9 @@
 (defpackage :yogi/core/basket
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
   (:import-from :yogi/core/files
                 #:config-directory
                 #:data-directory
@@ -51,6 +54,8 @@
            #:basket-shape
            #:basket-fields
            #:basket-actions
+           #:basket-editing-p
+           #:basket-movable-p
            #:basket-status
            #:basket-note
            #:basket-busy-p
@@ -337,8 +342,16 @@ shuts or opens."))
    (opened :initform (make-hash-table :test #'equal)
            :accessor basket-opened
            :documentation "What the user opened or shut, by the key of an
-item."))
+item.")
+   (editing :initform nil :accessor basket-editing-p
+            :documentation "True while the user moves the items about."))
   (:documentation "A titled collection of items."))
+
+(defgeneric basket-movable-p (basket)
+  (:documentation "True when the user may move the items of BASKET about.
+Most baskets say no.")
+  (:method ((basket basket))
+    nil))
 
 (defgeneric basket-title (basket)
   (:documentation "Return the heading to show over the items of BASKET.")
@@ -760,6 +773,98 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
                 "Empty Trash"
                 (list :command :empty-trash)))))
 
+(define-setting :favorites-order '()
+  :type 'list
+  :documentation "The paths of the favorites in the order the user put
+them in, which the places not in it follow.")
+
+(define-setting :drives-order '()
+  :type 'list
+  :documentation "The paths of the drives in the order the user put them
+in, which the drives not in it follow.")
+
+(defparameter *places-actions*
+  '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+    ("yogi-more-symbolic" "More Actions..."
+     (:menu (("Edit Order" (:basket :edit))
+             ("Done Editing" (:basket :done))
+             ("Reset Layout" (:basket :reset))))))
+  "The buttons in the header of a basket of places: to list them again,
+and a menu to move them about, or put them back in their order.")
+
+(defparameter *shelf-actions*
+  '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+    ("yogi-more-symbolic" "More Actions..."
+     (:menu (("Edit Order" (:basket :edit))
+             ("Done Editing" (:basket :done))))))
+  "The buttons in the header of the bookmarks and the drives, which have no
+order to go back to: to list them again, and a menu to move them about.")
+
+(defun apply-order (items order)
+  "Return ITEMS, a list, with those whose path is in ORDER, a list of paths,
+first and in that order, and the others after them as they were."
+  (flet ((place (item)
+           (position (item-path item) order :test #'string=)))
+    (append (stable-sort (remove-if-not #'place (copy-list items)) #'<
+                         :key #'place)
+            (remove-if #'place items))))
+
+(defun move-in-list (items item delta)
+  "Return the list ITEMS with ITEM moved DELTA places, as far as the list
+goes."
+  (let* ((from (position item items))
+         (to (and from (max 0 (min (1- (length items)) (+ from delta))))))
+    (if (and from (/= from to))
+        (let ((rest (remove item items)))
+          (append (subseq rest 0 to) (list item) (nthcdr to rest)))
+        items)))
+
+(defun places-act (basket key arguments move reset)
+  "Do the action KEY of BASKET, a basket of places, whose ARGUMENTS start
+with the item it is for. :REFRESH lists the places again, :EDIT and :DONE
+start and end moving the items about, :MOVE-UP and :MOVE-DOWN move the item
+by calling MOVE with BASKET, the item and which way, and :RESET calls RESET
+with BASKET, which puts them back in order."
+  (case key
+    (:refresh (basket-refresh basket))
+    (:edit (setf (basket-editing-p basket) t)
+     (notify-basket basket))
+    (:done (setf (basket-editing-p basket) nil)
+     (notify-basket basket))
+    (:move-up (when (first arguments)
+                (funcall move basket (first arguments) -1)
+                (notify-basket basket)))
+    (:move-down (when (first arguments)
+                  (funcall move basket (first arguments) 1)
+                  (notify-basket basket)))
+    (:reset (when reset
+              (funcall reset basket)
+              (notify-basket basket)))))
+
+(defun move-place (setting basket item delta)
+  "Remember, as the order of SETTING, the items of BASKET with ITEM moved
+DELTA places."
+  (let* ((items (basket-items basket))
+         (paths (mapcar #'item-path items))
+         (path (item-path item)))
+    (when (member path paths :test #'string=)
+      (setf (setting setting)
+            (move-in-list paths (find path paths :test #'string=) delta)))))
+
+(defmethod basket-movable-p ((basket favorites))
+  t)
+
+(defmethod basket-actions ((basket favorites))
+  *places-actions*)
+
+(defmethod basket-act ((basket favorites) key &rest arguments)
+  (places-act basket key arguments
+              (lambda (basket item delta)
+                (move-place :favorites-order basket item delta))
+              (lambda (basket)
+                (declare (ignore basket))
+                (setf (setting :favorites-order) '()))))
+
 (defmethod basket-note ((basket favorites))
   "No favorites added")
 
@@ -779,7 +884,7 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
         (push (make-instance 'trash-item :name "Trash" :path trash
                                          :icon "user-trash-symbolic")
               items)))
-    (nreverse items)))
+    (apply-order (nreverse items) (setting :favorites-order))))
 
 
 ;;; Drives
@@ -842,14 +947,30 @@ are mounted and are under a place for drives, in the order listed."
 (defmethod basket-ejectable-p ((basket drives))
   t)
 
+(defmethod basket-movable-p ((basket drives))
+  t)
+
+(defmethod basket-actions ((basket drives))
+  *shelf-actions*)
+
+(defmethod basket-act ((basket drives) key &rest arguments)
+  (places-act basket key arguments
+              (lambda (basket item delta)
+                (move-place :drives-order basket item delta))
+              (lambda (basket)
+                (declare (ignore basket))
+                nil)))
+
 (defmethod basket-note ((basket drives))
   "No drives mounted")
 
 (defmethod basket-items ((basket drives))
-  (mapcar (lambda (place)
-            (make-item :name (base-name place) :path place
-                       :icon "drive-removable-media-symbolic"))
-          (parse-mountinfo (or (read-text (drives-source basket)) ""))))
+  (apply-order
+   (mapcar (lambda (place)
+             (make-item :name (base-name place) :path place
+                        :icon "drive-removable-media-symbolic"))
+           (parse-mountinfo (or (read-text (drives-source basket)) "")))
+   (setting :drives-order)))
 
 
 ;;; Shelf
@@ -871,6 +992,23 @@ time one is added or removed."))
 
 (defmethod basket-editable-p ((basket shelf))
   t)
+
+(defmethod basket-movable-p ((basket shelf))
+  t)
+
+(defmethod basket-actions ((basket shelf))
+  *shelf-actions*)
+
+(defmethod basket-act ((basket shelf) key &rest arguments)
+  (places-act basket key arguments
+              (lambda (shelf item delta)
+                (setf (shelf-items shelf)
+                      (move-in-list (shelf-items shelf)
+                                    (find (item-path item) (shelf-items shelf)
+                                          :key #'item-path :test #'string=)
+                                    delta))
+                (save-shelf shelf))
+              nil))
 
 (defun shelf-file-name ()
   "Return the name of the file that holds the bookmarks."
