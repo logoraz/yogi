@@ -80,7 +80,6 @@
            #:set-project-root
            #:restore-project-root
            #:recent-projects
-           #:note-opened-file
            #:create-project-entry
            #:rename-project-entry
            #:buffers-basket
@@ -347,15 +346,6 @@ directory is still there. Return the root, or NIL."
     (when (and root (directory-p root))
       (setf (slot-value basket 'root) (normalize-path root))
       (scribe-basket-root basket))))
-
-(defun note-opened-file (basket path)
-  "Called when the file at PATH has been opened: take its project, or its
-directory when it has none, as the root of BASKET, unless the tree
-already holds it."
-  (let ((root (scribe-basket-root basket)))
-    (unless (and root (path-under-p path root))
-      (set-project-root basket (or (project-root path)
-                                   (parent-directory path))))))
 
 (defun target-directory (basket item)
   "Return the directory a new entry goes in: ITEM, the chosen row, when

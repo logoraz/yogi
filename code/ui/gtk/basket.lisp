@@ -192,7 +192,6 @@
                 #:create-project-entry
                 #:file-buffer-item
                 #:find-rail-basket
-                #:note-opened-file
                 #:scribe-basket
                 #:scribe-basket-root
                 #:rail-entry-basket
@@ -227,7 +226,6 @@
                 #:follow-mounts
                 #:follow-repository)
   (:import-from :yogi/workbench/window
-                #:*file-opened-functions*
                 #:*shelf-typing*
                 #:act
                 #:act-load
@@ -2826,12 +2824,6 @@ row of the tree in which a name is typed, or NIL.")
                  (widget-grab-focus entry)
                  (select-name entry (item-name item))
                  nil)))))))))
-
-(defmethod after-make-page ((basket scribe-basket) page)
-  (declare (ignore page))
-  (push (lambda (path) (note-opened-file basket path))
-        *file-opened-functions*))
-
 
 ;;; Commands
 

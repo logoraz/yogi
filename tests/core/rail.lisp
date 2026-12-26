@@ -63,7 +63,6 @@
                 #:extensions-basket
                 #:find-rail-basket
                 #:make-rail-entries
-                #:note-opened-file
                 #:scribe-basket
                 #:scribe-basket-root
                 #:scribe-basket-start
@@ -195,20 +194,6 @@ project is open, and not when there is none."
         (is (setting :basket-section-open))
         (is (basket-open-p start))
         (basket-toggled start old)))))
-
-(test project-root-from-opened-file
-  "The root is found from a file that is opened, and kept while files
-under it are opened."
-  (with-temp-tree (root *tree*)
-    (with-project (basket)
-     (let ((*root-markers* '(".git")))
-      (note-opened-file basket (tree-path root "app" "src" "main.lisp"))
-      (is (equal (tree-path root "app") (scribe-basket-root basket)))
-      (note-opened-file basket (tree-path root "app" "README"))
-      (is (equal (tree-path root "app") (scribe-basket-root basket)))
-      (note-opened-file basket (tree-path root "plain" "note.txt"))
-      (is (equal (tree-path root "plain")
-                 (scribe-basket-root basket)))))))
 
 (test project-toggles-directories
   "A directory opens and shuts as an item, and the rows follow."
