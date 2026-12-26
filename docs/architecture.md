@@ -150,7 +150,20 @@ A pane shows a buffer, and a buffer has a kind:
 - search: what a search for files found
 
 The Buffers view in the rail lists the open buffers and replaces the
-tabs that were planned for the top of the window.
+tabs that were planned for the top of the window. It has three sections:
+
+| Section  | Holds                                                    |
+| -------- | -------------------------------------------------------- |
+| General  | buffers in no project, with the ones that have no path   |
+| Projects | a subsection for each project that has a buffer open     |
+| Contexts | a subsection for each context, whether it has one or not |
+
+A file or a directory is in a project when it is under the root of one,
+and in a context when it is under one of its roots, so a buffer may be in a
+project and in contexts, and shows in each. The project that is open and
+the context that is active are marked with a blue count and are open; the
+other contexts are shut until opened. A section that is shut or empty drops
+to the bottom of the pane, and General stays on top.
 
 A buffer holds its text and the markers in it. The text changes only
 through `buffer-replace`, which moves the markers, keeps the change for

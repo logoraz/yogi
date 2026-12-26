@@ -53,7 +53,16 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 A context is a set of directories to work among; one is active.
 Switching keeps the files and panes of the context you leave, and brings
 back those of the one you go to. One that kept nothing shows its first
-directory.
+directory. The active context is kept when yogi is left, and comes back at
+the next start, unless yogi was started on a directory.
+
+| Where                          | Does                                  |
+| ------------------------------ | ------------------------------------- |
+| title bar, at the right        | shows the active context; its menu    |
+|                                | switches, or makes one                |
+| address bar menu, layers icon  | puts this directory in the active one |
+| right click on a directory     | add it to the active or to a context  |
+| right click on the empty part  | the same, for this directory          |
 
 | Key       | Does                                            |
 | --------- | ----------------------------------------------- |
