@@ -47,6 +47,7 @@
            #:go-forward
            #:go-to-place
            #:refresh
+           #:restore-place
            #:call-with-listing
            #:toggle-hidden
            #:can-go-up-p
@@ -228,6 +229,16 @@ read."
   "List the location of DIR again, to see what changed on disk.
 Return DIR."
   (load-location dir (directory-location dir)))
+
+(defun restore-place (entries name place)
+  "Return where the point goes when ENTRIES are listed again and it was at
+PLACE, on the entry called NAME: on that entry if it is still there, as in
+Emacs, and at PLACE otherwise, or at the last place when there are fewer.
+Return NIL when there are no entries."
+  (when (plusp (length entries))
+    (or (and name (position name entries :key #'entry-name
+                                         :test #'string=))
+        (min (or place 0) (1- (length entries))))))
 
 (defun navigate (dir path)
   "Go to the directory PATH, a new branch of the history unless it has

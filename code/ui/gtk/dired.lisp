@@ -14,6 +14,7 @@
                 #:pane-listing-p
                 #:pane-mode
                 #:refresh-echelon
+                #:refresh-listing
                 #:refresh-marks
                 #:resolve-view
                 #:show-background-menu
@@ -119,7 +120,10 @@
                 #:human-size
                 #:open-entry
                 #:request-thumbnail
+                #:restore-place
                 #:thumbnail-kind)
+  (:import-from :yogi/core/buffer
+                #:buffer-busy-p)
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
@@ -131,7 +135,10 @@
                 #:browser-view-entry-stack
                 #:browser-view-grid-view
                 #:browser-view-list-view
-                #:browser-view-selection)
+                #:browser-view-monitor
+                #:browser-view-pane
+                #:browser-view-selection
+                #:browser-view-stale)
   (:export #:connect-dired-keys
            #:make-icon-size-controls
            #:make-entry-list
@@ -486,16 +493,78 @@ entry selected, and give the focus to them."
                           :grid))
   (pane-mode view))
 
+(defparameter *directory-settle* 300
+  "How many milliseconds without a change on disk it takes before the
+directory that is shown is listed again, so that a burst of changes is one
+listing.")
+
+(defun cancel-follow (view)
+  "Stop watching the directory that VIEW shows."
+  (let ((follow (browser-view-monitor view)))
+    (when follow
+      (ignore-errors (gir:invoke ((second follow) 'cancel)))
+      (setf (browser-view-monitor view) nil))))
+
+(defun flush-stale (view)
+  "List the directory of VIEW again if it changed on disk and that was not
+done yet, unless a name is being typed in its listing, which a new list
+would take away, or it is being listed already, which will be the newest."
+  (when (and (browser-view-stale view)
+             (not (browser-view-edit view))
+             (not (buffer-busy-p (pane-directory view))))
+    (setf (browser-view-stale view) nil)
+    (refresh-listing view)))
+
+(defun follow-directory (view)
+  "Have VIEW list its directory again soon after it changes on disk, which
+it is watched for as long as it is shown, and is watched again when it is
+another directory. Then do what was waiting for the pane to be free."
+  (let ((location (directory-location (pane-directory view)))
+        (follow (browser-view-monitor view)))
+    (unless (and follow (equal (first follow) location))
+      (unless follow
+        (when (browser-view-pane view)
+          (connect (browser-view-pane view) "destroy"
+                   (lambda (widget)
+                     (declare (ignore widget))
+                     (cancel-follow view)))))
+      (cancel-follow view)
+      (ignore-errors
+       (let* ((file (gio:file-new-for-path location))
+              (monitor (gir:invoke (file 'monitor-directory) 0 nil))
+              (epoch 0))
+         (connect monitor "changed"
+                  (lambda (monitor file other type)
+                    (declare (ignore monitor file other))
+                    ;; Not those of the program that is told when it
+                    ;; is about to be unmounted.
+                    (when (member type '(0 1 2 3 4 8 9 10))
+                      (let ((mine (incf epoch)))
+                        (glib:timeout-add
+                         *directory-settle*
+                         (lambda ()
+                           (when (= mine epoch)
+                             (setf (browser-view-stale view) t)
+                             (flush-stale view))
+                           nil))))))
+         (setf (browser-view-monitor view) (list location monitor)))))
+    (flush-stale view)))
+
 (defun show-entries (view)
   "Show the entries of the browser of VIEW in its list, and remember them
 by place and by name for the rows. When it is the same directory as the
-last time, the selected row stays where it was."
+last time, the selected row stays on the entry it was on, as long as that
+is still listed, and goes to the place it was at when not. The directory is
+watched, so that it is listed again when it changes on disk."
   (let* ((browser (pane-directory view))
          (entries (directory-entries browser))
          (location (directory-location browser))
          (by-name (make-hash-table :test #'equal))
          (old (and (equal location (pane-list-location view))
-                   (point view))))
+                   (point view)))
+         (old-name (and old
+                        (< old (length (pane-entries view)))
+                        (entry-name (aref (pane-entries view) old)))))
     (dolist (entry entries)
       (setf (gethash (entry-name entry) by-name) entry))
     (clrhash (browser-view-bound view))
@@ -511,7 +580,8 @@ last time, the selected row stays where it was."
                (refresh-echelon view)))
     (attach-selection view)
     (when (and old entries)
-      (set-point view (min old (1- (length entries)))))))
+      (set-point view (restore-place entries old-name old)))
+    (follow-directory view)))
 
 ;;; Inline Edit
 
@@ -570,6 +640,7 @@ was, (KIND ENTRY WIDGET STOP), or NIL."
           (setf (widget-visible-p (first (browser-view-create-row view)))
                 nil))
       (focus-entries view)
+      (flush-stale view)
       edit)))
 
 (defun finish-edit (view text)

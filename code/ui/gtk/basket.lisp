@@ -3157,7 +3157,7 @@ rail, or NIL when there is none."
   (let ((file (logo-file)))
     (when file
       (let ((image (make-image :filename file)))
-        (setf (image-pixel-size image) 20
+        (setf (image-pixel-size image) 21
               (widget-margin-start image) 8
               (widget-margin-end image) 12)
         (widget-add-css-class image "yogi-logo")

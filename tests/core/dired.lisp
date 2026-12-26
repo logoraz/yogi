@@ -70,6 +70,7 @@
                 #:cached-thumbnail
                 #:make-thumbnail
                 #:request-thumbnail
+                #:restore-place
                 #:thumbnail-command
                 #:thumbnail-directory
                 #:thumbnail-kind
@@ -627,3 +628,16 @@ to that place, and another place is listed as always."
   "The label of a directory in the home directory starts with ~."
   (is (string= "~" (buffer-label
                     (make-directory-buffer :location (home-directory))))))
+
+(test the-point-stays-on-its-entry-when-a-directory-is-listed-again
+  "After a new listing the point is on the entry it was on, as in Emacs, or
+at its place when that entry is gone, or at the last place when there are
+fewer."
+  (flet ((entries (&rest names)
+           (mapcar (lambda (name) (make-entry :name name :path name))
+                   names)))
+    (is (= 2 (restore-place (entries "a" "b" "c" "e") "c" 1)))
+    (is (= 1 (restore-place (entries "a" "c") "e" 1)))
+    (is (= 1 (restore-place (entries "a" "c") "e" 4)))
+    (is (= 0 (restore-place (entries "a" "c") nil nil)))
+    (is (null (restore-place '() "a" 0)))))

@@ -6,6 +6,7 @@
                 #:directory-location
                 #:directory-show-hidden-p
                 #:open-entry
+                #:refresh
                 #:toggle-hidden)
   (:import-from :yogi/core/buffer
                 #:buffer-busy-p
@@ -74,6 +75,7 @@
            #:start-inline-edit
            #:act
            #:act-load
+           #:refresh-listing
            #:act-open
            #:*entry-open-functions*
            #:toggle-hidden-listing
@@ -407,6 +409,33 @@ as it was. Return true when the listing was started."
                       (alert-pane view (format nil "Listing ~A..."
                                                location)))))
       t)))
+
+(defun refresh-listing (view)
+  "List the directory of VIEW again in the background, after a change on
+disk, and show what was listed if the pane still shows the directory. It
+does not take the pane from what it shows, and the user is not told, since
+nothing was asked for. Nothing is done for a directory that cannot be read,
+which stays as it was."
+  (let* ((home (pane-directory view))
+         (location (directory-location home))
+         (hidden (directory-show-hidden-p home)))
+    (run-buffer-job
+     home
+     (lambda (job)
+       (declare (ignore job))
+       (list-directory location :show-hidden hidden))
+     :name "listing"
+     :on-done (lambda (entries)
+                (when (equal location (directory-location home))
+                  (handler-case
+                      (progn (call-with-listing location hidden entries
+                                                (lambda () (refresh home)))
+                             (when (pane-listing-p view)
+                               (show-browser view)))
+                    (error () nil))))
+     :on-error (lambda (condition)
+                 (declare (ignore condition))
+                 nil))))
 
 (defvar *entry-open-functions* '()
   "Functions of a pane and an entry, which open the entry in the pane and

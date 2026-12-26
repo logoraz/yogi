@@ -39,7 +39,9 @@
            #:browser-view-pill
            #:browser-view-find-panel
            #:browser-view-bookmark-button
-           #:browser-view-history-popup)
+           #:browser-view-history-popup
+           #:browser-view-monitor
+           #:browser-view-stale)
   (:documentation "The widgets of one pane of the GTK window, kept
 together with the state of the pane, which is in YOGI/WORKBENCH/WINDOW."))
 
@@ -73,7 +75,9 @@ together with the state of the pane, which is in YOGI/WORKBENCH/WINDOW."))
    (nav :initform nil :accessor browser-view-nav)
    (pill :initform nil :accessor browser-view-pill)
    (bookmark-button :initform nil :accessor browser-view-bookmark-button)
-   (history-popup :initform nil :accessor browser-view-history-popup))
+   (history-popup :initform nil :accessor browser-view-history-popup)
+   (monitor :initform nil :accessor browser-view-monitor)
+   (stale :initform nil :accessor browser-view-stale))
   (:documentation "The widgets of one window, and the directory they show.
 BOUND holds the rows on screen by the name of their entry. EDIT is NIL, or
 (KIND ENTRY ENTRY-WIDGET STOP) while a name is typed in the listing, and
@@ -88,7 +92,10 @@ selected entry is the same in either. PANE is the widget of the pane, BAR
 the widget that goes in the header while it is the one the keys are for,
 NAV the buttons to move about that go next to the menus, and PILL the
 address bar itself. BOOKMARK-BUTTON is the star in the
-address bar, and HISTORY-POPUP what shows the history under it, or NIL."))
+address bar, and HISTORY-POPUP what shows the history under it, or NIL.
+MONITOR is NIL, or (LOCATION MONITOR), the watch of the directory that is
+shown, and STALE is true when the directory changed on disk and is not
+listed again yet."))
 
 (defun make-browser-view (&rest initargs)
   "Return a pane for the GTK window, made from INITARGS, which are those

@@ -224,24 +224,16 @@ ITEMS-FUNCTION returns, as MAKE-ITEMS-BUTTON takes them."
 
 ;;; The Switcher
 
-(defun make-switcher-button (icon tooltip label-function items-function)
-  "Return a button, an icon and a label, that opens a menu of the items
-that ITEMS-FUNCTION, a function with no arguments, returns, as
-MAKE-ITEMS-BUTTON takes them; the words of the label are what
-LABEL-FUNCTION, a function with no arguments, returns. Return a function
-as a second value that sets the label again, to call when what it says
-changed."
+(defun make-switcher-button (icon tooltip items-function)
+  "Return a button, with only the ICON, that opens a menu of the items that
+ITEMS-FUNCTION, a function with no arguments, returns, as MAKE-ITEMS-BUTTON
+takes them. They are asked for each time the menu opens."
   (let* ((button (make-menu-button))
-         (popover (make-popover))
-         (box (make-box :orientation +orientation-horizontal+ :spacing 6))
-         (image (make-image :icon-name icon))
-         (label (make-label :str (funcall label-function))))
-    (setf (image-pixel-size image) 14)
-    (box-append box image)
-    (box-append box label)
-    (setf (gir:property button "child") box
+         (popover (make-popover)))
+    (setf (menu-button-icon-name button) icon
           (menu-button-popover button) popover
           (widget-tooltip-text button) tooltip)
+    (widget-add-css-class button "flat")
     (widget-add-css-class button "context-switcher")
     (connect popover "show"
              (lambda (popover)
@@ -250,6 +242,4 @@ changed."
                  (widget-add-css-class box "tight-menu")
                  (fill-menu box (funcall items-function) popover)
                  (setf (popover-child popover) box))))
-    (values button
-            (lambda ()
-              (setf (label-text label) (funcall label-function))))))
+    button))
