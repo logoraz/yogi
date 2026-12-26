@@ -18,7 +18,9 @@
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-scribe-buffer
+                #:the-buffers-buffer
                 #:the-extensions-buffer
+                #:the-search-buffer
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
@@ -119,10 +121,13 @@ go round it."
         :do (is (eq command (lookup-key :frame keys)))))
 
 (test views-own-their-buffers
-  "A directory goes with Dired, the messages with Buffers, the Scribe
-page and the scratch buffer with Scribe, and a file with no view."
+  "A directory goes with Dired, the page of Search with Search, the page
+of Buffers with Buffers, the Scribe page and the scratch buffer with
+Scribe, and a file or the messages with no view."
   (is (equal "places" (rail-view-of (pane-directory (make-fake-pane)))))
-  (is (equal "buffers" (rail-view-of (the-messages-buffer))))
+  (is (equal "search" (rail-view-of (the-search-buffer))))
+  (is (equal "buffers" (rail-view-of (the-buffers-buffer))))
+  (is (null (rail-view-of (the-messages-buffer))))
   (is (equal "scribe" (rail-view-of (the-scribe-buffer))))
   (is (equal "scribe" (rail-view-of (the-scratch-buffer))))
   (is (equal "yogit" (rail-view-of (the-yogit-buffer))))
@@ -142,8 +147,9 @@ view that is entered, and the directory for Dired."
   (is (eq (the-scribe-buffer) (entered nil "scribe")))
   (is (eq (the-yogit-buffer) (entered nil "yogit")))
   (is (eq (the-extensions-buffer) (entered nil "extensions")))
-  (is (eq (the-messages-buffer) (entered nil "buffers")))
-  (is (eq (the-messages-buffer) (entered (the-scribe-buffer) "buffers")))
+  (is (eq (the-buffers-buffer) (entered nil "buffers")))
+  (is (eq (the-search-buffer) (entered nil "search")))
+  (is (eq (the-buffers-buffer) (entered (the-scribe-buffer) "buffers")))
   (let ((frame (frame-on (the-scribe-buffer))))
     (enter-rail-view frame "places")
     (is (eq (pane-directory (frame-active frame))
@@ -227,12 +233,17 @@ again splits the window as it was."
     (is (= 2 (length (frame-views frame))))
     (is (= 1 (splits frame)))))
 
-(test a-view-without-a-landing-keeps-the-split
-  "Search puts nothing in a pane, so the window stays as it is."
+(test search-and-buffers-have-their-own-split
+  "Search and Buffers have a landing, so each leaves one pane, and Dired
+splits the window again."
   (let ((frame (split-frame-on-directory)))
     (enter-rail-view frame "search")
-    (is (= 2 (length (frame-views frame))))
-    (is (= 0 (closed frame)))))
+    (is (= 1 (length (frame-views frame))))
+    (is (eq (the-search-buffer) (pane-buffer (frame-active frame))))
+    (enter-rail-view frame "buffers")
+    (is (eq (the-buffers-buffer) (pane-buffer (frame-active frame))))
+    (enter-rail-view frame "places")
+    (is (= 2 (length (frame-views frame))))))
 
 (test extensions-has-its-own-split
   "Extensions has a landing, so it leaves one pane, and Dired splits the

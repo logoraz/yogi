@@ -8,9 +8,10 @@
                 #:buffer-name
                 #:buffer-viewed
                 #:text-buffer-path
-                #:the-messages-buffer
                 #:the-scratch-buffer
+                #:the-buffers-buffer
                 #:the-extensions-buffer
+                #:the-search-buffer
                 #:the-scribe-buffer
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
@@ -114,10 +115,15 @@ file was, the Scribe buffer, or the scratch buffer when the setting
           (the-scribe-buffer)
           (the-scratch-buffer))))
 
-(defun messages-landing (frame)
-  "Return the messages buffer."
+(defun buffers-landing (frame)
+  "Return the page that Buffers lands on."
   (declare (ignore frame))
-  (the-messages-buffer))
+  (the-buffers-buffer))
+
+(defun search-landing (frame)
+  "Return the page that Search lands on."
+  (declare (ignore frame))
+  (the-search-buffer))
 
 (defun yogit-landing (frame)
   "Return the page that Yogit lands on."
@@ -140,10 +146,16 @@ is in, as it is when the view is entered."
   (list (make-landing
          :view "places" :buffer #'directory-landing
          :owns (lambda (buffer) (eq (buffer-kind buffer) :directory)))
-        (make-landing :view "search")
         (make-landing
-         :view "buffers" :buffer #'messages-landing
-         :owns (lambda (buffer) (eq (buffer-kind buffer) :messages)))
+         :view "search" :buffer #'search-landing
+         :owns (lambda (buffer)
+                 (and (eq (buffer-kind buffer) :splash)
+                      (string= (buffer-name buffer) "*search-page*"))))
+        (make-landing
+         :view "buffers" :buffer #'buffers-landing
+         :owns (lambda (buffer)
+                 (and (eq (buffer-kind buffer) :splash)
+                      (string= (buffer-name buffer) "*buffers*"))))
         (make-landing
          :view "scribe" :buffer #'scribe-landing
          :owns (lambda (buffer)

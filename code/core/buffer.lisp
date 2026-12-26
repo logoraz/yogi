@@ -118,6 +118,8 @@
            #:splash-buffer-text
            #:splash-buffer-title
            #:the-extensions-buffer
+           #:the-buffers-buffer
+           #:the-search-buffer
            #:the-yogit-buffer
            #:special-buffer
            #:make-special-buffer
@@ -1165,6 +1167,52 @@ first time."
                     :initialize-repository)
                    ("yogi-folder-symbolic" "Clone Git Repository" ""
                     :clone-repository))))))
+
+(defun the-buffers-buffer ()
+  "Return the page that the Buffers view lands on, which is opened the
+first time."
+  (or (find-buffer "*buffers*")
+      (register-buffer
+       (make-instance
+        'splash-buffer
+        :name "*buffers*" :title "Buffers"
+        :icon "yogi-buffers-symbolic"
+        :text (concatenate 'string
+                           "Everything that is open, by project and by "
+                           "context. Choose a buffer to go to it, and "
+                           "close the ones you are done with.")
+        :actions '(("yogi-file-symbolic" "Open File" "C-x C-f"
+                    :quick-open)
+                   ("yogi-lambda-symbolic" "Scratch Buffer" "C-x x s"
+                    :show-scratch)
+                   ("yogi-buffers-symbolic" "Messages" "C-h e"
+                    :show-messages)
+                   ("go-next-symbolic" "Next Buffer" "C-x Right"
+                    :next-buffer)
+                   ("go-previous-symbolic" "Previous Buffer" "C-x Left"
+                    :previous-buffer)
+                   ("window-close-symbolic" "Close Buffer" "C-x k"
+                    :close-buffer))))))
+
+(defun the-search-buffer ()
+  "Return the page that the Search view lands on, which is opened the
+first time. It is not called *SEARCH*, which a search of files by name
+is."
+  (or (find-buffer "*search-page*")
+      (register-buffer
+       (make-instance
+        'splash-buffer
+        :name "*search-page*" :title "Search"
+        :icon "yogi-search-symbolic"
+        :text (concatenate 'string
+                           "Look for text in the files of the project, "
+                           "or for files by their name.")
+        :actions '(("yogi-search-symbolic" "Search in Files" "M-s g"
+                    :search-text)
+                   ("yogi-folder-symbolic" "Search in This Directory"
+                    "M-s d" :search-text-here)
+                   ("yogi-file-symbolic" "Find File by Name" "M-s f"
+                    :search-files))))))
 
 (defun the-extensions-buffer ()
   "Return the page that the Extensions view lands on, which is opened the
