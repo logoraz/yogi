@@ -98,6 +98,13 @@ USE-PACKAGE, as keyword and value:
           "0-.8.8v9a.8.8 0 0 0 .8.8h9a.8.8 0 0 0 .8-.8v-9a.8.8 0 0 "
           "0-.8-.8z'/>"
           "<path d='M7.4 2.7h1.2v10.6H7.4zM2.7 7.4h10.6v1.2H2.7z'/>"))
+   (cons "yogi-page-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M3.5 2h9A1.5 1.5 0 0 1 14 3.5v9a"
+          "1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12.5v-9A1.5 1.5 0 0 "
+          "1 3.5 2zm0 1.2a.3.3 0 0 0-.3.3V5h9.6V3.5a.3.3 0 0 0-.3-.3zM3.2 "
+          "6.2v6.3c0 .17.13.3.3.3h9a.3.3 0 0 0 .3-.3V6.2z'/>"))
    (cons "yogi-cloud-symbolic"
          (concatenate
           'string

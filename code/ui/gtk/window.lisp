@@ -70,7 +70,8 @@
                 #:run-command
                 #:run-key)
   (:import-from :yogi/workbench/landing
-                #:enter-rail-view)
+                #:enter-rail-view
+                #:show-rail-page)
   (:import-from :yogi/workbench/preview
                 #:preview-items
                 #:preview-state)
@@ -366,7 +367,10 @@ mouse is put in them."
                            (directory-location
                             (pane-directory
                              (frame-active frame))))))
-               (sidebar (make-sidebar frame entries)))
+               (sidebar (make-sidebar
+                         frame entries
+                         (lambda (name)
+                           (show-rail-page frame name)))))
           (widget-add-css-class sidebar "shelf")
           (setf (frame-shelf frame) sidebar)
           (connect-zone-click sidebar (lambda () (set-zone frame :shelf)))

@@ -116,6 +116,7 @@ go round it."
                 (("C-x" "v" "p") :jump-scribe)
                 (("C-x" "v" "g") :jump-yogit)
                 (("C-x" "v" "e") :jump-extensions)
+                (("C-x" "v" "v") :show-view-page)
                 (("C-Tab") :next-rail-view)
                 (("C-S-Tab") :previous-rail-view))
         :do (is (eq command (lookup-key :frame keys)))))
@@ -134,12 +135,28 @@ Scribe, and a file or the messages with no view."
   (is (equal "extensions" (rail-view-of (the-extensions-buffer))))
   (is (null (rail-view-of (make-text-buffer "/nonexistent/locutus.txt")))))
 
+(defun entered-page (buffer name)
+  "Return what the active pane shows after the page of the view NAME is
+asked for, when it showed BUFFER, or its directory when BUFFER is NIL."
+  (let ((frame (frame-on buffer)))
+    (enter-rail-view frame name :page t)
+    (pane-buffer (frame-active frame))))
+
 (defun entered (buffer name)
   "Return what the active pane shows after the view NAME is entered,
 when it showed BUFFER, or its directory when BUFFER is NIL."
   (let ((frame (frame-on buffer)))
     (enter-rail-view frame name)
     (pane-buffer (frame-active frame))))
+
+(test the-page-of-a-view-is-shown-over-a-file
+  "The page of a view is shown in the pane whatever it shows, and a file
+is not taken from it by entering the view."
+  (let ((file (make-text-buffer "/nonexistent/locutus.txt")))
+    (is (eq file (entered file "extensions")))
+    (is (eq (the-extensions-buffer) (entered-page file "extensions")))
+    (is (eq (the-search-buffer) (entered-page file "search")))
+    (is (eq (the-scribe-buffer) (entered-page file "scribe")))))
 
 (test entering-a-view-shows-its-landing-buffer
   "A pane on a buffer that a view owns shows the landing buffer of the

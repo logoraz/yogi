@@ -49,6 +49,7 @@
   (:export #:enter-rail-view
            #:jump-to-rail
            #:rail-view-of
+           #:show-rail-page
            #:step-rail)
   (:documentation "What goes with each view of the rail: the landing
 buffer that the active pane shows when the view is chosen, and the
@@ -213,22 +214,42 @@ directory."
                             (navigate (pane-directory peer)
                                       location))))))))))
 
-(defun enter-rail-view (frame name)
+(defun rail-page (frame name)
+  "Return the buffer that is the page of the view NAME of the rail of
+FRAME, which is what it shows of itself: the directory of the active pane
+for Dired, the Scribe page for Scribe, and the landing buffer of the
+others."
+  (let ((landing (find name *landings* :key #'landing-view
+                                       :test #'string=)))
+    (cond ((string= name "places")
+           (pane-directory (frame-active frame)))
+          ((string= name "scribe")
+           (the-scribe-buffer))
+          (landing
+           (funcall (landing-buffer landing) frame)))))
+
+(defun enter-rail-view (frame name &key page)
   "Enter the view NAME of the rail of FRAME: show its landing buffer in
 the active pane, if the view has one, and the pane shows a buffer that
 some view owns. Nothing else is taken from the pane, except by Dired,
 which always shows its directory. The panes are laid out for the view that
 is entered then: a split window is one pane in another view, and splits
-again when the view it was split in is entered."
+again when the view it was split in is entered. With PAGE, the page of
+the view is shown whatever the pane showed, which is kept open in its
+buffer."
   (let* ((landing (find name *landings* :key #'landing-view
                                         :test #'string=))
-         (buffer (and landing (funcall (landing-buffer landing) frame)))
+         (buffer (and landing (if page
+                                  (rail-page frame name)
+                                  (funcall (landing-buffer landing)
+                                           frame))))
          (view (frame-active frame)))
     (when landing
       (funcall (landing-enter landing) frame))
     (when (and buffer
                (not (eq buffer (pane-buffer view)))
-               (or (string= name "places")
+               (or page
+                   (string= name "places")
                    (rail-view-of (pane-buffer view))))
       (unless (string= name (frame-layout frame))
         (leave-layout frame)
@@ -286,6 +307,22 @@ forward goes to the first one and a step back to the last."
   "Jump to the Extensions view of the rail."
   (jump-to-rail frame "extensions"))
 
+(defun show-rail-page (frame name)
+  "Show the page of the view NAME of the rail of FRAME, in its sidebar,
+which is shown if it was hidden, and in the active pane."
+  (cond ((not (rail-show frame name))
+         (say frame "There is no sidebar"))
+        (t
+         (enter-rail-view frame name :page t))))
+
+(define-command :show-view-page (frame)
+  "Show the page of the view that the sidebar shows, in the active pane,
+over the file that it shows, which stays open."
+  (let ((name (rail-current frame)))
+    (if name
+        (show-rail-page frame name)
+        (say frame "No view is shown"))))
+
 (define-command :next-rail-view (frame)
   "Jump to the next view of the rail, from the last one to the first."
   (step-rail frame 1))
@@ -305,6 +342,8 @@ forward goes to the first one and a step back to the last."
 (bind-key :frame "C-x v g" :jump-yogit)
 
 (bind-key :frame "C-x v e" :jump-extensions)
+
+(bind-key :frame "C-x v v" :show-view-page)
 
 (bind-key :frame "C-Tab" :next-rail-view)
 

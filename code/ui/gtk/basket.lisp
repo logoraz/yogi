@@ -2569,36 +2569,53 @@ frame notes, and which is made again whenever the basket changes."
     (after-make-page basket page)
     page))
 
-(defun make-sidebar-view (title widget)
+(defun make-sidebar-view (title widget &optional on-page)
   "Return WIDGET, a page of the sidebar, under a header that says TITLE
-in capitals, as the sidebar of VS Code says EXPLORER."
+in capitals, as the sidebar of VS Code says EXPLORER. With ON-PAGE, a
+function with no arguments, the header has a flat button at its end,
+always shown, that calls it, to show the page of the view."
   (let ((view (make-box :orientation +orientation-vertical+ :spacing 0))
-        (header (make-label :str (string-upcase title))))
-    (setf (label-xalign header) 0.0
+        (header (make-box :orientation +orientation-horizontal+
+                          :spacing 0))
+        (label (make-label :str (string-upcase title))))
+    (setf (label-xalign label) 0.0
+          (widget-hexpand-p label) t
           (widget-margin-start header) 12
-          (widget-margin-end header) 12
-          (widget-margin-top header) 10
-          (widget-margin-bottom header) 6
+          (widget-margin-end header) 8
+          (widget-margin-top header) 6
+          (widget-margin-bottom header) 2
           (widget-vexpand-p widget) t)
-    (widget-add-css-class header "caption-heading")
-    (widget-add-css-class header "sidebar-title")
+    (widget-add-css-class label "caption-heading")
+    (widget-add-css-class label "sidebar-title")
+    (box-append header label)
+    (when on-page
+      (let ((button (make-action-button
+                     "yogi-page-symbolic" "Show Page (C-x v v)" on-page)))
+        (setf (widget-valign button) +align-center+)
+        (box-append header button)))
     (box-append view header)
     (box-append view widget)
     view))
 
-(defun make-sidebar (frame entries)
+(defun make-sidebar (frame entries &optional on-page)
   "Return the stack of the views of the sidebar of FRAME, a page for the
 basket of each of ENTRIES, the rail entries of the core, which FRAME
-keeps, each under a header of its title. It shows the first."
+keeps, each under a header of its title. It shows the first. ON-PAGE,
+if given, is called with the name of a view when the button of its header
+asks for its page."
   (let ((stack (gtk:make-stack)))
     (setf (frame-rail frame) entries)
     (dolist (entry entries)
       (let ((page (make-basket-page frame (rail-entry-name entry)
-                                    (rail-entry-basket entry))))
+                                    (rail-entry-basket entry)))
+            (name (rail-entry-name entry)))
         (gtk:stack-add-named stack
-                             (make-sidebar-view (rail-entry-title entry)
-                                                (page-widget page))
-                             (rail-entry-name entry))))
+                             (make-sidebar-view
+                              (rail-entry-title entry)
+                              (page-widget page)
+                              (and on-page
+                                   (lambda () (funcall on-page name))))
+                             name)))
     (setf (stack-visible-child-name stack)
           (rail-entry-name (first entries)))
     stack))

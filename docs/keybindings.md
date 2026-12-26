@@ -19,6 +19,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-PageDown` `C-PageUp` | next, previous terminal or MREPL, all round   |
 | `C-x b`                | focus the sidebar (basket)                    |
 | `C-x v` + letter       | jump to a rail view: d s b p g e              |
+| `C-x v v`              | show the page of the view in the sidebar      |
 | `C-Tab` `C-S-Tab`      | next, previous view of the rail               |
 | `C-x w`                | focus the active pane                         |
 | `C-x a`                | focus the address bar                         |
