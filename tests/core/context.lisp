@@ -50,7 +50,7 @@ without repeats, and the sidebar lists each with its directories."
   (let ((basket (make-instance 'contexts))
         (calls 0))
     (watch-basket basket (lambda () (incf calls)))
-    (is (string= "No contexts added" (basket-note basket)))
+    (is (null (basket-note basket)))
     (let ((one (add-context basket "locutus")))
       (is (eq one (add-context basket "locutus")))
       (is (= 1 (length (contexts-list basket))))

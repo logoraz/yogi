@@ -521,5 +521,5 @@ that is in two of them once."
   (is (string= "No favorites added"
                (basket-note (make-instance 'favorites))))
   (is (string= "No bookmarks added" (basket-note (make-instance 'shelf))))
-  (is (string= "No drives mounted"
+  (is (string= "Drives"
                (basket-note (make-instance 'drives)))))

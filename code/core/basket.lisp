@@ -969,7 +969,7 @@ are mounted and are under a place for drives, in the order listed."
                 nil)))
 
 (defmethod basket-note ((basket drives))
-  "No drives mounted")
+  "Drives")
 
 (defmethod basket-items ((basket drives))
   (apply-order

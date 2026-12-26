@@ -298,7 +298,9 @@ many there are. The active one is marked and open."))
           (contexts-list basket)))
 
 (defmethod basket-note ((basket contexts))
-  "No contexts added")
+  "Left out of the sidebar until a context is made."
+  (declare (ignore basket))
+  nil)
 
 (defmethod basket-actions ((basket contexts))
   '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))

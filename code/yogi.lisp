@@ -146,11 +146,8 @@ not a backtrace, when that directory cannot be read."
                    (unreadable-directory (condition)
                      (format *error-output* "yogi: ~A~%" condition)
                      (sb-ext:exit :code 1 :abort t))))
-        (baskets (let ((places (default-baskets)))
-                   ;; The contexts come under the bookmarks.
-                   (append (subseq places 0 2)
-                           (list (load-contexts (contexts-file-name)))
-                           (nthcdr 2 places))))
+        (baskets (append (default-baskets)
+                         (list (load-contexts (contexts-file-name)))))
         (app (make-application :application-id *application-id*
                                :flags gio:+application-flags-flags-none+))
         (frame nil)
