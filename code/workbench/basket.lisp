@@ -62,13 +62,19 @@
                 #:ask-empty-trash
                 #:ask-trash)
   (:import-from :yogi/workbench/buffer
+                #:buffer-closable-p
+                #:close-text-buffer
                 #:go-to-buffer
                 #:open-text-file
                 #:peek-buffer
                 #:show-buffer)
   (:import-from :yogi/core/buffer
+                #:buffer-kind
+                #:scratch-buffer
+                #:text-buffer-modified-p
                 #:the-scribe-buffer)
   (:import-from :yogi/core/rail
+                #:buffer-group-buffers
                 #:create-project-entry
                 #:rename-project-entry
                 #:find-rail-basket
@@ -229,6 +235,27 @@ it off if it is there. Say nothing when there is no basket for them."
 
 (defmethod perform-action ((kind (eql :call)) frame &rest arguments)
   (funcall (first arguments) frame))
+
+(defun close-group-buffers (frame group)
+  "Close the buffers of GROUP, a section of the list of buffers, that can
+be closed, in FRAME, and leave the texts that have unsaved changes, which
+it says how many there are. Return how many were closed."
+  (let ((closed 0)
+        (kept 0))
+    (dolist (buffer (copy-list (buffer-group-buffers group)))
+      (when (buffer-closable-p buffer)
+        (if (and (eq (buffer-kind buffer) :text)
+                 (not (typep buffer 'scratch-buffer))
+                 (text-buffer-modified-p buffer))
+            (incf kept)
+            (progn (close-text-buffer frame buffer)
+                   (incf closed)))))
+    (say frame (format nil "Closed ~D buffer~:P~:[~;, kept ~:*~D with ~
+unsaved changes~]" closed (and (plusp kept) kept)))
+    closed))
+
+(defmethod perform-action ((kind (eql :close-buffers)) frame &rest arguments)
+  (close-group-buffers frame (first arguments)))
 
 (define-command :toggle-bookmark (view)
   "Put the current place among the bookmarks, or take it off."

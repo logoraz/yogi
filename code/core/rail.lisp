@@ -17,6 +17,7 @@
                 #:basket-members
                 #:basket-note
                 #:basket-open-p
+                #:basket-refresh
                 #:basket-pending
                 #:basket-shape
                 #:basket-title
@@ -83,6 +84,10 @@
            #:create-project-entry
            #:rename-project-entry
            #:buffers-basket
+           #:buffer-group
+           #:buffer-group-buffers
+           #:buffer-group-key
+           #:watch-members
            #:buffer-item
            #:buffer-item-buffer
            #:listed-buffers
@@ -446,21 +451,158 @@ it looks at it."))
 special ones, which no pane shows."
   (remove :special *buffers* :key #'buffer-kind))
 
-(defclass buffers-basket (basket)
-  ()
+;;; The buffers are grouped: the general ones, that no project owns, and one
+;;; group for each project that has files open.
+
+(defclass buffer-group (basket)
+  ((key :initarg :key :reader buffer-group-key
+        :documentation "NIL for the general buffers, else the root of the
+project, a directory.")
+   (owner :initarg :owner :reader buffer-group-owner
+          :documentation "The basket of the buffers that has this group."))
+  (:documentation "A section of the list of buffers: the buffers that
+belong to no project, or those of one project."))
+
+(defclass buffers-basket (nested-basket)
+  ((root-function :initarg :root-function :initform (constantly nil)
+                  :reader buffers-basket-root-function
+                  :documentation "A function with no arguments that returns
+the root of the project that is open, or NIL.")
+   (partition :initform '() :accessor buffers-basket-partition
+              :documentation "The buffers of each group, as (KEY . BUFFERS),
+the key being NIL for the general ones, as of the last time they changed.")
+   (roots :initform (make-hash-table :test 'equal)
+          :reader buffers-basket-roots
+          :documentation "The root found for each directory that a file is
+in, or :NONE, so that the disk is looked at once for each.")
+   (member-watchers :initform '() :accessor buffers-basket-member-watchers
+                    :documentation "The functions to call when the groups
+are others, which is not when only the buffers in them are."))
   (:default-initargs :title "Buffer List")
-  (:documentation "The open buffers, made again whenever they change."))
+  (:documentation "The open buffers, in a section for the general ones,
+and one for each project that has files open: the project that is open
+first, and then the others in the order they came. It is made again
+whenever the buffers change."))
+
+(defun watch-members (basket function)
+  "Have FUNCTION, with no arguments, called whenever the groups of the
+buffers basket BASKET are others than they were, and not when only their
+buffers change."
+  (push function (buffers-basket-member-watchers basket))
+  basket)
+
+(defun buffer-project-root (basket buffer)
+  "Return the root of the project that BUFFER belongs to, a directory, or
+NIL when it belongs to none. Only a text that is a file does: to the open
+project when it is under it, else to the project that holds it."
+  (let ((path (and (eq (buffer-kind buffer) :text)
+                   (text-buffer-path buffer))))
+    (when path
+      (let ((current (funcall (buffers-basket-root-function basket))))
+        (if (and current (path-under-p path current))
+            current
+            (let* ((cache (buffers-basket-roots basket))
+                   (directory (directory-namestring path))
+                   (found (gethash directory cache)))
+              (unless found
+                (setf found (or (ignore-errors (project-root path)) :none)
+                      (gethash directory cache) found))
+              (and (not (eq found :none)) found)))))))
+
+(defun partition-buffers (basket)
+  "Return the listed buffers as (KEY . BUFFERS), the general ones first,
+with the key NIL, and then the projects, the open one first and the others
+as they were, those that have no buffer left out. Each list has the
+buffer viewed last first."
+  (let ((general '())
+        (projects '())
+        (current (funcall (buffers-basket-root-function basket)))
+        (known (mapcar #'buffer-group-key (basket-members basket))))
+    (dolist (buffer (recent-buffers (listed-buffers)))
+      (let ((root (buffer-project-root basket buffer)))
+        (if root
+            (let ((entry (assoc root projects :test #'equal)))
+              (if entry
+                  (push buffer (cdr entry))
+                  (push (list root buffer) projects)))
+            (push buffer general))))
+    (flet ((position-of (entry)
+             (or (position (car entry) known :test #'equal)
+                 (length known))))
+      (setf projects (stable-sort
+                      (mapcar (lambda (entry)
+                                (cons (car entry) (reverse (cdr entry))))
+                              (nreverse projects))
+                      #'<
+                      :key (lambda (entry)
+                             (if (equal (car entry) current)
+                                 -1
+                                 (position-of entry))))))
+    (cons (cons nil (nreverse general)) projects)))
+
+(defun sync-groups (basket)
+  "Work out the groups of BASKET again from the buffers. Keep the group of
+each project that is still there, so that what the user did to it stays,
+and tell those that watch the members when the groups are others."
+  (let* ((partition (partition-buffers basket))
+         (old (basket-members basket))
+         (members
+           (mapcar (lambda (entry)
+                     (or (find (car entry) old :key #'buffer-group-key
+                                               :test #'equal)
+                         (let ((group (make-instance
+                                       'buffer-group
+                                       :key (car entry)
+                                       :owner basket
+                                       :title (if (car entry)
+                                                  (project-name (car entry))
+                                                  "General"))))
+                           (watch-basket group
+                                         (lambda () (notify-basket basket)))
+                           group)))
+                   partition)))
+    (setf (buffers-basket-partition basket) partition)
+    (unless (equal (mapcar #'buffer-group-key members)
+                   (mapcar #'buffer-group-key old))
+      (setf (basket-members basket) members)
+      (dolist (watcher (reverse (buffers-basket-member-watchers basket)))
+        (funcall watcher)))
+    members))
 
 (defmethod initialize-instance :after ((basket buffers-basket) &key)
-  (watch-buffers (lambda () (notify-basket basket))))
+  (sync-groups basket)
+  (watch-buffers (lambda ()
+                   (sync-groups basket)
+                   (notify-basket basket))))
 
-(defmethod basket-items ((basket buffers-basket))
+(defmethod basket-refresh ((basket buffers-basket))
+  (clrhash (buffers-basket-roots basket))
+  (sync-groups basket)
+  (notify-basket basket))
+
+(defun buffer-group-buffers (group)
+  "Return the buffers that GROUP shows, the one viewed last first."
+  (cdr (assoc (buffer-group-key group)
+              (buffers-basket-partition (buffer-group-owner group))
+              :test #'equal)))
+
+(defmethod basket-items ((group buffer-group))
   (mapcar (lambda (buffer)
             (make-instance 'buffer-item :buffer buffer
                                         :name (buffer-name buffer)
                                         :path (buffer-name buffer)
                                         :icon "yogi-file-symbolic"))
-          (recent-buffers (listed-buffers))))
+          (buffer-group-buffers group)))
+
+(defmethod basket-actions ((group buffer-group))
+  `(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+    ("yogi-more-symbolic" "More Actions..."
+     (:menu (("Close Buffers" (:close-buffers ,group)))))))
+
+(defmethod basket-act ((group buffer-group) key &rest arguments)
+  (declare (ignore arguments))
+  (when (eq key :refresh)
+    (basket-refresh (buffer-group-owner group))))
 
 
 ;;; Extensions
@@ -583,7 +725,13 @@ RAIL-ENTRYs: the places, which are the baskets PLACES, nested, a search,
 the buffers, Scribe, Yogit and the extensions. DIRECTORY-FUNCTION, a
 function with no arguments, tells the search and Yogit what directory the
 active pane is in when Scribe has no root."
-  (let ((scribe (make-instance 'scribe-basket)))
+  (let* ((scribe (make-instance 'scribe-basket))
+         (buffers (make-instance 'buffers-basket
+                                 :root-function
+                                 (lambda () (scribe-basket-root scribe)))))
+   (watch-basket scribe (lambda ()
+                          (sync-groups buffers)
+                          (notify-basket buffers)))
    (flet ((entry (name icon title basket)
            (make-rail-entry :name name :icon icon :title title
                             :basket basket)))
@@ -596,7 +744,7 @@ active pane is in when Scribe has no root."
                                 (lambda () (scribe-basket-root scribe))
                                 :directory-function directory-function))
           (entry "buffers" "yogi-buffers-symbolic" "Buffers"
-                 (make-instance 'buffers-basket))
+                 buffers)
           (entry "scribe" "yogi-lambda-symbolic" "Scribe" scribe)
           (entry "yogit" "yogi-branch-symbolic" "Yogit (Source Control)"
                  (make-instance

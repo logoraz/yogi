@@ -23,6 +23,7 @@
                 #:basket-note
                 #:basket-open-p
                 #:basket-pending
+                #:basket-refresh
                 #:basket-rows
                 #:basket-shape
                 #:basket-title
@@ -56,8 +57,11 @@
                 #:start-extension
                 #:stop-extension)
   (:import-from :yogi/core/rail
+                #:buffer-group-buffers
+                #:buffer-group-key
                 #:buffer-item-buffer
                 #:buffers-basket
+                #:watch-members
                 #:create-project-entry
                 #:extension-item-extension
                 #:extensions-basket
@@ -273,6 +277,11 @@ taken is an error, and nothing is renamed."
         (is (probe-file (tree-path root "app" "NOTES")))
         (is (not (probe-file readme)))))))
 
+(defun all-items (basket)
+  "Return the items of every group of the buffers BASKET."
+  (loop :for group :in (basket-members basket)
+        :append (basket-items group)))
+
 (test buffers-basket-lists-buffers
   "The buffers basket has an item for each buffer that is open, which
 shows it, and looks at it when it is passed over, and follows them."
@@ -286,7 +295,7 @@ shows it, and looks at it when it is passed over, and follows them."
                     (make-text-buffer "/tmp/yogi-test-locutus.txt")))
            (is (plusp calls))
            (let ((item (find (yogi/core/buffer:buffer-name buffer)
-                             (basket-items basket)
+                             (all-items basket)
                              :key #'item-name :test #'string=)))
              (is (not (null item)))
              (is (eq buffer (buffer-item-buffer item)))
@@ -295,8 +304,90 @@ shows it, and looks at it when it is passed over, and follows them."
              (is (stringp (item-detail item)))))
       (when buffer
         (unregister-buffer buffer)))
-    (is (not (find buffer (basket-items basket)
+    (is (not (find buffer (all-items basket)
                    :key #'buffer-item-buffer)))))
+
+(defun project-keys (basket)
+  "Return the roots of the project groups of the buffers BASKET."
+  (remove nil (mapcar #'buffer-group-key (basket-members basket))))
+
+(test buffers-basket-groups-by-project
+  "The buffers of the files of a project are a group of their own, those
+of other files and texts are general, and the groups follow the buffers."
+  (with-temp-tree (root *tree*)
+    (let* ((*root-markers* '(".git"))
+           (current nil)
+           (basket (make-instance 'buffers-basket
+                                  :root-function (lambda () current)))
+           (changed 0)
+           (opened '()))
+      (watch-members basket (lambda () (incf changed)))
+      (flet ((open-file (&rest names)
+               (let ((buffer (register-buffer
+                              (make-text-buffer
+                               (apply #'tree-path root names)))))
+                 (push buffer opened)
+                 buffer)))
+        (unwind-protect
+             (let ((app (tree-path root "app")))
+               (is (null (project-keys basket)))
+               (let ((main (open-file "app" "src" "main.lisp"))
+                     (note (open-file "plain" "note.txt")))
+                 (is (equal (list app) (project-keys basket)))
+                 (is (= 1 changed))
+                 (is (equal (list main)
+                            (buffer-group-buffers
+                             (second (basket-members basket)))))
+                 (is (member note (buffer-group-buffers
+                                   (first (basket-members basket)))))
+                 (is (not (member main (buffer-group-buffers
+                                        (first (basket-members basket))))))
+                 (is (equal "General"
+                            (basket-title (first (basket-members basket)))))
+                 (is (equal "app"
+                            (basket-title (second (basket-members basket)))))
+                 (open-file "app" "README")
+                 (is (= 1 changed))
+                 (is (= 2 (length (buffer-group-buffers
+                                   (second (basket-members basket))))))
+                 (unregister-buffer main)
+                 (setf opened (remove main opened))
+                 (is (= 1 (length (buffer-group-buffers
+                                   (second (basket-members basket))))))
+                 (dolist (buffer opened)
+                   (unregister-buffer buffer))
+                 (setf opened '())
+                 (is (null (project-keys basket)))
+                 (is (= 2 changed))))
+          (dolist (buffer opened)
+            (unregister-buffer buffer)))))))
+
+(test buffers-basket-puts-the-open-project-first
+  "The project that is open is the first group, and a file under it
+belongs to it though no marker is found."
+  (with-temp-tree (root *tree*)
+    (let* ((*root-markers* '(".git"))
+           (current nil)
+           (basket (make-instance 'buffers-basket
+                                  :root-function (lambda () current)))
+           (opened '()))
+      (flet ((open-file (&rest names)
+               (let ((buffer (register-buffer
+                              (make-text-buffer
+                               (apply #'tree-path root names)))))
+                 (push buffer opened)
+                 buffer)))
+        (unwind-protect
+             (progn
+               (open-file "app" "README")
+               (open-file "plain" "note.txt")
+               (setf current (tree-path root "plain"))
+               (basket-refresh basket)
+               (is (equal (list (tree-path root "plain")
+                                (tree-path root "app"))
+                          (project-keys basket))))
+          (dolist (buffer opened)
+            (unregister-buffer buffer)))))))
 
 (defmacro with-extensions ((basket) &body body)
   "Run BODY with BASKET an extensions basket, over no extensions, and

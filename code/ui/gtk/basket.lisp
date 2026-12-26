@@ -189,11 +189,13 @@
   (:import-from :yogi/core/rail
                 #:buffer-item
                 #:buffer-item-buffer
+                #:buffers-basket
                 #:create-project-entry
                 #:file-buffer-item
                 #:find-rail-basket
                 #:scribe-basket
                 #:scribe-basket-root
+                #:watch-members
                 #:rail-entry-basket
                 #:rail-entry-icon
                 #:rail-entry-name
@@ -1479,7 +1481,7 @@ while its basket is busy, and hide it when it is not."
         (setf (widget-vexpand-p (page-widget footer))
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
-    (when (and (page-members-p page) (typep basket 'yogit-basket))
+    (when (and (page-members-p page) (shares-room-p basket))
       (share-room page))
     (update-dividers page)
     (dolist (entry (page-buttons page))
@@ -2234,6 +2236,62 @@ opened, once the page has noted it."
       (follow-mounts basket (page-widget page)))
     page))
 
+(defun shares-room-p (basket)
+  "True when the sections of BASKET, a nested basket, share the room of
+the page, so that the last that is open takes what is left and the shut
+ones are at the bottom."
+  (or (typep basket 'yogit-basket) (typep basket 'buffers-basket)))
+
+(defun sync-footers (page frame name inner)
+  "Make the footers of PAGE what its basket says: those of the baskets that
+were footers keep their pages, and with them what the user did to them, a
+page is made for each other, and the sections are put in INNER in the
+order of the baskets. Return the pages that were made, and those that are
+gone."
+  (let* ((basket (page-basket page))
+         (members-p (page-members-p page))
+         (old (page-footers page))
+         (fresh '())
+         (footers
+           (mapcar (lambda (member)
+                     (or (find member old :key #'page-basket)
+                         (let ((sub (make-footer
+                                     frame name member members-p
+                                     (and members-p
+                                          (shares-room-p basket)
+                                          (lambda () (share-room page))))))
+                           (push sub fresh)
+                           sub)))
+                   (if members-p
+                       (basket-members basket)
+                       (basket-footers basket)))))
+    (dolist (footer old)
+      (box-remove inner (page-widget footer)))
+    (dolist (footer footers)
+      (box-append inner (page-widget footer)))
+    (setf (page-footers page) footers)
+    (values (nreverse fresh)
+            (remove-if (lambda (footer) (member footer footers)) old))))
+
+(defun rebuild-footers (page frame name inner)
+  "Draw the sections of PAGE again, after its basket has others than it
+had: the pages of the sections that are gone are let go, and the pages of
+the new ones are made and filled."
+  (multiple-value-bind (fresh gone) (sync-footers page frame name inner)
+    (let ((lists (mapcar #'page-list-box gone)))
+      (setf (frame-lists frame)
+            (remove-if (lambda (entry) (member (cdr entry) lists))
+                       (frame-lists frame))))
+    (dolist (footer gone)
+      (remhash footer (page-heights page)))
+    (dolist (footer fresh)
+      (attach-sash page footer)
+      (push (cons name (page-list-box footer)) (frame-lists frame)))
+    (restore-heights page)
+    (fill-page page)
+    (when (shares-room-p (page-basket page))
+      (share-room page))))
+
 (defun make-basket-page (frame name basket)
   "Return the page called NAME that draws BASKET in FRAME, which the
 frame notes, and which is made again whenever the basket changes."
@@ -2253,20 +2311,11 @@ frame notes, and which is made again whenever the basket changes."
               (scrolled-window-child outer) inner
               widget outer)))
     (setf (page-widget page) widget)
-    (dolist (footer (if (page-members-p page)
-                        (basket-members basket)
-                        (basket-footers basket)))
-      (let ((sub (make-footer frame name footer (page-members-p page)
-                              (and (page-members-p page)
-                                   (typep basket 'yogit-basket)
-                                   (lambda () (share-room page))))))
-        (push sub (page-footers page))
-        (box-append inner (page-widget sub))))
-    (setf (page-footers page) (nreverse (page-footers page)))
+    (sync-footers page frame name inner)
     (dolist (part (section-parts page))
       (attach-sash page part))
     (restore-heights page)
-    (when (and (page-members-p page) (typep basket 'yogit-basket))
+    (when (and (page-members-p page) (shares-room-p basket))
       (connect (gir:property widget "vadjustment") "notify::page-size"
                (lambda (adjustment pspec)
                  (declare (ignore adjustment pspec))
@@ -2277,6 +2326,15 @@ frame notes, and which is made again whenever the basket changes."
       (push (cons name (page-list-box footer)) (frame-lists frame)))
     (push (cons name (lambda () (focus-page frame name)))
           (frame-focusers frame))
+    (when (typep basket 'buffers-basket)
+      ;; The sections are the projects that have files open, which come
+      ;; and go.
+      (watch-members basket
+                     (lambda ()
+                       (glib:idle-add
+                        (lambda ()
+                          (rebuild-footers page frame name inner)
+                          nil)))))
     (watch-basket basket (lambda () (schedule-fill page)))
     (when (typep basket 'yogit-basket)
       (follow-repository basket (page-widget page)
@@ -2377,6 +2435,14 @@ NIL."
                           (page-rows page))))
     (and at (selectable-row (page-list-box page) at))))
 
+(defun shown-footer-row (page frame)
+  "Return the row of a section of PAGE that holds the buffer that the
+active pane of FRAME shows, and the page of that section, or NIL."
+  (dolist (footer (page-footers page))
+    (let ((row (shown-buffer-row footer frame)))
+      (when row
+        (return (values row footer))))))
+
 (defun focus-page (frame name)
   "Give the focus to the page called NAME of FRAME: to the line of a
 search, or to the row of the buffer that is shown, or the row chosen, or
@@ -2397,6 +2463,12 @@ the first one. Return true when there was something to give it to."
                (list-box-select-row list-box row)
                (widget-grab-focus row)
                t)
+          ((and page (shown-footer-row page frame))
+           (multiple-value-bind (row footer) (shown-footer-row page frame)
+             (set-zone frame :shelf)
+             (list-box-select-row (page-list-box footer) row)
+             (widget-grab-focus row)
+             t))
           (t (let ((footer (find-if
                             (lambda (footer)
                               (first-selectable (page-list-box footer)))
