@@ -144,6 +144,7 @@
                 #:basket-rows
                 #:basket-shape
                 #:basket-status
+                #:basket-badge
                 #:basket-title
                 #:basket-toggled
                 #:command-item
@@ -400,6 +401,9 @@ the button of the view that is shown hides the sidebar."))
             :documentation "The section the page is in, if it is in one.")
    (heading :initform nil :accessor page-heading
             :documentation "The label of the title.")
+   (badge :initform nil :accessor page-badge
+          :documentation "The round count in the header of the section,
+which is hidden when the basket has none.")
    (show :initform nil :accessor page-show
          :documentation "The function that opens or shuts the section.")
    (note :initform nil :accessor page-note
@@ -533,7 +537,8 @@ clicked. ACTIONS, a list of buttons, are put at the end of the header,
 always shown. The label of the header is the second value, the function
 that opens or shuts the section the third, and the line over it, which is
 hidden and which the caller shows and lets be dragged, the fourth, and the
-line that moves while work is going on, which is hidden, the fifth."
+line that moves while work is going on, which is hidden, the fifth, and
+the round count after the title, hidden until it is given, the sixth."
   (let* ((section (make-box :orientation +orientation-vertical+
                             :spacing 0))
          (sash (make-box :orientation +orientation-vertical+ :spacing 0))
@@ -542,6 +547,7 @@ line that moves while work is going on, which is hidden, the fifth."
          (down (make-image :icon-name "yogi-chevron-down-symbolic"))
          (right (make-image :icon-name "yogi-chevron-right-symbolic"))
          (label (make-label :str title))
+         (badge (make-label :str ""))
          (progress (gir:invoke ((gir:require-namespace "Gtk" "4.0")
                                 "ProgressBar" 'new))))
     (flet ((show (open)
@@ -561,6 +567,12 @@ line that moves while work is going on, which is hidden, the fifth."
       (box-append row down)
       (box-append row right)
       (box-append row label)
+      (setf (widget-valign badge) +align-center+
+            (widget-margin-start badge) 6
+            (widget-visible-p badge) nil)
+      (widget-add-css-class badge "group-count")
+      (widget-add-css-class badge "section-count")
+      (box-append row badge)
       (setf (widget-hexpand-p header) t
             (widget-visible-p sash) nil
             (widget-cursor-from-name sash) "ns-resize")
@@ -585,7 +597,7 @@ line that moves while work is going on, which is hidden, the fifth."
                  (let ((open (not (widget-visible-p body))))
                    (show open)
                    (when on-toggle (funcall on-toggle open)))))
-      (values section label #'show sash progress))))
+      (values section label #'show sash progress badge))))
 
 (defun make-heading-row (title)
   "Return a row that says TITLE, which no click does anything to."
@@ -1477,6 +1489,15 @@ while its basket is busy, and hide it when it is not."
             (string-upcase (if (and note (not any))
                                note
                                (basket-title basket)))))
+    (when (page-badge page)
+      (multiple-value-bind (count active) (basket-badge basket)
+        (setf (widget-visible-p (page-badge page)) (and count t))
+        (when count
+          (setf (label-text (page-badge page)) (princ-to-string count))
+          (if active
+              (widget-add-css-class (page-badge page) "group-count-active")
+              (widget-remove-css-class (page-badge page)
+                                       "group-count-active")))))
     (when (page-status page)
       (let ((status (basket-status basket)))
         (setf (label-text (page-status page)) (or status "")
@@ -1511,7 +1532,7 @@ while its basket is busy, and hide it when it is not."
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
     (when (and (page-members-p page) (shares-room-p basket))
-      (when (typep basket 'places-basket)
+      (when (raising-p basket)
         (raise-footers page))
       (share-room page))
     (update-dividers page)
@@ -2234,7 +2255,7 @@ opened, once the page has noted it."
          (list-box (page-list-box page)))
     (declare (ignore body))
     (widget-add-css-class list-box "project-tree")
-    (multiple-value-bind (section heading show sash progress)
+    (multiple-value-bind (section heading show sash progress badge)
         (make-section (string-upcase (basket-title basket))
                       (if (typep basket 'yogit-section)
                           (make-composed-body page (page-scroller page))
@@ -2250,6 +2271,7 @@ opened, once the page has noted it."
                                          (field-button page spec))
                                        (basket-actions basket)))
       (setf (page-heading page) heading
+            (page-badge page) badge
             (widget-vexpand-p (page-scroller page)) nil
             (scrolled-window-policy (page-scroller page))
             (list +policy-type-external+ +policy-type-never+)
@@ -2283,18 +2305,31 @@ not, though it is to be open; elsewhere it is whether it is to be open."
       (widget-visible-p (page-scroller footer))
       (footer-open-p page footer)))
 
+(defun raising-p (basket)
+  "True when the sections of BASKET are put in order by how they are
+drawn: the places, and the buffers, whose projects drop to the bottom when
+they are shut."
+  (or (typep basket 'places-basket) (typep basket 'buffers-basket)))
+
+(defun pinned-count (basket)
+  "How many sections of BASKET stay on top, shut or not: the favorites and
+the drives of the places, and the general buffers."
+  (if (typep basket 'buffers-basket) 1 2))
+
 (defun raise-open-footers (page footers)
-  "Return FOOTERS, the footers of PAGE, a page of places, in order: the
-first two stay on top, shut or not, and then those that are drawn open,
-and then those that are drawn shut, each in the order that the basket of
-PAGE has its members in, whatever order they were in."
+  "Return FOOTERS, the footers of PAGE, a page of places or of buffers, in
+order: those that stay on top, shut or not (see PINNED-COUNT), and then
+those that are drawn open, and then those that are drawn shut, each in the
+order that the basket of PAGE has its members in, whatever order they were
+in."
   (let* ((members (basket-members (page-basket page)))
          (sorted (stable-sort (copy-list footers) #'<
                               :key (lambda (footer)
                                      (position (page-basket footer)
                                                members))))
-         (rest (nthcdr 2 sorted)))
-    (append (subseq sorted 0 (min 2 (length sorted)))
+         (pinned (pinned-count (page-basket page)))
+         (rest (nthcdr pinned sorted)))
+    (append (subseq sorted 0 (min pinned (length sorted)))
             (remove-if-not (lambda (footer)
                              (footer-drawn-open-p page footer))
                            rest)
@@ -2337,8 +2372,7 @@ gone."
                                      (and members-p
                                           (shares-room-p basket)
                                           (lambda ()
-                                            (when (typep basket
-                                                         'places-basket)
+                                            (when (raising-p basket)
                                               (raise-footers page))
                                             (share-room page))))))
                            (push sub fresh)
@@ -2346,7 +2380,7 @@ gone."
                    (if members-p
                        (basket-members basket)
                        (basket-footers basket)))))
-    (when (and members-p (typep basket 'places-basket))
+    (when (and members-p (raising-p basket))
       (setf footers (raise-open-footers page footers)))
     (dolist (footer old)
       (box-remove inner (page-widget footer)))

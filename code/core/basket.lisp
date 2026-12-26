@@ -58,6 +58,7 @@
            #:basket-editing-p
            #:basket-movable-p
            #:basket-status
+           #:basket-badge
            #:basket-note
            #:basket-busy-p
            #:basket-splash
@@ -390,6 +391,14 @@ list of (ICON TOOLTIP ACTION).")
 (defgeneric basket-status (basket)
   (:documentation "Return a line to say under the inputs of BASKET, such
 as what a search found, or NIL.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-badge (basket)
+  (:documentation "Return, for a section that wears a round count in its
+header, how many there are, and as the second value whether the section
+is the one that counts, which is drawn in the color of the accent and not
+grey. NIL, for no count, is what a basket has by default.")
   (:method ((basket basket))
     nil))
 

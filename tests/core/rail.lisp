@@ -15,6 +15,7 @@
   (:import-from :yogi/core/basket
                 #:*root-markers*
                 #:basket-actions
+                #:basket-badge
                 #:basket-act
                 #:basket-collapsible-p
                 #:basket-footers
@@ -56,6 +57,8 @@
                 #:find-extension
                 #:start-extension
                 #:stop-extension)
+  (:import-from :yogi/core/context
+                #:context)
   (:import-from :yogi/core/rail
                 #:buffer-group-buffers
                 #:buffer-group-key
@@ -359,6 +362,53 @@ of other files and texts are general, and the groups follow the buffers."
                  (setf opened '())
                  (is (null (project-keys basket)))
                  (is (= 2 changed))))
+          (dolist (buffer opened)
+            (unregister-buffer buffer)))))))
+
+(test buffer-sections-count-their-buffers
+  "Each section counts its buffers, and counts as the active one when the
+active context has its project or a file of it. The general section never
+does."
+  (with-temp-tree (root *tree*)
+    (let* ((*root-markers* '(".git"))
+           (active nil)
+           (base 0)
+           (basket (make-instance 'buffers-basket
+                                  :context-function (lambda () active)))
+           (opened '()))
+      (flet ((open-file (&rest names)
+               (push (register-buffer
+                      (make-text-buffer (apply #'tree-path root names)))
+                     opened))
+             (badge (group)
+               (multiple-value-list (basket-badge group))))
+        (unwind-protect
+             (progn
+               (open-file "plain" "note.txt")
+               (setf base (length (buffer-group-buffers
+                                   (first (basket-members basket)))))
+               (open-file "app" "src" "main.lisp")
+               (open-file "app" "README")
+               (let ((general (first (basket-members basket)))
+                     (project (second (basket-members basket))))
+                 (is (equal (list base nil) (badge general)))
+                 (is (equal '(2 nil) (badge project)))
+                 (setf active (make-instance
+                               'context :name "one"
+                                        :roots (list (tree-path root "app"))))
+                 (is (equal '(2 t) (badge project)))
+                 (is (equal (list base nil) (badge general)))
+                 (setf active (make-instance
+                               'context
+                               :name "two"
+                               :roots (list (tree-path root "app" "src"))))
+                 (is (equal '(2 t) (badge project)))
+                 (setf active (make-instance
+                               'context
+                               :name "three"
+                               :roots (list (tree-path root "plain"))))
+                 (is (equal '(2 nil) (badge project)))
+                 (is (equal (list base nil) (badge general)))))
           (dolist (buffer opened)
             (unregister-buffer buffer)))))))
 

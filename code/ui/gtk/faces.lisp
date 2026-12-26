@@ -1032,6 +1032,15 @@ textview.view.diff-text > text {
   background-color: ${accent};
   color: ${on-accent};
 }
+.section-header label.section-count {
+  font-weight: normal;
+  color: ${muted-text};
+  background-color: alpha(${muted-text}, 0.22);
+}
+.section-header label.section-count.group-count-active {
+  background-color: ${accent};
+  color: ${on-accent};
+}
 .context-active {
   color: ${accent-text};
 }

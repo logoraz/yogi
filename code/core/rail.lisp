@@ -8,6 +8,7 @@
   (:import-from :yogi/core/basket
                 #:basket
                 #:basket-actions
+                #:basket-badge
                 #:basket-act
                 #:basket-close-all
                 #:basket-collapsible-p
@@ -53,6 +54,10 @@
                 #:rename-buffer-paths
                 #:text-buffer-path
                 #:watch-buffers)
+  (:import-from :yogi/core/context
+                #:active-context
+                #:context-owns-p
+                #:contexts)
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
@@ -476,6 +481,11 @@ the key being NIL for the general ones, as of the last time they changed.")
           :reader buffers-basket-roots
           :documentation "The root found for each directory that a file is
 in, or :NONE, so that the disk is looked at once for each.")
+   (context-function :initarg :context-function
+                     :initform (constantly nil)
+                     :reader buffers-basket-context-function
+                     :documentation "A function with no arguments that
+returns the context that is active, or NIL.")
    (member-watchers :initform '() :accessor buffers-basket-member-watchers
                     :documentation "The functions to call when the groups
 are others, which is not when only the buffers in them are."))
@@ -594,6 +604,23 @@ and tell those that watch the members when the groups are others."
                                         :path (buffer-name buffer)
                                         :icon "yogi-file-symbolic"))
           (buffer-group-buffers group)))
+
+(defmethod basket-badge ((group buffer-group))
+  "The number of buffers of GROUP, which counts when the active context
+has the project of the group, or a file of it. The general buffers never
+do."
+  (let* ((context (funcall (buffers-basket-context-function
+                            (buffer-group-owner group))))
+         (key (buffer-group-key group))
+         (buffers (buffer-group-buffers group)))
+    (values (length buffers)
+            (and context key
+                 (or (context-owns-p context key)
+                     (some (lambda (buffer)
+                             (let ((path (text-buffer-path buffer)))
+                               (and path (context-owns-p context path))))
+                           buffers))
+                 t))))
 
 (defmethod basket-actions ((group buffer-group))
   `(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
@@ -727,12 +754,23 @@ the buffers, Scribe, Yogit and the extensions. DIRECTORY-FUNCTION, a
 function with no arguments, tells the search and Yogit what directory the
 active pane is in when Scribe has no root."
   (let* ((scribe (make-instance 'scribe-basket))
+         (contexts (find-if (lambda (basket) (typep basket 'contexts))
+                            places))
          (buffers (make-instance 'buffers-basket
                                  :root-function
-                                 (lambda () (scribe-basket-root scribe)))))
+                                 (lambda () (scribe-basket-root scribe))
+                                 :context-function
+                                 (lambda ()
+                                   (and contexts
+                                        (active-context contexts))))))
    (watch-basket scribe (lambda ()
                           (sync-groups buffers)
                           (notify-basket buffers)))
+   (when contexts
+     (watch-basket contexts
+                   (lambda ()
+                     (dolist (group (basket-members buffers))
+                       (notify-basket group)))))
    (flet ((entry (name icon title basket)
            (make-rail-entry :name name :icon icon :title title
                             :basket basket)))

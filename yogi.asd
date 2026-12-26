@@ -86,9 +86,10 @@ are set in a Lisp config file.")
                  (:file "yogit"   :depends-on ("basket" "custom" "files"))
                  (:file "commits" :depends-on ("basket" "files" "yogit"))
                  (:file "diff"    :depends-on ("buffer" "files" "yogit"))
-                 (:file "rail"    :depends-on ("basket" "buffer" "custom"
-                                               "files" "search-basket"
-                                               "extension" "yogit"))))))
+                 (:file "rail"    :depends-on ("basket" "buffer" "context"
+                                               "custom" "files" 
+                                               "search-basket" "extension"
+                                               "yogit"))))))
 
 (defsystem "yogi/workbench"
   :description "What a window needs, whatever draws it."
