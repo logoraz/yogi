@@ -26,7 +26,12 @@
                 #:contexts-active)
   (:import-from :yogi/workbench/basket
                 #:capture-state
+                #:context-add-items
+                #:context-switcher-items
+                #:context-switcher-label
+                #:restore-active-context
                 #:restore-state
+                #:save-active-context
                 #:switch-context)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
@@ -37,6 +42,7 @@
                 #:frame-views
                 #:mark-views
                 #:pane-buffer
+                #:pane-frame
                 #:split-frame)
   (:documentation "Tests for the state that a context keeps in
 YOGI/WORKBENCH/BASKET."))
@@ -146,3 +152,68 @@ the pane that had them. A file that is gone is left out, and said."
       (is (= 1 (length (frame-views frame))))
       (is (equal (tree-path a "one.txt")
                  (text-buffer-path (pane-buffer (frame-active frame))))))))
+
+(test the-active-context-is-kept-when-yogi-is-left-and-comes-back
+  "The state of the active context is kept to be saved, and is what the
+window shows again when yogi starts and that context is active; with no
+active context, nothing is done."
+  (with-temp-tree (root '(("a" . ("one.txt" "two.txt"))))
+    (let* ((a (tree-path root "a"))
+           (basket (make-instance 'contexts))
+           (*baskets* (list basket))
+           (*buffers* '())
+           (frame (make-context-frame))
+           (here (add-context basket "here" :roots (list a))))
+      (is (null (save-active-context frame)))
+      (is (null (restore-active-context frame)))
+      (activate-context basket here)
+      (setf (pane-buffer (frame-active frame))
+            (open-file-buffer root "a/two.txt"))
+      (save-active-context frame)
+      (is (equal (list (tree-path a "two.txt"))
+                 (getf (context-state here) :files)))
+      (setf *buffers* '()
+            (pane-buffer (frame-active frame))
+            (make-directory-buffer :location "/tmp"))
+      (restore-active-context frame)
+      (is (equal (tree-path a "two.txt")
+                 (text-buffer-path (pane-buffer (frame-active frame))))))))
+
+(defun open-file-buffer (root name)
+  "Return a text buffer for the file NAME in ROOT, that is registered."
+  (yogi/core/buffer:register-buffer (text-in root name)))
+
+(test the-title-bar-switcher-lists-the-contexts
+  "The switcher says the active context, or Contexts, and lists each
+context with the active one marked, a line, and how to make one."
+  (let* ((basket (make-instance 'contexts))
+         (*baskets* (list basket))
+         (frame (make-context-frame))
+         (one (add-context basket "one"))
+         (two (add-context basket "two")))
+    (declare (ignore one))
+    (is (equal "Contexts" (context-switcher-label frame)))
+    (activate-context basket two)
+    (is (equal "two" (context-switcher-label frame)))
+    (let ((items (context-switcher-items frame)))
+      (is (equal '("   one" "✓  two" nil "New Context..."
+                   "New Project Context")
+                 (mapcar #'car items))))))
+
+(test directories-can-be-added-to-a-context-from-a-menu
+  "A menu for a directory offers to put it in the active context, which is
+named, and in one that is asked for; with no active context, only the
+second; with no contexts in the window, nothing."
+  (flet ((items-of (baskets)
+           (let* ((*baskets* baskets)
+                  (frame (make-context-frame))
+                  (view (frame-active frame)))
+             (setf (pane-frame view) frame)
+             (mapcar #'car (context-add-items view "/tmp")))))
+    (is (null (items-of '())))
+    (let* ((basket (make-instance 'contexts))
+           (made (add-context basket "work")))
+      (is (equal '("Add to Context...") (items-of (list basket))))
+      (activate-context basket made)
+      (is (equal '("Add to work" "Add to Context...")
+                 (items-of (list basket)))))))

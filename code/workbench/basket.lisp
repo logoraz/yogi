@@ -122,6 +122,11 @@
            #:context-item-menu
            #:switch-context
            #:contexts-of
+           #:context-add-items
+           #:save-active-context
+           #:restore-active-context
+           #:context-switcher-label
+           #:context-switcher-items
            #:capture-state
            #:restore-state
            #:open-recent-place
@@ -441,6 +446,8 @@ good, which asks first."
          (when basket
            (list (cons "Rename..."
                        (lambda () (basket-act basket :rename item)))))
+         (when (directory-p (item-path item))
+           (context-add-items view (item-path item)))
          (list (cons "Move to Trash"
                      (lambda () (ask-trash view (list entry))))
                (cons "Delete..."
@@ -755,12 +762,11 @@ make one called Default."
                            new))))
         (add-to-context frame basket context path)))))
 
-(define-command :context-add-to (frame)
-  "Ask which context to put the directory of the active pane in, or for a
-new one."
-  (let* ((view (frame-active frame))
+(defun ask-add-to-context (view path)
+  "Ask in VIEW which context to put the directory PATH in, or for a new
+one, and put it there."
+  (let* ((frame (pane-frame view))
          (basket (contexts-of frame))
-         (path (current-directory view))
          (new "New Context..."))
     (when basket
       (ask-choice view "Add to context:"
@@ -776,6 +782,85 @@ new one."
                               (lambda (made)
                                 (add-to-context frame basket made
                                                 path)))))))))))
+
+(define-command :context-add-to (frame)
+  "Ask which context to put the directory of the active pane in, or for a
+new one."
+  (let ((view (frame-active frame)))
+    (ask-add-to-context view (current-directory view))))
+
+(defun context-add-items (view path)
+  "Return the items of a menu, as the context menu takes them, that put
+the directory PATH in a context: in the active one, when there is one, and
+in one that is asked for. Nothing when the window has no contexts."
+  (let* ((frame (pane-frame view))
+         (basket (and frame (contexts-of frame)))
+         (active (and basket (active-context basket))))
+    (when basket
+      (append
+       (when active
+         (list (cons (format nil "Add to ~A" (context-name active))
+                     (lambda ()
+                       (add-to-context frame basket active path)))))
+       (list (cons "Add to Context..."
+                   (lambda () (ask-add-to-context view path))))))))
+
+(defun save-active-context (frame)
+  "Keep what the active context of FRAME is now, the files it has open and
+how the panes are, with the context and save it, so that the next run can
+bring it back. Do nothing when no context is active."
+  (let* ((basket (contexts-of frame))
+         (context (and basket (active-context basket))))
+    (when context
+      (keep-context-state basket context (capture-state frame context)))))
+
+(defun restore-active-context (frame)
+  "Bring back in FRAME the context that was active when yogi was left:
+what it had open and how the panes were, and its project in Scribe when it
+is of one. Return how many files could not be opened, or NIL when no
+context is active."
+  (let* ((basket (contexts-of frame))
+         (context (and basket (active-context basket))))
+    (when context
+      (when (eq (context-kind context) :project)
+        (let ((root (and (first (context-roots context))
+                         (existing-directory
+                          frame (first (context-roots context))))))
+          (when root
+            (set-project-root (scribe-of frame) root))))
+      (let ((state (context-state context)))
+        (when state
+          (restore-state frame state))))))
+
+(defun context-switcher-label (frame)
+  "Return the words for the button that switches contexts in the title bar
+of FRAME: the name of the active context, else Contexts."
+  (let* ((basket (contexts-of frame))
+         (context (and basket (active-context basket))))
+    (if context
+        (context-name context)
+        "Contexts")))
+
+(defun context-switcher-items (frame)
+  "Return the items of the menu of the button that switches contexts in the
+title bar of FRAME, as the context menu takes them: each context, the
+active one marked, and then to make one."
+  (let ((basket (contexts-of frame)))
+    (when basket
+      (let ((active (active-context basket)))
+        (append
+         (mapcar (lambda (context)
+                   (cons (format nil "~:[   ~;✓  ~]~A"
+                                 (eq context active) (context-name context))
+                         (lambda () (switch-context frame context))))
+                 (contexts-list basket))
+         (when (contexts-list basket)
+           (list (cons nil nil)))
+         (list (cons "New Context..."
+                     (lambda () (run-command :context-new frame)))
+               (cons "New Project Context"
+                     (lambda ()
+                       (run-command :context-new-project frame)))))))))
 
 (define-command :context-switch (frame)
   "Ask which context to switch to."

@@ -42,6 +42,9 @@
                 #:setting)
   (:import-from :yogi/core/files
                 #:home-directory)
+  (:import-from :yogi/workbench/basket
+                #:restore-active-context
+                #:save-active-context)
   (:import-from :yogi/workbench/startup
                 #:config-summary
                 #:load-config)
@@ -176,6 +179,10 @@ not a backtrace, when that directory cannot be read."
                (multiple-value-bind (window shown)
                    (make-browser-window app browser :baskets baskets)
                  (setf frame shown)
+                 ;; A directory that was asked for is where to start,
+                 ;; and not where the active context was left.
+                 (unless args
+                   (restore-active-context shown))
                  (when summary
                    (alert shown summary))
                  (window-present window))))
@@ -187,5 +194,6 @@ not a backtrace, when that directory cannot be read."
                                    (setting :history-limit))
                     (history-file))
       (remember-view-modes frame)
+      (save-active-context frame)
       (setf (setting :command-usage) (command-usage))
       (save-state))))

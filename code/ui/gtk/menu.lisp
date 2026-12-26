@@ -6,8 +6,11 @@
                 #:box-append
                 #:button-child
                 #:connect
+                #:label-text
                 #:label-xalign
+                #:image-pixel-size
                 #:make-box
+                #:make-image
                 #:make-button
                 #:make-label
                 #:make-menu-button
@@ -39,6 +42,7 @@
                 #:browser-view-pane)
   (:export #:fill-menu
            #:make-items-button
+           #:make-switcher-button
            #:popup-items
            #:make-menu-bar
            #:make-settings-button)
@@ -216,3 +220,35 @@ labels tell how things are at that moment."
   "Return the button, three dots, that opens the menu of the items that
 ITEMS-FUNCTION returns, as MAKE-ITEMS-BUTTON takes them."
   (make-items-button "yogi-more-symbolic" "Settings" items-function))
+
+;;; The Switcher
+
+(defun make-switcher-button (icon tooltip label-function items-function)
+  "Return a button, an icon and a label, that opens a menu of the items
+that ITEMS-FUNCTION, a function with no arguments, returns, as
+MAKE-ITEMS-BUTTON takes them; the words of the label are what
+LABEL-FUNCTION, a function with no arguments, returns. Return a function
+as a second value that sets the label again, to call when what it says
+changed."
+  (let* ((button (make-menu-button))
+         (popover (make-popover))
+         (box (make-box :orientation +orientation-horizontal+ :spacing 6))
+         (image (make-image :icon-name icon))
+         (label (make-label :str (funcall label-function))))
+    (setf (image-pixel-size image) 14)
+    (box-append box image)
+    (box-append box label)
+    (setf (gir:property button "child") box
+          (menu-button-popover button) popover
+          (widget-tooltip-text button) tooltip)
+    (widget-add-css-class button "context-switcher")
+    (connect popover "show"
+             (lambda (popover)
+               (let ((box (make-box :orientation +orientation-vertical+
+                                    :spacing 0)))
+                 (widget-add-css-class box "tight-menu")
+                 (fill-menu box (funcall items-function) popover)
+                 (setf (popover-child popover) box))))
+    (values button
+            (lambda ()
+              (setf (label-text label) (funcall label-function))))))

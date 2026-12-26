@@ -11,6 +11,8 @@
                 #:marked-entries
                 #:unmark-entry)
   (:import-from :yogi/core/files
+                #:entry-directory-p
+                #:entry-path
                 #:in-trash-p)
   (:import-from :yogi/core/keymap
                 #:command-context
@@ -29,6 +31,8 @@
                 #:show-status
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
+  (:import-from :yogi/workbench/basket
+                #:context-add-items)
   (:import-from :yogi/workbench/dired
                 #:ask-delete
                 #:ask-empty-trash
@@ -102,6 +106,15 @@ for the place it is, which is to empty the trash when it is the trash."
                (lambda () (ask-make-file view)))
          (cons "New Folder..."
                (lambda () (ask-make-directory view))))
+   (let ((items (context-add-items
+                 view (directory-location (pane-directory view)))))
+     (when items
+       (cons (cons nil nil)
+             (mapcar (lambda (item)
+                       (cons (concatenate 'string (car item)
+                                          " (This Folder)")
+                             (cdr item)))
+                     items))))
    (when (in-trash-p (directory-location (pane-directory view)))
      (list (cons nil nil)
            (cons "Empty Trash..."
@@ -136,6 +149,10 @@ can be done to ENTRY. A label of NIL is a line between two groups."
              (cons "Move to..."
                    (lambda () (ask-transfer view :move "Move" targets)))
              (cons nil nil))
+       (when (entry-directory-p entry)
+         (let ((items (context-add-items view (entry-path entry))))
+           (when items
+             (append items (list (cons nil nil))))))
        (unless (in-trash-p (directory-location browser))
          (list (cons "Move to Trash"
                      (lambda () (ask-trash view targets)))))

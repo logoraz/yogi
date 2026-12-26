@@ -183,7 +183,14 @@
   (:import-from :yogi/ui/gtk/menu
                 #:make-items-button
                 #:make-menu-bar
-                #:make-settings-button)
+                #:make-settings-button
+                #:make-switcher-button)
+  (:import-from :yogi/workbench/basket
+                #:context-switcher-items
+                #:context-switcher-label
+                #:contexts-of)
+  (:import-from :yogi/core/basket
+                #:watch-basket)
   (:export #:make-browser-window)
   (:documentation "The file manager window: a bar to move about with, the
 entries of a directory in a list and a line to say what happened, once
@@ -517,6 +524,15 @@ middle of the window whatever is at its sides, not a header bar."
         (box-append start logo)))
     (box-append start (make-menu-bar frame))
     (box-append start (frame-nav frame))
+    (let ((basket (contexts-of frame)))
+      (when basket
+        (multiple-value-bind (switcher update)
+            (make-switcher-button
+             "yogi-context-symbolic" "Switch Context"
+             (lambda () (context-switcher-label frame))
+             (lambda () (context-switcher-items frame)))
+          (watch-basket basket update)
+          (box-append end switcher))))
     (let ((preview (make-preview-button frame)))
       (setf (widget-margin-start preview) 10)
       (box-append end preview))
