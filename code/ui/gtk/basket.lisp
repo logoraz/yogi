@@ -987,8 +987,9 @@ through the rows of the files."
 (defmethod make-item-widget ((item file-buffer-item) page owner row)
   "An open file, as a change is in Yogit: the icon of the file, its name
 and, in a lighter color, the folder it is in, which is cut short before
-the name is."
-  (declare (ignore page owner row))
+the name is. A button that closes the file is at the end of the row, seen
+while the row is passed over, as in the list of the buffers."
+  (declare (ignore owner row))
   (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
          (icon (make-image :icon-name (file-icon-name (item-name item))))
          (name (make-label :str (item-name item))))
@@ -1007,6 +1008,9 @@ the name is."
     (widget-add-css-class name "change-name")
     (box-append box icon)
     (box-append box name)
+    (when (buffer-closable-p (buffer-item-buffer item))
+      (box-append box (make-buffer-close-button page
+                                                (buffer-item-buffer item))))
     box))
 
 (defun make-lane (current-p &optional (dot-p t))
