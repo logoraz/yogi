@@ -49,6 +49,8 @@
            #:list-directory
            #:sort-entries
            #:perform
+           #:*on-conflict*
+           #:transfer-conflicts
            #:base-name
            #:transfer-command
            #:trash-directory
@@ -749,17 +751,68 @@ directory. Nothing that is there already is written over."
   (or (transfer-problem path (parent-directory destination) destination)
       (run (transfer-command :move path destination))))
 
+(defvar *on-conflict* :overwrite
+  "What COPY and MOVE do with a file that is in the destination already:
+:OVERWRITE writes over it, and puts what is in a directory into the one
+of that name, or :SKIP leaves it and reports it.")
+
+(defun transfer-conflicts (paths destination)
+  "Return those of PATHS that have something of the same name in the
+directory DESTINATION."
+  (remove-if-not (lambda (path)
+                   (lstat-mode (join-path destination (base-name path))))
+                 paths))
+
+(defun overwrite-commands (operation source target)
+  "Return the commands, each a list of a program and its arguments, that
+do OPERATION, :COPY or :MOVE, to SOURCE so that it is TARGET, which is
+there already, and are done in turn. Two directories are merged, and the
+files of the one that are in the other as well are written over."
+  (if (psx:s-isdir (lstat-mode source))
+      (append (list (list "cp" "-a" "--" (concatenate 'string source "/.")
+                          (concatenate 'string target "/")))
+              (when (eq operation :move)
+                (list (list "rm" "-rf" "--" source))))
+      (ecase operation
+        (:copy (list (list "cp" "-a" "--remove-destination" "--"
+                           source target)))
+        (:move (list (list "mv" "-f" "--" source target))))))
+
+(defun overwrite-problem (source target)
+  "Return the reason that SOURCE cannot be written over TARGET, which is
+there already, or NIL when it can."
+  (let ((from (lstat-mode source))
+        (to (lstat-mode target)))
+    (cond ((string= (string-right-trim "/" source)
+                    (string-right-trim "/" target))
+           "Already in the destination")
+          ((not (eq (and (psx:s-isdir from) t) (and (psx:s-isdir to) t)))
+           (if (psx:s-isdir from)
+               "A file of that name is in the destination"
+               "A directory of that name is in the destination"))
+          (t nil))))
+
 (defmethod perform-one (operation path destination)
   (let ((target (join-path destination (base-name path))))
-    (or (transfer-problem path destination target)
-        (run (transfer-command operation path target)))))
+    (cond ((or (not (eq *on-conflict* :overwrite))
+               (null (lstat-mode path))
+               (null (lstat-mode target)))
+           (or (transfer-problem path destination target)
+               (run (transfer-command operation path target))))
+          ((and (psx:s-isdir (lstat-mode path))
+                (inside-p destination path))
+           "Cannot be put inside itself")
+          (t
+           (or (overwrite-problem path target)
+               (some #'run (overwrite-commands operation path target)))))))
 
 (defun perform (operation paths &optional destination)
   "Do OPERATION, :COPY, :MOVE, :RENAME, :TRASH or :DELETE, to each of
-PATHS in turn. RENAME takes one path, and DESTINATION is its new name. COPY and MOVE put each in the directory DESTINATION under its own
-name, and never write over a file there. Return two values: the paths
-that it worked for, and a list of (PATH . REASON) for the ones it did
-not."
+PATHS in turn. RENAME takes one path, and DESTINATION is its new name.
+COPY and MOVE put each in the directory DESTINATION under its own name,
+and write over what is there unless *ON-CONFLICT* is :SKIP. Return two
+values: the paths that it worked for, and a list of (PATH . REASON) for
+the ones it did not."
   (let ((done '())
         (failed '()))
     (dolist (path paths)

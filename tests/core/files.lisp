@@ -31,6 +31,8 @@
                 #:eject-command
                 #:in-trash-p
                 #:perform
+                #:*on-conflict*
+                #:transfer-conflicts
                 #:trash-directory
                 #:cache-directory
                 #:state-directory
@@ -253,13 +255,14 @@ a b.txt, and one for the trash.")
   (and (probe-file path) t))
 
 (test copy
-  "Copying keeps the source, takes directories whole and writes over
-nothing."
+  "Copying keeps the source, takes directories whole and, when conflicts
+are skipped, writes over nothing."
   (with-temp-tree (root *operations-spec*)
     (let ((a (tree-path root "src" "a.txt"))
           (b (tree-path root "src" "b.txt"))
           (dir (tree-path root "src" "dir"))
-          (dst (tree-path root "dst")))
+          (dst (tree-path root "dst"))
+          (*on-conflict* :skip))
       (multiple-value-bind (done failed) (perform :copy (list a b dir) dst)
         (is (equal (list a dir) done))
         (is (equal (list (cons b "Already exists in the destination"))
@@ -299,6 +302,55 @@ nothing."
       (is (not (exists-p dir)))
       (is (string= "alpha" (text (tree-path dst "a.txt"))))
       (is (string= "deep" (text (tree-path dst "dir" "deep.txt")))))))
+
+(test copy-and-move-write-over-what-is-there
+  "A file in the destination is written over, by default, and kept when
+conflicts are to be skipped. Two directories are merged."
+  (with-temp-tree (root *operations-spec*)
+    (let* ((src (tree-path root "src"))
+           (dst (tree-path root "dst"))
+           (a (tree-path src "a.txt"))
+           (old (tree-path dst "a.txt")))
+      (write-text-file old "locutus")
+      (let ((*on-conflict* :skip))
+        (is (equal (list (cons a "Already exists in the destination"))
+                   (nth-value 1 (perform :copy (list a) dst))))
+        (is (string= "locutus" (text old))))
+      (multiple-value-bind (done failed) (perform :copy (list a) dst)
+        (is (equal (list a) done))
+        (is (null failed)))
+      (is (string= "alpha" (text old)))
+      (write-text-file old "locutus")
+      (perform :move (list a) dst)
+      (is (not (exists-p a)))
+      (is (string= "alpha" (text old))))))
+
+(test directories-are-merged-when-written-over
+  "A directory goes into the one of its name, and the files it has are
+written over, and the ones it has not are kept."
+  (with-temp-tree (root *operations-spec*)
+    (let* ((src (tree-path root "src"))
+           (dir (tree-path src "dir"))
+           (dst (tree-path root "dst"))
+           (there (tree-path dst "dir")))
+      (perform :copy (list dir) dst)
+      (write-text-file (tree-path there "deep.txt") "locutus")
+      (write-text-file (tree-path there "kept.txt") "kept")
+      (perform :move (list dir) dst)
+      (is (not (exists-p dir)))
+      (is (string= "deep" (text (tree-path there "deep.txt"))))
+      (is (string= "kept" (text (tree-path there "kept.txt"))))
+      (is (not (exists-p (tree-path there "dir")))))))
+
+(test conflicts-are-the-names-that-are-taken
+  "The conflicts are the paths with something of their name in the
+destination."
+  (with-temp-tree (root *operations-spec*)
+    (let ((a (tree-path root "src" "a.txt"))
+          (dst (tree-path root "dst")))
+      (is (null (transfer-conflicts (list a) dst)))
+      (perform :copy (list a) dst)
+      (is (equal (list a) (transfer-conflicts (list a) dst))))))
 
 (test transfer-problems
   "A missing file and a directory into itself are reported, not done."

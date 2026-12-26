@@ -46,6 +46,8 @@
                 #:parent-directory
                 #:path-segments
                 #:perform
+                #:*on-conflict*
+                #:transfer-conflicts
                 #:resolve-path
                 #:trash-directory)
   (:import-from :yogi/workbench/window
@@ -79,7 +81,8 @@
                 #:ask-secret
                 #:ask-yes-or-no)
   (:import-from :yogi/core/custom
-                #:define-setting)
+                #:define-setting
+                #:setting)
   (:export #:describe-entries
            #:toggle-mark-at
            #:anchor-entry
@@ -157,6 +160,13 @@ many there are."
       (format nil "~D items" (length entries))
       (format nil "~A" (entry-name (first entries)))))
 
+(defun describe-clashes (paths)
+  "Return how to call PATHS in a message: the name of the one, or how
+many there are, followed by what they do."
+  (if (rest paths)
+      (format nil "~D items are" (length paths))
+      (format nil "~A is" (base-name (first paths)))))
+
 (defun result-text (verb done failed)
   "Return what to say when VERB, such as Copied, was done to the paths
 DONE and could not be done to FAILED, a list of (PATH . REASON)."
@@ -229,17 +239,21 @@ about it."
     (alert-pane view
                 (result-text (third (assoc operation *verbs*)) done failed))))
 
-(defun run-operation (view operation paths description destination)
+(defun run-operation (view operation paths description destination
+                      &optional (conflicts :overwrite))
   "Do OPERATION to PATHS in the background, so that the window stays
 alive for a long copy, and show the result in VIEW when it is done.
-DESCRIPTION says what it is done to, in the line shown meanwhile."
+DESCRIPTION says what it is done to, in the line shown meanwhile.
+CONFLICTS, :OVERWRITE or :SKIP, is what a copy or move does with what is
+in DESTINATION already."
   (alert-pane view (format nil "~A ~A..."
                            (second (assoc operation *verbs*))
                            description))
   (bt2:make-thread
    (lambda ()
      (multiple-value-bind (done failed)
-         (perform operation paths destination)
+         (let ((*on-conflict* conflicts))
+           (perform operation paths destination))
        (call-later view 0
                    (lambda ()
                      (finish-operation view operation done failed
@@ -248,9 +262,29 @@ DESCRIPTION says what it is done to, in the line shown meanwhile."
 
 (defun start-operation (view operation entries destination)
   "Do OPERATION to ENTRIES in the background, so that the window stays
-alive for a long copy, and show the result in VIEW when it is done."
-  (run-operation view operation (mapcar #'entry-path entries)
-                 (describe-entries entries) destination))
+alive for a long copy, and show the result in VIEW when it is done. A
+copy or move does what the setting :TRANSFER-CONFLICTS says with what is
+in DESTINATION already, which for :ASK is to ask first."
+  (let ((paths (mapcar #'entry-path entries))
+        (policy (setting :transfer-conflicts)))
+    (flet ((go-on (conflicts)
+             (run-operation view operation paths
+                            (describe-entries entries) destination
+                            conflicts)))
+      (let ((clashes (and (eq policy :ask)
+                          (member operation '(:copy :move))
+                          (transfer-conflicts paths destination))))
+        (if clashes
+            (ask-choice view
+                        (format nil "~A already in ~A. Overwrite?"
+                                (describe-clashes clashes) destination)
+                        '("Overwrite" "Skip")
+                        (lambda (text)
+                          (go-on (if (string-equal
+                                      (string-trim " " text) "overwrite")
+                                     :overwrite
+                                     :skip))))
+            (go-on (if (eq policy :skip) :skip :overwrite)))))))
 
 (defun same-location-p (a b)
   "True when the locations A and B name the same directory."
@@ -682,6 +716,14 @@ shows no directory."
 
 
 ;;; Listing
+
+(define-setting :transfer-conflicts :overwrite
+  :type '(member :overwrite :skip :ask)
+  :kind :config
+  :documentation "What a copy or move does with a file that is in the
+place it goes to already: :OVERWRITE writes over it, and puts what is in
+a directory into the one of that name, :SKIP leaves it and says so, and
+:ASK asks first.")
 
 (define-setting :list-icon-size 40
   :type '(integer 16 96)
