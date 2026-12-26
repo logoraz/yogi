@@ -32,7 +32,9 @@
                 #:basket-members
                 #:item-action
                 #:item-buttons
+                #:item-active-p
                 #:item-children
+                #:item-open-p
                 #:item-count
                 #:subsection-item
                 #:item-detail
@@ -44,6 +46,7 @@
                 #:watch-basket)
   (:import-from :yogi/core/buffer
                 #:*buffers*
+                #:buffer-name
                 #:make-text-buffer
                 #:register-buffer
                 #:unregister-buffer)
@@ -58,13 +61,15 @@
                 #:start-extension
                 #:stop-extension)
   (:import-from :yogi/core/context
-                #:context)
+                #:activate-context
+                #:add-context
+                #:contexts)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
   (:import-from :yogi/core/rail
                 #:buffer-group-buffers
-                #:buffer-group-key
                 #:buffer-item-buffer
                 #:buffers-basket
-                #:watch-members
                 #:create-project-entry
                 #:extension-item-extension
                 #:extensions-basket
@@ -281,9 +286,14 @@ taken is an error, and nothing is renamed."
         (is (not (probe-file readme)))))))
 
 (defun all-items (basket)
-  "Return the items of every group of the buffers BASKET."
-  (loop :for group :in (basket-members basket)
-        :append (basket-items group)))
+  "Return the items of every group of the buffers BASKET, and what is
+under the projects and the contexts."
+  (labels ((walk (items)
+             (loop :for item :in items
+                   :collect item
+                   :append (walk (item-children item)))))
+    (loop :for group :in (basket-members basket)
+          :append (walk (basket-items group)))))
 
 (test buffers-basket-lists-buffers
   "The buffers basket has an item for each buffer that is open, which
@@ -311,20 +321,24 @@ shows it, and looks at it when it is passed over, and follows them."
                    :key #'buffer-item-buffer)))))
 
 (defun project-keys (basket)
-  "Return the roots of the project groups of the buffers BASKET."
-  (remove nil (mapcar #'buffer-group-key (basket-members basket))))
+  "Return the roots of the projects that the buffers BASKET shows."
+  (mapcar #'item-path (basket-items (second (basket-members basket)))))
+
+(defun project-section (basket root)
+  "Return the subsection of the project ROOT in the buffers BASKET."
+  (find root (basket-items (second (basket-members basket)))
+        :key #'item-path :test #'equal))
 
 (test buffers-basket-groups-by-project
-  "The buffers of the files of a project are a group of their own, those
-of other files and texts are general, and the groups follow the buffers."
+  "The buffers of the files of a project are a subsection of the projects,
+those of other files and texts are general, and what is shown follows the
+buffers."
   (with-temp-tree (root *tree*)
     (let* ((*root-markers* '(".git"))
-           (current nil)
-           (basket (make-instance 'buffers-basket
-                                  :root-function (lambda () current)))
+           (basket (make-instance 'buffers-basket))
            (changed 0)
            (opened '()))
-      (watch-members basket (lambda () (incf changed)))
+      (watch-basket basket (lambda () (incf changed)))
       (flet ((open-file (&rest names)
                (let ((buffer (register-buffer
                               (make-text-buffer
@@ -332,89 +346,40 @@ of other files and texts are general, and the groups follow the buffers."
                  (push buffer opened)
                  buffer)))
         (unwind-protect
-             (let ((app (tree-path root "app")))
+             (let ((app (tree-path root "app"))
+                   (general (first (basket-members basket))))
                (is (null (project-keys basket)))
                (let ((main (open-file "app" "src" "main.lisp"))
                      (note (open-file "plain" "note.txt")))
                  (is (equal (list app) (project-keys basket)))
-                 (is (= 1 changed))
+                 (is (plusp changed))
                  (is (equal (list main)
                             (buffer-group-buffers
-                             (second (basket-members basket)))))
-                 (is (member note (buffer-group-buffers
-                                   (first (basket-members basket)))))
-                 (is (not (member main (buffer-group-buffers
-                                        (first (basket-members basket))))))
-                 (is (equal "General"
-                            (basket-title (first (basket-members basket)))))
+                             (project-section basket app))))
+                 (is (member note (buffer-group-buffers general)))
+                 (is (not (member main (buffer-group-buffers general))))
+                 (is (equal '("General" "Projects" "Contexts")
+                            (mapcar #'basket-title
+                                    (basket-members basket))))
                  (is (equal "app"
-                            (basket-title (second (basket-members basket)))))
+                            (item-name (project-section basket app))))
                  (open-file "app" "README")
-                 (is (= 1 changed))
                  (is (= 2 (length (buffer-group-buffers
-                                   (second (basket-members basket))))))
+                                   (project-section basket app)))))
                  (unregister-buffer main)
                  (setf opened (remove main opened))
                  (is (= 1 (length (buffer-group-buffers
-                                   (second (basket-members basket))))))
+                                   (project-section basket app)))))
                  (dolist (buffer opened)
                    (unregister-buffer buffer))
                  (setf opened '())
-                 (is (null (project-keys basket)))
-                 (is (= 2 changed))))
-          (dolist (buffer opened)
-            (unregister-buffer buffer)))))))
-
-(test buffer-sections-count-their-buffers
-  "Each section counts its buffers, and counts as the active one when the
-active context has its project or a file of it. The general section never
-does."
-  (with-temp-tree (root *tree*)
-    (let* ((*root-markers* '(".git"))
-           (active nil)
-           (base 0)
-           (basket (make-instance 'buffers-basket
-                                  :context-function (lambda () active)))
-           (opened '()))
-      (flet ((open-file (&rest names)
-               (push (register-buffer
-                      (make-text-buffer (apply #'tree-path root names)))
-                     opened))
-             (badge (group)
-               (multiple-value-list (basket-badge group))))
-        (unwind-protect
-             (progn
-               (open-file "plain" "note.txt")
-               (setf base (length (buffer-group-buffers
-                                   (first (basket-members basket)))))
-               (open-file "app" "src" "main.lisp")
-               (open-file "app" "README")
-               (let ((general (first (basket-members basket)))
-                     (project (second (basket-members basket))))
-                 (is (equal (list base nil) (badge general)))
-                 (is (equal '(2 nil) (badge project)))
-                 (setf active (make-instance
-                               'context :name "one"
-                                        :roots (list (tree-path root "app"))))
-                 (is (equal '(2 t) (badge project)))
-                 (is (equal (list base nil) (badge general)))
-                 (setf active (make-instance
-                               'context
-                               :name "two"
-                               :roots (list (tree-path root "app" "src"))))
-                 (is (equal '(2 t) (badge project)))
-                 (setf active (make-instance
-                               'context
-                               :name "three"
-                               :roots (list (tree-path root "plain"))))
-                 (is (equal '(2 nil) (badge project)))
-                 (is (equal (list base nil) (badge general)))))
+                 (is (null (project-keys basket)))))
           (dolist (buffer opened)
             (unregister-buffer buffer)))))))
 
 (test buffers-basket-puts-the-open-project-first
-  "The project that is open is the first group, and a file under it
-belongs to it though no marker is found."
+  "The project that is open is the first subsection, and a file under it
+belongs to it though no marker is found, and is the one that is marked."
   (with-temp-tree (root *tree*)
     (let* ((*root-markers* '(".git"))
            (current nil)
@@ -431,11 +396,84 @@ belongs to it though no marker is found."
              (progn
                (open-file "app" "README")
                (open-file "plain" "note.txt")
+               (is (notany #'item-active-p
+                           (basket-items (second (basket-members basket)))))
                (setf current (tree-path root "plain"))
                (basket-refresh basket)
                (is (equal (list (tree-path root "plain")
                                 (tree-path root "app"))
-                          (project-keys basket))))
+                          (project-keys basket)))
+               (is (equal '(t nil)
+                          (mapcar #'item-active-p
+                                  (basket-items
+                                   (second (basket-members basket)))))))
+          (dolist (buffer opened)
+            (unregister-buffer buffer)))))))
+
+(defun context-section (basket name)
+  "Return the subsection of the context NAME in the buffers BASKET."
+  (find name (basket-items (third (basket-members basket)))
+        :key #'item-path :test #'equal))
+
+(test buffers-basket-groups-by-context
+  "A context is a subsection with the files and the directories under its
+roots, whether or not they are in a project, and the active one is marked
+and open. A buffer may be in a project and a context, and is general when
+it is in no project."
+  (with-temp-tree (root *tree*)
+    (let* ((*root-markers* '(".git"))
+           (contexts (make-instance 'contexts))
+           (basket (make-instance 'buffers-basket :contexts contexts))
+           (opened '()))
+      (flet ((open-buffer (buffer)
+               (push (register-buffer buffer) opened)
+               buffer))
+        (unwind-protect
+             (let* ((one (add-context contexts "one" :roots
+                                      (list (tree-path root "app"))))
+                    (two (add-context contexts "two" :roots
+                                      (list (tree-path root "plain"))))
+                    (main (open-buffer
+                           (make-text-buffer
+                            (tree-path root "app" "src" "main.lisp"))))
+                    (note (open-buffer
+                           (make-text-buffer
+                            (tree-path root "plain" "note.txt"))))
+                    (folder (open-buffer
+                             (make-directory-buffer
+                              :location (tree-path root "app" "src")))))
+               (declare (ignore two))
+               (is (equal '("one" "two")
+                          (mapcar #'item-path
+                                  (basket-items
+                                   (third (basket-members basket))))))
+               (let ((held (buffer-group-buffers
+                            (context-section basket "one"))))
+                 (is (= 2 (length held)))
+                 (is (member main held))
+                 (is (member folder held)))
+               (is (equal (list note)
+                          (buffer-group-buffers
+                           (context-section basket "two"))))
+               (is (member main (buffer-group-buffers
+                                 (project-section
+                                  basket (tree-path root "app")))))
+               (is (member folder (buffer-group-buffers
+                                   (project-section
+                                    basket (tree-path root "app")))))
+               (is (member note (buffer-group-buffers
+                                 (first (basket-members basket)))))
+               (is (notany #'item-active-p
+                           (basket-items (third (basket-members basket)))))
+               (activate-context contexts one)
+               (is (equal '(t nil)
+                          (mapcar #'item-active-p
+                                  (basket-items
+                                   (third (basket-members basket))))))
+               (is (item-open-p (context-section basket "one")))
+               (is (not (item-open-p (context-section basket "two"))))
+               (is (eq nil (nth-value 1 (basket-badge
+                                         (first (basket-members basket)))))))
           (dolist (buffer opened)
             (unregister-buffer buffer)))))))
 

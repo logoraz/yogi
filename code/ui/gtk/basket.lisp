@@ -2298,9 +2298,10 @@ ones are at the bottom."
 
 (defun footer-drawn-open-p (page footer)
   "True when the section of FOOTER, a footer of PAGE, is drawn open. In
-the places that is whether its body is shown, which an empty section has
-not, though it is to be open; elsewhere it is whether it is to be open."
-  (if (and (typep (page-basket page) 'places-basket)
+the places and the buffers that is whether its body is shown, which an
+empty section has not, though it is to be open; elsewhere it is whether it
+is to be open."
+  (if (and (raising-p (page-basket page))
            (page-scroller footer))
       (widget-visible-p (page-scroller footer))
       (footer-open-p page footer)))
