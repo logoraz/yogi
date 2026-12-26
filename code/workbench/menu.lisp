@@ -96,25 +96,22 @@ marked ones when ENTRY is one of them, else ENTRY alone."
       (marked-entries browser)
       (list entry)))
 
-(defun background-items (view)
+(defun background-items (view &optional (contexts t))
   "Return what the context menu of the empty part of the listing of VIEW
 offers, as a list of (LABEL . FUNCTION), the most general first: a new
-file or directory in the directory shown, then a line, then what is only
-for the place it is, which is to empty the trash when it is the trash."
+file or directory in the directory shown, then, with CONTEXTS true, to put
+it in a context, then a line, then what is only for the place it is, which
+is to empty the trash when it is the trash."
   (append
    (list (cons "New File..."
                (lambda () (ask-make-file view)))
          (cons "New Folder..."
                (lambda () (ask-make-directory view))))
-   (let ((items (context-add-items
-                 view (directory-location (pane-directory view)))))
-     (when items
-       (cons (cons nil nil)
-             (mapcar (lambda (item)
-                       (cons (concatenate 'string (car item)
-                                          " (This Folder)")
-                             (cdr item)))
-                     items))))
+   (when contexts
+     (let ((items (context-add-items
+                   view (directory-location (pane-directory view)))))
+       (when items
+         (cons (cons nil nil) items))))
    (when (in-trash-p (directory-location (pane-directory view)))
      (list (cons nil nil)
            (cons "Empty Trash..."
@@ -135,7 +132,7 @@ can be done to ENTRY. A label of NIL is a line between two groups."
              (refresh-marks view)
              (show-status view)))
       (append
-       (background-items view)
+       (background-items view nil)
        (list (cons nil nil)
              (cons "Open"
                    (lambda ()

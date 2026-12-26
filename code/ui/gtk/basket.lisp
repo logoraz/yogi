@@ -339,6 +339,7 @@
            #:show-baskets
            #:connect-shelf-keys
            #:make-bookmark-button
+           #:make-context-button
            #:scribe-of
            #:make-logo
            #:make-rail)
@@ -2850,6 +2851,22 @@ bookmarks, or takes it off."
              (lambda (button)
                (declare (ignore button))
                (toggle-bookmark view)))
+    button))
+
+
+(defun make-context-button (view)
+  "Return a button, a stack of layers, that puts the current place of VIEW
+in the active context, or in one called Default when there is none; the
+keys that choose the context are said in its tooltip."
+  (let ((button (make-button :icon-name "yogi-context-symbolic")))
+    (widget-add-css-class button "flat")
+    (setf (widget-tooltip-text button)
+          (concatenate 'string "Add this folder to the active context "
+                       "(C-x c a); C-x c A chooses one"))
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (run-command :context-add (pane-frame view))))
     button))
 
 

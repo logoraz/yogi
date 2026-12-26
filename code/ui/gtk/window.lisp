@@ -124,6 +124,7 @@
                 #:connect-shelf-keys
                 #:focus-page
                 #:make-bookmark-button
+                #:make-context-button
                 #:make-logo
                 #:make-rail
                 #:make-sidebar
@@ -303,7 +304,8 @@ button of the controls, whose panel has the star that bookmarks the place."
     (connect-zone-click pill (lambda () (focus-zone view :bar)))
     (box-append pill (make-location-bar view))
     (box-append pill (make-controls-button
-                      view (list (make-bookmark-button view))))
+                      view (list (make-bookmark-button view)
+                                (make-context-button view))))
     pill))
 
 (defun make-nav (view)
