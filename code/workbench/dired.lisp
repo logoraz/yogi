@@ -268,30 +268,35 @@ other than the one of VIEW. Return NIL when the place has to be asked."
              (directory-p there)
              there)))))
 
+(defun ask-destination (view operation verb entries)
+  "Ask where to take ENTRIES, entries of VIEW, with OPERATION, :COPY or
+:MOVE, whatever the other pane shows. VERB, such as Copy, starts the
+question."
+  (let ((browser (pane-directory view)))
+    (when entries
+      (ask-path view
+                (format nil "~A ~A to:" verb (describe-entries entries))
+                (destination-hint view)
+                (lambda (text)
+                  (let ((destination (resolve-path
+                                      (string-trim " " text)
+                                      (directory-location browser))))
+                    (if (directory-p destination)
+                        (start-operation view operation entries
+                                         destination)
+                        (alert-pane view
+                                    (format nil "Not a directory: ~A"
+                                            destination)))))))))
+
 (defun ask-transfer (view operation verb &optional (entries (targets view)))
   "Take ENTRIES, which are the target entries of VIEW unless given, with
 OPERATION, :COPY or :MOVE, to the directory of the other pane when it shows
 another directory than VIEW. Otherwise ask where to take them. VERB, such
 as Copy, starts the question."
-  (let ((browser (pane-directory view))
-        (target (transfer-target view)))
-    (cond ((null entries))
-          (target
-           (start-operation view operation entries target))
-          (t
-           (ask-path view
-                     (format nil "~A ~A to:" verb (describe-entries entries))
-                     (destination-hint view)
-                     (lambda (text)
-                       (let ((destination (resolve-path
-                                           (string-trim " " text)
-                                           (directory-location browser))))
-                         (if (directory-p destination)
-                             (start-operation view operation entries
-                                              destination)
-                             (alert-pane view
-                                         (format nil "Not a directory: ~A"
-                                                 destination))))))))))
+  (let ((target (transfer-target view)))
+    (if (and target entries)
+        (start-operation view operation entries target)
+        (ask-destination view operation verb entries))))
 
 (defun rename-to (view entry text)
   "Rename ENTRY, an entry of VIEW, to TEXT, a name or a path, in the
@@ -618,6 +623,16 @@ back to doing them as the user when that is on."
   "Ask where to move the marked entries, or the one at the point."
   (ask-transfer view :move "Move"))
 
+(define-command :copy-to (view)
+  "Ask where to copy the marked entries, or the one at the point, even
+when another pane shows a directory to take them to."
+  (ask-destination view :copy "Copy" (targets view)))
+
+(define-command :move-to (view)
+  "Ask where to move the marked entries, or the one at the point, even
+when another pane shows a directory to take them to."
+  (ask-destination view :move "Move" (targets view)))
+
 (define-command :rename (view)
   "Ask for a new name for the entry at the point, or the first marked."
   (ask-rename view))
@@ -649,6 +664,8 @@ back to doing them as the user when that is on."
 (bind-key :dired "+" :make-directory)
 (bind-key :dired "C" :copy)
 (bind-key :dired "R" :move)
+(bind-key :dired "l" :copy-to)
+(bind-key :dired "j" :move-to)
 (bind-key :dired "!" :doas)
 (bind-key :dired "." :toggle-hidden)
 

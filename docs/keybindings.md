@@ -87,6 +87,7 @@ the next start, unless yogi was started on a directory.
 | `Ctrl` click    | mark or unmark the entry                          |
 | `Shift` click   | mark from the last click to this one              |
 | `C` `R`         | copy, move marked to the other pane or a place    |
+| `l` `j`         | copy, move marked, always asking where to         |
 | `D` `X`         | trash, delete marked                              |
 | `+`             | make a directory                                  |
 | `!`             | doas on or off, for file operations               |

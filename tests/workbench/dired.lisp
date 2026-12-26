@@ -108,6 +108,14 @@ directory, the place is asked."
           (pane-peer view) (make-fake-pane :location "/tmp/"))
     (is (null (transfer-target view)))))
 
+(test j-and-l-ask-where-to-move-and-copy
+  "J and L move and copy to a place that is asked, and R and C go to the
+other pane when it shows one."
+  (is (eq :move-to (lookup-key :dired (list "j"))))
+  (is (eq :copy-to (lookup-key :dired (list "l"))))
+  (is (eq :move (lookup-key :dired (list "R"))))
+  (is (eq :copy (lookup-key :dired (list "C")))))
+
 (test c-n-and-c-f-are-for-rows-and-entries
   "C-n and C-p go by lines, which in a grid are rows, and C-f and C-b go
 by entries, which in a grid are across a row."
