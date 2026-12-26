@@ -48,6 +48,19 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `g`       | in the sidebar: refresh the tree  |
 | `F2` `r`  | in the sidebar: rename in the row |
 
+## Contexts
+
+A context is a set of directories to work among; one is active.
+
+| Key       | Does                                            |
+| --------- | ----------------------------------------------- |
+| `C-x c n` | switch to the next context                      |
+| `C-x c p` | switch to the previous context                  |
+| `C-x c s` | choose a context to switch to                   |
+| `C-x c c` | make a context, and switch to it                |
+| `C-x c a` | put this directory in the active context        |
+| `C-x c A` | put this directory in a context you choose      |
+
 ## Dired
 
 | Key             | Does                                              |

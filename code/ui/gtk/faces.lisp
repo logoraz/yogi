@@ -1028,6 +1028,13 @@ textview.view.diff-text > text {
   border-radius: 9px;
   background-color: alpha(currentColor, 0.22);
 }
+.group-count-active {
+  background-color: ${accent};
+  color: ${on-accent};
+}
+.context-active {
+  color: ${accent-text};
+}
 "
           (nord-color :nord13) (nord-color :nord14) (nord-color :nord11)
           (nord-color :nord15) (nord-color :nord12)))

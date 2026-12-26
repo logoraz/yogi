@@ -161,6 +161,7 @@
                 #:item-action
                 #:item-branch-p
                 #:item-buttons
+                #:item-active-p
                 #:item-count
                 #:item-detail
                 #:item-directory-p
@@ -186,6 +187,8 @@
                 #:watch-basket)
   (:import-from :yogi/core/buffer
                 #:text-buffer-path)
+  (:import-from :yogi/core/context
+                #:context-item)
   (:import-from :yogi/core/rail
                 #:buffer-item
                 #:buffer-item-buffer
@@ -253,6 +256,7 @@
                 #:say
                 #:set-zone)
   (:import-from :yogi/workbench/basket
+                #:context-item-menu
                 #:place-item-menu
                 #:project-item-menu
                 #:activate-item
@@ -849,9 +853,13 @@ in a round badge. A click shuts or opens it."
   (make-heading-widget item page row))
 
 (defmethod make-item-widget ((item subsection-item) page owner row)
-  "A subsection, drawn as a group of changes is."
+  "A subsection, drawn as a group of changes is. A context has the menu
+of what can be done to it."
   (declare (ignore owner))
-  (make-heading-widget item page row))
+  (let ((box (make-heading-widget item page row)))
+    (when (typep item 'context-item)
+      (connect-item-menu page item box #'context-item-menu))
+    box))
 
 (defun make-heading-widget (item page row)
   "Return the row of ITEM, the heading of a group or of a subsection, in
@@ -875,6 +883,9 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
     (widget-add-css-class name "change-name")
     (widget-add-css-class name "subsection-name")
     (widget-add-css-class count "group-count")
+    (when (item-active-p item)
+      (widget-add-css-class name "context-active")
+      (widget-add-css-class count "group-count-active"))
     (box-append box arrow)
     (box-append box name)
     (let ((actions (make-box :orientation +orientation-horizontal+

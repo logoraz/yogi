@@ -16,6 +16,7 @@
                 #:item-name
                 #:item-path
                 #:notify-basket
+                #:project-name
                 #:make-row
                 #:row-depth
                 #:row-item
@@ -79,11 +80,34 @@
                 #:rename-project-entry
                 #:find-rail-basket
                 #:project-root
+                #:scribe-basket-root
                 #:set-project-root)
+  (:import-from :yogi/core/context
+                #:activate-context
+                #:active-context
+                #:add-context
+                #:context-add-root
+                #:context-item
+                #:context-item-context
+                #:context-kind
+                #:context-name
+                #:context-roots
+                #:contexts
+                #:contexts-list
+                #:delete-context
+                #:find-context
+                #:rename-context
+                #:step-context)
   (:import-from :yogi/workbench/echelon
-                #:ask-path)
+                #:ask-choice
+                #:ask-path
+                #:ask-text
+                #:ask-yes-or-no)
   (:export #:project-item-menu
            #:place-item-menu
+           #:context-item-menu
+           #:switch-context
+           #:contexts-of
            #:open-recent-place
            #:open-recent-project
            #:rename-entry
@@ -535,3 +559,183 @@ hidden."
 (bind-key :frame "C-x p c" :close-project)
 
 (bind-key :frame "C-x p w" :show-scribe-page)
+
+
+;;; Contexts
+
+(defun contexts-of (frame)
+  "Return the basket of contexts of the window FRAME, or NIL."
+  (find-if (lambda (basket) (typep basket 'contexts))
+           (pane-baskets (frame-active frame))))
+
+(defun switch-context (frame context)
+  "Make CONTEXT the active context of FRAME. A context of a project shows
+that project in Scribe."
+  (let ((basket (contexts-of frame)))
+    (when basket
+      (activate-context basket context)
+      (when (eq (context-kind context) :project)
+        (let ((root (and (first (context-roots context))
+                         (existing-directory
+                          frame (first (context-roots context))))))
+          (when root
+            (set-project-root (scribe-of frame) root))))
+      (say frame (format nil "Context: ~A" (context-name context))))))
+
+(defmethod perform-action ((kind (eql :switch-context)) frame &rest
+                           arguments)
+  (switch-context frame (first arguments)))
+
+(defun current-directory (view)
+  "Return the directory that the browser of the pane VIEW is in."
+  (directory-location (pane-directory view)))
+
+(defun add-to-context (frame basket context path)
+  "Put the directory PATH in CONTEXT, of BASKET, and say so in FRAME."
+  (say frame (if (context-add-root basket context path)
+                 (format nil "Added ~A to ~A" path (context-name context))
+                 (format nil "~A is already in ~A" path
+                         (context-name context)))))
+
+(defun ask-new-context (view function)
+  "Ask in VIEW for the name of a context that is not made yet, make it in
+the contexts of the window, and call FUNCTION with it. Say so when the name
+is taken, or empty."
+  (let* ((frame (pane-frame view))
+         (basket (contexts-of frame)))
+    (when basket
+      (ask-text view "Context name:"
+                (lambda (name)
+                  (let ((name (string-trim " " name)))
+                    (cond ((zerop (length name))
+                           (say frame "A context needs a name"))
+                          ((find-context basket name)
+                           (alert frame
+                                  (format nil "There is a context ~A"
+                                          name)))
+                          (t (funcall function
+                                      (add-context basket name))))))))))
+
+(define-command :context-new (frame)
+  "Ask for a name, make a context of that name, and switch to it."
+  (ask-new-context (frame-active frame)
+                   (lambda (context) (switch-context frame context))))
+
+(define-command :context-new-project (frame)
+  "Make a context of the project that is open in Scribe, called as the
+project is, and switch to it."
+  (let* ((basket (contexts-of frame))
+         (root (scribe-basket-root (scribe-of frame))))
+    (cond ((null basket))
+          ((null root)
+           (say frame "No project is open"))
+          (t (switch-context
+              frame
+              (or (find-context basket (project-name root))
+                  (add-context basket (project-name root)
+                               :kind :project :roots (list root))))))))
+
+(define-command :context-add (frame)
+  "Put the directory of the active pane in the active context. With none,
+make one called Default."
+  (let ((basket (contexts-of frame))
+        (path (current-directory (frame-active frame))))
+    (when basket
+      (let ((context (or (active-context basket)
+                         (let ((new (add-context basket "Default")))
+                           (activate-context basket new)
+                           new))))
+        (add-to-context frame basket context path)))))
+
+(define-command :context-add-to (frame)
+  "Ask which context to put the directory of the active pane in, or for a
+new one."
+  (let* ((view (frame-active frame))
+         (basket (contexts-of frame))
+         (path (current-directory view))
+         (new "New Context..."))
+    (when basket
+      (ask-choice view "Add to context:"
+                  (append (mapcar #'context-name (contexts-list basket))
+                          (list new))
+                  (lambda (choice)
+                    (let ((context (find-context basket choice)))
+                      (cond (context
+                             (add-to-context frame basket context path))
+                            ((string= choice new)
+                             (ask-new-context
+                              view
+                              (lambda (made)
+                                (add-to-context frame basket made
+                                                path)))))))))))
+
+(define-command :context-switch (frame)
+  "Ask which context to switch to."
+  (let ((basket (contexts-of frame)))
+    (cond ((null basket))
+          ((null (contexts-list basket))
+           (say frame "No contexts yet"))
+          (t (ask-choice (frame-active frame) "Switch to context:"
+                         (mapcar #'context-name (contexts-list basket))
+                         (lambda (choice)
+                           (let ((context (find-context basket choice)))
+                             (when context
+                               (switch-context frame context)))))))))
+
+(defun step-contexts (frame step)
+  "Switch to the context STEP places on in the ring of the contexts."
+  (let* ((basket (contexts-of frame))
+         (context (and basket (step-context basket step))))
+    (if context
+        (switch-context frame context)
+        (say frame "No contexts yet"))))
+
+(define-command :context-next (frame)
+  "Switch to the next context in the ring."
+  (step-contexts frame 1))
+
+(define-command :context-previous (frame)
+  "Switch to the previous context in the ring."
+  (step-contexts frame -1))
+
+(defun context-item-menu (view item)
+  "Return the items of the menu of the context ITEM, as the context menu
+takes them, for the pane VIEW: to switch to it, rename it, put the
+directory of the pane in it, or delete it, which asks first."
+  (let* ((frame (pane-frame view))
+         (basket (contexts-of frame))
+         (context (context-item-context item)))
+    (when basket
+      (list (cons "Switch to Context"
+                  (lambda () (switch-context frame context)))
+            (cons "Add Current Directory"
+                  (lambda ()
+                    (add-to-context frame basket context
+                                    (current-directory view))))
+            (cons "Rename..."
+                  (lambda ()
+                    (ask-text view "New name:"
+                              (lambda (name)
+                                (let ((name (string-trim " " name)))
+                                  (unless (and (plusp (length name))
+                                               (rename-context
+                                                basket context name))
+                                    (alert frame "Could not rename")))))))
+            (cons "Delete..."
+                  (lambda ()
+                    (ask-yes-or-no
+                     view
+                     (format nil "Delete context ~A?" (context-name context))
+                     (lambda () (delete-context basket context)))))))))
+
+(bind-key :frame "C-x c n" :context-next)
+
+(bind-key :frame "C-x c p" :context-previous)
+
+(bind-key :frame "C-x c s" :context-switch)
+
+(bind-key :frame "C-x c c" :context-new)
+
+(bind-key :frame "C-x c a" :context-add)
+
+(bind-key :frame "C-x c A" :context-add-to)

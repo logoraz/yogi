@@ -234,6 +234,13 @@ USE-PACKAGE, as keyword and value:
           "<path fill-rule='evenodd' d='M6.5 1.5a5 5 0 1 0 0 10 5 5 0 1 "
           "0 0-10zm0 1.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 1 1 0-7.6z'/>"
           "<path d='M9.6 10.5l.9-.9 4 4-.9.9z'/>"))
+   (cons "yogi-context-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M8 .8l6.5 3.8L8 8.4 1.5 4.6z"
+          "M8 2.4L4.3 4.6 8 6.8l3.7-2.2z'/>"
+          "<path d='M1.5 7.4L8 10.9l6.5-3.5v1.3L8 12.2 1.5 8.7z'/>"
+          "<path d='M1.5 10.4L8 13.9l6.5-3.5v1.3L8 15.2l-6.5-3.5z'/>"))
    (cons "yogi-buffers-symbolic"
          (concatenate
           'string

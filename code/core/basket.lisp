@@ -37,6 +37,7 @@
            #:item-key
            #:item-open-p
            #:item-heading-p
+           #:item-active-p
            #:file-item
            #:make-file-item
            #:item-directory-p
@@ -250,6 +251,12 @@ when they are made again, which is how a basket keeps what is open.")
 (defgeneric item-open-p (item)
   (:documentation "True when ITEM starts open, with its children shown,
 until the user shuts it.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-active-p (item)
+  (:documentation "True when ITEM stands for what is in use now, such as
+the context that is switched to, which a UI marks.")
   (:method ((item item))
     nil))
 
