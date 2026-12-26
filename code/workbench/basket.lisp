@@ -50,8 +50,13 @@
                 #:*action-basket*
                 #:*files-changed-functions*
                 #:frame-active
+                #:close-view
                 #:frame-rail
+                #:frame-views
+                #:split-frame
+                #:select-view
                 #:pane-baskets
+                #:pane-buffer
                 #:pane-directory
                 #:pane-frame
                 #:rail-show
@@ -71,7 +76,12 @@
                 #:show-buffer)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
+                #:buffer-size
+                #:find-text-buffer
+                #:make-text-buffer
+                #:register-buffer
                 #:scratch-buffer
+                #:text-buffer-path
                 #:text-buffer-modified-p
                 #:the-scribe-buffer)
   (:import-from :yogi/core/rail
@@ -79,6 +89,7 @@
                 #:create-project-entry
                 #:rename-project-entry
                 #:find-rail-basket
+                #:listed-buffers
                 #:project-root
                 #:scribe-basket-root
                 #:set-project-root)
@@ -91,11 +102,14 @@
                 #:context-item-context
                 #:context-kind
                 #:context-name
+                #:context-owns-p
                 #:context-roots
+                #:context-state
                 #:contexts
                 #:contexts-list
                 #:delete-context
                 #:find-context
+                #:keep-context-state
                 #:rename-context
                 #:step-context)
   (:import-from :yogi/workbench/echelon
@@ -108,6 +122,8 @@
            #:context-item-menu
            #:switch-context
            #:contexts-of
+           #:capture-state
+           #:restore-state
            #:open-recent-place
            #:open-recent-project
            #:rename-entry
@@ -568,19 +584,111 @@ hidden."
   (find-if (lambda (basket) (typep basket 'contexts))
            (pane-baskets (frame-active frame))))
 
+(defun open-quietly (path)
+  "Return the text buffer for the file at PATH, opened if there is none,
+without showing it in a pane, or NIL when there is no such file, or it
+cannot be read as text."
+  (or (find-text-buffer path)
+      (and (not (directory-p path))
+           (probe-file (sb-ext:parse-native-namestring path))
+           (ignore-errors
+            (let ((new (make-text-buffer path)))
+              (buffer-size new)
+              (register-buffer new))))))
+
+(defun visit-directory (view path)
+  "Have the pane VIEW browse the directory PATH."
+  (act-load view path
+            (lambda ()
+              (navigate (pane-directory view) path))))
+
+(defun context-files (context)
+  "Return the paths of the open text files that are in the directories of
+CONTEXT, in the order they were opened."
+  (loop :for buffer :in (listed-buffers)
+        :for path := (and (eq (buffer-kind buffer) :text)
+                          (text-buffer-path buffer))
+        :when (and path (context-owns-p context path))
+          :collect path))
+
+(defun pane-state (view)
+  "Return what the pane VIEW shows, as (:FILE PATH) for a text that is a
+file, and else as (:DIRECTORY PATH) for the directory it browses."
+  (let* ((buffer (pane-buffer view))
+         (path (and (eq (buffer-kind buffer) :text)
+                    (text-buffer-path buffer))))
+    (if path
+        (list :file path)
+        (list :directory (directory-location (pane-directory view))))))
+
+(defun capture-state (frame context)
+  "Return what CONTEXT is in FRAME now, as a context keeps it: the files
+it has open, what each pane shows, and which pane has the keys."
+  (let ((views (frame-views frame)))
+    (list :files (context-files context)
+          :panes (mapcar #'pane-state views)
+          :active (or (position (frame-active frame) views) 0))))
+
+(defun restore-state (frame state)
+  "Bring back in FRAME what STATE keeps: open the files, lay the panes out
+as they were, show in each what it showed, and give the keys to the pane
+that had them. Return how many of the files could not be opened, which
+are left out."
+  (let* ((panes (getf state :panes))
+         (paths (remove-duplicates
+                 (append (getf state :files)
+                         (loop :for (kind path) :in panes
+                               :when (eq kind :file) :collect path))
+                 :test #'string= :from-end t))
+         (missing (count-if-not #'open-quietly paths)))
+    (when panes
+      (let ((one (null (rest (frame-views frame)))))
+        (cond ((and (rest panes) one)
+               (split-frame frame))
+              ((and (null (rest panes)) (not one))
+               (close-view frame (second (frame-views frame))))))
+      (loop :for view :in (frame-views frame)
+            :for (kind path) :in panes
+            :do (ecase kind
+                  (:file (let ((buffer (open-quietly path)))
+                           (when buffer (show-buffer view buffer))))
+                  (:directory (visit-directory view path))))
+      (let ((views (frame-views frame)))
+        (select-view frame
+                     (nth (min (getf state :active 0) (1- (length views)))
+                          views))))
+    missing))
+
 (defun switch-context (frame context)
-  "Make CONTEXT the active context of FRAME. A context of a project shows
-that project in Scribe."
-  (let ((basket (contexts-of frame)))
-    (when basket
-      (activate-context basket context)
-      (when (eq (context-kind context) :project)
-        (let ((root (and (first (context-roots context))
-                         (existing-directory
-                          frame (first (context-roots context))))))
-          (when root
-            (set-project-root (scribe-of frame) root))))
-      (say frame (format nil "Context: ~A" (context-name context))))))
+  "Make CONTEXT the active context of FRAME. What the context that is left
+had open, and how the panes were, is kept with it, and what CONTEXT kept
+is brought back; one that kept nothing shows its first directory. A
+context of a project shows that project in Scribe."
+  (let* ((basket (contexts-of frame))
+         (old (and basket (active-context basket))))
+    (cond
+      ((null basket))
+      ((eq old context)
+       (say frame (format nil "Context: ~A" (context-name context))))
+      (t
+       (when old
+         (keep-context-state basket old (capture-state frame old)))
+       (activate-context basket context)
+       (when (eq (context-kind context) :project)
+         (let ((root (and (first (context-roots context))
+                          (existing-directory
+                           frame (first (context-roots context))))))
+           (when root
+             (set-project-root (scribe-of frame) root))))
+       (let ((state (context-state context))
+             (missing 0))
+         (cond (state
+                (setf missing (restore-state frame state)))
+               ((and old (context-roots context))
+                (visit-directory (frame-active frame)
+                                 (first (context-roots context)))))
+         (say frame (format nil "Context: ~A~[~:;, ~:*~D not found~]"
+                            (context-name context) missing)))))))
 
 (defmethod perform-action ((kind (eql :switch-context)) frame &rest
                            arguments)

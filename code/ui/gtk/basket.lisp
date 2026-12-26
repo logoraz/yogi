@@ -174,6 +174,7 @@
                 #:item-peek
                 #:make-row
                 #:nested-basket
+                #:places-basket
                 #:notify-basket
                 #:project-root
                 #:row-depth
@@ -421,6 +422,9 @@ with whether it is shown: a list of that, the arrow and the widgets.")
 (BUTTON . GROUP).")
    (footers :initform '() :accessor page-footers
             :documentation "The pages under this one.")
+   (footer-box :initform nil :accessor page-footer-box
+               :documentation "The box that holds the sections of the
+footers, in their order.")
    (open :initform :unset :accessor page-open
          :documentation "Whether the user has the section of this page
 open or shut, as T or NIL, for a member of a nested basket, which has no
@@ -676,10 +680,12 @@ those of a group being shown only while the group is."
 
 (defun remove-button (page owner item)
   "Return a button that takes ITEM out of the basket OWNER, in the window
-of PAGE."
+of PAGE. It is seen while its row is passed over, chosen or has the
+focus."
   (let ((button (make-button :icon-name "window-close-symbolic")))
     (widget-add-css-class button "flat")
-    (widget-add-css-class button "circular")
+    (widget-add-css-class button "change-action")
+    (setf (widget-valign button) +align-center+)
     (setf (widget-tooltip-text button) "Remove bookmark")
     (connect button "clicked"
              (lambda (button)
@@ -1386,15 +1392,27 @@ it a height, is a third of the page high, and the section over it takes
 the room. The others are as high as their rows."
   (let* ((open (remove-if-not
                 (lambda (footer)
-                  (and (footer-open-p page footer)
+                  (and (footer-drawn-open-p page footer)
                        (widget-visible-p (page-widget footer))))
                 (page-footers page)))
          (free (remove-if (lambda (footer)
                             (gethash footer (page-heights page)))
                           open))
          (capped (and (rest open) (find-if #'graph-part-p free)))
-         (grower (find-if (lambda (footer) (not (eq footer capped)))
-                          free :from-end t)))
+         (found (find-if (lambda (footer) (not (eq footer capped)))
+                         free :from-end t))
+         (drives (and (typep (page-basket page) 'places-basket)
+                      (second (page-footers page))))
+         ;; The room goes to the drives, even when shut, when no section
+         ;; under them is open to take it, so that they stay by the
+         ;; favorites and the shut sections are at the bottom.
+         (grower (if (and drives
+                          (or (null found)
+                              (eq found (first (page-footers page))))
+                          (not (footer-drawn-open-p page drives))
+                          (not (gethash drives (page-heights page))))
+                     drives
+                     found)))
     (dolist (footer (page-footers page))
       (unless (gethash footer (page-heights page))
         (let* ((scroller (page-scroller footer))
@@ -1493,6 +1511,8 @@ while its basket is busy, and hide it when it is not."
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
     (when (and (page-members-p page) (shares-room-p basket))
+      (when (typep basket 'places-basket)
+        (raise-footers page))
       (share-room page))
     (update-dividers page)
     (dolist (entry (page-buttons page))
@@ -2251,7 +2271,53 @@ opened, once the page has noted it."
   "True when the sections of BASKET, a nested basket, share the room of
 the page, so that the last that is open takes what is left and the shut
 ones are at the bottom."
-  (or (typep basket 'yogit-basket) (typep basket 'buffers-basket)))
+  (or (typep basket 'yogit-basket) (typep basket 'buffers-basket)
+      (typep basket 'places-basket)))
+
+(defun footer-drawn-open-p (page footer)
+  "True when the section of FOOTER, a footer of PAGE, is drawn open. In
+the places that is whether its body is shown, which an empty section has
+not, though it is to be open; elsewhere it is whether it is to be open."
+  (if (and (typep (page-basket page) 'places-basket)
+           (page-scroller footer))
+      (widget-visible-p (page-scroller footer))
+      (footer-open-p page footer)))
+
+(defun raise-open-footers (page footers)
+  "Return FOOTERS, the footers of PAGE, a page of places, in order: the
+first two stay on top, shut or not, and then those that are drawn open,
+and then those that are drawn shut, each in the order that the basket of
+PAGE has its members in, whatever order they were in."
+  (let* ((members (basket-members (page-basket page)))
+         (sorted (stable-sort (copy-list footers) #'<
+                              :key (lambda (footer)
+                                     (position (page-basket footer)
+                                               members))))
+         (rest (nthcdr 2 sorted)))
+    (append (subseq sorted 0 (min 2 (length sorted)))
+            (remove-if-not (lambda (footer)
+                             (footer-drawn-open-p page footer))
+                           rest)
+            (remove-if (lambda (footer)
+                         (footer-drawn-open-p page footer))
+                       rest))))
+
+(defun raise-footers (page)
+  "Put the sections of PAGE, a page of places, in the order that
+RAISE-OPEN-FOOTERS gives, if they are not in it, after one was shut or
+opened, or filled or emptied. The sections stay where they are in their
+box, and only move, so the one that was clicked is never taken out while it
+handles the click."
+  (let ((footers (raise-open-footers page (page-footers page))))
+    (unless (equal footers (page-footers page))
+      (let ((box (page-footer-box page))
+            (before nil))
+        (setf (page-footers page) footers)
+        (dolist (footer footers)
+          (gir:invoke (box 'reorder-child-after) (page-widget footer)
+                      before)
+          (setf before (page-widget footer)))
+        (update-dividers page)))))
 
 (defun sync-footers (page frame name inner)
   "Make the footers of PAGE what its basket says: those of the baskets that
@@ -2270,17 +2336,24 @@ gone."
                                      frame name member members-p
                                      (and members-p
                                           (shares-room-p basket)
-                                          (lambda () (share-room page))))))
+                                          (lambda ()
+                                            (when (typep basket
+                                                         'places-basket)
+                                              (raise-footers page))
+                                            (share-room page))))))
                            (push sub fresh)
                            sub)))
                    (if members-p
                        (basket-members basket)
                        (basket-footers basket)))))
+    (when (and members-p (typep basket 'places-basket))
+      (setf footers (raise-open-footers page footers)))
     (dolist (footer old)
       (box-remove inner (page-widget footer)))
     (dolist (footer footers)
       (box-append inner (page-widget footer)))
-    (setf (page-footers page) footers)
+    (setf (page-footers page) footers
+          (page-footer-box page) inner)
     (values (nreverse fresh)
             (remove-if (lambda (footer) (member footer footers)) old))))
 

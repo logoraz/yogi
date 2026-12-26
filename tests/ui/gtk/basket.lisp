@@ -41,3 +41,42 @@ own that yogi draws, and a title."
   "The icons of the buttons at the bottom of the rail are drawn too."
   (is (member "yogi-user-symbolic" (icon-names) :test #'string=))
   (is (member "yogi-settings-symbolic" (icon-names) :test #'string=)))
+
+(test open-sections-raise-and-shut-ones-drop
+  "In the places, the favorites and the drives stay on top, shut or not;
+of the others the open ones come next and the shut ones last, each in the
+order of the baskets, whatever order they were in."
+  (let* ((baskets (loop :for title :in '("Favorites" "Drives" "Bookmarks"
+                                         "Contexts")
+                        :collect (make-instance 'yogi/core/basket:basket
+                                                :title title)))
+         (nest (make-instance 'yogi/core/basket:places-basket
+                              :title "Dired" :members baskets))
+         (page (make-instance 'yogi/ui/gtk/basket::basket-page
+                              :basket nest))
+         (footers (mapcar (lambda (basket)
+                            (make-instance 'yogi/ui/gtk/basket::basket-page
+                                           :basket basket))
+                          baskets)))
+    (setf (yogi/ui/gtk/basket::page-members-p page) t)
+    (flet ((titles (list)
+             (mapcar (lambda (footer)
+                       (yogi/core/basket:basket-title
+                        (yogi/ui/gtk/basket::page-basket footer)))
+                     list))
+           (arranged (favorites drives bookmarks contexts)
+             (destructuring-bind (f d b c) footers
+               (setf (yogi/ui/gtk/basket::page-open f) favorites
+                     (yogi/ui/gtk/basket::page-open d) drives
+                     (yogi/ui/gtk/basket::page-open b) bookmarks
+                     (yogi/ui/gtk/basket::page-open c) contexts)
+               (yogi/ui/gtk/basket::raise-open-footers
+                page (list c d b f)))))
+      (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
+                 (titles (arranged t t t t))))
+      (is (equal '("Favorites" "Drives" "Contexts" "Bookmarks")
+                 (titles (arranged t t nil t))))
+      (is (equal '("Favorites" "Drives" "Contexts" "Bookmarks")
+                 (titles (arranged nil nil nil t))))
+      (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
+                 (titles (arranged t nil nil nil)))))))

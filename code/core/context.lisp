@@ -19,6 +19,7 @@
                 #:item-open-p
                 #:item-path
                 #:notify-basket
+                #:path-under-p
                 #:subsection-item
                 #:subsection-item-members)
   (:import-from :yogi/core/files
@@ -28,6 +29,10 @@
            #:context-name
            #:context-kind
            #:context-roots
+           #:context-state
+           #:context-owns-p
+           #:keep-context-state
+           #:valid-state
            #:contexts
            #:contexts-active
            #:contexts-list
@@ -67,8 +72,14 @@ each change, so that a bad file never keeps yogi from starting."))
          :documentation ":DIRED for a set of directories, :PROJECT for the
 root of a project.")
    (roots :initarg :roots :initform '() :accessor context-roots
-          :documentation "The directories of the context, as paths."))
-  (:documentation "A set of directories that go together."))
+          :documentation "The directories of the context, as paths.")
+   (state :initarg :state :initform nil :accessor context-state
+          :documentation "What the context was when it was left, or NIL:
+a list with :FILES, the files it had open, :PANES, what each pane showed,
+as (:FILE PATH) or (:DIRECTORY PATH), and :ACTIVE, the place of the pane
+that had the keys."))
+  (:documentation "A set of directories that go together, with the buffers
+and the layout of the panes it had when it was left."))
 
 (defclass contexts (basket)
   ((file :initarg :file :initform nil :reader contexts-file
@@ -89,6 +100,40 @@ or NIL when there is none."))
 (defun find-context (basket name)
   "Return the context of BASKET called NAME, or NIL."
   (find name (contexts-list basket) :key #'context-name :test #'string=))
+
+(defun context-owns-p (context path)
+  "True when the file or directory PATH is in one of the directories of
+CONTEXT."
+  (and (find path (context-roots context) :test #'path-under-p) t))
+
+(defun valid-state (state)
+  "Return STATE when it has the shape that a context keeps, a list of
+:FILES as strings, :PANES as (:FILE PATH) or (:DIRECTORY PATH), and
+:ACTIVE as a place in the panes, else NIL, so that a state that was
+changed by hand is let go and not trusted."
+  (and (listp state)
+       (evenp (length state))
+       (let ((files (getf state :files))
+             (panes (getf state :panes))
+             (active (getf state :active 0)))
+         (and (listp files)
+              (every #'stringp files)
+              (listp panes)
+              (every (lambda (pane)
+                       (and (consp pane)
+                            (member (first pane) '(:file :directory))
+                            (stringp (second pane))))
+                     panes)
+              (integerp active)
+              (<= 0 active (max 0 (1- (length panes))))
+              state))))
+
+(defun keep-context-state (basket context state)
+  "Keep STATE as what CONTEXT, of BASKET, was when it was left, and save
+the contexts. Return STATE."
+  (setf (context-state context) (valid-state state))
+  (save-contexts basket)
+  (context-state context))
 
 (defun active-context (basket)
   "Return the context of BASKET that is switched to, or NIL."
@@ -116,10 +161,12 @@ done for a basket with no file. Return BASKET."
                   :for context :in (contexts-list basket)
                   :do (unless first
                         (format out "~%  "))
-                      (format out "(:name ~S :kind ~S :roots ~S)"
+                      (format out "(:name ~S :kind ~S :roots ~S~@[ ~
+:state ~S~])"
                               (context-name context)
                               (context-kind context)
-                              (context-roots context)))
+                              (context-roots context)
+                              (context-state context)))
             (format out "))~%")))
         (psx:rename part file))))
   basket)
@@ -143,7 +190,9 @@ the contents of a file of contexts."
                (dolist (root roots)
                  (check-type root string))
                (make-instance 'context :name name :kind kind
-                                       :roots roots)))
+                                       :roots roots
+                                       :state (valid-state
+                                               (getf plist :state)))))
            (getf (rest data) :contexts))
    (getf (rest data) :active)))
 
@@ -298,9 +347,7 @@ many there are. The active one is marked and open."))
           (contexts-list basket)))
 
 (defmethod basket-note ((basket contexts))
-  "Left out of the sidebar until a context is made."
-  (declare (ignore basket))
-  nil)
+  "Contexts")
 
 (defmethod basket-actions ((basket contexts))
   '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))

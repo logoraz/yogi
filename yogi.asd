@@ -343,6 +343,7 @@ are set in a Lisp config file.")
      (:module "workbench"
       :depends-on ("suite" "harness")
       :components ((:file "basket")
+                   (:file "contexts")
                    (:file "landing")
                    (:file "buffer")
                    (:file "dired")

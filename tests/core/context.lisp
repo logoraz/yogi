@@ -29,15 +29,19 @@
                 #:context-item-context
                 #:context-kind
                 #:context-name
+                #:context-owns-p
                 #:context-roots
+                #:context-state
                 #:contexts
                 #:contexts-active
                 #:contexts-list
                 #:delete-context
                 #:find-context
+                #:keep-context-state
                 #:load-contexts
                 #:rename-context
-                #:step-context)
+                #:step-context
+                #:valid-state)
   (:documentation "Tests for YOGI/CORE/CONTEXT."))
 
 (in-package :yogi/tests/core/context)
@@ -50,7 +54,7 @@ without repeats, and the sidebar lists each with its directories."
   (let ((basket (make-instance 'contexts))
         (calls 0))
     (watch-basket basket (lambda () (incf calls)))
-    (is (null (basket-note basket)))
+    (is (string= "Contexts" (basket-note basket)))
     (let ((one (add-context basket "locutus")))
       (is (eq one (add-context basket "locutus")))
       (is (= 1 (length (contexts-list basket))))
@@ -153,3 +157,48 @@ bad file gives none."
       (is (null (contexts-list (load-contexts file))))
       (is (null (contexts-list
                  (load-contexts (tree-path root "missing.sexp"))))))))
+
+(test a-context-owns-the-paths-in-its-directories
+  "A path is in a context when it is a directory of it, or in one."
+  (let* ((basket (make-instance 'contexts))
+         (one (add-context basket "one" :roots '("/tmp/a" "/tmp/b"))))
+    (is (context-owns-p one "/tmp/a"))
+    (is (context-owns-p one "/tmp/b/locutus.txt"))
+    (is (not (context-owns-p one "/tmp/ab/locutus.txt")))
+    (is (not (context-owns-p one "/tmp/c")))))
+
+(test a-state-that-is-not-well-formed-is-let-go
+  "Only the shape that a context keeps is kept: other things are let go."
+  (let ((good '(:files ("/tmp/a/one.txt")
+                :panes ((:file "/tmp/a/one.txt") (:directory "/tmp/a"))
+                :active 1)))
+    (is (equal good (valid-state good)))
+    (is (null (valid-state '(:files "one.txt"))))
+    (is (null (valid-state '(:panes ((:other "/tmp"))))))
+    (is (null (valid-state '(:panes ((:file "/tmp/a")) :active 3))))
+    (is (null (valid-state '(:files))))))
+
+(test the-state-of-a-context-is-kept-in-the-file
+  "What a context was when it was left is read again from the file, and a
+state that was changed by hand is let go, and not the context."
+  (with-temp-tree (root '())
+    (let* ((file (tree-path root "data" "contexts.sexp"))
+           (basket (make-instance 'contexts :file file))
+           (one (add-context basket "one" :roots '("/tmp/a")))
+           (state '(:files ("/tmp/a/one.txt")
+                    :panes ((:file "/tmp/a/one.txt")) :active 0)))
+      (add-context basket "two" :roots '("/tmp/b"))
+      (is (equal state (keep-context-state basket one state)))
+      (is (null (keep-context-state basket one '(:panes 3))))
+      (keep-context-state basket one state)
+      (let ((again (load-contexts file)))
+        (is (equal state (context-state (find-context again "one"))))
+        (is (null (context-state (find-context again "two")))))
+      (with-open-file (out file :direction :output :if-exists :supersede)
+        (write-string "(:yogi-contexts :version 1 :active nil :contexts
+((:name \"one\" :kind :dired :roots (\"/tmp/a\") :state (:panes 3))))"
+                      out))
+      (let ((again (load-contexts file)))
+        (is (equal '("one") (mapcar #'context-name
+                                    (contexts-list again))))
+        (is (null (context-state (find-context again "one"))))))))

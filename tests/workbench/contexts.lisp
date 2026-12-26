@@ -1,0 +1,148 @@
+(defpackage :yogi/tests/workbench/contexts
+  (:use :cl)
+  (:import-from :fiveam
+                #:in-suite
+                #:is
+                #:test)
+  (:import-from :yogi/tests/suite
+                #:workbench-suite)
+  (:import-from :yogi/tests/harness/pane
+                #:fake-pane)
+  (:import-from :yogi/tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
+  (:import-from :yogi/core/buffer
+                #:*buffers*
+                #:buffer-kind
+                #:make-text-buffer
+                #:text-buffer-path)
+  (:import-from :yogi/core/context
+                #:activate-context
+                #:add-context
+                #:context-state
+                #:contexts
+                #:contexts-active)
+  (:import-from :yogi/workbench/basket
+                #:capture-state
+                #:restore-state
+                #:switch-context)
+  (:import-from :yogi/workbench/buffer
+                #:show-buffer)
+  (:import-from :yogi/workbench/window
+                #:close-view
+                #:frame
+                #:frame-active
+                #:frame-views
+                #:mark-views
+                #:pane-buffer
+                #:split-frame)
+  (:documentation "Tests for the state that a context keeps in
+YOGI/WORKBENCH/BASKET."))
+
+(in-package :yogi/tests/workbench/contexts)
+
+;;; Code:
+
+(in-suite workbench-suite)
+
+(defclass context-pane (fake-pane) ()
+  (:documentation "A fake pane that keeps the buffer it is shown."))
+
+(defmethod show-buffer ((view context-pane) buffer &key focus)
+  (declare (ignore focus))
+  (setf (pane-buffer view) buffer))
+
+(defclass context-frame (frame) ()
+  (:documentation "A frame of panes that draw nothing, which can be split
+in two and closed."))
+
+(defvar *baskets* '()
+  "The baskets that the panes of the frame under test have.")
+
+(defun make-context-pane ()
+  "Return a pane that browses /tmp, with the baskets under test."
+  (let ((directory (make-directory-buffer :location "/tmp")))
+    (make-instance 'context-pane :directory directory :buffer directory
+                                 :baskets *baskets*)))
+
+(defmethod mark-views ((frame context-frame)) nil)
+
+(defmethod split-frame ((frame context-frame))
+  (setf (frame-views frame)
+        (append (frame-views frame) (list (make-context-pane)))))
+
+(defmethod close-view ((frame context-frame) view)
+  (setf (frame-views frame) (remove view (frame-views frame))
+        (frame-active frame) (first (frame-views frame))))
+
+(defun make-context-frame ()
+  "Return a frame with the one pane."
+  (let ((frame (make-instance 'context-frame))
+        (pane (make-context-pane)))
+    (setf (frame-views frame) (list pane)
+          (frame-active frame) pane)
+    frame))
+
+(defun text-in (root name)
+  "Return a text buffer for the file NAME in the tree ROOT."
+  (make-text-buffer (tree-path root name)))
+
+(test a-context-keeps-its-files-and-panes
+  "Switching from a context keeps the files it has open, and what the
+panes show, and not the files that are in other directories."
+  (with-temp-tree (root '(("a" . ("one.txt" "two.txt")) ("b" . ("x.txt"))))
+    (let* ((a (tree-path root "a"))
+           (basket (make-instance 'contexts))
+           (*baskets* (list basket))
+           (one (text-in root "a/one.txt"))
+           (other (text-in root "b/x.txt"))
+           (*buffers* (list one (text-in root "a/two.txt") other))
+           (frame (make-context-frame))
+           (here (add-context basket "here" :roots (list a)))
+           (there (add-context basket "there")))
+      (setf (pane-buffer (frame-active frame)) one)
+      (activate-context basket here)
+      (switch-context frame there)
+      (is (equal (list :files (list (tree-path a "one.txt")
+                                    (tree-path a "two.txt"))
+                       :panes (list (list :file (tree-path a "one.txt")))
+                       :active 0)
+                 (context-state here)))
+      (is (equal "there" (contexts-active basket))))))
+
+(test a-context-brings-back-its-files-and-panes
+  "Switching to a context opens the files it had that are closed, splits
+the window as it was, shows what each pane showed, and gives the keys to
+the pane that had them. A file that is gone is left out, and said."
+  (with-temp-tree (root '(("a" . ("one.txt" "two.txt"))))
+    (let* ((a (tree-path root "a"))
+           (basket (make-instance 'contexts))
+           (*baskets* (list basket))
+           (*buffers* '())
+           (frame (make-context-frame))
+           (state (list :files (list (tree-path a "one.txt")
+                                     (tree-path a "two.txt")
+                                     "/nonexistent/locutus.txt")
+                        :panes (list (list :file (tree-path a "one.txt"))
+                                     (list :file (tree-path a "two.txt")))
+                        :active 1)))
+      (is (= 1 (restore-state frame state)))
+      (is (= 2 (length (frame-views frame))))
+      (is (equal (list (tree-path a "one.txt") (tree-path a "two.txt"))
+                 (mapcar (lambda (view)
+                           (text-buffer-path (pane-buffer view)))
+                         (frame-views frame))))
+      (is (eq (second (frame-views frame)) (frame-active frame)))
+      (is (= 2 (count-if (lambda (buffer)
+                           (and (eq :text (buffer-kind buffer))
+                                (text-buffer-path buffer)))
+                         *buffers*)))
+      (restore-state frame (list :panes (list (list :file
+                                                    (tree-path a
+                                                               "one.txt")))
+                                 :active 0))
+      (is (= 1 (length (frame-views frame))))
+      (is (equal (tree-path a "one.txt")
+                 (text-buffer-path (pane-buffer (frame-active frame))))))))

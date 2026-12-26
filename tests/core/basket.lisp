@@ -520,6 +520,6 @@ that is in two of them once."
   "The baskets of the places each say what to show when they are empty."
   (is (string= "No favorites added"
                (basket-note (make-instance 'favorites))))
-  (is (string= "No bookmarks added" (basket-note (make-instance 'shelf))))
+  (is (string= "Bookmarks" (basket-note (make-instance 'shelf))))
   (is (string= "Drives"
                (basket-note (make-instance 'drives)))))

@@ -51,6 +51,9 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 ## Contexts
 
 A context is a set of directories to work among; one is active.
+Switching keeps the files and panes of the context you leave, and brings
+back those of the one you go to. One that kept nothing shows its first
+directory.
 
 | Key       | Does                                            |
 | --------- | ----------------------------------------------- |

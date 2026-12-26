@@ -38,6 +38,7 @@
                 #:make-file-item
                 #:make-subsection
                 #:nested-basket
+                #:places-basket
                 #:notify-basket
                 #:path-under-p
                 #:project-name
@@ -736,8 +737,8 @@ active pane is in when Scribe has no root."
            (make-rail-entry :name name :icon icon :title title
                             :basket basket)))
     (list (entry "places" "yogi-folder-symbolic" "Dired"
-                 (make-instance 'nested-basket :title "Dired"
-                                               :members places))
+                 (make-instance 'places-basket :title "Dired"
+                                              :members places))
           (entry "search" "yogi-search-symbolic" "Search"
                  (make-instance 'search-basket
                                 :root-function

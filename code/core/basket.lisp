@@ -104,6 +104,7 @@
            #:row-depth
            #:row-open-p
            #:nested-basket
+           #:places-basket
            #:basket-members
            #:derived-basket
            #:make-derived-basket
@@ -645,6 +646,13 @@ over what the basket holds."))
   (:documentation "Baskets under one title, drawn one under another, each
 with its own. It tells those who watch it when a member changes."))
 
+(defclass places-basket (nested-basket) ()
+  (:documentation "The sections of the view of the places: the first two,
+the favorites and the drives, stay on top, shut or not. Of the others the
+open ones come first, in their order, and the shut ones go to the bottom,
+in theirs, so that a section that is opened raises, and one that is shut
+drops."))
+
 (defmethod initialize-instance :after ((basket nested-basket) &key)
   (dolist (member (basket-members basket))
     (watch-basket member (lambda () (notify-basket basket)))))
@@ -995,7 +1003,7 @@ time one is added or removed."))
   (copy-list (shelf-items basket)))
 
 (defmethod basket-note ((basket shelf))
-  "No bookmarks added")
+  "Bookmarks")
 
 (defmethod basket-editable-p ((basket shelf))
   t)
@@ -1113,8 +1121,8 @@ so a bad file never keeps yogi from starting."
 (defun default-baskets ()
   "Return the baskets a window starts with, in the order to show them."
   (list (make-instance 'favorites)
-        (load-shelf (shelf-file-name))
-        (make-instance 'drives)))
+        (make-instance 'drives)
+        (load-shelf (shelf-file-name))))
 
 ;;; Project
 
