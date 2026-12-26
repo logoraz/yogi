@@ -23,6 +23,7 @@
            #:lexer-name
            #:define-lexer
            #:find-lexer
+           #:lex-text
            #:define-token-kind
            #:token-kind-p
            #:token-kind-parent
@@ -103,6 +104,25 @@ and the state, and returns the tokens of the line and the next state."
 (defun find-lexer (name)
   "Return the lexer called NAME, or NIL."
   (gethash name *lexers*))
+
+(defun lex-text (lexer text)
+  "Return the tokens of the whole of TEXT as LEXER reads it, as (START END
+KIND) of places of TEXT, for a text that is not in a buffer."
+  (let ((state (funcall (lexer-initial-state lexer)))
+        (function (lexer-lex-line lexer))
+        (tokens '())
+        (start 0))
+    (loop
+      (let ((end (or (position #\Newline text :start start)
+                     (length text))))
+        (unless (> (- end start) *max-tokenized-line*)
+          (multiple-value-bind (found next)
+              (funcall function text start end 0 state)
+            (setf tokens (nconc tokens found)
+                  state next)))
+        (when (>= end (length text))
+          (return tokens))
+        (setf start (1+ end))))))
 
 ;;; Kinds of token
 

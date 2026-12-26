@@ -43,8 +43,20 @@
   (:import-from :yogi/core/buffer
                 #:log-message
                 #:the-messages-buffer)
+  (:import-from :yogi/core/custom
+                #:setting)
+  (:import-from :yogi/core/keymap
+                #:bind-key
+                #:define-command)
   (:import-from :yogi/ui/gtk/dock
+                #:dock-page
                 #:page-actions)
+  (:import-from :yogi/workbench/dock
+                #:*dock-tabs*
+                #:dock-tab-name
+                #:show-dock)
+  (:import-from :yogi/workbench/window
+                #:say)
   (:import-from :yogi/workbench/instances
                 #:add-instance
                 #:instance-group
@@ -99,6 +111,9 @@ the menu with a form."))
   "While the maker of a page of instances is called, the function that
 ends the instance that is being made and takes its page out, as a page
 that has nothing more to show does when its program is done, or NIL.")
+
+(defvar *panes* (make-hash-table :test 'eq :weakness :key)
+  "The pane of instances that each page is the page of.")
 
 (defstruct (pane (:copier nil))
   "The widgets and the state of a page of instances: the SET of them, the
@@ -482,4 +497,65 @@ popover that fills the box with a form."
     (box-append outer stack)
     (box-append outer side)
     (setf (page-actions outer) (make-actions pane))
+    (setf (gethash outer *panes*) pane)
     (and (add-page pane :grab nil) outer)))
+
+
+;;; The ring
+
+(defun ring-entries (frame)
+  "Return the instances of FRAME that the ring goes round, as lists of the
+name of their tab, their pane and themselves: those of the tabs of the
+dock in the order of the tabs, and in each the order they were made. A tab
+that has not been shown has none."
+  (loop :for tab :in *dock-tabs*
+        :for name := (dock-tab-name tab)
+        :for pane := (let ((page (dock-page frame name)))
+                       (and page (gethash page *panes*)))
+        :when pane
+          :append (loop :for instance
+                          :in (instance-set-instances (pane-set pane))
+                        :collect (list name pane instance))))
+
+(defun ring-position (entries)
+  "Return the place in ENTRIES of the instance that is on show in the tab
+that the dock has chosen, or NIL when there is none."
+  (position-if (lambda (entry)
+                 (and (eq (first entry) (setting :dock-tab))
+                      (eq (third entry)
+                          (instance-set-current
+                           (pane-set (second entry))))))
+               entries))
+
+(defun cycle-ring (frame step)
+  "Go STEP instances on round the terminals and REPLs of FRAME, which is
+back when STEP is negative, to the tab of the one that comes, showing the
+dock if it is hidden, and give it the keyboard. From a tab that is not
+one of them it goes to the first, or to the last when going back. Return
+true, or NIL when there are none."
+  (let* ((entries (ring-entries frame))
+         (count (length entries))
+         (here (and entries (ring-position entries))))
+    (cond ((null entries)
+           (say frame "No terminal or REPL is open")
+           nil)
+          (t
+           (destructuring-bind (name pane instance)
+               (nth (cond (here (mod (+ here step) count))
+                          ((plusp step) 0)
+                          (t (1- count)))
+                    entries)
+             (show-dock frame name)
+             (choose-instance pane instance)
+             t)))))
+
+(define-command :next-terminal (frame)
+  "Go to the next terminal or REPL of the dock, round all of them."
+  (or (cycle-ring frame 1) :pass))
+
+(define-command :previous-terminal (frame)
+  "Go to the previous terminal or REPL of the dock, round all of them."
+  (or (cycle-ring frame -1) :pass))
+
+(bind-key :window "C-PageDown" :next-terminal)
+(bind-key :window "C-PageUp" :previous-terminal)

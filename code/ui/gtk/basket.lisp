@@ -40,6 +40,7 @@
                 #:make-button
                 #:make-entry
                 #:make-event-controller-focus
+                #:make-event-controller-motion
                 #:make-gesture-click
                 #:make-gesture-drag
                 #:make-image
@@ -52,7 +53,11 @@
                 #:make-text-view
                 #:overlay-add-overlay
                 #:overlay-child
+                #:popover-has-arrow-p
                 #:popover-popdown
+                #:popover-popup
+                #:widget-parent
+                #:widget-unparent
                 #:scrolled-window-max-content-height
                 #:scrolled-window-min-content-height
                 #:text-buffer-text
@@ -113,6 +118,7 @@
                 #:basket-act
                 #:basket-composer
                 #:item-badges
+                #:item-card
                 #:item-tooltip
                 #:composer-main
                 #:composer-groups
@@ -1051,6 +1057,105 @@ it: its lines, one under the other."
                              (format nil "~{~A~^~%~}" lines))
                  t)))))
 
+(defvar *card-delay* 450
+  "How long, in milliseconds, the pointer rests on a row before its card
+opens.")
+
+(defun make-card-label (text &rest classes)
+  "Return a label that says TEXT, at the start of its line, with CLASSES."
+  (let ((label (make-label :str text)))
+    (setf (label-xalign label) 0.0)
+    (dolist (class classes)
+      (widget-add-css-class label class))
+    label))
+
+(defun stats-class (part)
+  "Return the class that the words PART of the line of the changes of a
+commit have: the lines added, the lines taken away, or the files."
+  (cond ((search "(+)" part) "commit-card-added")
+        ((search "(-)" part) "commit-card-removed")
+        (t "commit-card-files")))
+
+(defun make-card (card)
+  "Return the widget of the CARD of an item, as ITEM-CARD gives it, in the
+form of the commit card of VS Code: who and when, what for, what it
+changed, and the short name of it."
+  (let ((box (make-box :orientation +orientation-vertical+ :spacing 0))
+        (who (make-box :orientation +orientation-horizontal+ :spacing 8))
+        (stats (make-box :orientation +orientation-horizontal+
+                         :spacing 8)))
+    (box-append who (make-card-label (getf card :author)
+                                     "commit-card-who"))
+    (box-append who (make-card-label
+                     (format nil "~A (~A)" (getf card :ago)
+                             (getf card :date))
+                     "commit-card-when"))
+    (box-append box who)
+    (box-append box (make-card-label (getf card :subject)
+                                     "commit-card-subject"))
+    (when (getf card :stats)
+      (box-append box (make-separator :orientation
+                                      +orientation-horizontal+))
+      (dolist (part (getf card :stats))
+        (box-append stats (make-card-label part (stats-class part))))
+      (box-append box stats))
+    (box-append box (make-card-label (getf card :short)
+                                     "commit-card-hash"))
+    box))
+
+(defun show-card (widget card)
+  "Open a popover under WIDGET that shows the CARD of its item, and return
+it. It does not take the pointer, so that the pointer can leave the row
+under it."
+  (let ((popover (make-popover)))
+    (setf (widget-parent popover) widget
+          (popover-child popover) (make-card card)
+          (popover-has-arrow-p popover) nil
+          (gir:property popover "autohide") nil
+          (gir:property popover "can-target") nil)
+    (widget-add-css-class popover "commit-card")
+    (popover-popup popover)
+    popover))
+
+(defun close-card (popover)
+  "Close the card POPOVER, and let go of it once it is closed."
+  (popover-popdown popover)
+  (glib:timeout-add 200 (lambda ()
+                          (ignore-errors (widget-unparent popover))
+                          nil)))
+
+(defun connect-item-card (widget item)
+  "Make WIDGET open the card of ITEM, as ITEM-CARD gives it, when the
+pointer has rested on it for *CARD-DELAY* milliseconds, and close it when
+the pointer leaves."
+  (let ((motion (make-event-controller-motion))
+        (epoch 0)
+        (open nil))
+    (flet ((stop ()
+             ;; A timer that was set before is not for the pointer now.
+             (incf epoch)
+             (when open
+               (close-card open)
+               (setf open nil))))
+      (connect motion "enter"
+               (lambda (&rest arguments)
+                 (declare (ignore arguments))
+                 (stop)
+                 (let ((mine epoch))
+                   (glib:timeout-add
+                    *card-delay*
+                    (lambda ()
+                      (when (= mine epoch)
+                        (let ((card (ignore-errors (item-card item))))
+                          (when card
+                            (setf open (show-card widget card)))))
+                      nil)))))
+      (connect motion "leave"
+               (lambda (&rest arguments)
+                 (declare (ignore arguments))
+                 (stop)))
+      (widget-add-controller widget motion))))
+
 (defmethod make-item-widget ((item commit-item) page owner row)
   "A commit, as the Graph of VS Code has it: the line of the history with
 a dot on it, the subject, the names that point at the commit, the button
@@ -1084,7 +1189,7 @@ click opens it into its files."
     (box-append box name)
     (box-append box actions)
     (box-append box badges)
-    (connect-item-tooltip box item)
+    (connect-item-card box item)
     box))
 
 (defmethod make-item-widget ((item more-item) page owner row)

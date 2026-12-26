@@ -85,7 +85,8 @@ are set in a Lisp config file.")
                                                      "process"))
                  (:file "yogit"   :depends-on ("basket" "custom" "files"))
                  (:file "commits" :depends-on ("basket" "files" "yogit"))
-                 (:file "diff"    :depends-on ("buffer" "files" "yogit"))
+                 (:file "diff"    :depends-on ("buffer" "files" "yogit"
+                                               "highlight" "mode"))
                  (:file "rail"    :depends-on ("basket" "buffer" "context"
                                                "custom" "dired" "files" 
                                                "search-basket" "extension"

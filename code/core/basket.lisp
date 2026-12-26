@@ -29,6 +29,7 @@
            #:item-count
            #:item-badges
            #:item-tooltip
+           #:item-card
            #:basket-current-key
            #:item-buttons
            #:item-operation
@@ -215,6 +216,15 @@ for none.")
   (:documentation "Return the lines of the popup to show when the pointer
 rests on ITEM, as a list of strings, or NIL for the plain one. It may ask
 git or the disk, as it is called once the pointer has rested.")
+  (:method ((item item))
+    nil))
+
+(defgeneric item-card (item)
+  (:documentation "Return what a card that opens when the pointer rests on
+ITEM says, as a plist, or NIL for an item that has none, and so has its
+tooltip. A commit has :AUTHOR, :AGO, :DATE, :SUBJECT, :STATS, a list of
+the parts of the line that sums up its changes, and :SHORT. It may ask git
+or the disk, as it is called once the pointer has rested.")
   (:method ((item item))
     nil))
 

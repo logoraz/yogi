@@ -440,10 +440,71 @@ gridview > child:focus-visible {
   min-width: 0;
   padding: 6px 12px;
 }
+popover > contents {
+  background-color: ${editor-bg};
+  border: 1px solid alpha(${muted-text}, 0.2);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px alpha(black, 0.45), 0 1px 3px alpha(black, 0.3);
+}
 .tight-menu button,
 .yogi-titlebar popover .tight-menu button {
   min-height: 0;
-  padding: 3px 10px;
+  padding: 5px 12px;
+  border-radius: 5px;
+  background-image: none;
+}
+.tight-menu button:hover,
+.yogi-titlebar popover .tight-menu button:hover {
+  background-color: ${accent};
+  color: ${on-accent};
+}
+.tight-menu button:hover label,
+.tight-menu button:hover .menu-keys {
+  color: ${on-accent};
+}
+.tight-menu separator {
+  margin: 4px 8px;
+  min-height: 1px;
+  background-color: alpha(${muted-text}, 0.22);
+}
+.tight-menu .menu-keys {
+  color: ${muted-text};
+  opacity: 0.85;
+}
+popover.commit-card > contents {
+  padding: 10px 14px;
+  min-width: 260px;
+}
+.commit-card-who {
+  color: ${subsection-title};
+  font-weight: 600;
+}
+.commit-card-when {
+  color: ${muted-text};
+}
+.commit-card-subject {
+  margin: 6px 0;
+}
+.commit-card separator {
+  margin: 6px 0;
+  min-height: 1px;
+  background-color: alpha(${muted-text}, 0.22);
+}
+.commit-card-files {
+  color: ${muted-text};
+}
+.commit-card-added {
+  color: ${arrived};
+}
+.commit-card-removed {
+  color: ${danger};
+}
+.commit-card-hash {
+  color: ${ref-branch};
+  font-family: monospace;
+  font-size: 0.9em;
+  margin-top: 4px;
 }
 .yogi-titlebar button:disabled {
   opacity: 0.35;

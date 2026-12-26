@@ -98,6 +98,7 @@ closes POPOVER and calls FUNCTION."
 when the keys that do the same are to be shown, and a line for a label
 of NIL. A button closes POPOVER, the one the menu is in, and calls its
 function."
+  (widget-add-css-class box "tight-menu")
   (dolist (item items)
     (if (car item)
         (if (consp (cdr item))

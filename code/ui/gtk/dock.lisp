@@ -72,6 +72,7 @@
                 #:frame-dock
                 #:window-frame)
   (:export #:wrap-dock
+           #:dock-page
            #:apply-dock-settings
            #:page-actions)
   (:documentation "The dock drawn with GTK: under the panes of the window
@@ -220,6 +221,12 @@ this tab, and return it."
             (push (list (dock-tab-name tab) tab page)
                   (dock-view-pages dock))
             page)))))
+
+(defun dock-page (frame name)
+  "Return the page of the tab NAME in the dock of FRAME, or NIL when the
+tab has not been shown yet, so that it has none."
+  (let ((dock (frame-dock frame)))
+    (and dock (third (assoc name (dock-view-pages dock))))))
 
 (defun drop-stale-pages (dock)
   "Take the pages out of the stack of DOCK that are of tabs that are no

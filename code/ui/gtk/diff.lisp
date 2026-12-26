@@ -35,11 +35,14 @@
                 #:diff-row-left-number
                 #:diff-row-left-text
                 #:diff-row-right-number
-                #:diff-row-right-text)
+                #:diff-buffer-path
+                #:diff-row-right-text
+                #:diff-side-tokens)
   (:import-from :yogi/workbench/diff
                 #:open-diff-line)
   (:import-from :yogi/workbench/faces
                 #:nord-color
+                #:syntax-palette
                 #:theme-color)
   (:import-from :yogi/ui/gtk/browser-view
                 #:browser-view-entry-stack)
@@ -123,9 +126,10 @@ characters before END-OFFSET."
                                           (1+ line))))))
     (gir:invoke (buffer 'apply-tag) tag start end)))
 
-(defun fill-side (view rows side width)
-  "Put the lines of the SIDE of ROWS in the text view VIEW, and tint them
-for what happened to them."
+(defun fill-side (view rows side width diff)
+  "Put the lines of the SIDE of ROWS in the text view VIEW, tint them for
+what happened to them, and color the code as the file of the diff buffer
+DIFF is read."
   (let* ((buffer (text-view-buffer view))
          (base (theme-color :editor-bg))
          (changed (make-line-tag
@@ -154,7 +158,44 @@ for what happened to them."
                     ((and (not has) (not (eq kind :context)))
                      (paint-line buffer line empty)))
               (when has
-                (paint-line buffer line dim (+ width 2))))))
+                (paint-line buffer line dim (+ width 2))))
+    (color-syntax buffer diff rows side width)))
+
+(defun make-syntax-tag (buffer kind spec side)
+  "Add to the text BUFFER the tag that colors the tokens of KIND on SIDE,
+by SPEC, a color or a list of a color and the words :BOLD and :ITALIC, and
+return it."
+  (let ((tag (make-line-tag buffer
+                            (format nil "~A-syntax-~(~A~)" side kind)
+                            "foreground"
+                            (if (consp spec) (first spec) spec))))
+    (when (and (consp spec) (member :bold spec))
+      (setf (gir:property tag "weight") 700))
+    (when (and (consp spec) (member :italic spec))
+      (setf (gir:property tag "style") 2))
+    tag))
+
+(defun color-syntax (buffer diff rows side width)
+  "Color the code of the SIDE of ROWS, shown in the text BUFFER, as the
+lexer of the file of the diff buffer DIFF reads it, with the colors of the
+theme."
+  (let ((tags (loop :for (kind . spec) :in (syntax-palette)
+                    :collect (cons kind
+                                   (make-syntax-tag buffer kind spec
+                                                    side)))))
+    (loop :for (start end kind)
+            :in (diff-side-tokens (diff-buffer-path diff) rows side
+                                  (diff-side-lines rows side width)
+                                  (+ width 2))
+          :for tag := (cdr (assoc kind tags))
+          :when tag
+            :do (gir:invoke (buffer 'apply-tag) tag
+                            (nth-value 1 (gir:invoke
+                                          (buffer 'get-iter-at-offset)
+                                          start))
+                            (nth-value 1 (gir:invoke
+                                          (buffer 'get-iter-at-offset)
+                                          end))))))
 
 (defun row-at-point (view x y)
   "Return the index of the row that is at X and Y, in the coordinates of
@@ -184,7 +225,7 @@ diff BUFFER, shown in PANE. A double click on it opens the file."
           (event-controller-propagation-phase click)
           +propagation-phase-capture+)
     (widget-add-css-class view "diff-text")
-    (fill-side view rows side width)
+    (fill-side view rows side width buffer)
     (connect click "pressed"
              (lambda (gesture presses x y)
                (declare (ignore gesture))

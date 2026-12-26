@@ -8,6 +8,7 @@
                 #:item-action
                 #:item-badges
                 #:item-branch-p
+                #:item-card
                 #:item-children
                 #:item-key
                 #:item-open-p
@@ -26,7 +27,9 @@
                 #:yogit-section-items
                 #:yogit-section-kind
                 #:yogit-section-limit)
-  (:export #:commit
+  (:export #:time-ago
+           #:stats-parts
+           #:commit
            #:commit-hash
            #:commit-short
            #:commit-parents
@@ -283,6 +286,43 @@ files that it changed."))
     (declare (ignore second))
     (format nil "~D-~2,'0D-~2,'0D ~2,'0D:~2,'0D"
             year month day hour minute)))
+
+(defun unix-now ()
+  "Return the time now, as the time of a commit is, in seconds since 1970."
+  (- (get-universal-time) (encode-universal-time 0 0 0 1 1 1970 0)))
+
+(defun time-ago (time &optional (now (unix-now)))
+  "Return how long before NOW TIME was, both in seconds since 1970, in the
+words of one unit, as 3 days ago."
+  (let ((seconds (max 0 (- now time))))
+    (flet ((ago (count unit)
+             (format nil "~D ~A~A ago" count unit (if (= count 1) "" "s"))))
+      (cond ((< seconds 60) "just now")
+            ((< seconds 3600) (ago (floor seconds 60) "minute"))
+            ((< seconds 86400) (ago (floor seconds 3600) "hour"))
+            ((< seconds (* 30 86400)) (ago (floor seconds 86400) "day"))
+            ((< seconds (* 365 86400))
+             (ago (floor seconds (* 30 86400)) "month"))
+            (t (ago (floor seconds (* 365 86400)) "year"))))))
+
+(defun stats-parts (stats)
+  "Return the parts of STATS, the line that git sums up changes in, as a
+list of the words of each: 4 files changed, 166 insertions(+) and 3
+deletions(-). Return NIL for an empty line."
+  (loop :for part :in (split-on #\, stats)
+        :for trimmed := (string-trim " " part)
+        :when (plusp (length trimmed))
+          :collect trimmed))
+
+(defmethod item-card ((item commit-item))
+  (let* ((commit (commit-item-commit item))
+         (stats (commit-stats (commit-item-root item) commit)))
+    (list :author (commit-author commit)
+          :ago (time-ago (commit-time commit))
+          :date (time-text (commit-time commit))
+          :subject (commit-subject commit)
+          :stats (stats-parts stats)
+          :short (commit-short commit))))
 
 (defmethod item-tooltip ((item commit-item))
   (let* ((commit (commit-item-commit item))

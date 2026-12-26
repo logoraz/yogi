@@ -13,6 +13,7 @@
   (:import-from :yogi/core/basket
                 #:basket-items
                 #:item-badges
+                #:item-card
                 #:item-children
                 #:item-key
                 #:item-name)
@@ -28,7 +29,9 @@
                 #:head-hash
                 #:more-item
                 #:parse-log
-                #:repository-log)
+                #:repository-log
+                #:stats-parts
+                #:time-ago)
   (:import-from :yogi/core/diff
                 #:change-diff)
   (:import-from :yogi/core/yogit
@@ -204,3 +207,35 @@ more when there are more, and a commit opens into its files."
         (let ((items (basket-items graph)))
           (is (= 3 (length items)))
           (is (typep (third items) 'more-item)))))))
+
+(test the-age-of-a-commit-is-told-in-one-unit
+  "How long ago a commit was made is told in the greatest unit that fits."
+  (is (string= "just now" (time-ago 100 130)))
+  (is (string= "1 minute ago" (time-ago 100 160)))
+  (is (string= "5 hours ago" (time-ago 0 (* 5 3600))))
+  (is (string= "3 days ago" (time-ago 0 (* 3 86400))))
+  (is (string= "2 months ago" (time-ago 0 (* 65 86400))))
+  (is (string= "1 year ago" (time-ago 0 (* 400 86400)))))
+
+(test the-line-of-changes-is-split-into-its-parts
+  "The line that sums up changes is split at its commas."
+  (is (equal '("4 files changed" "166 insertions(+)" "3 deletions(-)")
+             (stats-parts (format nil "4 files changed, 166 ~
+                                       insertions(+), 3 deletions(-)"))))
+  (is (null (stats-parts ""))))
+
+(test a-commit-has-a-card
+  "The card of a commit says who made it, when, what for, and what it
+changed."
+  (with-git
+    (with-temp-tree (root '(("work")))
+      (let* ((work (make-history (tree-path root "work")))
+             (last (first (repository-log work 10 nil)))
+             (card (item-card (make-instance 'commit-item :commit last
+                                                          :root work
+                                                          :owner nil))))
+        (is (equal (commit-subject last) (getf card :subject)))
+        (is (plusp (length (getf card :author))))
+        (is (search "file" (first (getf card :stats))))
+        (is (equal (subseq (commit-hash last) 0 (length (getf card :short)))
+                   (getf card :short)))))))

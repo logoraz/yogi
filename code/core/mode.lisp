@@ -28,6 +28,7 @@
            #:mode-chain
            #:mode-keymaps
            #:mode-lexer
+           #:path-lexer-name
            #:mode-derived-p
            #:add-mode-hook
            #:remove-mode-hook
@@ -423,6 +424,18 @@ one of TYPES, the symbol of a list."
 
 (define-mode :scheme :label "Scheme" :parent :lisp :lexer :scheme
   :match (path-type-matcher '*scheme-types*))
+
+(defun path-lexer-name (path)
+  "Return the name of the lexer that colors the file at PATH by its type,
+as a buffer of it would be, or NIL when it has none."
+  (let ((type (and path (pathname-type (pathname path)))))
+    (flet ((is (types)
+             (member type types :test #'equalp)))
+      (cond ((null type) nil)
+            ((is *elisp-types*) :elisp)
+            ((is *scheme-types*) :scheme)
+            ((is *lisp-types*) :lisp)
+            ((is *markdown-types*) :markdown)))))
 
 (define-mode :lisp-interaction :label "Lisp Interaction" :parent :lisp
   :match (lambda (buffer)

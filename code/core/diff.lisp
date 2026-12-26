@@ -12,6 +12,11 @@
                 #:join-path
                 #:not-text-file
                 #:read-text-file)
+  (:import-from :yogi/core/highlight
+                #:find-lexer
+                #:lex-text)
+  (:import-from :yogi/core/mode
+                #:path-lexer-name)
   (:import-from :yogi/core/yogit
                 #:change-commit
                 #:change-from
@@ -35,7 +40,8 @@
            #:diff-buffer-left-title
            #:diff-buffer-right-title
            #:open-diff-buffer
-           #:diff-row-target-line)
+           #:diff-row-target-line
+           #:diff-side-tokens)
   (:documentation "The difference between two versions of a file, laid out
 to be read side by side, as the source control view of VS Code shows it.
 
@@ -301,3 +307,60 @@ the last that there is. NIL when no row has a number on the right."
         (loop :for at :from (min index (1- (length rows))) :downto 0
               :for number := (diff-row-right-number (aref rows at))
               :when number :return number))))
+
+(defun diff-side-tokens (path rows side lines prefix)
+  "Return the tokens that color one SIDE, :LEFT or :RIGHT, of ROWS, the
+difference of the file at PATH, as (START END KIND) of places of the text
+of LINES, the line that each row has on that side, where the code of a
+line that has some comes after its first PREFIX characters. The lexer is
+the one the type of PATH has, and the code of the side is read as one text,
+so that what runs over lines is kept. Return NIL for a file that no lexer
+reads."
+  (let* ((name (path-lexer-name path))
+         (lexer (and name (find-lexer name))))
+    (when lexer
+      (let ((codes '()) (starts '()) (code-starts '()) (shown 0) (read 0))
+        (loop :for row :in rows
+              :for line :in lines
+              :for number := (if (eq side :left)
+                                 (diff-row-left-number row)
+                                 (diff-row-right-number row))
+              :for text := (if (eq side :left)
+                               (diff-row-left-text row)
+                               (diff-row-right-text row))
+              :for code := (if (and number text (> (length line) prefix))
+                               (subseq line prefix)
+                               "")
+              :do (push shown starts)
+                  (push read code-starts)
+                  (push code codes)
+                  (incf shown (1+ (length line)))
+                  (incf read (1+ (length code))))
+        (setf starts (nreverse starts)
+              code-starts (nreverse code-starts)
+              codes (nreverse codes))
+        (let ((tokens '())
+              (index 0)
+              (count (length codes)))
+          (loop :for (from to kind)
+                  :in (lex-text lexer
+                                (format nil "~{~A~^~%~}" codes))
+                :do (loop :while (and (< (1+ index) count)
+                                      (>= from (nth (1+ index)
+                                                    code-starts)))
+                          :do (incf index))
+                    (loop :for i :from index :below count
+                          :for line-start := (nth i code-starts)
+                          :for line-end := (+ line-start
+                                              (length (nth i codes)))
+                          :while (< line-start to)
+                          :do (let ((a (max from line-start))
+                                    (b (min to line-end)))
+                                (when (< a b)
+                                  (push (list (+ (nth i starts) prefix
+                                                 (- a line-start))
+                                              (+ (nth i starts) prefix
+                                                 (- b line-start))
+                                              kind)
+                                        tokens)))))
+          (nreverse tokens))))))

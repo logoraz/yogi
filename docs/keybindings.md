@@ -15,6 +15,8 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x 0`                | close the pane                                |
 | `C-x o`                | focus: pane, dock, sidebar (also in the dock) |
 | `C-x l`                | focus the dock                                |
+| ``C-` ``               | show or hide the dock                         |
+| `C-PageDown` `C-PageUp` | next, previous terminal or MREPL, all round   |
 | `C-x b`                | focus the sidebar (basket)                    |
 | `C-x v` + letter       | jump to a rail view: d s b p g e              |
 | `C-Tab` `C-S-Tab`      | next, previous view of the rail               |

@@ -28,6 +28,7 @@
                 #:diff-row-right-number
                 #:diff-row-right-text
                 #:diff-row-target-line
+                #:diff-side-tokens
                 #:make-diff-row
                 #:open-diff-buffer
                 #:parse-diff)
@@ -192,3 +193,20 @@ in the order they are in."
                (mapcar #'buffer-name (recent-buffers (list a b c)))))
     (is (plusp (buffer-viewed b)))
     (is (zerop (buffer-viewed a)))))
+
+(test the-code-of-a-side-is-read-by-the-lexer-of-its-file
+  "The tokens of a side are placed after the number of each line, on the
+line they are of, and a file that has no lexer has none."
+  (let ((rows (list (make-diff-row :kind :context
+                                   :left-number 1 :left-text ";; hi"
+                                   :right-number 1 :right-text ";; hi")
+                    (make-diff-row :kind :added
+                                   :right-number 2
+                                   :right-text "(define a 1)")))
+        (lines (list "  1  ;; hi" "  2  (define a 1)")))
+    (let ((tokens (diff-side-tokens "x.scm" rows :right lines 5)))
+      (is (equal '(5 10 :comment) (first tokens)))
+      (is (every (lambda (token) (>= (first token) 17)) (rest tokens))
+          "~S" tokens)
+      (is (rest tokens) "~S" tokens))
+    (is (null (diff-side-tokens "x.bin" rows :right lines 5)))))
