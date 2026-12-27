@@ -103,7 +103,7 @@ on."
                   (prog1 (nreverse *pending*)
                     (setf *pending* '())))))
     (dolist (thunk thunks)
-      (funcall thunk)))
+      (funcall (guarded thunk))))
   t)
 
 (defparameter *pending-interval* 20
@@ -124,6 +124,59 @@ locked by itself, holding what it held. Do nothing when it is."
                                   :synchronized t)))
         (maphash (lambda (key value) (setf (gethash key new) value)) old)
         (setf (symbol-value symbol) new)))))
+
+(defun report-callback-error (condition trace)
+  "Say that CONDITION, an error in a function GTK called, was held back:
+write it, and the TRACE of the calls that led to it, in the messages
+buffer and on the error output, so that yogi goes on."
+  (ignore-errors
+   (log-message (the-messages-buffer)
+                (format nil "Error held back: ~A~%~A" condition trace)))
+  (ignore-errors
+   (format *error-output* "~&yogi: error held back: ~A~%~A~%" condition
+           trace)
+   (finish-output *error-output*)))
+
+(defun guarded (function)
+  "Return a function that calls FUNCTION as it is, but that, when FUNCTION
+signals an error, reports it with REPORT-CALLBACK-ERROR and returns NIL.
+Without it an error in a function GTK calls, a signal handler, an idle
+function or a timeout, would end yogi, as there is no handler of it
+between the callback and the main loop."
+  (lambda (&rest arguments)
+    (block guard
+      (handler-bind
+          ((error (lambda (condition)
+                    (report-callback-error
+                     condition
+                     (ignore-errors
+                      (with-output-to-string (out)
+                        (sb-debug:print-backtrace :stream out :count 12))))
+                    (return-from guard nil))))
+        (apply function arguments)))))
+
+(defun guard-callbacks ()
+  "Have each function that GLib or GObject introspection is given to call
+back be a GUARDED one, so that an error in a handler, as one on a file name
+it did not expect, is written in the messages buffer and does not end yogi.
+Do nothing for a function the installed libraries do not have."
+  (flet ((wrap (package name position)
+           (let* ((symbol (find-symbol name package))
+                  (guard 'yogi-guard))
+             (when (and symbol (fboundp symbol))
+               (sb-int:unencapsulate symbol guard)
+               (sb-int:encapsulate
+                symbol guard
+                (lambda (function &rest arguments)
+                  (let ((callback (nth position arguments)))
+                    (apply function
+                           (append (subseq arguments 0 position)
+                                   (list (if (functionp callback)
+                                             (guarded callback)
+                                             callback))
+                                   (nthcdr (1+ position) arguments))))))))))
+    (wrap :glib "PUT-OBJECT" 0)
+    (wrap :gir "MAKE-TRAMPOLINE" 0)))
 
 (defun make-callbacks-safe ()
   "Make the tables of callbacks of GLib and of GObject introspection safe
@@ -166,6 +219,7 @@ not a backtrace, when that directory cannot be read."
                      (format nil "Could not make ~A: ~A"
                              (car problem) (cdr problem)))))
     (make-callbacks-safe)
+    (guard-callbacks)
     (the-scratch-buffer)
     (load-state)
     (load-customs)

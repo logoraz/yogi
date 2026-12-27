@@ -38,6 +38,23 @@ display."))
     (is (search (format nil "background: ~A;" (nord-color :nord11)) css))
     (is (not (search "~A" css)))))
 
+(test css-text-highlight
+  "Selected text is the accent, softer unfocused, and the keyboard focus
+rings are of the focus color, in a rule that names no widget."
+  (let ((css (css-text)))
+    (is (search (format nil "selection {~%  background-color: ~
+                             alpha(~A, 0.25);"
+                        (nord-color :nord10))
+                css))
+    (is (search (format nil "selection:focus-within {~%  ~
+                             background-color: alpha(~A, 0.4);"
+                        (nord-color :nord10))
+                css))
+    (is (search (format nil "*:focus-visible {~%  outline-color: ~
+                             alpha(~A, 0.8);"
+                        (nord-color :nord10))
+                css))))
+
 (test css-text-panes
   "The panes are set apart by thin lines, and the selected row of the
 focused one has an accent border."

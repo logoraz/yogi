@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/buffer
   (:use :cl)
+  (:import-from :yogi/workbench/faces
+                #:theme-color)
   (:import-from :gtk
                 #:+align-center+
                 #:+align-start+
@@ -572,13 +574,23 @@ columns go one under the other."
         (gir:invoke (namespace "init"))
         (setf *source* namespace))))
 
-(defparameter *schemes*
-  `(("yogi-dark" . ,(format nil "~
+(defun schemes ()
+  "Return the color schemes of the text, by their id: Adwaita dark with the
+selection in the accent of the theme and the bracket next to the point,
+and the one it pairs with, in orange. The line numbers are gray, the one
+of the line of the point Nord cyan, and the gutter has the color of the
+text. The glass
+one has the line of the point as a clear shade of black over the window,
+not a solid color, so that it is as see-through as the window is. The
+text and the gutter have no color of their own in it: the window paints
+one shade on the scroller that holds both, so the whole pane is alike."
+  (let ((accent (theme-color :accent)))
+   `(("yogi-dark" . ,(format nil "~
 <?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <style-scheme id=\"yogi-dark\" name=\"Yogi Dark\" version=\"1.0\"
               parent-scheme=\"Adwaita-dark\">
-  <style name=\"selection\" background=\"#5e81ac66\"/>
-  <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
+  <style name=\"selection\" background=\"~A66\"/>
+  <style name=\"selection-unfocused\" background=\"~A40\"/>
   <style name=\"bracket-match\" foreground=\"#d08770\" bold=\"true\"/>
   <style name=\"bracket-mismatch\" foreground=\"#bf616a\" bold=\"true\"
          underline=\"error\"/>
@@ -587,13 +599,13 @@ columns go one under the other."
   <style name=\"line-numbers\" background=\"#00000000\"
          foreground=\"#5E5C64\"/>
 </style-scheme>
-"))
+" accent accent))
     ("yogi-glass" . ,(format nil "~
 <?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <style-scheme id=\"yogi-glass\" name=\"Yogi Glass\" version=\"1.0\"
               parent-scheme=\"Adwaita-dark\">
-  <style name=\"selection\" background=\"#5e81ac66\"/>
-  <style name=\"selection-unfocused\" background=\"#5e81ac40\"/>
+  <style name=\"selection\" background=\"~A66\"/>
+  <style name=\"selection-unfocused\" background=\"~A40\"/>
   <style name=\"bracket-match\" foreground=\"#d08770\" bold=\"true\"/>
   <style name=\"bracket-mismatch\" foreground=\"#bf616a\" bold=\"true\"
          underline=\"error\"/>
@@ -604,15 +616,7 @@ columns go one under the other."
   <style name=\"line-numbers\" background=\"#00000000\"
          foreground=\"#5E5C64\"/>
 </style-scheme>
-")))
-  "The color schemes of the text, by their id: Adwaita dark with the
-selection in Nord blue and the bracket next to the point, and the one it
-pairs with, in orange. The line numbers are gray, the one of the line of
-the point Nord cyan, and the gutter has the color of the text. The glass
-one has the line of the point as a clear shade of black over the window,
-not a solid color, so that it is as see-through as the window is. The
-text and the gutter have no color of their own in it: the window paints
-one shade on the scroller that holds both, so the whole pane is alike.")
+" accent accent)))))
 
 (defvar *scheme-installed* nil
   "True once the schemes of yogi were made known to the scheme manager.")
@@ -641,7 +645,7 @@ Return true when they are there."
          (changed nil))
     (ensure-directories-exist
      (sb-ext:parse-native-namestring (concatenate 'string directory "/")))
-    (loop :for (id . text) :in *schemes*
+    (loop :for (id . text) :in (schemes)
           :do (when (write-scheme
                      (sb-ext:parse-native-namestring
                       (format nil "~A/~A.xml" directory id))

@@ -211,6 +211,37 @@ headerbar {
 }
 " window)))))
 
+(defun gtk-has-css-variables-p ()
+  "True when the GTK in use reads CSS custom properties, as 4.16 and later
+do, and libadwaita uses them for its accent."
+  (ignore-errors
+   (let ((library (gir:require-namespace "Gtk" "4.0")))
+     (or (> (gir:invoke (library 'get-major-version)) 4)
+         (>= (gir:invoke (library 'get-minor-version)) 16)))))
+
+(defun highlight-css ()
+  "Return the base of every highlight, as CSS with roles in it: the accent
+that libadwaita draws with is the accent of the theme, selected text is the
+accent, softer while its widget has not the focus, and what has the focus
+from the keyboard has a ring in the color of the focus. The rules that name
+a widget come after this and are the exceptions."
+  (format nil "~:[~;window, popover, tooltip {
+  --accent-color: ${accent-text};
+  --accent-standalone-color: ${accent-text};
+  --accent-bg-color: ${accent};
+  --accent-fg-color: ${on-accent};
+}
+~]selection {
+  background-color: alpha(${accent}, 0.25);
+}
+selection:focus-within {
+  background-color: alpha(${accent}, 0.4);
+}
+*:focus-visible {
+  outline-color: alpha(${focus}, 0.8);
+}
+" (gtk-has-css-variables-p)))
+
 (defun css-text ()
   "Return the style of the window, on top of the theme, as CSS. The
 accent of the theme is Nord blue, folder icons are Nord yellow, and
@@ -231,11 +262,13 @@ red when it is pressed, while the button around it stays clear. The colors
 are those of the current theme, by role (see YOGI/WORKBENCH/FACES), and the CSS
 the theme adds comes last."
   (expand-roles
-   (format nil "@define-color accent_bg_color ~A;
+   (format nil "~A@define-color accent_bg_color ~A;
 @define-color accent_fg_color ~A;
 @define-color accent_color ~A;
 @define-color selected_bg_color ~A;
 @define-color selected_fg_color ~A;
+@define-color theme_selected_bg_color ~A;
+@define-color theme_selected_fg_color ~A;
 listview > row:selected {
   background-color: alpha(currentColor, 0.07);
 }
@@ -904,8 +937,10 @@ entry.inline-edit > text > selection:focus-within {
   color: ~A;
 }
 ~A"
+          (highlight-css)
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent-text)
+          (theme-color :accent) (theme-color :on-accent)
           (theme-color :accent) (theme-color :on-accent)
           (theme-color :folder)
           (theme-color :danger) (theme-color :on-danger)
