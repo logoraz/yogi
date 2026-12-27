@@ -12,6 +12,10 @@
   (:import-from :yogi/core/highlight
                 #:define-token-kind
                 #:token-kinds)
+  (:import-from :yogi/workbench/fonts
+                #:clean-family
+                #:font-css
+                #:system-family)
   (:import-from :yogi/workbench/faces
                 #:current-theme
                 #:define-syntax-theme
@@ -297,3 +301,29 @@ keyword and a word that is none are errors that change nothing."
       (register-syntax :test-dusk '((:comment "#111111" :underline))))
     (is (null (yogi/workbench/faces::%theme-syntax
                (find-theme :test-dusk))))))
+
+(test a-font-family-is-made-safe-for-css
+  "Quotes, backslashes, semicolons and braces are not kept in a family."
+  (is (string= "JetBrains Mono" (clean-family "  JetBrains Mono ")))
+  (is (string= "Evil  color: red" (clean-family "\"Evil\"; { color: red }")))
+  (is (string= "" (clean-family nil))))
+
+(test the-fonts-are-set-in-css
+  "The font of the interface is set for the windows, the monospace one is
+set for text that is monospace, and what is empty sets nothing."
+  (is (string= "" (font-css "" "")))
+  (let ((css (font-css "Inter" "JetBrains Mono")))
+    (is (search "window, popover, tooltip {" css))
+    (is (search "font-family: \"Inter\";" css))
+    (is (search ".monospace {" css))
+    (is (search "font-family: \"JetBrains Mono\", monospace;" css)))
+  (is (null (search "window" (font-css "" "JetBrains Mono"))))
+  (is (null (search ".monospace" (font-css "Inter" "")))))
+
+(test the-family-of-a-system-font-has-no-size
+  "The size is taken from the name of the font that the system sets."
+  (is (string= "Noto Sans" (system-family "Noto Sans 11")))
+  (is (string= "Inter Display" (system-family " Inter Display 10.5 ")))
+  (is (null (system-family "")))
+  (is (null (system-family nil)))
+  (is (null (system-family "11"))))

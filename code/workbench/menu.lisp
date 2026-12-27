@@ -258,6 +258,7 @@ window has no sidebar."
      ("Hidden Files" :toggle-hidden)
      ("Line Numbers" :toggle-line-numbers)
      ("Word Wrap" :toggle-word-wrap)
+     ("Fonts" :show-fonts)
      nil
      ("History" :show-history)
      ("Favorites" :show-favorites)

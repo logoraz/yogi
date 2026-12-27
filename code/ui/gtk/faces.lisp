@@ -10,6 +10,9 @@
   (:import-from :yogi/core/files
                 #:cache-directory
                 #:join-path)
+  (:import-from :yogi/workbench/fonts
+                #:*system-font-function*
+                #:font-css)
   (:import-from :yogi/workbench/faces
                 #:nord-color
                 #:theme-color
@@ -1113,12 +1116,26 @@ textview.view.diff-text > text {
   "The CSS provider of the style of the window, once it has been added to
 the display.")
 
+(defun style-text ()
+  "Return the style of the window, which is the CSS of its faces and then
+the CSS of the fonts that are set."
+  (concatenate 'string (css-text)
+               (font-css (setting :ui-font) (setting :monospace-font))))
+
+(defun system-font-name ()
+  "Return the font of the interface that the system sets, as GTK knows
+it, or NIL when it cannot be asked."
+  (ignore-errors
+   (gir:property (gtk:settings-default) "gtk-font-name")))
+
+(setf *system-font-function* #'system-font-name)
+
 (defun install-style ()
   "Add the style of the window to the default display, once however many
 windows open."
   (unless *provider*
     (let ((provider (make-css-provider)))
-      (css-provider-load-from-string provider (css-text))
+      (css-provider-load-from-string provider (style-text))
       (style-context-add-provider-for-display
        (gdk:display-default) provider
        +style-provider-priority-application+)
@@ -1129,6 +1146,6 @@ windows open."
 have changed it. Do nothing before the style was installed, since it
 will be made with the theme then."
   (when *provider*
-    (css-provider-load-from-string *provider* (css-text))))
+    (css-provider-load-from-string *provider* (style-text))))
 
 (pushnew 'apply-theme yogi/workbench/startup:*config-loaded-functions*)
