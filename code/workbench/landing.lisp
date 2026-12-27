@@ -251,11 +251,13 @@ buffer."
                (or page
                    (string= name "places")
                    (rail-view-of (pane-buffer view))))
+      ;; The buffer is shown before the other pane is closed, since
+      ;; closing it selects the active pane, and the sidebar follows
+      ;; what that pane shows, which must not be the buffer left.
+      (show-buffer view buffer)
       (unless (string= name (frame-layout frame))
         (leave-layout frame)
-        (setf (frame-layout frame) name
-              view (frame-active frame)))
-      (show-buffer view buffer)
+        (setf (frame-layout frame) name))
       (restore-layout frame name))))
 
 (defun jump-to-rail (frame name)

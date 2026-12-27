@@ -214,8 +214,11 @@ Scribe buffer when none was."
 
 (defclass split-frame-fake (fake-frame)
   ((splits :initform 0 :accessor splits)
-   (closed :initform 0 :accessor closed))
-  (:documentation "A fake frame that can be split in two and closed."))
+   (closed :initform 0 :accessor closed)
+   (selected :initform nil :accessor selected))
+  (:documentation "A fake frame that can be split in two and closed. When
+a pane is closed, the function in SELECTED is called, as the sidebar
+is told that a pane was selected."))
 
 (defmethod split-frame ((frame split-frame-fake))
   (incf (splits frame))
@@ -229,7 +232,9 @@ Scribe buffer when none was."
 
 (defmethod close-view ((frame split-frame-fake) view)
   (incf (closed frame))
-  (setf (frame-views frame) (list (frame-active frame))))
+  (setf (frame-views frame) (list (frame-active frame)))
+  (when (selected frame)
+    (funcall (selected frame) frame)))
 
 (defun split-frame-on-directory ()
   "Return a fake frame split in two, both panes on a directory."
@@ -238,6 +243,18 @@ Scribe buffer when none was."
     (split-frame frame)
     (setf (splits frame) 0)
     frame))
+
+(test the-sidebar-is-not-sent-back-when-a-split-is-left
+  "Closing the other pane selects the active one, which shows the
+buffer of the view that is entered by then and not the directory it
+showed before, so that the sidebar stays on the view that is entered."
+  (let ((frame (split-frame-on-directory))
+        (seen '()))
+    (setf (selected frame)
+          (lambda (frame)
+            (push (rail-view-of (pane-buffer (frame-active frame))) seen)))
+    (enter-rail-view frame "extensions")
+    (is (equal '("extensions") seen))))
 
 (test a-split-belongs-to-its-view
   "Entering a view with a landing leaves one pane, and entering Dired
