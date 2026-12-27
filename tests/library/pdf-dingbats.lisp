@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/library/pdf-dingbats
+(defpackage :yogi-tests/library/pdf-dingbats
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/pdf-encoding
                 #:zapf-dingbats-unicode)
   (:documentation "Tests of the Unicode characters of the ZapfDingbats glyph
 names."))
 
-(in-package :yogi/tests/library/pdf-dingbats)
+(in-package :yogi-tests/library/pdf-dingbats)
 
 (in-suite library-suite)
 

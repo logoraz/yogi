@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/markdown-mode
+(defpackage :yogi-tests/workbench/markdown-mode
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/keymap
                 #:chord-string
@@ -14,7 +14,7 @@
   (:documentation "Tests for the keys of Markdown, in
 YOGI/WORKBENCH/MARKDOWN-MODE."))
 
-(in-package :yogi/tests/workbench/markdown-mode)
+(in-package :yogi-tests/workbench/markdown-mode)
 
 (in-suite workbench-suite)
 

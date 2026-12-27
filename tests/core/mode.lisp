@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/mode
+(defpackage :yogi-tests/core/mode
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/buffer
                 #:*buffers*
@@ -42,7 +42,7 @@
                 #:set-buffer-mode)
   (:documentation "Tests for YOGI/CORE/MODE."))
 
-(in-package :yogi/tests/core/mode)
+(in-package :yogi-tests/core/mode)
 
 ;;; Code:
 

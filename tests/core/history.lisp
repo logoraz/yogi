@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/history
+(defpackage :yogi-tests/core/history
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/history
@@ -31,7 +31,7 @@
                 #:visit)
   (:documentation "Tests for YOGI/CORE/HISTORY."))
 
-(in-package :yogi/tests/core/history)
+(in-package :yogi-tests/core/history)
 
 ;;; Code:
 
@@ -231,7 +231,7 @@
   "Set to true if reading a history file ran code.")
 
 (defparameter *evil*
-  "#.(setf yogi/tests/core/history::*evaluated* t)"
+  "#.(setf yogi-tests/core/history::*evaluated* t)"
   "File text that would run code if it were read with the reader's
 #. syntax on.")
 

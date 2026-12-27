@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/viewer
+(defpackage :yogi-tests/core/viewer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -36,7 +36,7 @@
                 #:viewer-siblings)
   (:documentation "Tests for YOGI/CORE/VIEWER."))
 
-(in-package :yogi/tests/core/viewer)
+(in-package :yogi-tests/core/viewer)
 
 ;;; Code:
 

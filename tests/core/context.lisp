@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/context
+(defpackage :yogi-tests/core/context
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -44,7 +44,7 @@
                 #:valid-state)
   (:documentation "Tests for YOGI/CORE/CONTEXT."))
 
-(in-package :yogi/tests/core/context)
+(in-package :yogi-tests/core/context)
 
 (in-suite core-suite)
 

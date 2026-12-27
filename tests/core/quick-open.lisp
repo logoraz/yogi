@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/quick-open
+(defpackage :yogi-tests/core/quick-open
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/custom
@@ -27,7 +27,7 @@
                 #:recent-files)
   (:documentation "Tests for YOGI/CORE/QUICK-OPEN."))
 
-(in-package :yogi/tests/core/quick-open)
+(in-package :yogi-tests/core/quick-open)
 
 ;;; Code:
 

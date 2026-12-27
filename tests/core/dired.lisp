@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/core/dired
+(defpackage :yogi-tests/core/dired
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2)
                     (:psx :sb-posix))
@@ -7,9 +7,9 @@
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/files
@@ -85,7 +85,7 @@ Tests for YOGI/CORE/DIRED.
 
 Tests for YOGI/CORE/DIRED."))
 
-(in-package :yogi/tests/core/dired)
+(in-package :yogi-tests/core/dired)
 
 ;;; Browser
 

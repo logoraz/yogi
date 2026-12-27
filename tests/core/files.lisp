@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/files
+(defpackage :yogi-tests/core/files
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/files
@@ -52,7 +52,7 @@
                 #:hit-score
                 #:merge-hits
                 #:search-files)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
   (:documentation "Tests for paths, listings, file operations and file search.
 
@@ -64,7 +64,7 @@ Tests for YOGI/CORE/FILES.
 
 Tests for YOGI/CORE/FILES."))
 
-(in-package :yogi/tests/core/files)
+(in-package :yogi-tests/core/files)
 
 ;;; Files
 

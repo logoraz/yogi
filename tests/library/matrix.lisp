@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/matrix
+(defpackage :yogi-tests/library/matrix
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/matrix
                 #:identity-matrix
@@ -21,7 +21,7 @@
                 #:translation-matrix)
   (:documentation "Tests for YOGI/LIBRARY/MATRIX."))
 
-(in-package :yogi/tests/library/matrix)
+(in-package :yogi-tests/library/matrix)
 
 ;;; Code:
 

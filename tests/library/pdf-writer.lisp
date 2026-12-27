@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/pdf-writer
+(defpackage :yogi-tests/library/pdf-writer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/path
                 #:make-path
@@ -42,7 +42,7 @@
 is read back by the reader of yogi, which draws it on a recording canvas,
 and the operations are those that were told."))
 
-(in-package :yogi/tests/library/pdf-writer)
+(in-package :yogi-tests/library/pdf-writer)
 
 (in-suite library-suite)
 

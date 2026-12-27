@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/dock
+(defpackage :yogi-tests/workbench/dock
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/buffer
                 #:the-messages-buffer)
@@ -34,7 +34,7 @@
                 #:show-dock)
   (:documentation "Tests for YOGI/WORKBENCH/DOCK."))
 
-(in-package :yogi/tests/workbench/dock)
+(in-package :yogi-tests/workbench/dock)
 
 ;;; Code:
 

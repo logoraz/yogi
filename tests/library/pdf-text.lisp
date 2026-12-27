@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/library/pdf-text
+(defpackage :yogi-tests/library/pdf-text
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/pdf-content
+  (:import-from :yogi-tests/library/pdf-content
                 #:page-doc)
   (:import-from :yogi/library/pdf-page
                 #:document-pages
@@ -24,7 +24,7 @@
                 #:ptext-word-range)
   (:documentation "Tests for YOGI/LIBRARY/PDF-TEXT."))
 
-(in-package :yogi/tests/library/pdf-text)
+(in-package :yogi-tests/library/pdf-text)
 
 ;;; Code:
 

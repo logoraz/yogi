@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/markdown-html
+(defpackage :yogi-tests/core/markdown-html
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/markdown-html
                 #:escape-html
@@ -12,7 +12,7 @@
                 #:markdown-html)
   (:documentation "Tests for YOGI/CORE/MARKDOWN-HTML."))
 
-(in-package :yogi/tests/core/markdown-html)
+(in-package :yogi-tests/core/markdown-html)
 
 ;;; Code:
 

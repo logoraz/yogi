@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/markdown-lexer
+(defpackage :yogi-tests/core/markdown-lexer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/markdown-lexer
                 #:fence-dialect
@@ -12,7 +12,7 @@
                 #:markdown-initial-state)
   (:documentation "Tests for YOGI/CORE/MARKDOWN-LEXER."))
 
-(in-package :yogi/tests/core/markdown-lexer)
+(in-package :yogi-tests/core/markdown-lexer)
 
 ;;; Code:
 

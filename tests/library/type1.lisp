@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/type1
+(defpackage :yogi-tests/library/type1
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/path
                 #:path-bounds
@@ -23,7 +23,7 @@
   (:documentation "Tests of the Type 1 reader. The font is made here: a
 few glyphs with charstrings that are encrypted in the way of the format."))
 
-(in-package :yogi/tests/library/type1)
+(in-package :yogi-tests/library/type1)
 
 (in-suite library-suite)
 

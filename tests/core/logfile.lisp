@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/core/logfile
+(defpackage :yogi-tests/core/logfile
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -23,7 +23,7 @@
                 #:write-log)
   (:documentation "Tests for YOGI/CORE/LOGFILE."))
 
-(in-package :yogi/tests/core/logfile)
+(in-package :yogi-tests/core/logfile)
 
 ;;; Code:
 

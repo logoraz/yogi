@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/process
+(defpackage :yogi-tests/core/process
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/process
@@ -32,7 +32,7 @@ that asks for a password on the terminal as the real one does.
 
 Tests for YOGI/CORE/PROCESS."))
 
-(in-package :yogi/tests/core/process)
+(in-package :yogi-tests/core/process)
 
 ;;; Doas
 

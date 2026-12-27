@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/raster
+(defpackage :yogi-tests/library/raster
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/path
                 #:make-path
@@ -37,7 +37,7 @@
   (:documentation "Tests of the raster canvas: coverage, clips, blend modes,
 groups, soft masks, pictures and strokes, read back at single points."))
 
-(in-package :yogi/tests/library/raster)
+(in-package :yogi-tests/library/raster)
 
 (in-suite library-suite)
 

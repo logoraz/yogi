@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/harness/pane
+(defpackage :yogi-tests/harness/pane
   (:use :cl)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
@@ -30,7 +30,7 @@
   (:documentation "A pane that draws nothing, to test what YOGI/WORKBENCH does
 with no toolkit. It notes what it is asked to show."))
 
-(in-package :yogi/tests/harness/pane)
+(in-package :yogi-tests/harness/pane)
 
 
 ;;; Code:

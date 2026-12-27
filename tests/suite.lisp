@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/suite
+(defpackage :yogi-tests/suite
   (:use :cl)
   (:import-from :fiveam
                 #:def-suite)
@@ -9,7 +9,7 @@
   (:documentation "The test suites of yogi, one root and a child for each
 part of the code."))
 
-(in-package :yogi/tests/suite)
+(in-package :yogi-tests/suite)
 
 
 ;;; Code:

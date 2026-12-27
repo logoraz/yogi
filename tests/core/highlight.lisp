@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/highlight
+(defpackage :yogi-tests/core/highlight
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-delete
@@ -33,7 +33,7 @@
                 #:scan)
   (:documentation "Tests for YOGI/CORE/HIGHLIGHT."))
 
-(in-package :yogi/tests/core/highlight)
+(in-package :yogi-tests/core/highlight)
 
 ;;; Code:
 

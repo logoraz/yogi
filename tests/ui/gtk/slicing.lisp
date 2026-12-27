@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/ui/gtk/slicing
+(defpackage :yogi-tests/ui/gtk/slicing
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-delete
@@ -30,7 +30,7 @@
   (:documentation "Tests for the GtkSource buffers that hold only a window
 of a big text, in YOGI/UI/GTK/BUFFER. They need no window."))
 
-(in-package :yogi/tests/ui/gtk/slicing)
+(in-package :yogi-tests/ui/gtk/slicing)
 
 (in-suite workbench-suite)
 

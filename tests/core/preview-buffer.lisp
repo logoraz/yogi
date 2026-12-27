@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/preview-buffer
+(defpackage :yogi-tests/core/preview-buffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
@@ -17,7 +17,7 @@
                 #:preview-buffer-source)
   (:documentation "Tests for the preview buffer of YOGI/CORE/BUFFER."))
 
-(in-package :yogi/tests/core/preview-buffer)
+(in-package :yogi-tests/core/preview-buffer)
 
 ;;; Code:
 

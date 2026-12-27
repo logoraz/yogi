@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/core/completion
+(defpackage :yogi-tests/core/completion
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/completion
                 #:fuzzy-filter
                 #:fuzzy-match)
   (:documentation "Tests for YOGI/CORE/COMPLETION."))
 
-(in-package :yogi/tests/core/completion)
+(in-package :yogi-tests/core/completion)
 
 ;;; Code:
 

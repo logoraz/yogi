@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/workbench/quick-open
+(defpackage :yogi-tests/workbench/quick-open
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -32,7 +32,7 @@
                 #:pane-buffer)
   (:documentation "Tests for YOGI/WORKBENCH/QUICK-OPEN."))
 
-(in-package :yogi/tests/workbench/quick-open)
+(in-package :yogi-tests/workbench/quick-open)
 
 ;;; Code:
 

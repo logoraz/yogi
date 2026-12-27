@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/workbench/landing
+(defpackage :yogi-tests/workbench/landing
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:make-fake-pane)
   (:import-from :yogi/core/dired
@@ -48,7 +48,7 @@
                 #:split-frame)
   (:documentation "Tests for YOGI/WORKBENCH/LANDING."))
 
-(in-package :yogi/tests/workbench/landing)
+(in-package :yogi-tests/workbench/landing)
 
 ;;; Code:
 

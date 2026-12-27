@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/cipher
+(defpackage :yogi-tests/library/cipher
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/cipher
                 #:aes-cbc-decrypt
@@ -17,7 +17,7 @@
   (:documentation "Tests of RC4 and of AES in the chaining mode, against known
 vectors."))
 
-(in-package :yogi/tests/library/cipher)
+(in-package :yogi-tests/library/cipher)
 
 (in-suite library-suite)
 

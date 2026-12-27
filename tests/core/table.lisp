@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/core/table
+(defpackage :yogi-tests/core/table
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/table
                 #:table-step)
   (:documentation "Tests for YOGI/CORE/TABLE."))
 
-(in-package :yogi/tests/core/table)
+(in-package :yogi-tests/core/table)
 
 ;;; Code:
 

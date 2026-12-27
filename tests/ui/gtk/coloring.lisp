@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/ui/gtk/coloring
+(defpackage :yogi-tests/ui/gtk/coloring
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-decorations
@@ -30,7 +30,7 @@
   (:documentation "Tests for the coloring of lines in
 YOGI/UI/GTK/COLORING. They need no window."))
 
-(in-package :yogi/tests/ui/gtk/coloring)
+(in-package :yogi-tests/ui/gtk/coloring)
 
 (in-suite workbench-suite)
 

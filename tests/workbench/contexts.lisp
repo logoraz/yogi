@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/workbench/contexts
+(defpackage :yogi-tests/workbench/contexts
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
@@ -47,7 +47,7 @@
   (:documentation "Tests for the state that a context keeps in
 YOGI/WORKBENCH/BASKET."))
 
-(in-package :yogi/tests/workbench/contexts)
+(in-package :yogi-tests/workbench/contexts)
 
 ;;; Code:
 

@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/path
+(defpackage :yogi-tests/library/path
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/matrix
                 #:scaling-matrix
@@ -26,7 +26,7 @@
                 #:transform-path)
   (:documentation "Tests for YOGI/LIBRARY/PATH."))
 
-(in-package :yogi/tests/library/path)
+(in-package :yogi-tests/library/path)
 
 ;;; Code:
 

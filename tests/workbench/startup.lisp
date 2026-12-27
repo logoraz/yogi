@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/workbench/startup
+(defpackage :yogi-tests/workbench/startup
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -55,7 +55,7 @@
                 #:make-item)
   (:documentation "Tests for YOGI/WORKBENCH/STARTUP."))
 
-(in-package :yogi/tests/workbench/startup)
+(in-package :yogi-tests/workbench/startup)
 
 
 (in-suite workbench-suite)

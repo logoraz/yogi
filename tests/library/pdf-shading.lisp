@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/pdf-shading
+(defpackage :yogi-tests/library/pdf-shading
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/pdf-content
+  (:import-from :yogi-tests/library/pdf-content
                 #:kinds
                 #:page-doc
                 #:render
@@ -20,7 +20,7 @@
 through small pages: the pictures that a shading makes, and the clip
 and the cells of a pattern."))
 
-(in-package :yogi/tests/library/pdf-shading)
+(in-package :yogi-tests/library/pdf-shading)
 
 (in-suite library-suite)
 

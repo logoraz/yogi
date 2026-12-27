@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/jpx
+(defpackage :yogi-tests/library/jpx
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/jpx
                 #:decode-jpx
@@ -13,7 +13,7 @@
   (:documentation "Tests of the JPEG 2000 decoder, on a codestream of eight
 by eight points that has the reversible transform."))
 
-(in-package :yogi/tests/library/jpx)
+(in-package :yogi-tests/library/jpx)
 
 (in-suite library-suite)
 

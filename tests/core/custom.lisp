@@ -1,15 +1,15 @@
-(defpackage :yogi/tests/core/custom
+(defpackage :yogi-tests/core/custom
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/custom
@@ -29,7 +29,7 @@
                 #:state-file)
   (:documentation "Tests for YOGI/CORE/CUSTOM."))
 
-(in-package :yogi/tests/core/custom)
+(in-package :yogi-tests/core/custom)
 
 ;;; Code:
 

@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/menu
+(defpackage :yogi-tests/workbench/menu
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/keymap
                 #:command-context
@@ -16,9 +16,9 @@
                 #:menu-bar-menus
                 #:menu-items
                 #:background-items)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
@@ -27,7 +27,7 @@
                 #:mark-entry)
   (:import-from :yogi/core/files
                 #:entry-name)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane-said
                 #:make-fake-pane)
   (:import-from :yogi/workbench/window
@@ -38,7 +38,7 @@
   (:documentation "Tests for YOGI/WORKBENCH/MENU, the parts that need no
 display, and for its menu bar."))
 
-(in-package :yogi/tests/workbench/menu)
+(in-package :yogi-tests/workbench/menu)
 
 
 (in-suite workbench-suite)

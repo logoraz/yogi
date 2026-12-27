@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/terminal-session
+(defpackage :yogi-tests/core/terminal-session
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/pty
                 #:*launcher*
@@ -21,7 +21,7 @@
                 #:with-session-terminal)
   (:documentation "Tests for YOGI/CORE/TERMINAL-SESSION."))
 
-(in-package :yogi/tests/core/terminal-session)
+(in-package :yogi-tests/core/terminal-session)
 
 ;;; Code:
 

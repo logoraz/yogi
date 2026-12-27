@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/buffer
+(defpackage :yogi-tests/core/buffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/decoration
@@ -91,7 +91,7 @@
                 #:write-text-file)
   (:documentation "Tests for YOGI/CORE/BUFFER."))
 
-(in-package :yogi/tests/core/buffer)
+(in-package :yogi-tests/core/buffer)
 
 ;;; Code:
 

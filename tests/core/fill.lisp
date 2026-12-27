@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/fill
+(defpackage :yogi-tests/core/fill
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/fill
                 #:fill-break
@@ -12,7 +12,7 @@
                 #:fill-words)
   (:documentation "Tests for YOGI/CORE/FILL."))
 
-(in-package :yogi/tests/core/fill)
+(in-package :yogi-tests/core/fill)
 
 ;;; Code:
 

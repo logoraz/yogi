@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/buffer
+(defpackage :yogi-tests/workbench/buffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-delete
@@ -15,9 +15,9 @@
                 #:make-text-buffer)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:make-fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/workbench/window
@@ -49,7 +49,7 @@
   (:documentation "Tests for the window of lines over a buffer, in
 YOGI/WORKBENCH/BUFFER. They need no toolkit."))
 
-(in-package :yogi/tests/workbench/buffer)
+(in-package :yogi-tests/workbench/buffer)
 
 
 (in-suite workbench-suite)

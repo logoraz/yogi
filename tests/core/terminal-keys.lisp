@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/core/terminal-keys
+(defpackage :yogi-tests/core/terminal-keys
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/terminal-keys
                 #:key-string
                 #:paste-string)
   (:documentation "Tests for YOGI/CORE/TERMINAL-KEYS."))
 
-(in-package :yogi/tests/core/terminal-keys)
+(in-package :yogi-tests/core/terminal-keys)
 
 ;;; Code:
 

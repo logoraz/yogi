@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/jpeg
+(defpackage :yogi-tests/library/jpeg
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/jpeg
                 #:decode-jpeg
@@ -17,7 +17,7 @@
 made by a reference encoder, 4:2:0 sampled, and the points that the
 reference decoder gives."))
 
-(in-package :yogi/tests/library/jpeg)
+(in-package :yogi-tests/library/jpeg)
 
 (in-suite library-suite)
 

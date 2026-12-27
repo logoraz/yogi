@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/library/pdf-font
+(defpackage :yogi-tests/library/pdf-font
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/pdf-content
+  (:import-from :yogi-tests/library/pdf-content
                 #:page-doc
                 #:render
                 #:stream-object)
@@ -23,7 +23,7 @@
   (:documentation "Tests for the glyph list, the encodings, the fonts of
 PDF and the text of the interpreter."))
 
-(in-package :yogi/tests/library/pdf-font)
+(in-package :yogi-tests/library/pdf-font)
 
 ;;; Code:
 

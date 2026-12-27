@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/terminal
+(defpackage :yogi-tests/core/terminal
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/terminal
                 #:+bold+
@@ -34,7 +34,7 @@
                 #:tline-text)
   (:documentation "Tests for YOGI/CORE/TERMINAL."))
 
-(in-package :yogi/tests/core/terminal)
+(in-package :yogi-tests/core/terminal)
 
 ;;; Code:
 

@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/core/mrepl-remote
+(defpackage :yogi-tests/core/mrepl-remote
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2)
                     (:agent :yogi-agent))
@@ -7,9 +7,9 @@
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/mrepl
@@ -33,7 +33,7 @@
                 #:spawn-backend)
   (:documentation "Tests for YOGI/CORE/MREPL-REMOTE and the agent."))
 
-(in-package :yogi/tests/core/mrepl-remote)
+(in-package :yogi-tests/core/mrepl-remote)
 
 ;;; Code:
 

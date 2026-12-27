@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/pdf-viewer
+(defpackage :yogi-tests/core/pdf-viewer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -44,7 +44,7 @@
            #:with-pdf-buffer)
   (:documentation "Tests for YOGI/CORE/PDF-VIEWER."))
 
-(in-package :yogi/tests/core/pdf-viewer)
+(in-package :yogi-tests/core/pdf-viewer)
 
 ;;; Code:
 

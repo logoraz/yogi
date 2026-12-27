@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/cff
+(defpackage :yogi-tests/library/cff
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/path
                 #:path-bounds
@@ -32,7 +32,7 @@
   (:documentation "Tests for YOGI/LIBRARY/CFF, on a font of six glyphs
 that was made from the outlines of Liberation Sans."))
 
-(in-package :yogi/tests/library/cff)
+(in-package :yogi-tests/library/cff)
 
 ;;; Code:
 

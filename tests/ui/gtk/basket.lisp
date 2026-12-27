@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/ui/gtk/basket
+(defpackage :yogi-tests/ui/gtk/basket
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/workbench/faces
                 #:icon-names)
@@ -16,7 +16,7 @@
   (:documentation "Tests for YOGI/UI/GTK/BASKET, the parts that need no
 display."))
 
-(in-package :yogi/tests/ui/gtk/basket)
+(in-package :yogi-tests/ui/gtk/basket)
 
 
 (in-suite workbench-suite)

@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/diff
+(defpackage :yogi-tests/core/diff
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:skip
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -40,7 +40,7 @@
                 #:run-git)
   (:documentation "Tests for YOGI/CORE/DIFF."))
 
-(in-package :yogi/tests/core/diff)
+(in-package :yogi-tests/core/diff)
 
 ;;; Code:
 

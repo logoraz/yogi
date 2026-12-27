@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/yogit
+(defpackage :yogi-tests/core/yogit
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:skip
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -71,7 +71,7 @@
                 #:yogit-section-kind)
   (:documentation "Tests for YOGI/CORE/YOGIT."))
 
-(in-package :yogi/tests/core/yogit)
+(in-package :yogi-tests/core/yogit)
 
 ;;; Code:
 

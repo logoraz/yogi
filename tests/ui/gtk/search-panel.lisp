@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/ui/gtk/search-panel
+(defpackage :yogi-tests/ui/gtk/search-panel
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/ui/gtk/search-panel
                 #:snippet)
   (:documentation "Tests for YOGI/UI/GTK/SEARCH-PANEL."))
 
-(in-package :yogi/tests/ui/gtk/search-panel)
+(in-package :yogi-tests/ui/gtk/search-panel)
 
 (in-suite workbench-suite)
 

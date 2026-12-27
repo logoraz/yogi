@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/core/search-basket
+(defpackage :yogi-tests/core/search-basket
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -38,7 +38,7 @@
                 #:search-basket-matches)
   (:documentation "Tests for YOGI/CORE/SEARCH-BASKET."))
 
-(in-package :yogi/tests/core/search-basket)
+(in-package :yogi-tests/core/search-basket)
 
 (in-suite core-suite)
 

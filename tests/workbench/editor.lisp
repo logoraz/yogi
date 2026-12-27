@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/editor
+(defpackage :yogi-tests/workbench/editor
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/keymap
                 #:command-context
@@ -14,7 +14,7 @@
   (:import-from :yogi/workbench/editor)
   (:documentation "Tests for YOGI/WORKBENCH/EDITOR."))
 
-(in-package :yogi/tests/workbench/editor)
+(in-package :yogi-tests/workbench/editor)
 
 (in-suite workbench-suite)
 

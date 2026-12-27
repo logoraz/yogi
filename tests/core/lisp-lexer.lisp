@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/lisp-lexer
+(defpackage :yogi-tests/core/lisp-lexer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/lisp
                 #:scan)
@@ -14,7 +14,7 @@
                 #:lisp-initial-state)
   (:documentation "Tests for YOGI/CORE/LISP-LEXER."))
 
-(in-package :yogi/tests/core/lisp-lexer)
+(in-package :yogi-tests/core/lisp-lexer)
 
 ;;; Code:
 

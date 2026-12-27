@@ -1,18 +1,18 @@
-(defpackage :yogi/tests/workbench/echelon
+(defpackage :yogi-tests/workbench/echelon
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:fake-pane-events
                 #:fake-pane-said
                 #:fake-pane-typed
                 #:make-fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
                 #:buffer-store
@@ -67,7 +67,7 @@
   (:documentation "Tests for YOGI/WORKBENCH/ECHELON, with a pane that draws
 nothing."))
 
-(in-package :yogi/tests/workbench/echelon)
+(in-package :yogi-tests/workbench/echelon)
 
 
 (in-suite workbench-suite)

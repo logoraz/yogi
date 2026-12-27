@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/inflate
+(defpackage :yogi-tests/library/inflate
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/inflate
                 #:inflate
@@ -13,7 +13,7 @@
   (:export #:hex-octets)
   (:documentation "Tests for YOGI/LIBRARY/INFLATE."))
 
-(in-package :yogi/tests/library/inflate)
+(in-package :yogi-tests/library/inflate)
 
 ;;; Code:
 

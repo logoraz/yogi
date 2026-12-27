@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/workbench/basket
+(defpackage :yogi-tests/workbench/basket
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -17,14 +17,14 @@
   (:import-from :yogi/core/files
                 #:join-path
                 #:trash-directory)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
   (:import-from :yogi/workbench/basket
                 #:place-item-menu
                 #:project-item-menu)
   (:documentation "Tests for YOGI/WORKBENCH/BASKET."))
 
-(in-package :yogi/tests/workbench/basket)
+(in-package :yogi-tests/workbench/basket)
 
 ;;; Code:
 

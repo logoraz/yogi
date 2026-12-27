@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/canvas
+(defpackage :yogi-tests/library/canvas
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/matrix
                 #:translation-matrix)
@@ -33,7 +33,7 @@
                 #:with-saved-canvas)
   (:documentation "Tests for YOGI/LIBRARY/CANVAS."))
 
-(in-package :yogi/tests/library/canvas)
+(in-package :yogi-tests/library/canvas)
 
 ;;; Code:
 

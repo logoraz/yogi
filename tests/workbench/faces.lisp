@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/workbench/faces
+(defpackage :yogi-tests/workbench/faces
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:with-temp-tree)
   (:import-from :yogi/core/highlight
                 #:define-token-kind
@@ -44,7 +44,7 @@
                 #:write-icons)
   (:documentation "Tests for YOGI/WORKBENCH/FACES."))
 
-(in-package :yogi/tests/workbench/faces)
+(in-package :yogi-tests/workbench/faces)
 
 
 (in-suite workbench-suite)

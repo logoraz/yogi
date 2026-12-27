@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/mrepl
+(defpackage :yogi-tests/core/mrepl
   (:use :cl)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/lisp
@@ -33,15 +33,15 @@
                 #:mrepl-wait)
   (:documentation "Tests for YOGI/CORE/MREPL."))
 
-(in-package :yogi/tests/core/mrepl)
+(in-package :yogi-tests/core/mrepl)
 
 ;;; Code:
 
-(defpackage :yogi/tests/core/mrepl-world
+(defpackage :yogi-tests/core/mrepl-world
   (:use :cl)
   (:documentation "A package for the forms that the tests evaluate."))
 
-(defun yogi/tests/core/mrepl-world::fail ()
+(defun yogi-tests/core/mrepl-world::fail ()
   "Signal an error, from a function that the backtrace shows."
   (error "boom"))
 
@@ -70,7 +70,7 @@ with no arguments that returns those kept so far, the first first."
                 (return found)))
             (sleep 0.01)))
 
-(defun evaluate (text &optional (package :yogi/tests/core/mrepl-world))
+(defun evaluate (text &optional (package :yogi-tests/core/mrepl-world))
   "Evaluate TEXT in a new REPL that reads in PACKAGE, wait for it, and
 return the events, the first first, and the REPL."
   (multiple-value-bind (listener events) (recorder)
@@ -85,7 +85,7 @@ return the events, the first first, and the REPL."
 evaluation is said to be over, with the prompt that comes next."
   (let ((events (evaluate "(+ 1 2)")))
     (is (equal '(:value "3") (first events)))
-    (is (equal '(:done "YOGI/TESTS/CORE/MREPL-WORLD> ")
+    (is (equal '(:done "YOGI-TESTS/CORE/MREPL-WORLD> ")
                (first (last events))))))
 
 (test forms-are-in-order
@@ -122,9 +122,9 @@ the prompt."
 the first restart gives up the evaluation."
   (multiple-value-bind (listener events) (recorder)
     (let ((mrepl (make-mrepl :package (find-package
-                                       :yogi/tests/core/mrepl-world)
+                                       :yogi-tests/core/mrepl-world)
                              :listener listener)))
-      (is (mrepl-eval mrepl "(yogi/tests/core/mrepl-world::fail)"))
+      (is (mrepl-eval mrepl "(yogi-tests/core/mrepl-world::fail)"))
       (let ((debug (wait-for :debug events)))
         (is (not (null debug)))
         (destructuring-bind (level text restarts frames) (rest debug)

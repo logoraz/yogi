@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/stroker
+(defpackage :yogi-tests/library/stroker
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/path
                 #:make-path
@@ -18,7 +18,7 @@
   (:documentation "Tests of the outline of a stroke: its box for the caps
 and the joins, and the pieces that a dash makes."))
 
-(in-package :yogi/tests/library/stroker)
+(in-package :yogi-tests/library/stroker)
 
 (in-suite library-suite)
 

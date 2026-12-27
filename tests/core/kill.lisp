@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/kill
+(defpackage :yogi-tests/core/kill
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-insert
@@ -28,7 +28,7 @@
                 #:yank-pop)
   (:documentation "Tests for YOGI/CORE/KILL."))
 
-(in-package :yogi/tests/core/kill)
+(in-package :yogi-tests/core/kill)
 
 ;;; Code:
 

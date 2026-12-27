@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/pdf-crypt
+(defpackage :yogi-tests/library/pdf-crypt
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/canvas
                 #:canvas-operations
@@ -23,7 +23,7 @@
 made by qpdf from a page that fills a red square, each with the empty
 user password and another owner password."))
 
-(in-package :yogi/tests/library/pdf-crypt)
+(in-package :yogi-tests/library/pdf-crypt)
 
 (in-suite library-suite)
 

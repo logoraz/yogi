@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/find
+(defpackage :yogi-tests/core/find
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-reload
@@ -25,7 +25,7 @@
                 #:replace-matches)
   (:documentation "Tests for YOGI/CORE/FIND."))
 
-(in-package :yogi/tests/core/find)
+(in-package :yogi-tests/core/find)
 
 ;;; Code:
 

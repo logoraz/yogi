@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/core/basket
+(defpackage :yogi-tests/core/basket
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/custom
                 #:setting)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -69,7 +69,7 @@ Tests for YOGI/CORE/BASKET.
 
 Tests for YOGI/CORE/BASKET."))
 
-(in-package :yogi/tests/core/basket)
+(in-package :yogi-tests/core/basket)
 
 ;;; Basket
 

@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/lisp
+(defpackage :yogi-tests/core/lisp
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/lisp
                 #:*eval-package*
@@ -48,7 +48,7 @@ Tests for YOGI/CORE/LISP.
 
 Tests for YOGI/CORE/LISP."))
 
-(in-package :yogi/tests/core/lisp)
+(in-package :yogi-tests/core/lisp)
 
 ;;; Lisp
 

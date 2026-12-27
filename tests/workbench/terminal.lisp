@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/terminal
+(defpackage :yogi-tests/workbench/terminal
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/terminal
                 #:make-terminal
@@ -16,7 +16,7 @@
                 #:palette-color)
   (:documentation "Tests for YOGI/WORKBENCH/TERMINAL."))
 
-(in-package :yogi/tests/workbench/terminal)
+(in-package :yogi-tests/workbench/terminal)
 
 ;;; Code:
 

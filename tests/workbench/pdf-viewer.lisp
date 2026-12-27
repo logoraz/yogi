@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/workbench/pdf-viewer
+(defpackage :yogi-tests/workbench/pdf-viewer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/core/pdf-viewer
+  (:import-from :yogi-tests/core/pdf-viewer
                 #:with-pdf-buffer)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:fake-pane-said
                 #:make-fake-pane)
@@ -34,7 +34,7 @@
                 #:pane-prompt)
   (:documentation "Tests for YOGI/WORKBENCH/PDF-VIEWER."))
 
-(in-package :yogi/tests/workbench/pdf-viewer)
+(in-package :yogi-tests/workbench/pdf-viewer)
 
 ;;; Code:
 

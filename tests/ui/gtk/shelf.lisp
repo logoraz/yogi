@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/ui/gtk/shelf
+(defpackage :yogi-tests/ui/gtk/shelf
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/keymap
                 #:lookup-key)
@@ -12,7 +12,7 @@
   (:documentation "Tests for the keys of the lists of the sidebar, in
 YOGI/UI/GTK/BASKET."))
 
-(in-package :yogi/tests/ui/gtk/shelf)
+(in-package :yogi-tests/ui/gtk/shelf)
 
 (in-suite workbench-suite)
 

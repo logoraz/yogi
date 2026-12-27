@@ -1,15 +1,15 @@
-(defpackage :yogi/tests/core/rail
+(defpackage :yogi-tests/core/rail
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -88,7 +88,7 @@
                 #:yogit-basket)
   (:documentation "Tests for YOGI/CORE/RAIL."))
 
-(in-package :yogi/tests/core/rail)
+(in-package :yogi-tests/core/rail)
 
 (in-suite core-suite)
 

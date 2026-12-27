@@ -1,15 +1,15 @@
-(defpackage :yogi/tests/yogi
+(defpackage :yogi-tests/yogi
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:is-true
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:suite)
   (:documentation "Tests for YOGI, the entry point."))
 
-(in-package :yogi/tests/yogi)
+(in-package :yogi-tests/yogi)
 
 (in-suite suite)
 

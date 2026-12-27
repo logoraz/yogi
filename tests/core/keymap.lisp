@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/keymap
+(defpackage :yogi-tests/core/keymap
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/keymap
                 #:bind-key
@@ -33,7 +33,7 @@
                 #:unbind-key)
   (:documentation "Tests for YOGI/CORE/KEYMAP."))
 
-(in-package :yogi/tests/core/keymap)
+(in-package :yogi-tests/core/keymap)
 
 ;;; Code:
 

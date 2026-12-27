@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/jbig2
+(defpackage :yogi-tests/library/jbig2
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/jbig2
                 #:decode-jbig2
@@ -14,7 +14,7 @@
 embedded kind that a viewer is handed, with a file header and a generic
 region."))
 
-(in-package :yogi/tests/library/jbig2)
+(in-package :yogi-tests/library/jbig2)
 
 (in-suite library-suite)
 

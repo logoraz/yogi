@@ -1,18 +1,18 @@
-(defpackage :yogi/tests/library/pdf-image
+(defpackage :yogi-tests/library/pdf-image
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/pdf-image
                 #:unpack-samples)
   (:documentation "Tests of the unpacking of samples of less than a
 byte."))
 
-(in-package :yogi/tests/library/pdf-image)
+(in-package :yogi-tests/library/pdf-image)
 
 (in-suite library-suite)
 

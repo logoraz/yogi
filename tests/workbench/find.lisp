@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/workbench/find
+(defpackage :yogi-tests/workbench/find
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane)
   (:import-from :yogi/core/buffer
                 #:buffer-reload
@@ -59,7 +59,7 @@
                 #:show-find)
   (:documentation "Tests for YOGI/WORKBENCH/FIND."))
 
-(in-package :yogi/tests/workbench/find)
+(in-package :yogi-tests/workbench/find)
 
 ;;; Code:
 

@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/decoration
+(defpackage :yogi-tests/core/decoration
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/decoration
                 #:add-decoration
@@ -20,7 +20,7 @@
                 #:remove-decorations)
   (:documentation "Tests for YOGI/CORE/DECORATION."))
 
-(in-package :yogi/tests/core/decoration)
+(in-package :yogi-tests/core/decoration)
 
 ;;; Code:
 

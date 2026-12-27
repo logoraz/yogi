@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/workbench/preview
+(defpackage :yogi-tests/workbench/preview
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:fake-pane-said
                 #:make-fake-pane)
@@ -40,7 +40,7 @@
   (:import-from :yogi/workbench/markdown-mode)
   (:documentation "Tests for YOGI/WORKBENCH/PREVIEW."))
 
-(in-package :yogi/tests/workbench/preview)
+(in-package :yogi-tests/workbench/preview)
 
 ;;; Code:
 

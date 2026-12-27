@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/library/pdf-content
+(defpackage :yogi-tests/library/pdf-content
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/pdf-file
+  (:import-from :yogi-tests/library/pdf-file
                 #:build-pdf)
   (:import-from :yogi/library/canvas
                 #:canvas-operations
@@ -34,7 +34,7 @@
   (:documentation "Tests for the PDF functions, colors, images and the
 content interpreter of the library."))
 
-(in-package :yogi/tests/library/pdf-content)
+(in-package :yogi-tests/library/pdf-content)
 
 ;;; Code:
 

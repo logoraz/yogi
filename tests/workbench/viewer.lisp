@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/workbench/viewer
+(defpackage :yogi-tests/workbench/viewer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:fake-pane-said
                 #:make-fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/buffer
@@ -36,7 +36,7 @@
                 #:pane-buffer)
   (:documentation "Tests for YOGI/WORKBENCH/VIEWER."))
 
-(in-package :yogi/tests/workbench/viewer)
+(in-package :yogi-tests/workbench/viewer)
 
 ;;; Code:
 

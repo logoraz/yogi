@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/ui/gtk/faces
+(defpackage :yogi-tests/ui/gtk/faces
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/workbench/faces
                 #:define-theme
@@ -21,7 +21,7 @@
   (:documentation "Tests for YOGI/UI/GTK/FACES, the parts that need no
 display."))
 
-(in-package :yogi/tests/ui/gtk/faces)
+(in-package :yogi-tests/ui/gtk/faces)
 
 
 (in-suite workbench-suite)

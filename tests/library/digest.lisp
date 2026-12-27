@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/digest
+(defpackage :yogi-tests/library/digest
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/digest
                 #:md5
@@ -17,7 +17,7 @@
   (:documentation "Tests of the hash functions, with the digests of abc and of
 the empty string, and of a message of several blocks."))
 
-(in-package :yogi/tests/library/digest)
+(in-package :yogi-tests/library/digest)
 
 (in-suite library-suite)
 

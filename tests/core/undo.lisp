@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/undo
+(defpackage :yogi-tests/core/undo
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/custom
                 #:define-setting
@@ -37,7 +37,7 @@
   (:documentation "Tests for YOGI/CORE/UNDO, and for what the parts of
 yogi that register things say they would undo."))
 
-(in-package :yogi/tests/core/undo)
+(in-package :yogi-tests/core/undo)
 
 ;;; Code:
 

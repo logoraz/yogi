@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/library/truetype
+(defpackage :yogi-tests/library/truetype
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/path
                 #:path-bounds
@@ -28,7 +28,7 @@
   (:documentation "Tests for YOGI/LIBRARY/TRUETYPE, on the Liberation Sans
 that is bundled in data/fonts."))
 
-(in-package :yogi/tests/library/truetype)
+(in-package :yogi-tests/library/truetype)
 
 ;;; Code:
 

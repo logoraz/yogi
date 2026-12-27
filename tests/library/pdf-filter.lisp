@@ -1,12 +1,12 @@
-(defpackage :yogi/tests/library/pdf-filter
+(defpackage :yogi-tests/library/pdf-filter
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/inflate
                 #:make-octets)
@@ -23,7 +23,7 @@
                 #:run-length-decode)
   (:documentation "Tests for YOGI/LIBRARY/PDF-FILTER."))
 
-(in-package :yogi/tests/library/pdf-filter)
+(in-package :yogi-tests/library/pdf-filter)
 
 ;;; Code:
 

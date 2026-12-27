@@ -1,14 +1,14 @@
-(defpackage :yogi/tests/core/extension
+(defpackage :yogi-tests/core/extension
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/env
+  (:import-from :yogi-tests/harness/env
                 #:with-environment)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/keymap
@@ -37,7 +37,7 @@
                 #:use-extension)
   (:documentation "Tests for YOGI/CORE/EXTENSION."))
 
-(in-package :yogi/tests/core/extension)
+(in-package :yogi-tests/core/extension)
 
 ;;; Code:
 

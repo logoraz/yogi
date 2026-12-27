@@ -14,6 +14,8 @@
                 #:*fonts-changed-functions*
                 #:*system-font-function*
                 #:font-css)
+  (:import-from :yogi/workbench/startup
+                #:*config-loaded-functions*)
   (:import-from :yogi/workbench/faces
                 #:nord-color
                 #:theme-color
@@ -1186,5 +1188,5 @@ will be made with the theme then."
   (when *provider*
     (css-provider-load-from-string *provider* (style-text))))
 
-(pushnew 'apply-theme yogi/workbench/startup:*config-loaded-functions*)
+(pushnew 'apply-theme *config-loaded-functions*)
 (pushnew 'apply-theme *fonts-changed-functions*)

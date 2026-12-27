@@ -1,20 +1,20 @@
-(defpackage :yogi/tests/library/ccitt
+(defpackage :yogi-tests/library/ccitt
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/ccitt
                 #:decode-ccitt)
   (:documentation "Tests of the CCITT fax decoder with rows made by hand from
 the codes of the standard."))
 
-(in-package :yogi/tests/library/ccitt)
+(in-package :yogi-tests/library/ccitt)
 
 (in-suite library-suite)
 

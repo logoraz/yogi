@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/harness/env
+(defpackage :yogi-tests/harness/env
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
   (:export #:with-environment)
   (:documentation "Sets an environment variable for a test, and puts it
 back afterwards."))
 
-(in-package :yogi/tests/harness/env)
+(in-package :yogi-tests/harness/env)
 
 
 ;;; Code:

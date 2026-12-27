@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/ui/gtk/text-sync
+(defpackage :yogi-tests/ui/gtk/text-sync
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/buffer
                 #:buffer-modified-p
@@ -27,7 +27,7 @@
 the text of a buffer, in YOGI/UI/GTK/BUFFER. They need no
 window."))
 
-(in-package :yogi/tests/ui/gtk/text-sync)
+(in-package :yogi-tests/ui/gtk/text-sync)
 
 (in-suite workbench-suite)
 

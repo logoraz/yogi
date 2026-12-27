@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/ui/gtk/history-view
+(defpackage :yogi-tests/ui/gtk/history-view
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/ui/gtk/history-view
                 #:match-markup)
   (:documentation "Tests for YOGI/UI/GTK/HISTORY-VIEW, the parts that
 need no display."))
 
-(in-package :yogi/tests/ui/gtk/history-view)
+(in-package :yogi-tests/ui/gtk/history-view)
 
 (in-suite workbench-suite)
 

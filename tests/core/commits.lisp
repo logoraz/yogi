@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/commits
+(defpackage :yogi-tests/core/commits
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:skip
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
@@ -49,7 +49,7 @@
                 #:basket-members)
   (:documentation "Tests for YOGI/CORE/COMMITS."))
 
-(in-package :yogi/tests/core/commits)
+(in-package :yogi-tests/core/commits)
 
 ;;; Code:
 

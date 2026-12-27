@@ -1,4 +1,4 @@
-(defpackage :yogi/tests/harness/tree
+(defpackage :yogi-tests/harness/tree
   (:use :cl)
   (:local-nicknames (:psx :sb-posix))
   (:export #:with-temp-tree
@@ -6,7 +6,7 @@
   (:documentation "Builds a small directory tree on disk for a test, and
 removes it afterwards."))
 
-(in-package :yogi/tests/harness/tree)
+(in-package :yogi-tests/harness/tree)
 
 
 ;;; Code:

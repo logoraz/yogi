@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/extensions
+(defpackage :yogi-tests/workbench/extensions
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/extension
                 #:*extensions*
@@ -18,7 +18,7 @@
                 #:parse-extension-name)
   (:documentation "Tests for YOGI/WORKBENCH/EXTENSIONS."))
 
-(in-package :yogi/tests/workbench/extensions)
+(in-package :yogi-tests/workbench/extensions)
 
 ;;; Code:
 

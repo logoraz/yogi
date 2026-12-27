@@ -1,11 +1,11 @@
-(defpackage :yogi/tests/core/regex
+(defpackage :yogi-tests/core/regex
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/regex
                 #:compile-regex
@@ -26,7 +26,7 @@
                 #:replace-in-file
                 #:replace-in-text
                 #:search-content)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:documentation "Tests for the regex engine and text search.
@@ -35,7 +35,7 @@ Tests for YOGI/CORE/REGEX.
 
 Tests for YOGI/CORE/REGEX."))
 
-(in-package :yogi/tests/core/regex)
+(in-package :yogi-tests/core/regex)
 
 ;;; Regex
 

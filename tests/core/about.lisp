@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/core/about
+(defpackage :yogi-tests/core/about
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/about
                 #:lisp-description
                 #:yogi-version)
   (:documentation "Tests for YOGI/CORE/ABOUT."))
 
-(in-package :yogi/tests/core/about)
+(in-package :yogi-tests/core/about)
 
 ;;; Code:
 

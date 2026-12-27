@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/core/text
+(defpackage :yogi-tests/core/text
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/files
@@ -32,7 +32,7 @@
                 #:store-write)
   (:documentation "Tests for YOGI/CORE/TEXT."))
 
-(in-package :yogi/tests/core/text)
+(in-package :yogi-tests/core/text)
 
 ;;; Code:
 

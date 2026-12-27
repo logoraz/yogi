@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/workbench/dired
+(defpackage :yogi-tests/workbench/dired
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/files
                 #:make-entry)
   (:import-from :yogi/core/keymap
                 #:lookup-key)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane-said
                 #:fake-pane-typed
                 #:make-fake-pane)
@@ -29,7 +29,7 @@
   (:documentation "Tests for YOGI/WORKBENCH/DIRED, the parts that need no
 display."))
 
-(in-package :yogi/tests/workbench/dired)
+(in-package :yogi-tests/workbench/dired)
 
 
 (in-suite workbench-suite)

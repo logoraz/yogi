@@ -1,17 +1,17 @@
-(defpackage :yogi/tests/ui/gtk/preview
+(defpackage :yogi-tests/ui/gtk/preview
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/ui/gtk/preview
                 #:json-string)
   (:documentation "Tests for YOGI/UI/GTK/PREVIEW, the parts that need no
 WebKit."))
 
-(in-package :yogi/tests/ui/gtk/preview)
+(in-package :yogi-tests/ui/gtk/preview)
 
 
 ;;; Code:

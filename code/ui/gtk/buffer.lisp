@@ -1,5 +1,8 @@
 (defpackage :yogi/ui/gtk/buffer
   (:use :cl)
+  (:import-from :yogi/workbench/startup
+                #:*config-loaded-functions*)
+  (:import-from :yogi/ui/gtk/faces)
   (:import-from :yogi/workbench/faces
                 #:theme-color)
   (:import-from :gtk
@@ -1465,5 +1468,5 @@ waited on, which end in -, nor an empty line."
 (pushnew 'record-said *said-functions*)
 
 (pushnew 'refresh-editor-settings
-         yogi/workbench/startup:*config-loaded-functions*)
+         *config-loaded-functions*)
 (pushnew 'refresh-editor-settings yogi/workbench/editor:*editors-refresh-functions*)

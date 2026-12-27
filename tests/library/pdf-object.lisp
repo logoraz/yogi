@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/library/pdf-object
+(defpackage :yogi-tests/library/pdf-object
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
   (:import-from :yogi/library/pdf-object
                 #:dict-count
@@ -25,7 +25,7 @@
                 #:string-octets)
   (:documentation "Tests for YOGI/LIBRARY/PDF-OBJECT."))
 
-(in-package :yogi/tests/library/pdf-object)
+(in-package :yogi-tests/library/pdf-object)
 
 ;;; Code:
 

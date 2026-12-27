@@ -25,9 +25,11 @@ data/              version and graphics
 Every file is its own package, named `yogi/core/<file>`,
 `yogi/workbench/<file>` or `yogi/ui/gtk/<file>`.
 
-`yogi.asd` defines `yogi`, `yogi/core`, `yogi/workbench`, `yogi/ui/gtk` and
-`yogi/tests`. Dependencies run one way, so `yogi/core` and `yogi/workbench`
-load without GTK.
+`yogi.asd` defines `yogi` and `yogi-tests` is in `yogi-tests.asd`; both are
+package-inferred, so what a file imports in its `defpackage` is what it
+depends on, and there is no list of files. Dependencies run one way, so
+the files of `core` and `workbench` load without GTK. `tests/layers.lisp`
+keeps it so. `scripts/file-map.lisp` prints what each file takes from.
 
 ## Core
 

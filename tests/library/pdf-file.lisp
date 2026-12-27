@@ -1,13 +1,13 @@
-(defpackage :yogi/tests/library/pdf-file
+(defpackage :yogi-tests/library/pdf-file
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:signals
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:library-suite)
-  (:import-from :yogi/tests/library/inflate
+  (:import-from :yogi-tests/library/inflate
                 #:hex-octets)
   (:import-from :yogi/library/inflate
                 #:make-octets)
@@ -38,7 +38,7 @@
                 #:page-size)
   (:documentation "Tests for YOGI/LIBRARY/PDF-FILE and PDF-PAGE."))
 
-(in-package :yogi/tests/library/pdf-file)
+(in-package :yogi-tests/library/pdf-file)
 
 ;;; Code:
 

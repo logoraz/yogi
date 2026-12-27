@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/core/rect
+(defpackage :yogi-tests/core/rect
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:core-suite)
   (:import-from :yogi/core/rect
                 #:apply-edits
@@ -18,7 +18,7 @@
                 #:yank-edits)
   (:documentation "Tests for YOGI/CORE/RECT."))
 
-(in-package :yogi/tests/core/rect)
+(in-package :yogi-tests/core/rect)
 
 ;;; Code:
 

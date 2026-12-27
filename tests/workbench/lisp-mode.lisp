@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/lisp-mode
+(defpackage :yogi-tests/workbench/lisp-mode
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/keymap
                 #:command-context
@@ -12,7 +12,7 @@
   (:import-from :yogi/workbench/lisp-mode)
   (:documentation "Tests for the keys of Lisp, in YOGI/WORKBENCH/LISP-MODE."))
 
-(in-package :yogi/tests/workbench/lisp-mode)
+(in-package :yogi-tests/workbench/lisp-mode)
 
 (in-suite workbench-suite)
 

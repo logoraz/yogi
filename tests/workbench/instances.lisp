@@ -1,10 +1,10 @@
-(defpackage :yogi/tests/workbench/instances
+(defpackage :yogi-tests/workbench/instances
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/workbench/instances
                 #:add-instance
@@ -18,7 +18,7 @@
                 #:select-instance)
   (:documentation "Tests for YOGI/WORKBENCH/INSTANCES."))
 
-(in-package :yogi/tests/workbench/instances)
+(in-package :yogi-tests/workbench/instances)
 
 (in-suite workbench-suite)
 

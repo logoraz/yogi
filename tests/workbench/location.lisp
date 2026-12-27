@@ -1,16 +1,16 @@
-(defpackage :yogi/tests/workbench/location
+(defpackage :yogi-tests/workbench/location
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:test)
-  (:import-from :yogi/tests/suite
+  (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/tests/harness/pane
+  (:import-from :yogi-tests/harness/pane
                 #:fake-pane
                 #:fake-pane-said
                 #:make-fake-pane)
-  (:import-from :yogi/tests/harness/tree
+  (:import-from :yogi-tests/harness/tree
                 #:with-temp-tree)
   (:import-from :yogi/core/files
                 #:make-entry)
@@ -38,7 +38,7 @@
   (:documentation "Tests for the questions asked in the address bar, and
 for the marks of a range, which need no display."))
 
-(in-package :yogi/tests/workbench/location)
+(in-package :yogi-tests/workbench/location)
 
 
 (in-suite workbench-suite)
