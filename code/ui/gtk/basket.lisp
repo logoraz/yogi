@@ -923,10 +923,11 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
     (box-append box count)
     box))
 
-(defun change-markup (name folder)
+(defun change-markup (name folder &optional struck)
   "Return the markup of the line of a change: NAME, then FOLDER in a
 lighter, smaller type. They are one label, so that the folder is the first
-to be cut short and the name the last, as in VS Code."
+to be cut short and the name the last, as in VS Code. When STRUCK is true,
+as for a file that was deleted, the whole line is crossed out."
   (flet ((escape (text)
            (with-output-to-string (out)
              (loop :for char :across text
@@ -935,10 +936,14 @@ to be cut short and the name the last, as in VS Code."
                          (#\< (write-string "&lt;" out))
                          (#\> (write-string "&gt;" out))
                          (t (write-char char out)))))))
-    (if (zerop (length folder))
-        (escape name)
-        (format nil "~A <span alpha=\"55%\" size=\"smaller\">~A</span>"
-                (escape name) (escape folder)))))
+    (let ((markup (if (zerop (length folder))
+                      (escape name)
+                      (format nil "~A <span alpha=\"55%\" ~
+                                   size=\"smaller\">~A</span>"
+                              (escape name) (escape folder)))))
+      (if struck
+          (format nil "<s>~A</s>" markup)
+          markup))))
 
 (defmethod make-item-widget ((item change-item) page owner row)
   "A change of the working tree, as the source control of VS Code has it:
@@ -958,7 +963,8 @@ through the rows of the files."
     (setf (image-pixel-size icon) 12
           (label-xalign name) 0.0
           (label-markup name) (change-markup (item-name item)
-                                             (or (item-detail item) ""))
+                                             (or (item-detail item) "")
+                                             (char= #\D (change-code change)))
           (widget-hexpand-p name) t
           (widget-margin-start box) (if lane-p 6 16)
           (widget-margin-end box) 8
