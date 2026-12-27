@@ -258,3 +258,17 @@ and it is gone when it is killed."
         (close-backend two)
         (kill-agent process)))
     (is (not (sb-ext:process-alive-p process)))))
+
+(test closing-a-backend-ends-the-thread-that-reads-from-it
+  "The thread that reads from the agent is gone when its backend is
+closed, though the agent is still there."
+  (let* ((agent (agent:serve :background t :token "locutus"
+                             :announce nil))
+         (backend (connect-backend "127.0.0.1" (agent:agent-port agent)
+                                   "locutus"))
+         (reader (yogi/core/mrepl-remote::backend-reader backend)))
+    (unwind-protect
+         (progn
+           (close-backend backend)
+           (is (not (bt2:thread-alive-p reader))))
+      (agent:stop-agent agent))))

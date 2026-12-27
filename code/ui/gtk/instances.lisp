@@ -71,6 +71,7 @@
                 #:remove-instance
                 #:select-instance)
   (:export #:*close-instance*
+           #:close-all-instances
            #:make-instances
            #:pane
            #:pane-frame
@@ -301,9 +302,21 @@ and give the keyboard to the current one, unless GRAB is false."
   (when (select-instance (pane-set pane) instance)
     (refresh pane)))
 
+(defvar *closers* '()
+  "The functions that end the instances that are open, in every window,
+the one that was made last first.")
+
+(defun close-all-instances ()
+  "End every instance that is open, as a terminal's shell and a REPL's
+reader thread and Lisp, which nothing else ends when the last window is
+closed. Errors are ignored."
+  (dolist (closer (shiftf *closers* '()))
+    (ignore-errors (funcall closer))))
+
 (defun close-instance (pane instance)
   "End INSTANCE and take its page out of PANE."
   (let ((payload (instance-payload instance)))
+    (setf *closers* (remove (second payload) *closers*))
     (handler-case (when (second payload) (funcall (second payload)))
       (error (condition)
         (log-problem "~A: ~A" (instance-title instance) condition)))
@@ -329,6 +342,8 @@ when there was one made."
         (multiple-value-bind (page made close focus)
             (funcall (pane-maker pane) (pane-frame pane) group)
           (when page
+            (when close
+              (push close *closers*))
             (remhash made (pane-shut pane))
             (setf (car cell)
                   (add-instance (pane-set pane) made (pane-prefix pane)

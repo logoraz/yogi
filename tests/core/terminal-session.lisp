@@ -122,3 +122,12 @@ and keeps who the user is and where the session is."
       (is (not (member dropped fresh :test #'string=))))
     (is (= 1 (count-if (lambda (entry) (eql 0 (search "PATH=" entry)))
                        fresh)))))
+
+(test closing-a-session-ends-the-thread-that-reads-it
+  "The thread that reads what the shell writes is gone once the session
+is closed, though the shell never closed its end."
+  (let* ((session (start-session :program "/bin/sh" :arguments '("-i")))
+         (reader (yogi/core/terminal-session::session-thread session)))
+    (session-close session)
+    (is (not (bordeaux-threads-2:thread-alive-p reader)))))
+

@@ -148,7 +148,7 @@ of COLS cells."
 
 (defun session-close (session)
   "End the program of SESSION, by hanging up on it."
-  (pty-hangup (session-pty session)))
+  (pty-hangup (session-pty session) (session-thread session)))
 
 (defun session-wait (session &optional (seconds 10))
   "Wait for the program of SESSION to end and its output to be read, for at

@@ -53,6 +53,8 @@
                 #:frame-history
                 #:remember-view-modes
                 #:alert)
+  (:import-from :yogi/ui/gtk/instances
+                #:close-all-instances)
   (:import-from :yogi/ui/gtk/window
                 #:make-browser-window)
   (:export #:main)
@@ -189,6 +191,9 @@ not a backtrace, when that directory cannot be read."
                    (alert shown summary))
                  (window-present window))))
     (gio:application-run app nil)
+    ;; The shells, the REPL readers and the Lisps that yogi started are
+    ;; not left running when the window is gone.
+    (close-all-instances)
     ;; A run that only handed its work to a window already open has
     ;; nothing new to save, and must not write over that window's history.
     (when frame

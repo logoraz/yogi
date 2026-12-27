@@ -311,10 +311,22 @@ the backend ends the Lisp."
         (error condition)))))
 
 (defun close-backend (backend)
-  "End the session of BACKEND, and the Lisp that yogi started for it."
+  "End the session of BACKEND, and the Lisp that yogi started for it. The
+thread that reads from the agent is ended first: a socket that is closed
+under a thread that waits on it leaves that thread behind, and it can
+spin."
   (when (remote-backend-open-p backend)
     (ignore-errors (send backend (list :quit))))
   (setf (remote-backend-open-p backend) nil)
+  (ignore-errors (sb-bsd-sockets:socket-shutdown (backend-socket backend)
+                                                 :direction :io))
+  (let ((reader (backend-reader backend)))
+    (when (and reader (not (eq reader (bt2:current-thread))))
+      (loop :repeat 5
+            :while (bt2:thread-alive-p reader)
+            :do (sleep 0.02))
+      (when (bt2:thread-alive-p reader)
+        (ignore-errors (bt2:destroy-thread reader)))))
   (ignore-errors (close (backend-stream backend)))
   (ignore-errors (sb-bsd-sockets:socket-close (backend-socket backend)))
   (kill-agent (remote-backend-process backend))
