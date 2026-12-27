@@ -84,6 +84,7 @@
            #:basket-composer
            #:basket-item-open-p
            #:basket-set-open
+           #:basket-opened
            #:basket-rows
            #:basket-close-all
            #:basket-pending

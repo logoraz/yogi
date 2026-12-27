@@ -8,39 +8,42 @@
   (:import-from :yogi/core/yogit
                 #:run-git
                 #:yogit-basket-repository)
+  (:import-from :yogi/ui/gtk/disk-watch
+                #:file-base-name
+                #:make-disk-watch
+                #:stop-disk-watch
+                #:watch-directories)
   (:export #:follow-repository
+           #:follow-tree
            #:follow-mounts))
 
 (in-package :yogi/ui/gtk/watcher)
 
 (defparameter *settle* 300
-  "How many milliseconds without a change it takes before the repository
+  "How many milliseconds without a change it takes before what is mounted
 is looked at again, so that a burst of changes is one look.")
 
-(defparameter *most-watches* 2000
-  "The most directories that are watched, as the system limits them.")
+(defparameter *repository-interval* 250
+  "The fewest milliseconds between two looks at a repository while its
+files change, as a look runs git.")
 
 (defparameter *git-names*
   '("index" "HEAD" "ORIG_HEAD" "MERGE_HEAD" "COMMIT_EDITMSG" "packed-refs")
   "The files of the .git directory whose change matters.")
 
-(defstruct (tree-watch (:constructor make-tree-watch (root function)))
-  "The watch of the repository at ROOT: the monitors of its directories by
-name, the FUNCTION to call when something changed, and how many changes
-were noted, so that a pause can tell that it is the last."
+(defparameter *structure-types* '(2 3 8 9 10)
+  "The kinds of events of GIO that change which files there are: deleted,
+created, renamed, moved in and moved out. Only those can bring a directory
+that is to be watched, or take one away.")
+
+(defstruct (tree-watch (:constructor %make-tree-watch (root function)))
+  "The watch of the repository at ROOT: the FUNCTION to call when something
+changed, the DISK watch of its directories, and whether the files that there
+are STRUCTURE changed, so that the directories to watch are looked for."
   root
   function
-  (monitors (make-hash-table :test #'equal))
-  (noted 0))
-
-(defun base-name (file)
-  "Return the name of FILE, a GFile, without its directory."
-  (let ((pointer (cffi:foreign-funcall-pointer
-                  (cffi:foreign-symbol-pointer "g_file_get_basename") ()
-                  :pointer (gir::this-of file) :pointer)))
-    (prog1 (cffi:foreign-string-to-lisp pointer)
-      (cffi:foreign-funcall-pointer
-       (cffi:foreign-symbol-pointer "g_free") () :pointer pointer :void))))
+  disk
+  (structure t))
 
 (defun split-nul (text)
   "Return the pieces of TEXT that are between the NUL characters."
@@ -68,67 +71,54 @@ that start with ROOT, which is a directory name."
     (loop :for directory :being :the :hash-keys :of seen
           :collect directory)))
 
-(defun poke (watch)
-  "Note a change in WATCH, and call its function once there have been none
-for *SETTLE* milliseconds, after looking for new directories to watch."
-  (let ((noted (incf (tree-watch-noted watch))))
-    (glib:timeout-add
-     *settle*
-     (lambda ()
-       (when (= noted (tree-watch-noted watch))
-         (sync-monitors watch)
-         (funcall (tree-watch-function watch)))
-       nil))))
+(defun git-directory (root)
+  "Return the .git directory of the repository at ROOT."
+  (format nil "~A/.git" (string-right-trim "/" root)))
 
-(defun interesting-p (directory git-p name type)
-  "Say whether the change TYPE of NAME in DIRECTORY, which is the .git
-directory when GIT-P, is one to look again for."
-  (declare (ignore directory))
-  (and (not (member type '(4 6 7)))
-       (not (and (>= (length name) 5)
-                 (string= ".lock" name :start2 (- (length name) 5))))
-       (if git-p
-           (member name *git-names* :test #'string=)
-           (string/= name ".git"))))
-
-(defun add-monitor (watch directory git-p)
-  "Start watching DIRECTORY for WATCH."
-  (ignore-errors
-   (let* ((file (gio:file-new-for-path directory))
-          (monitor (gir:invoke (file 'monitor-directory) 0 nil)))
-     (connect monitor "changed"
-              (lambda (monitor file other type)
-                (declare (ignore monitor other))
-                (when (interesting-p directory git-p (base-name file) type)
-                  (poke watch))))
-     (setf (gethash directory (tree-watch-monitors watch)) monitor))))
+(defun interesting-p (watch directory file type)
+  "Say whether the change TYPE of FILE in DIRECTORY, a GFile in a directory
+of the repository of WATCH, is one to look again for. A change of which
+files there are is noted, for the directories to be looked for again."
+  (let* ((name (file-base-name file))
+         (git-p (string= directory (git-directory (tree-watch-root watch)))))
+    (and (not (member type '(4 6 7)))
+         (not (and (>= (length name) 5)
+                   (string= ".lock" name :start2 (- (length name) 5))))
+         (if git-p
+             (member name *git-names* :test #'string=)
+             (string/= name ".git"))
+         (progn
+           (when (or git-p (member type *structure-types*))
+             (setf (tree-watch-structure watch) t))
+           t))))
 
 (defun sync-monitors (watch)
   "Watch the directories of the repository of WATCH that are there now, and
-no others."
-  (let* ((root (tree-watch-root watch))
-         (git (format nil "~A/.git" (string-right-trim "/" root)))
-         (wanted (let ((directories (watched-directories root)))
-                   (subseq directories 0 (min (length directories)
-                                              *most-watches*))))
-         (monitors (tree-watch-monitors watch)))
-    (loop :for directory :being :the :hash-keys :of monitors
-            :using (:hash-value monitor)
-          :unless (or (equal directory git) (member directory wanted
-                                                    :test #'string=))
-            :do (ignore-errors (gir:invoke (monitor 'cancel)))
-                (remhash directory monitors))
-    (dolist (directory wanted)
-      (unless (gethash directory monitors)
-        (add-monitor watch directory nil)))
-    (unless (gethash git monitors)
-      (add-monitor watch git t))))
+no others, when the files that there are changed since they were looked for."
+  (when (tree-watch-structure watch)
+    (setf (tree-watch-structure watch) nil)
+    (let ((root (tree-watch-root watch)))
+      (watch-directories (tree-watch-disk watch)
+                         (cons (git-directory root)
+                               (watched-directories root))))))
+
+(defun make-tree-watch (root function)
+  "Return the watch of the repository at ROOT, which calls FUNCTION, soon
+after a change, as the disk watch does, and watches nothing yet."
+  (let ((watch (%make-tree-watch root function)))
+    (setf (tree-watch-disk watch)
+          (make-disk-watch (lambda ()
+                             (sync-monitors watch)
+                             (funcall function))
+                           :interval *repository-interval*
+                           :filter (lambda (directory file type)
+                                     (interesting-p watch directory file
+                                                    type))))
+    watch))
 
 (defun stop-watch (watch)
   "Stop watching what WATCH watches."
-  (loop :for monitor :being :the :hash-values :of (tree-watch-monitors watch)
-        :do (ignore-errors (gir:invoke (monitor 'cancel))))
-  (clrhash (tree-watch-monitors watch)))
+  (stop-disk-watch (tree-watch-disk watch)))
 
 (defun follow-repository (basket widget function &optional noticed)
   "Call FUNCTION, soon after a change in the files or the history of the
@@ -169,6 +159,45 @@ another repository when the basket does."
                  (setf shown nil)))
       (watch-basket basket #'retarget)
       (glib:idle-add (lambda () (retarget) nil)))))
+
+
+;;; The files of a tree
+
+(defun follow-tree (basket widget directories)
+  "Make the tree of BASKET show what is on disk as soon as it changes, while
+the window of WIDGET lives. DIRECTORIES is a function of the basket that
+returns the directories that are shown now: the watch goes to the ones that
+are, as they are opened and shut. A change while WIDGET is not shown is
+shown once it is."
+  (let ((shown (and (gir:invoke (widget 'get-mapped)) t))
+        (stale nil)
+        (watch nil))
+    (labels ((retarget ()
+               (watch-directories watch (funcall directories basket)))
+             (changed ()
+               (retarget)
+               (if shown
+                   (notify-basket basket)
+                   (setf stale t))))
+      (setf watch (make-disk-watch #'changed))
+      (retarget)
+      (watch-basket basket #'retarget)
+      (connect widget "map"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (setf shown t)
+                 (retarget)
+                 (when stale
+                   (setf stale nil)
+                   (notify-basket basket))))
+      (connect widget "unmap"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (setf shown nil)))
+      (connect widget "destroy"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (stop-disk-watch watch))))))
 
 
 ;;; Mounts

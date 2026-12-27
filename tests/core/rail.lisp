@@ -26,6 +26,7 @@
                 #:basket-pending
                 #:basket-refresh
                 #:basket-rows
+                #:basket-set-open
                 #:basket-shape
                 #:basket-title
                 #:basket-toggled
@@ -78,6 +79,7 @@
                 #:scribe-basket
                 #:scribe-basket-root
                 #:scribe-basket-start
+                #:scribe-watched-directories
                 #:file-folder
                 #:rename-project-entry
                 #:rail-entry-basket
@@ -656,3 +658,20 @@ that are shut, the one that was shut last is the lower."
            (shut "Start" t)
            (is (equal '("File Buffers" "Start") (names))))
       (unregister-buffer file))))
+
+(test project-watches-its-root-and-what-is-open
+  "The directories the tree shows are its root and those that are open, so
+that a change in any of them is shown at once and no other is watched."
+  (with-temp-tree (root *tree*)
+    (with-project (basket)
+      (is (null (scribe-watched-directories basket)))
+      (set-project-root basket (tree-path root "app"))
+      (is (equal (list (tree-path root "app"))
+                 (scribe-watched-directories basket)))
+      (basket-set-open basket (tree-path root "app/src") t)
+      (basket-set-open basket (tree-path root "app/README") t)
+      (is (equal (list (tree-path root "app") (tree-path root "app/src"))
+                 (scribe-watched-directories basket)))
+      (basket-set-open basket (tree-path root "app/src") nil)
+      (is (equal (list (tree-path root "app"))
+                 (scribe-watched-directories basket))))))

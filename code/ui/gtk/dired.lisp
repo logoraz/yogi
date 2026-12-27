@@ -32,6 +32,10 @@
                 #:set-anchor
                 #:thumbnail-size
                 #:toggle-mark-at)
+  (:import-from :yogi/ui/gtk/disk-watch
+                #:make-disk-watch
+                #:stop-disk-watch
+                #:watch-directories)
   (:import-from :yogi/ui/gtk/location
                 #:connect-keys)
   (:import-from :gtk
@@ -495,16 +499,11 @@ entry selected, and give the focus to them."
                           :grid))
   (pane-mode view))
 
-(defparameter *directory-settle* 300
-  "How many milliseconds without a change on disk it takes before the
-directory that is shown is listed again, so that a burst of changes is one
-listing.")
-
 (defun cancel-follow (view)
   "Stop watching the directory that VIEW shows."
   (let ((follow (browser-view-monitor view)))
     (when follow
-      (ignore-errors (gir:invoke ((second follow) 'cancel)))
+      (stop-disk-watch (second follow))
       (setf (browser-view-monitor view) nil))))
 
 (defun flush-stale (view)
@@ -518,38 +517,29 @@ would take away, or it is being listed already, which will be the newest."
     (refresh-listing view)))
 
 (defun follow-directory (view)
-  "Have VIEW list its directory again soon after it changes on disk, which
+  "Have VIEW list its directory again as soon as it changes on disk, which
 it is watched for as long as it is shown, and is watched again when it is
 another directory. Then do what was waiting for the pane to be free."
   (let ((location (directory-location (pane-directory view)))
         (follow (browser-view-monitor view)))
-    (unless (and follow (equal (first follow) location))
-      (unless follow
-        (when (browser-view-pane view)
-          (connect (browser-view-pane view) "destroy"
-                   (lambda (widget)
-                     (declare (ignore widget))
-                     (cancel-follow view)))))
-      (cancel-follow view)
-      (ignore-errors
-       (let* ((file (gio:file-new-for-path location))
-              (monitor (gir:invoke (file 'monitor-directory) 0 nil))
-              (epoch 0))
-         (connect monitor "changed"
-                  (lambda (monitor file other type)
-                    (declare (ignore monitor file other))
-                    ;; Not those of the program that is told when it
-                    ;; is about to be unmounted.
-                    (when (member type '(0 1 2 3 4 8 9 10))
-                      (let ((mine (incf epoch)))
-                        (glib:timeout-add
-                         *directory-settle*
-                         (lambda ()
-                           (when (= mine epoch)
-                             (setf (browser-view-stale view) t)
-                             (flush-stale view))
-                           nil))))))
-         (setf (browser-view-monitor view) (list location monitor)))))
+    (if (and follow (equal (first follow) location))
+        (watch-directories (second follow) (list location))
+        (progn
+          (unless follow
+            (when (browser-view-pane view)
+              (connect (browser-view-pane view) "destroy"
+                       (lambda (widget)
+                         (declare (ignore widget))
+                         (cancel-follow view)))))
+          (cancel-follow view)
+          (setf (browser-view-monitor view)
+                (list location
+                      (watch-directories
+                       (make-disk-watch
+                        (lambda ()
+                          (setf (browser-view-stale view) t)
+                          (flush-stale view)))
+                       (list location))))))
     (flush-stale view)))
 
 (defun same-listing-p (view entries location)

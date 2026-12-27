@@ -19,6 +19,7 @@
                 #:basket-note
                 #:basket-open-p
                 #:basket-refresh
+                #:basket-opened
                 #:basket-pending
                 #:basket-shape
                 #:basket-title
@@ -91,6 +92,7 @@
            #:file-buffer-item
            #:file-folder
            #:scribe-basket-root
+           #:scribe-watched-directories
            #:scribe-basket-start
            #:set-project-root
            #:restore-project-root
@@ -327,6 +329,19 @@ begin, a section under it, are all there is."))
       ("yogi-refresh-symbolic" "Refresh Explorer" (:basket :refresh))
       ("yogi-collapse-symbolic" "Collapse Folders in Explorer"
        (:basket :collapse)))))
+
+(defun scribe-watched-directories (basket)
+  "Return the directories whose changes the tree of BASKET shows: its
+root, and the directories of the tree that are open. It is none when there
+is no root."
+  (let ((root (scribe-basket-root basket)))
+    (when root
+      (cons root
+            (loop :for key :being :the :hash-keys :of (basket-opened basket)
+                    :using (:hash-value state)
+                  :when (and (eq state :open) (stringp key)
+                             (string/= key root) (directory-p key))
+                    :collect key)))))
 
 (defun set-project-root (basket root)
   "Make ROOT, a path, or NIL for none, the root of the project of BASKET,

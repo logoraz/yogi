@@ -26,6 +26,7 @@
                 #:terminal-resize
                 #:terminal-screen-lines
                 #:terminal-scrollback-count
+                #:terminal-take-low
                 #:terminal-text
                 #:terminal-title
                 #:terminal-version
@@ -406,3 +407,19 @@ bottom."
   (is (equal '("") (screen (fed 1 5 "abc" (esc "c")))))
   (is (equal '(0 2) (cursor (fed 2 5 (esc "[1;3H") (esc "7") (esc "[2;5H")
                                  (esc "8"))))))
+
+(test low-tells-where-the-kept-lines-went-back-to
+  "The lowest end of the kept lines is told once, and is NIL while they only
+grow, so a view knows which of the lines it has are still those of the
+terminal: lines that come back to the screen are not."
+  (let ((terminal (make-terminal 3 5)))
+    (feed terminal (format nil "a~%b~%c~%d~%e~%f"))
+    (terminal-take-low terminal)
+    (is (= 3 (terminal-scrollback-count terminal)))
+    (feed terminal (format nil "~%g"))
+    (is (null (terminal-take-low terminal)))
+    (terminal-resize terminal 6 5)
+    (is (= 1 (terminal-take-low terminal)))
+    (is (null (terminal-take-low terminal)))
+    (terminal-clear-scrollback terminal)
+    (is (= (terminal-dropped terminal) (terminal-take-low terminal)))))

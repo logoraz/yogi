@@ -206,6 +206,7 @@
                 #:find-rail-basket
                 #:scribe-basket
                 #:scribe-basket-root
+                #:scribe-watched-directories
                 #:watch-members
                 #:rail-entry-basket
                 #:rail-entry-icon
@@ -237,6 +238,7 @@
                 #:view-key-handler)
   (:import-from :yogi/ui/gtk/watcher
                 #:follow-mounts
+                #:follow-tree
                 #:follow-repository)
   (:import-from :yogi/workbench/window
                 #:*shelf-typing*
@@ -2571,6 +2573,8 @@ frame notes, and which is made again whenever the basket changes."
                           (rebuild-footers page frame name inner)
                           nil)))))
     (watch-basket basket (lambda () (schedule-fill page)))
+    (when (typep basket 'scribe-basket)
+      (follow-tree basket (page-widget page) #'scribe-watched-directories))
     (when (typep basket 'yogit-basket)
       (follow-repository basket (page-widget page)
                          (lambda () (notify-basket basket))

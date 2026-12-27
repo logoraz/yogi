@@ -49,6 +49,7 @@
                 #:terminal-cursor-col
                 #:terminal-cursor-row
                 #:terminal-dropped
+                #:terminal-take-low
                 #:terminal-feed
                 #:terminal-line
                 #:terminal-mode-p
@@ -234,7 +235,9 @@ lines that scrolled off."
                    (drop (max 0 (- dropped (tv-dropped tv))))
                    (have (max 0 (- (length (tv-lengths tv)) drop)))
                    (count (terminal-scrollback-count terminal))
-                   (keep (min have count))
+                   (low (terminal-take-low terminal))
+                   (keep (min have count
+                              (if low (max 0 (- low dropped)) count)))
                    (cursor-row (and (terminal-mode-p terminal
                                                       :cursor-visible)
                                     (terminal-cursor-row terminal)))

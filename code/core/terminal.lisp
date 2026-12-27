@@ -14,6 +14,7 @@
            #:terminal-mode-p
            #:terminal-scrollback-count
            #:terminal-dropped
+           #:terminal-take-low
            #:terminal-line-count
            #:terminal-line
            #:terminal-screen-lines
@@ -198,7 +199,8 @@ PARAMS it has so far and the PARAM it is reading, the PRIVATE character
 and the INTERMEDIATES, and the STRING-BUFFER of a string that is read; and
 what is told outside, the RESPONDER, the title function and the bell
 function, the TITLE, the number of lines that DROPPED off the oldest end of
-the lines that are kept, and the VERSION, which grows with each change."
+the lines that are kept, the LOW end of the lines that are kept since they
+were last looked at, and the VERSION, which grows with each change."
   (rows 24)
   (cols 80)
   (lines (vector))
@@ -226,6 +228,7 @@ the lines that are kept, and the VERSION, which grows with each change."
   (bell-function nil)
   (title "")
   (dropped 0)
+  (low nil)
   (version 0))
 
 (defun default-tabs (cols)
@@ -319,10 +322,29 @@ scrolled off, or NIL when there is no such line."
 strings without the blanks at their ends."
   (map 'list #'tline-text (terminal-lines terminal)))
 
+(defun note-low (terminal)
+  "Remember that the lines that are kept of TERMINAL ended at a place that
+lies before where they ended, if that is lower than what was noted."
+  (let ((end (+ (terminal-dropped terminal)
+                (length (terminal-scrollback terminal))))
+        (low (terminal-low terminal)))
+    (setf (terminal-low terminal) (if low (min low end) end))))
+
+(defun terminal-take-low (terminal)
+  "Return the lowest place, counted from the first line that ever
+scrolled off, that the end of the lines that are kept of TERMINAL has been
+at since this was last called, or NIL when it has only grown. Lines that
+come back to the screen, as when it gets longer, are then no longer what a
+view of them has, and the lines of it up to this place are the ones that
+can be kept."
+  (prog1 (terminal-low terminal)
+    (setf (terminal-low terminal) nil)))
+
 (defun terminal-clear-scrollback (terminal)
   "Forget the lines that scrolled off TERMINAL, and count them as dropped."
   (incf (terminal-dropped terminal) (length (terminal-scrollback terminal)))
   (setf (fill-pointer (terminal-scrollback terminal)) 0)
+  (note-low terminal)
   (incf (terminal-version terminal)))
 
 (defun terminal-text (terminal from-line from-col to-line to-col)
@@ -1038,6 +1060,7 @@ lines that are kept; when it gets longer, those come back."
     (let ((back (terminal-scrollback terminal)))
       (loop :while (and (< (length lines) rows) (plusp (length back)))
             :do (push (resize-tline (vector-pop back) cols) lines)
+                (note-low terminal)
                 (incf (terminal-cursor-row terminal))))
     (loop :while (< (length lines) rows)
           :do (setf lines (append lines (list (make-tline cols 0)))))
