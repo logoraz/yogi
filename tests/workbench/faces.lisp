@@ -12,9 +12,13 @@
   (:import-from :yogi/core/highlight
                 #:define-token-kind
                 #:token-kinds)
+  (:import-from :yogi/core/custom
+                #:reset-setting
+                #:setting)
   (:import-from :yogi/workbench/fonts
                 #:clean-family
                 #:font-css
+                #:set-font
                 #:system-family)
   (:import-from :yogi/workbench/faces
                 #:current-theme
@@ -311,14 +315,35 @@ keyword and a word that is none are errors that change nothing."
 (test the-fonts-are-set-in-css
   "The font of the interface is set for the windows, the monospace one is
 set for text that is monospace, and what is empty sets nothing."
-  (is (string= "" (font-css "" "")))
-  (let ((css (font-css "Inter" "JetBrains Mono")))
+  (is (string= "" (font-css "" nil "" nil)))
+  (let ((css (font-css "Inter" 11 "JetBrains Mono" 12.5)))
     (is (search "window, popover, tooltip {" css))
     (is (search "font-family: \"Inter\";" css))
+    (is (search "font-size: 11pt;" css))
     (is (search ".monospace {" css))
-    (is (search "font-family: \"JetBrains Mono\", monospace;" css)))
-  (is (null (search "window" (font-css "" "JetBrains Mono"))))
-  (is (null (search ".monospace" (font-css "Inter" "")))))
+    (is (search "font-family: \"JetBrains Mono\", monospace;" css))
+    (is (search "font-size: 12.5pt;" css)))
+  (is (null (search "window" (font-css "" nil "JetBrains Mono" nil))))
+  (is (null (search ".monospace" (font-css "Inter" nil "" nil))))
+  (is (null (search "font-family" (font-css "" 11 "" nil))))
+  (is (search "font-size: 11pt;" (font-css "" 11 "" nil))))
+
+(test set-font-sets-a-family-and-a-size
+  "SET-FONT sets the family and the size of the font of its kind, and a
+size that is not given is the one of the system."
+  (is (equal '("Inter" 11) (set-font :ui "Inter" 11)))
+  (is (string= "Inter" (setting :ui-font)))
+  (is (= 11 (setting :ui-font-size)))
+  (set-font :monospace "Iosevka")
+  (is (string= "Iosevka" (setting :monospace-font)))
+  (is (null (setting :monospace-font-size)))
+  (set-font :ui nil)
+  (is (string= "" (setting :ui-font)))
+  (signals error (set-font :serif "Inter" 11))
+  (reset-setting :ui-font)
+  (reset-setting :ui-font-size)
+  (reset-setting :monospace-font)
+  (reset-setting :monospace-font-size))
 
 (test the-family-of-a-system-font-has-no-size
   "The size is taken from the name of the font that the system sets."

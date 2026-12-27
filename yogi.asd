@@ -132,7 +132,7 @@ are set in a Lisp config file.")
                  (:file "menu"       :depends-on ("window" "dired" "dired"))
                  (:file "rect"       :depends-on ("window" "editor" "echelon"))
                  (:file "search"     :depends-on ("window" "echelon"))
-                 (:file "startup"    :depends-on ("window" "faces"))))))
+                 (:file "startup"    :depends-on ("window" "faces" "fonts"))))))
 
 (defsystem "yogi/ui/gtk"
   :description "The GTK4 and libadwaita window."

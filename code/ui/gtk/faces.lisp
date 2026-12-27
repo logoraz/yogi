@@ -1120,7 +1120,9 @@ the display.")
   "Return the style of the window, which is the CSS of its faces and then
 the CSS of the fonts that are set."
   (concatenate 'string (css-text)
-               (font-css (setting :ui-font) (setting :monospace-font))))
+               (font-css (setting :ui-font) (setting :ui-font-size)
+                         (setting :monospace-font)
+                         (setting :monospace-font-size))))
 
 (defun system-font-name ()
   "Return the font of the interface that the system sets, as GTK knows
