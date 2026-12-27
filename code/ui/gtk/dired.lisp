@@ -105,6 +105,7 @@
                 #:entry
                 #:entry-directory-p
                 #:entry-kind
+                #:entry-link-p
                 #:entry-mtime
                 #:entry-name
                 #:entry-path
@@ -550,6 +551,21 @@ another directory. Then do what was waiting for the pane to be free."
          (setf (browser-view-monitor view) (list location monitor)))))
     (flush-stale view)))
 
+(defun same-listing-p (view entries location)
+  "Return true when VIEW already shows ENTRIES of LOCATION: the same
+entries, in the same order, each with the same kind, size and time."
+  (let ((shown (pane-entries view)))
+    (and (browser-view-selection view)
+         (equal location (pane-list-location view))
+         (= (length shown) (length entries))
+         (every (lambda (old new)
+                  (and (string= (entry-path old) (entry-path new))
+                       (eq (entry-kind old) (entry-kind new))
+                       (eql (entry-size old) (entry-size new))
+                       (eql (entry-mtime old) (entry-mtime new))
+                       (eq (entry-link-p old) (entry-link-p new))))
+                shown entries))))
+
 (defun show-entries (view)
   "Show the entries of the browser of VIEW in its list, and remember them
 by place and by name for the rows. When it is the same directory as the
@@ -567,6 +583,13 @@ watched, so that it is listed again when it changes on disk."
                         (entry-name (aref (pane-entries view) old)))))
     (dolist (entry entries)
       (setf (gethash (entry-name entry) by-name) entry))
+    (when (same-listing-p view entries location)
+      ;; Nothing changed on disk for this pane, so the rows stay as they
+      ;; are; making them again only makes the pane flicker.
+      (setf (pane-entries view) (coerce entries 'vector)
+            (pane-by-name view) by-name)
+      (refresh-marks view)
+      (return-from show-entries nil))
     (clrhash (browser-view-bound view))
     (setf (pane-entries view) (coerce entries 'vector)
           (pane-by-name view) by-name
@@ -859,10 +882,17 @@ while it shows it."
     (connect factory "unbind"
              (lambda (factory item)
                (declare (ignore factory))
-               (remhash (string-object-string
-                         (gobj:coerce (list-item-item item)
-                                      'gtk:string-object))
-                        (browser-view-bound view))))
+               (let ((name (string-object-string
+                            (gobj:coerce (list-item-item item)
+                                         'gtk:string-object)))
+                     (child (gobj:coerce (list-item-child item)
+                                         'gtk:box)))
+                 ;; A new row for NAME may be bound before the old
+                 ;; one is unbound, as when the listing is made again;
+                 ;; only the row that is going away is forgotten.
+                 (when (eq (gethash name (browser-view-bound view))
+                           child)
+                   (remhash name (browser-view-bound view))))))
     factory))
 
 (defun connect-open (view widget)
