@@ -1,20 +1,28 @@
 (defpackage :yogi/workbench/fonts
   (:use :cl)
   (:import-from :yogi/core/custom
+                #:check-setting
+                #:customize
                 #:define-setting
                 #:setting)
   (:import-from :yogi/core/keymap
                 #:define-command)
+  (:import-from :yogi/workbench/echelon
+                #:ask-bar-text
+                #:ask-choice)
   (:import-from :yogi/workbench/window
-                #:alert)
-  (:export #:*system-font-function*
+                #:alert
+                #:say)
+  (:export #:*fonts-changed-functions*
+           #:*system-font-function*
+           #:parse-size
            #:clean-family
            #:font-css
            #:font-report
            #:installed-family
            #:set-font
            #:system-family)
-  (:documentation "The fonts of yogi: the font of the interface and the
+  (:documentation "The fonts of yogi: the UI font and the
 monospace font of the text, which the settings :UI-FONT and
 :MONOSPACE-FONT name, and the command :SHOW-FONTS that says which fonts
 are in effect. A font that is not set is the font of the system. The
@@ -30,7 +38,7 @@ them, as the config file of the user does."))
 (define-setting :ui-font ""
   :type 'string
   :kind :config
-  :documentation "The family of the font of the interface, such as
+  :documentation "The family of the UI font, such as
 \"Inter\". Empty is the font of the system.")
 
 (define-setting :monospace-font "JetBrains Mono"
@@ -44,17 +52,17 @@ system.")
 (define-setting :ui-font-size nil
   :type '(or null (real 4 96))
   :kind :config
-  :documentation "The size, in points, of the font of the interface. NIL
+  :documentation "The size, in points, of the UI font. NIL
 is the size of the system.")
 
 (define-setting :monospace-font-size nil
   :type '(or null (real 4 96))
   :kind :config
   :documentation "The size, in points, of the monospace font of the text,
-the terminal and the panel. NIL is the size of the interface.")
+the terminal and the panel. NIL is the size of the UI.")
 
 (defun set-font (kind family &optional size)
-  "Set the font of KIND, :UI for the interface or :MONOSPACE for the text,
+  "Set the font of KIND, :UI for the UI or :MONOSPACE for the text,
 the terminal and the panel, to the family FAMILY at SIZE points, as
 \(set-font :monospace \"JetBrains Mono\" 12). A FAMILY that is NIL or
 empty, and a SIZE that is NIL, are those of the system. Return the font
@@ -71,7 +79,7 @@ that is set, as a list of its family and its size."
     (list family size)))
 
 (defvar *system-font-function* (lambda () nil)
-  "A function of no arguments that returns the font of the interface that
+  "A function of no arguments that returns the UI font that
 the system sets, as \"Noto Sans 11\", or NIL when it is not known. The
 toolkit sets it.")
 
@@ -103,7 +111,7 @@ without a point, and a fraction with at most one digit."
       (format nil "~,1F" size)))
 
 (defun font-css (ui ui-size monospace monospace-size)
-  "Return the CSS that sets the font of the interface to the family UI at
+  "Return the CSS that sets the UI font to the family UI at
 UI-SIZE points and the monospace font of the text to the family MONOSPACE
 at MONOSPACE-SIZE points, with the monospace font of the system after it,
 in case it is not installed. A family that is empty and a size that is NIL
@@ -146,7 +154,7 @@ When the family QUERY is installed, it is QUERY itself."
 
 (defun font-note (kind requested system-p &optional (fallback requested)
                                             size)
-  "Return what is in effect for the font KIND, \"Interface\" or
+  "Return what is in effect for the font KIND, \"UI\" or
 \"Monospace\", that was asked for as the family REQUESTED, which is the
 family of the system when SYSTEM-P. When it is not installed, what is used
 is what the system gives for FALLBACK."
@@ -164,7 +172,7 @@ is what the system gives for FALLBACK."
 
 (defun font-report ()
   "Return a line that says which fonts are in effect: the font of the
-interface and the monospace font of the text, as the settings and what is
+UI and the monospace font of the text, as the settings and what is
 installed make them."
   (let* ((ui (clean-family (setting :ui-font)))
          (mono (clean-family (setting :monospace-font)))
@@ -172,9 +180,9 @@ installed make them."
          (system (system-family (funcall *system-font-function*))))
     (format nil "~A; ~A"
             (cond ((plusp (length ui))
-                   (font-note "Interface" ui nil ui ui-size))
-                  (system (font-note "Interface" system t system ui-size))
-                  (t "Interface: the system font"))
+                   (font-note "UI" ui nil ui ui-size))
+                  (system (font-note "UI" system t system ui-size))
+                  (t "UI: the system font"))
             (if (plusp (length mono))
                 (font-note "Monospace" mono nil "monospace"
                            (or (setting :monospace-font-size) ui-size))
@@ -182,7 +190,77 @@ installed make them."
                            (or (setting :monospace-font-size) ui-size))))))
 
 (define-command :show-fonts (frame)
-  "Say which fonts are in effect, the font of the interface and the
+  "Say which fonts are in effect, the UI font and the
 monospace font of the text, on the status line."
   (alert frame (font-report))
+  t)
+
+
+;;; Choosing a font in the window
+
+(defvar *fonts-changed-functions* '()
+  "Functions with no arguments, called after a font was chosen in the
+window, so that it shows. The toolkit puts the one that draws it here.")
+
+(defun parse-size (text)
+  "Return the size in points that TEXT says, a number such as 11 or 10.5,
+and NIL, as the size of the system, when TEXT is empty. Signal an error
+when it is not a size a font can have."
+  (let ((text (string-trim " " text)))
+    (if (zerop (length text))
+        nil
+        (let ((size (let ((*read-eval* nil))
+                      (ignore-errors (read-from-string text)))))
+          (unless (realp size)
+            (error "~A is not a size." text))
+          (check-setting :ui-font-size size)))))
+
+(defun choose-font (view kind)
+  "Ask in VIEW for the family and then the size of the font of KIND, :UI
+or :MONOSPACE, and keep what is answered, so that it is the font in the
+next run as well. An empty family or size is the one of the system."
+  (let ((family-setting (if (eq kind :ui) :ui-font :monospace-font))
+        (size-setting (if (eq kind :ui)
+                          :ui-font-size
+                          :monospace-font-size))
+        (name (if (eq kind :ui) "UI" "monospace")))
+    (ask-bar-text
+     view (format nil "Family of the ~A font (empty is the system font):"
+                  name)
+     (lambda (family)
+       (ask-bar-text
+        view (format nil "Size of the ~A font in points (empty is the ~
+                          system size):" name)
+        (lambda (text)
+          (handler-case
+              (let ((size (parse-size text)))
+                (customize family-setting (clean-family family))
+                (customize size-setting size)
+                (dolist (function *fonts-changed-functions*)
+                  (funcall function))
+                (say view (font-report)))
+            (error (condition)
+              (alert view (princ-to-string condition))))))))))
+
+(define-command :set-fonts (view)
+  "Ask which font to set, the UI font or the monospace font, and then ask
+for its family and its size."
+  (ask-choice view "Set which font?" '("UI Font" "Monospace Font")
+              (lambda (answer)
+                (choose-font view (if (search "monospace" answer
+                                              :test #'char-equal)
+                                      :monospace
+                                      :ui))))
+  t)
+
+(define-command :set-ui-font (view)
+  "Ask for the family and the size of the UI font, and keep
+them for the next run."
+  (choose-font view :ui)
+  t)
+
+(define-command :set-monospace-font (view)
+  "Ask for the family and the size of the monospace font of the text, the
+terminal and the panel, and keep them for the next run."
+  (choose-font view :monospace)
   t)

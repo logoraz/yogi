@@ -11,6 +11,7 @@
                 #:cache-directory
                 #:join-path)
   (:import-from :yogi/workbench/fonts
+                #:*fonts-changed-functions*
                 #:*system-font-function*
                 #:font-css)
   (:import-from :yogi/workbench/faces
@@ -1151,3 +1152,4 @@ will be made with the theme then."
     (css-provider-load-from-string *provider* (style-text))))
 
 (pushnew 'apply-theme yogi/workbench/startup:*config-loaded-functions*)
+(pushnew 'apply-theme *fonts-changed-functions*)

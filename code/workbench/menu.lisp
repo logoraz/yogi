@@ -259,6 +259,7 @@ window has no sidebar."
      ("Line Numbers" :toggle-line-numbers)
      ("Word Wrap" :toggle-word-wrap)
      ("Fonts" :show-fonts)
+     ("Set Fonts..." :set-fonts)
      nil
      ("History" :show-history)
      ("Favorites" :show-favorites)

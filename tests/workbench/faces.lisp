@@ -18,6 +18,7 @@
   (:import-from :yogi/workbench/fonts
                 #:clean-family
                 #:font-css
+                #:parse-size
                 #:set-font
                 #:system-family)
   (:import-from :yogi/workbench/faces
@@ -352,3 +353,13 @@ size that is not given is the one of the system."
   (is (null (system-family "")))
   (is (null (system-family nil)))
   (is (null (system-family "11"))))
+
+(test a-size-is-read-from-what-is-typed
+  "A size is a number of points, empty is the size of the system, and
+anything else is refused."
+  (is (eql 11 (parse-size "11")))
+  (is (eql 10.5 (parse-size " 10.5 ")))
+  (is (null (parse-size "")))
+  (signals error (parse-size "big"))
+  (signals error (parse-size "2"))
+  (signals error (parse-size "(+ 1 2)")))

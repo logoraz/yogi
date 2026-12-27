@@ -37,6 +37,7 @@
                 #:restore-command-usage)
   (:import-from :yogi/core/custom
                 #:define-setting
+                #:load-customs
                 #:load-state
                 #:save-state
                 #:setting)
@@ -165,6 +166,7 @@ not a backtrace, when that directory cannot be read."
     (make-callbacks-safe)
     (the-scratch-buffer)
     (load-state)
+    (load-customs)
     (restore-command-usage (setting :command-usage))
     (load-extension-state)
     (dolist (problem (start-extensions))

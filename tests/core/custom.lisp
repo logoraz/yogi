@@ -13,8 +13,12 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/custom
+                #:customize
+                #:customs-file
                 #:define-setting
+                #:load-customs
                 #:load-state
+                #:reset-customs
                 #:reset-setting
                 #:reset-settings
                 #:save-state
@@ -129,3 +133,71 @@ left out."
       (is (null (setting :test-flag)))
       (is (eq :list (setting :test-choice)))
       (reset-settings))))
+
+(test customs-file
+  "What is chosen in the window is kept under the state directory."
+  (with-environment ("XDG_STATE_HOME" "/tmp/xdg-state")
+    (is (string= "/tmp/xdg-state/yogi/customs.sexp" (customs-file)))))
+
+(test customs-round-trip
+  "A setting that is chosen is set, is kept in the file, and comes back
+after the settings are reset, and what the config sets later wins."
+  (with-temp-tree (root '())
+    (let ((file (tree-path root "yogi/customs.sexp")))
+      (reset-settings)
+      (reset-customs)
+      (is (eq :grid (customize :test-choice :grid file)))
+      (is (eq :grid (setting :test-choice)))
+      (signals error (customize :test-choice :other file))
+      (signals error (customize :no-such-one 1 file))
+      (reset-settings)
+      (reset-customs)
+      (is (eq :list (setting :test-choice)))
+      (is (load-customs file))
+      (is (eq :grid (setting :test-choice)))
+      (setf (setting :test-choice) :list)
+      (customize :test-count 5 file)
+      (reset-settings)
+      (reset-customs)
+      (is (load-customs file))
+      (is (eql 5 (setting :test-count)))
+      (is (eq :grid (setting :test-choice)))
+      (reset-settings)
+      (reset-customs))))
+
+(test a-value-of-the-config-is-not-kept-as-chosen
+  "A value that the config set is not written to the file when another
+setting is chosen in the window."
+  (with-temp-tree (root '())
+    (let ((file (tree-path root "customs.sexp")))
+      (reset-settings)
+      (reset-customs)
+      (setf (setting :test-choice) :grid)
+      (customize :test-count 7 file)
+      (reset-settings)
+      (reset-customs)
+      (load-customs file)
+      (is (eql 7 (setting :test-count)))
+      (is (eq :list (setting :test-choice)))
+      (reset-settings)
+      (reset-customs))))
+
+(test customs-load-is-forgiving
+  "A missing, damaged or foreign file changes nothing; bad values are left
+out."
+  (with-temp-tree (root '())
+    (let ((file (tree-path root "customs.sexp")))
+      (reset-settings)
+      (reset-customs)
+      (is (null (load-customs file)))
+      (write-text file "(:yogi-customs :version 1 :settings (")
+      (is (null (load-customs file)))
+      (write-text file "(:yogi-state :version 1)")
+      (is (null (load-customs file)))
+      (write-text file (format nil "(:yogi-customs :version 1 :settings~
+ (:test-count 99 :no-such-one 1 :test-choice :grid))"))
+      (is (load-customs file))
+      (is (eql 3 (setting :test-count)))
+      (is (eq :grid (setting :test-choice)))
+      (reset-settings)
+      (reset-customs))))

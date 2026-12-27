@@ -16,7 +16,12 @@
            #:setting-kind
            #:state-file
            #:save-state
-           #:load-state)
+           #:load-state
+           #:customs-file
+           #:customize
+           #:load-customs
+           #:reset-customs
+           #:save-customs)
   (:documentation "Everything that can be set, in one place.
 
 A setting has a name, a default, a type and a kind. The kind says who
@@ -190,5 +195,84 @@ defined, is left out, so a bad file never keeps yogi from starting."
                                    (typep value (definition-type
                                                  definition)))
                           (setf (gethash name *values*) value))))
+            t)))
+    (error () nil)))
+
+
+;;; The Settings Chosen in the Window
+
+(defvar *customs* '()
+  "What was chosen in the window, as a list of a name of a setting and its
+value, each after the other, which is what the file of the customs holds.
+It is kept apart from the values of the settings, since the config of the
+user is read after the customs and its values win, and must not be written
+as if they had been chosen.")
+
+(defun customs-file ()
+  "Return the name of the file that holds the settings chosen in the
+window, which is under the state directory."
+  (concatenate 'string (state-directory) "/customs.sexp"))
+
+(defun save-customs (&optional (file (customs-file)))
+  "Write the settings that were chosen in the window to FILE, making the
+directory if need be. The old file stays whole until the new one is
+complete. Return FILE."
+  (let ((part (concatenate 'string file ".part")))
+    (ensure-directories-exist (sb-ext:parse-native-namestring file))
+    (with-open-file (out (sb-ext:parse-native-namestring part)
+                         :direction :output :if-exists :supersede
+                         :external-format :utf-8)
+      (with-standard-io-syntax
+        (setf *print-readably* nil)
+        (format out "(:yogi-customs~% :version 1~% :settings (")
+        (loop :for (name value) :on *customs* :by #'cddr
+              :for first := t :then nil
+              :do (format out "~:[~%             ~;~]~S ~S"
+                          first name value))
+        (format out "))~%")))
+    (psx:rename part file))
+  file)
+
+(defun customize (name value &optional (file (customs-file)))
+  "Set the setting NAME to VALUE, as it is chosen in the window, and keep
+it in FILE, the file of the customs, so that it is set when yogi starts
+again. Signal an error, and change nothing, when there is no such setting
+or VALUE is not of its type. Return VALUE."
+  (check-setting name value)
+  (setf (setting name) value)
+  (setf (getf *customs* name) value)
+  (save-customs file)
+  value)
+
+(defun reset-customs ()
+  "Forget what was chosen in the window, without changing the file."
+  (setf *customs* '()))
+
+(defun load-customs (&optional (file (customs-file)))
+  "Set the settings from FILE, the file of the customs, and return true.
+Return NIL, and change nothing, when there is no such file or it holds no
+customs. A value that does not suit its setting, or a setting that is not
+defined, is left out, so a bad file never keeps yogi from starting. The
+config of the user is read after this, and wins."
+  (handler-case
+      (with-open-file (in (sb-ext:parse-native-namestring file)
+                          :external-format :utf-8 :if-does-not-exist nil)
+        (when in
+          (let ((data (with-standard-io-syntax
+                        (let ((*read-eval* nil))
+                          (read in)))))
+            (unless (and (consp data)
+                         (eq (first data) :yogi-customs)
+                         (eql (getf (rest data) :version) 1))
+              (error "Not customs."))
+            (reset-customs)
+            (loop :for (name value) :on (getf (rest data) :settings)
+                    :by #'cddr
+                  :do (let ((definition (gethash name *definitions*)))
+                        (when (and definition
+                                   (typep value (definition-type
+                                                 definition)))
+                          (setf (setting name) value
+                                (getf *customs* name) value))))
             t)))
     (error () nil)))
