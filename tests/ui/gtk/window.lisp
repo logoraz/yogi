@@ -9,7 +9,7 @@
   (:import-from :yogi/tests/harness/tree
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
-                #:directory-entries
+                #:listed-entries
                 #:make-directory-buffer
                 #:mark-entry)
   (:import-from :yogi/ui/gtk/window
@@ -35,6 +35,6 @@ need no display."))
   (with-temp-tree (root '("a" "b" "c"))
     (let ((browser (make-directory-buffer :location root)))
       (is (string= "3 items" (status-text browser)))
-      (mark-entry browser (first (directory-entries browser)))
-      (mark-entry browser (second (directory-entries browser)))
+      (mark-entry browser (first (listed-entries browser)))
+      (mark-entry browser (second (listed-entries browser)))
       (is (string= "3 items, 2 marked" (status-text browser))))))

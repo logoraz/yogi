@@ -35,6 +35,8 @@
            #:entry-mtime
            #:entry-link-p
            #:entry-directory-p
+           #:dot-entry-p
+           #:stat-entry
            #:entry-hidden-p
            #:unreadable-directory
            #:unreadable-directory-path
@@ -278,6 +280,12 @@ LINK-P is true. SIZE is in bytes and MTIME is a universal time."
   (size 0 :type (integer 0) :read-only t)
   (mtime 0 :type (integer 0) :read-only t)
   (link-p nil :read-only t))
+
+(defun dot-entry-p (entry)
+  "True when ENTRY is one of the two that a listing shows for the
+directory itself and for the one that holds it, named . and .., which no
+file can be named."
+  (and (member (entry-name entry) '("." "..") :test #'string=) t))
 
 (define-condition unreadable-directory (error)
   ((path :initarg :path :reader unreadable-directory-path

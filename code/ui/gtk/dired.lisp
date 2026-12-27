@@ -104,6 +104,7 @@
   (:import-from :yogi/core/files
                 #:entry
                 #:entry-directory-p
+                #:dot-entry-p
                 #:entry-kind
                 #:entry-link-p
                 #:entry-mtime
@@ -602,8 +603,13 @@ watched, so that it is listed again when it changes on disk."
                (declare (ignore model position count))
                (refresh-echelon view)))
     (attach-selection view)
-    (when (and old entries)
-      (set-point view (restore-place entries old-name old)))
+    (cond ((and old entries)
+           (set-point view (restore-place entries old-name old)))
+          (entries
+           ;; A new place starts on its first file, below . and .., which
+           ;; are in sight at the top, so there is nothing to scroll to.
+           (setf (single-selection-selected (selection view))
+                 (or (position-if-not #'dot-entry-p entries) 0))))
     (follow-directory view)))
 
 ;;; Inline Edit
@@ -806,7 +812,8 @@ select the entry that it shows and ask for its context menu."
                                   :key #'entry-path :test #'string=)))
                  (when entry
                    (point-on view entry)
-                   (show-context-menu view entry row x y)))))
+                   (unless (dot-entry-p entry)
+                     (show-context-menu view entry row x y))))))
     (widget-add-controller row gesture)))
 
 (defun connect-select-click (view row)

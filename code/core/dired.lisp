@@ -10,6 +10,9 @@
                 #:parent-directory
                 #:entry
                 #:entry-directory-p
+                #:dot-entry-p
+                #:make-entry
+                #:stat-entry
                 #:entry-path
                 #:list-directory
                 #:unreadable-directory
@@ -36,6 +39,7 @@
            #:make-directory-buffer
            #:directory-location
            #:directory-entries
+           #:listed-entries
            #:directory-history
            #:directory-marks
            #:directory-flags
@@ -150,7 +154,9 @@ history starts at LOCATION. Signal UNREADABLE-DIRECTORY when LOCATION
 cannot be read, and leave HISTORY as it was. The buffer is not
 registered."
   (let* ((location (normalize-path location))
-         (entries (list-directory location :show-hidden show-hidden-p)))
+         (entries (with-dot-entries
+                   location
+                   (list-directory location :show-hidden show-hidden-p))))
     (make-instance 'directory-buffer
                    :name name
                    :location location
@@ -183,6 +189,32 @@ now. Signal UNREADABLE-DIRECTORY when it cannot be read."
       (third *listing*)
       (list-directory location :show-hidden show-hidden)))
 
+(defun with-dot-entries (location entries)
+  "Return ENTRIES with the entries . and .. in front of them, for the
+directory LOCATION and the one that holds it, as a listing of Emacs has, so
+that the point can go to them and open them. There is no .. in the root.
+They have the size and the time of the directories they stand for."
+  (flet ((dot (name path)
+           (let* ((cut (position #\/ path :from-end t))
+                  (own (and cut
+                            (ignore-errors
+                             (stat-entry (if (zerop cut)
+                                             "/"
+                                             (subseq path 0 cut))
+                                         (subseq path (1+ cut)))))))
+             (make-entry :name name :path path :kind :directory
+                         :size (if own (entry-size own) 0)
+                         :mtime (if own (entry-mtime own) 0)))))
+    (append (list (dot "." location))
+            (and (string/= location "/")
+                 (list (dot ".." (parent-directory location))))
+            entries)))
+
+(defun listed-entries (dir)
+  "Return the entries of DIR that are files and directories, which are
+not the entries . and .. that the listing starts with."
+  (remove-if #'dot-entry-p (directory-entries dir)))
+
 (defun load-location (dir location
                       &key (show-hidden (directory-show-hidden-p dir)))
   "Make LOCATION the place of DIR, listed with SHOW-HIDDEN. The marks,
@@ -191,7 +223,8 @@ before, and when it is the same, the marks and the flags are kept for the
 entries still listed, and the arrivals for all, as the entries that just
 arrived may not be listed yet. Nothing changes when LOCATION cannot be
 read."
-  (let ((entries (listing-of location show-hidden))
+  (let ((entries (with-dot-entries location
+                         (listing-of location show-hidden)))
         (same (string= location (directory-location dir))))
     (flet ((still-listed (paths)
              (and same
@@ -306,13 +339,15 @@ them out if they were listed. Return DIR."
 
 (defun mark-entry (dir entry)
   "Mark ENTRY, if it is not marked, and take its flag and its arrival
-off. Return DIR."
-  (setf (directory-flags dir)
-        (remove (entry-path entry) (directory-flags dir) :test #'string=)
-        (directory-arrivals dir)
-        (remove (entry-path entry) (directory-arrivals dir)
-                :test #'string=))
-  (pushnew (entry-path entry) (directory-marks dir) :test #'string=)
+off. An entry . or .. is never marked. Return DIR."
+  (unless (dot-entry-p entry)
+    (setf (directory-flags dir)
+          (remove (entry-path entry) (directory-flags dir)
+                  :test #'string=)
+          (directory-arrivals dir)
+          (remove (entry-path entry) (directory-arrivals dir)
+                  :test #'string=))
+    (pushnew (entry-path entry) (directory-marks dir) :test #'string=))
   dir)
 
 (defun unmark-entry (dir entry)
@@ -348,7 +383,7 @@ DIR."
 that are. The entries that are flagged are left as they are, and the
 ones that become marked are no longer arrivals. Return DIR."
   (setf (directory-marks dir)
-        (loop :for entry :in (directory-entries dir)
+        (loop :for entry :in (listed-entries dir)
               :unless (or (entry-marked-p dir entry)
                           (entry-flagged-p dir entry))
                 :collect (entry-path entry)))
@@ -370,13 +405,15 @@ ones that become marked are no longer arrivals. Return DIR."
 
 (defun flag-entry (dir entry)
   "Flag ENTRY for deletion, if it is not flagged, and take its mark off.
-Return DIR."
-  (setf (directory-marks dir)
-        (remove (entry-path entry) (directory-marks dir) :test #'string=))
-  (setf (directory-arrivals dir)
-        (remove (entry-path entry) (directory-arrivals dir)
-                :test #'string=))
-  (pushnew (entry-path entry) (directory-flags dir) :test #'string=)
+An entry . or .. is never flagged. Return DIR."
+  (unless (dot-entry-p entry)
+    (setf (directory-marks dir)
+          (remove (entry-path entry) (directory-marks dir)
+                  :test #'string=))
+    (setf (directory-arrivals dir)
+          (remove (entry-path entry) (directory-arrivals dir)
+                  :test #'string=))
+    (pushnew (entry-path entry) (directory-flags dir) :test #'string=))
   dir)
 
 (defun entry-arrived-p (dir entry)

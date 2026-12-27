@@ -36,6 +36,7 @@
                 #:join-path
                 #:entry
                 #:entry-directory-p
+                #:dot-entry-p
                 #:entry-kind
                 #:entry-mtime
                 #:entry-name
@@ -148,10 +149,11 @@ done.")
 
 (defun targets (view)
   "Return the entries that a command in VIEW is for: the marked ones, or
-else the one at the point, or none."
+else the one at the point, or none. The entries . and .. are none that a
+command is for."
   (or (marked-entries (pane-directory view))
       (let ((entry (entry-at-point view)))
-        (and entry (list entry)))))
+        (and entry (not (dot-entry-p entry)) (list entry)))))
 
 (defun describe-entries (entries)
   "Return how to call ENTRIES in a message: the name of the one, or how

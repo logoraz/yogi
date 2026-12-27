@@ -18,7 +18,7 @@
                 #:buffer-store
                 #:make-text-buffer)
   (:import-from :yogi/core/dired
-                #:directory-entries
+                #:listed-entries
                 #:make-directory-buffer
                 #:mark-entry)
   (:import-from :yogi/core/files
@@ -104,8 +104,8 @@ on and how things are shown."
   (with-temp-tree (root '("a" "b" "c"))
     (let ((browser (make-directory-buffer :location root)))
       (is (string= "3 items" (items-text browser)))
-      (mark-entry browser (first (directory-entries browser)))
-      (mark-entry browser (second (directory-entries browser)))
+      (mark-entry browser (first (listed-entries browser)))
+      (mark-entry browser (second (listed-entries browser)))
       (is (string= "3 items, 2 marked" (items-text browser))))))
 
 (test notices-are-kept-newest-first-and-counted-unread

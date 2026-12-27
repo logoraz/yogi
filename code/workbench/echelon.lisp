@@ -17,7 +17,7 @@
                 #:buffer-mode
                 #:mode-label)
   (:import-from :yogi/core/dired
-                #:directory-entries
+                #:listed-entries
                 #:directory-location
                 #:directory-flags
                 #:directory-marks
@@ -381,7 +381,7 @@ there is, or how many there are, or NIL for none."
   "Return how many entries BROWSER lists, and how many of them are
 marked, and how many are flagged for deletion."
   (format nil "~D item~:P~@[, ~D marked~]~@[, ~D flagged~]"
-          (length (directory-entries browser))
+          (length (listed-entries browser))
           (and (directory-marks browser) (length (directory-marks browser)))
           (and (directory-flags browser)
                (length (directory-flags browser)))))

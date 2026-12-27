@@ -16,6 +16,7 @@
                 #:entry
                 #:home-directory
                 #:entry-name
+                #:entry-directory-p
                 #:entry-path
                 #:make-entry
                 #:unreadable-directory)
@@ -33,6 +34,7 @@
                 #:unregister-buffer)
   (:import-from :yogi/core/dired
                 #:directory-buffer
+                #:listed-entries
                 #:directory-entries
                 #:directory-location
                 #:can-go-back-p
@@ -99,7 +101,7 @@ another, and a file.")
 
 (defun names (browser)
   "Return the names of the entries of BROWSER."
-  (mapcar #'entry-name (directory-entries browser)))
+  (mapcar #'entry-name (listed-entries browser)))
 
 (test a-directory-buffer-starts-at-its-place
   "A directory buffer starts where it is told, with nothing to go back to."
@@ -135,7 +137,7 @@ each on its own, and take names that differ when they are registered."
              (is (string/= (buffer-name one) (buffer-name two)))
              (is (eq one (find-buffer (buffer-name one))))
              (navigate one (tree-path root "one"))
-             (mark-entry two (first (directory-entries two)))
+             (mark-entry two (first (listed-entries two)))
              (is (string= root (directory-location two)))
              (is (not (can-go-back-p two)))
              (is (can-go-back-p one))
@@ -214,6 +216,49 @@ each on its own, and take names that differ when they are registered."
       (is (equal '(".dot" "a.txt") (sort (names browser) #'string<)))
       (toggle-hidden browser)
       (is (equal '("a.txt") (names browser))))))
+
+(test a-listing-starts-with-the-dot-entries
+  "The entries . and .. come before all others, and .. is not in the
+root."
+  (with-temp-tree (root *spec*)
+    (let ((browser (make-directory-buffer :location (tree-path root "one"))))
+      (is (equal '("." ".." "a.txt")
+                 (mapcar #'entry-name (directory-entries browser))))
+      (is (string= (tree-path root "one")
+                   (entry-path (first (directory-entries browser)))))
+      (is (string= root (entry-path (second (directory-entries browser)))))
+      (is (every #'entry-directory-p
+                 (subseq (directory-entries browser) 0 2)))
+      (is (equal '("a.txt") (names browser))))
+    (let ((browser (make-directory-buffer :location "/")))
+      (is (equal "." (entry-name (first (directory-entries browser)))))
+      (is (notany (lambda (entry) (string= ".." (entry-name entry)))
+                  (directory-entries browser))))))
+
+(test the-dot-entries-are-never-marked
+  "A mark or a flag on . or .. does nothing, and inverting the marks
+leaves them out."
+  (with-temp-tree (root *spec*)
+    (let* ((browser (make-directory-buffer :location (tree-path root "one")))
+           (dot (first (directory-entries browser)))
+           (parent (second (directory-entries browser))))
+      (mark-entry browser dot)
+      (flag-entry browser parent)
+      (is (null (directory-marks browser)))
+      (is (null (directory-flags browser)))
+      (invert-marks browser)
+      (is (equal '("a.txt")
+                 (mapcar #'entry-name (marked-entries browser)))))))
+
+(test opening-the-parent-entry-goes-up
+  "Opening .. makes the parent directory the location, and . lists it
+again."
+  (with-temp-tree (root *spec*)
+    (let ((browser (make-directory-buffer :location (tree-path root "one"))))
+      (open-entry browser (second (directory-entries browser)))
+      (is (string= root (directory-location browser)))
+      (open-entry browser (first (directory-entries browser)))
+      (is (string= root (directory-location browser))))))
 
 (test refresh
   "Refresh sees what changed on disk."
@@ -305,7 +350,7 @@ of (DEPTH . PATH) pairs."
 
 (defun entry-named (browser name)
   "Return the entry of BROWSER called NAME."
-  (find name (directory-entries browser) :key #'entry-name :test #'string=))
+  (find name (listed-entries browser) :key #'entry-name :test #'string=))
 
 (defun marked-names (browser)
   "Return the names of the marked entries of BROWSER."
@@ -434,7 +479,7 @@ program.")
   "A directory is entered; anything else goes to OPEN-FILE."
   (with-temp-tree (root *spec*)
     (let* ((browser (make-directory-buffer :location root))
-           (dir (find "one" (directory-entries browser)
+           (dir (find "one" (listed-entries browser)
                       :key #'entry-name :test #'string=))
            (file (make-recording-entry :name "top.txt"
                                        :path (tree-path root "top.txt")))

@@ -22,7 +22,7 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/core/dired
-                #:directory-entries
+                #:listed-entries
                 #:make-directory-buffer
                 #:mark-entry)
   (:import-from :yogi/core/files
@@ -102,7 +102,7 @@ to call."
 itself."
   (with-temp-tree (root '(("a.txt" . "a") ("b.txt" . "b") ("c.txt" . "c")))
     (let* ((browser (make-directory-buffer :location root))
-           (entries (directory-entries browser)))
+           (entries (listed-entries browser)))
       (mark-entry browser (first entries))
       (mark-entry browser (second entries))
       (is (equal '("a.txt" "b.txt")
@@ -153,7 +153,7 @@ entry: mark or unmark, and trash except in the trash."
     (with-environment ("XDG_DATA_HOME" (tree-path root "data"))
       (let* ((view (make-fake-pane :location root))
              (browser (pane-directory view))
-             (entry (find "a.txt" (directory-entries browser)
+             (entry (find "a.txt" (listed-entries browser)
                           :key #'entry-name :test #'string=)))
         (is (equal '("New File..." "New Folder..." nil
                      "Open" "Mark" nil "Rename..." "Copy to..."
@@ -164,7 +164,7 @@ entry: mark or unmark, and trash except in the trash."
       (let* ((view (make-fake-pane
                     :location (tree-path root "data/Trash/files")))
              (browser (pane-directory view))
-             (entry (first (directory-entries browser))))
+             (entry (first (listed-entries browser))))
         (is (equal '("New File..." "New Folder..." nil "Empty Trash..." nil
                      "Open" "Mark" nil "Rename..." "Copy to..."
                      "Move to..." nil "Delete...")
