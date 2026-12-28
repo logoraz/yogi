@@ -7,6 +7,7 @@
                 #:arrive-entries
                 #:directory-flags
                 #:directory-marks
+                #:directory-order
                 #:format-mtime
                 #:flag-entry
                 #:flagged-entries
@@ -74,6 +75,7 @@
                 #:shelf-list-focused-p
                 #:show-status
                 #:start-inline-edit
+                #:sort-listing-by
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/workbench/echelon
@@ -639,6 +641,34 @@ back to doing them as the user when that is on."
   "Show the hidden files of the directory, or hide them again."
   (toggle-hidden-listing view))
 
+(define-command :sort-by-name (view)
+  "List the directory by name, directories first."
+  (sort-listing-by view :name))
+
+(define-command :sort-by-name-reverse (view)
+  "List the directory by name the other way round, directories first."
+  (sort-listing-by view :name-reverse))
+
+(define-command :toggle-name-order (view)
+  "List the directory by name, or the other way round when it is by name
+already."
+  (sort-listing-by view (if (eq (directory-order (pane-directory view))
+                                :name)
+                            :name-reverse
+                            :name)))
+
+(define-command :sort-by-marks (view)
+  "List the marked entries of the directory first."
+  (sort-listing-by view :marked))
+
+(define-command :sort-by-flags (view)
+  "List the entries flagged for deletion first."
+  (sort-listing-by view :flagged))
+
+(define-command :sort-by-arrivals (view)
+  "List the entries just moved or copied here first."
+  (sort-listing-by view :arrived))
+
 (define-command :trash (view)
   "Ask to put the marked entries, or the one at the point, in the trash."
   (ask-trash view))
@@ -704,6 +734,12 @@ when another pane shows a directory to take them to."
 (bind-key :dired "j" :move-to)
 (bind-key :dired "!" :doas)
 (bind-key :dired "." :toggle-hidden)
+(bind-key :dired "s s" :toggle-name-order)
+(bind-key :dired "s n" :sort-by-name)
+(bind-key :dired "s r" :sort-by-name-reverse)
+(bind-key :dired "s m" :sort-by-marks)
+(bind-key :dired "s d" :sort-by-flags)
+(bind-key :dired "s a" :sort-by-arrivals)
 
 (defun dired-key (view keyval state)
   "Do what the key with the key value KEYVAL does in VIEW, as the :DIRED

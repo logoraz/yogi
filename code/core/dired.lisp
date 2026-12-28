@@ -10,6 +10,7 @@
                 #:parent-directory
                 #:entry
                 #:entry-directory-p
+                #:entry<
                 #:dot-entry-p
                 #:make-entry
                 #:stat-entry
@@ -45,6 +46,9 @@
            #:directory-flags
            #:directory-arrivals
            #:directory-show-hidden-p
+           #:directory-order
+           #:*sort-orders*
+           #:sort-directory
            #:navigate
            #:go-up
            #:go-back
@@ -126,6 +130,9 @@ for deletion, which are not marked.")
    (arrivals :initform '() :accessor directory-arrivals :type list
              :documentation "The paths of the entries that were just
 moved or copied here, which are neither marked nor flagged.")
+   (order :initform :name :accessor directory-order
+          :documentation "How the entries are listed: one of
+*SORT-ORDERS*. It stays when the directory shown is another.")
    (show-hidden-p :initarg :show-hidden-p :initform nil
                   :accessor directory-show-hidden-p
                   :documentation "True when entries that start with a dot
@@ -210,6 +217,54 @@ They have the size and the time of the directories they stand for."
                  (list (dot ".." (parent-directory location))))
             entries)))
 
+(defparameter *sort-orders*
+  '(:name :name-reverse :marked :flagged :arrived)
+  "The orders a directory can be listed in. Directories come first in
+all of them, and the entries . and .. before. :NAME is by name without
+regard to case, :NAME-REVERSE the other way round, and the others put
+first the entries that are marked, flagged for deletion, or have just
+arrived by a move or a copy, each group by name.")
+
+(defun sort-listing (dir entries)
+  "Return ENTRIES, the listing of DIR, in the order DIR has, with the
+entries . and .. kept in front. The marks, flags and arrivals that DIR
+has now decide the order that goes by them."
+  (let ((dots (remove-if-not #'dot-entry-p entries))
+        (others (remove-if #'dot-entry-p entries)))
+    (flet ((by-name (list)
+             (stable-sort (copy-list list) #'entry<))
+           (grouped (predicate)
+             (let ((named (stable-sort (copy-list others) #'entry<)))
+               (append (remove-if-not predicate named)
+                       (remove-if predicate named)))))
+      (append dots
+              (ecase (directory-order dir)
+                (:name (by-name others))
+                (:name-reverse
+                 (stable-sort (copy-list others)
+                              (lambda (a b)
+                                (if (eq (entry-directory-p a)
+                                        (entry-directory-p b))
+                                    (entry< b a)
+                                    (entry-directory-p a)))))
+                (:marked (grouped (lambda (entry)
+                                    (entry-marked-p dir entry))))
+                (:flagged (grouped (lambda (entry)
+                                     (entry-flagged-p dir entry))))
+                (:arrived (grouped (lambda (entry)
+                                     (entry-arrived-p dir entry)))))))))
+
+(defun sort-directory (dir order)
+  "List DIR in ORDER, one of *SORT-ORDERS*, from now on and for the
+entries it has. The order by marks is worked out now, and again when the
+directory is listed again, not each time an entry is marked, so the rows
+do not move under the cursor. Return DIR."
+  (unless (member order *sort-orders*)
+    (error "Unknown order ~S" order))
+  (setf (directory-order dir) order
+        (directory-entries dir) (sort-listing dir (directory-entries dir)))
+  dir)
+
 (defun listed-entries (dir)
   "Return the entries of DIR that are files and directories, which are
 not the entries . and .. that the listing starts with."
@@ -242,8 +297,8 @@ read."
                                                    :test #'string=))
                               (directory-marks dir)))
           (directory-location dir) location
-          (directory-entries dir) entries
           (directory-show-hidden-p dir) show-hidden)
+    (setf (directory-entries dir) (sort-listing dir entries))
     dir))
 
 (defun can-go-up-p (dir)

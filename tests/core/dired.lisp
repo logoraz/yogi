@@ -43,6 +43,8 @@
                 #:go-back
                 #:directory-history
                 #:directory-marks
+                #:directory-order
+                #:sort-directory
                 #:call-with-listing
                 #:entry-flagged-p
                 #:entry-marked-p
@@ -686,3 +688,47 @@ fewer."
     (is (= 1 (restore-place (entries "a" "c") "e" 4)))
     (is (= 0 (restore-place (entries "a" "c") nil nil)))
     (is (null (restore-place '() "a" 0)))))
+
+(defparameter *sorting-spec*
+  '("b" "c" ("a") ("z") "d.txt" "e.txt")
+  "Two directories, a and z, and the files b, c, d.txt and e.txt.")
+
+(test a-directory-is-sorted-by-name-and-the-other-way-round
+  "Directories come first in both orders, and the entries . and ..
+stay on top."
+  (with-temp-tree (root *sorting-spec*)
+    (let ((browser (make-directory-buffer :location root)))
+      (is (eq :name (directory-order browser)))
+      (is (equal '("a" "z" "b" "c" "d.txt" "e.txt") (names browser)))
+      (sort-directory browser :name-reverse)
+      (is (equal '("z" "a" "e.txt" "d.txt" "c" "b") (names browser)))
+      (is (equal '("." "..")
+                 (mapcar #'entry-name
+                         (subseq (directory-entries browser) 0 2))))
+      (sort-directory browser :name)
+      (is (equal '("a" "z" "b" "c" "d.txt" "e.txt") (names browser))))))
+
+(test a-directory-is-sorted-by-its-marks-flags-and-arrivals
+  "The entries that are marked, flagged or arrived come first in their
+order, each group by name, and the order stays when the directory is
+listed again or another is gone to."
+  (with-temp-tree (root *sorting-spec*)
+    (let ((browser (make-directory-buffer :location root)))
+      (flet ((entry (name)
+               (find name (listed-entries browser)
+                     :key #'entry-name :test #'string=)))
+        (mark-entry browser (entry "e.txt"))
+        (mark-entry browser (entry "c"))
+        (flag-entry browser (entry "z"))
+        (arrive-entries browser (list (entry-path (entry "d.txt"))))
+        (sort-directory browser :marked)
+        (is (equal '("c" "e.txt" "a" "z" "b" "d.txt") (names browser)))
+        (sort-directory browser :flagged)
+        (is (equal '("z" "a" "b" "c" "d.txt" "e.txt") (names browser)))
+        (sort-directory browser :arrived)
+        (is (equal '("d.txt" "a" "z" "b" "c" "e.txt") (names browser)))
+        (sort-directory browser :marked)
+        (refresh browser)
+        (is (eq :marked (directory-order browser)))
+        (is (equal '("c" "e.txt" "a" "z" "b" "d.txt") (names browser)))
+        (signals error (sort-directory browser :size))))))

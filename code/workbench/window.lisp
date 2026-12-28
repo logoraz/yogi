@@ -7,6 +7,7 @@
                 #:directory-show-hidden-p
                 #:open-entry
                 #:refresh
+                #:sort-directory
                 #:toggle-hidden)
   (:import-from :yogi/core/buffer
                 #:buffer-busy-p
@@ -80,6 +81,7 @@
            #:act-open
            #:*entry-open-functions*
            #:toggle-hidden-listing
+           #:sort-listing-by
            #:rail-show
            #:rail-current
            #:rail-focus
@@ -485,6 +487,10 @@ as ACT-LOAD does."
               (lambda () (toggle-hidden browser))
               :show-hidden (not (directory-show-hidden-p browser)))))
 
+(defun sort-listing-by (view order)
+  "List the directory of VIEW in ORDER, one of *SORT-ORDERS*, and show
+it, with the point kept on the entry it was on."
+  (act view (lambda () (sort-directory (pane-directory view) order))))
 
 ;;; Frame
 

@@ -50,6 +50,7 @@
            #:writable-p
            #:list-directory
            #:sort-entries
+           #:entry<
            #:perform
            #:*on-conflict*
            #:transfer-conflicts

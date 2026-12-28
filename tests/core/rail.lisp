@@ -712,3 +712,13 @@ that a change in any of them is shown at once and no other is watched."
       (basket-set-open basket (tree-path root "app/src") nil)
       (is (equal (list (tree-path root "app"))
                  (scribe-watched-directories basket))))))
+
+(test file-buffers-come-before-the-contexts-of-dired
+  "The File Buffers section of Dired is put in before the Contexts, so it
+is above them when both are open, and below them when it is shut."
+  (let* ((contexts (make-instance 'contexts))
+         (entries (make-rail-entries (list contexts)))
+         (members (basket-members (rail-entry-basket (first entries)))))
+    (is (= 2 (length members)))
+    (is (typep (first members) 'entry-files-basket))
+    (is (eq contexts (second members)))))

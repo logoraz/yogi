@@ -234,6 +234,7 @@
                 #:select-name
                 #:watch-outside-clicks)
   (:import-from :yogi/ui/gtk/location
+                #:cancel-key-p
                 #:connect-keys
                 #:view-key-handler)
   (:import-from :yogi/ui/gtk/watcher
@@ -3113,8 +3114,7 @@ what the entry holds to begin with."
                                           (second pending) name)))))))
       (connect-keys entry
                     (lambda (keyval state)
-                      (declare (ignore state))
-                      (when (= keyval 65307)
+                      (when (cancel-key-p keyval state)
                         (give-up)
                         t)))
       (connect focus "leave"

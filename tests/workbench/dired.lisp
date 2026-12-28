@@ -135,3 +135,15 @@ other pane only."
 Emacs dired."
   (is (eq :flag-delete (lookup-key :dired (list "d"))))
   (is (eq :execute-flags (lookup-key :dired (list "x")))))
+
+(test s-is-the-prefix-of-the-sort-keys
+  "S followed by n, r, m, d or a lists the directory by name, reversed,
+by marks, by deletion flags or by moved and copied entries, and S S goes
+between the two orders by name."
+  (loop :for (key command) :in '(("s" :toggle-name-order)
+                                 ("n" :sort-by-name)
+                                 ("r" :sort-by-name-reverse)
+                                 ("m" :sort-by-marks)
+                                 ("d" :sort-by-flags)
+                                 ("a" :sort-by-arrivals))
+        :do (is (eq command (lookup-key :dired (list "s" key))))))

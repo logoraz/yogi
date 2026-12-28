@@ -104,6 +104,7 @@
            #:claim-keys
            #:keys-claimed-p
            #:connect-keys
+           #:cancel-key-p
            #:cycle-key-handler
            #:connect-pane-keys)
   (:documentation "The location bar: buttons for the places on the way to
@@ -240,6 +241,16 @@ them, so that what WIDGET takes as text is not taken for commands."
                (declare (ignore controller))
                (remhash widget *key-owners*)))
     (widget-add-controller widget focus)))
+
+(defun cancel-key-p (keyval state)
+  "True when the key KEYVAL, pressed with the modifiers STATE, is one that
+gives up what is being typed: Escape, or Control+G as in Emacs."
+  (or (= keyval 65307)
+      (and (member keyval '(103 71))
+           (if (integerp state)
+               (logtest state 4)
+               (member :control-mask state))
+           t)))
 
 (defun keys-claimed-p ()
   "True when a widget that claimed its keys has the focus."

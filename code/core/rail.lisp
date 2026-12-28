@@ -933,6 +933,14 @@ its TITLE, for the tooltip, and the BASKET that it shows."
   (title "" :type string :read-only t)
   (basket nil :read-only t))
 
+(defun insert-before (member members new)
+  "Return the list MEMBERS with NEW put in before MEMBER, or at the end
+when MEMBER is not in it."
+  (let ((place (position member members)))
+    (if place
+        (append (subseq members 0 place) (list new) (nthcdr place members))
+        (append members (list new)))))
+
 (defun make-rail-entries (places &key directory-function)
   "Return the views of the rail of one window, from the top down, as
 RAIL-ENTRYs: the places, which are the baskets PLACES, nested, a search,
@@ -956,15 +964,14 @@ active pane is in when Scribe has no root."
                  (make-instance
                   'places-basket :title "Dired"
                                  :members
-                                 (append
-                                  places
-                                  (list (make-instance
-                                         'entry-files-basket
-                                         :entry "places"
-                                         :root-function
-                                         (lambda ()
-                                           (scribe-basket-root
-                                            scribe)))))))
+                                 (insert-before
+                                  contexts places
+                                  (make-instance
+                                   'entry-files-basket
+                                   :entry "places"
+                                   :root-function
+                                   (lambda ()
+                                     (scribe-basket-root scribe))))))
           (entry "search" "yogi-search-symbolic" "Search"
                  (make-instance 'search-basket
                                 :root-function

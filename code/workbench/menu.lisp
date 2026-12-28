@@ -5,6 +5,7 @@
                 #:setting)
   (:import-from :yogi/core/dired
                 #:directory-location
+                #:directory-order
                 #:directory-show-hidden-p
                 #:entry-marked-p
                 #:mark-entry
@@ -29,6 +30,7 @@
                 #:refresh-marks
                 #:say
                 #:show-status
+                #:sort-listing-by
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/workbench/basket
@@ -183,6 +185,28 @@ that says what yogi is and runs on."
         (cons "About Yogi"
               (lambda () (run-command :show-about frame)))))
 
+(defparameter *sort-labels*
+  '((:name . "Sort by name")
+    (:name-reverse . "Sort by name, reversed")
+    (:marked . "Sort by marks")
+    (:flagged . "Sort by deletion flags")
+    (:arrived . "Sort by moved or copied"))
+  "The label of each order a directory is listed in.")
+
+(defun sort-items (view)
+  "Return the items that list the directory of VIEW in each order, in the
+form of the context menu, the one it is in marked as current, and a line
+after them."
+  (let ((now (directory-order (pane-directory view))))
+    (append
+     (mapcar (lambda (entry)
+               (cons (if (eq (car entry) now)
+                         (format nil "~A (current)" (cdr entry))
+                         (cdr entry))
+                     (lambda () (sort-listing-by view (car entry)))))
+             *sort-labels*)
+     (list (cons nil nil)))))
+
 (defun settings-items (frame toggle reset)
   "Return the items of the settings menu of FRAME, in the form of the
 context menu. TOGGLE and RESET are the functions that show or hide the
@@ -199,7 +223,9 @@ window has no sidebar."
                      "Hide hidden files"
                      "Show hidden files")
                  (lambda ()
-                   (toggle-hidden-listing view))))
+                   (toggle-hidden-listing view)))
+           (cons nil nil))
+     (sort-items view)
      (when toggle
        (list (cons (if (setting :sidebar-visible)
                        "Hide sidebar"

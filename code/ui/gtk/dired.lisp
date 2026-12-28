@@ -37,6 +37,7 @@
                 #:stop-disk-watch
                 #:watch-directories)
   (:import-from :yogi/ui/gtk/location
+                #:cancel-key-p
                 #:connect-keys)
   (:import-from :gtk
                 #:+propagation-phase-capture+
@@ -670,7 +671,8 @@ was, (KIND ENTRY WIDGET STOP), or NIL."
 
 (defun connect-editor (view editor)
   "Make EDITOR, an entry of a row or of the row for a new name in VIEW,
-take its text when Enter is pressed and give it up when Escape is, or when
+take its text when Enter is pressed and give it up when Escape or
+Control+G is, or when
 the focus leaves it."
   (let ((focus (make-event-controller-focus)))
     (connect editor "activate"
@@ -678,8 +680,7 @@ the focus leaves it."
                (finish-edit view (editable-text editor))))
     (connect-keys editor
                   (lambda (keyval state)
-                    (declare (ignore state))
-                    (when (= keyval 65307)
+                    (when (cancel-key-p keyval state)
                       (end-edit view)
                       t)))
     (connect focus "leave"
