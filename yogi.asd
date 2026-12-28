@@ -18,6 +18,7 @@
                "yogi/workbench/yogit"
                "yogi/workbench/lisp-mode"
                "yogi/workbench/markdown-mode"
+               "yogi/workbench/html-mode"
                "yogi/workbench/extensions"
                "yogi/workbench/search"
                "yogi/ui/gtk/about"

@@ -65,6 +65,7 @@
            #:buffer-redo
            #:buffer-undo-history
            #:mark-buffer-saved
+           #:buffer-saves
            #:buffer-reload
            #:editor
            #:open-editor
@@ -212,6 +213,9 @@ was at when it was read or saved.")
    (modified-p :initform nil :accessor buffer-modified-p
                :documentation "True when the text has changed since it
 was read or saved.")
+   (saves :initform 0 :accessor buffer-saves
+          :documentation "How many times the text was written to its file,
+which a page that is drawn when the text is saved watches.")
    (locals :initform nil :accessor buffer-locals
            :documentation "The settings that have a value of their own in
 this buffer, by name, in a table made when the first is set, or NIL.")
@@ -659,6 +663,7 @@ ends at, or NIL when there is nothing to make again."
 (defun mark-buffer-saved (buffer)
   "Say that the text of BUFFER was written to its file, so that it is
 not modified, and is again when it is changed from here."
+  (incf (buffer-saves buffer))
   (setf (buffer-saved-place buffer)
         (history-current (buffer-undo-history buffer))
         (buffer-modified-p buffer) nil))

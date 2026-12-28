@@ -11,7 +11,6 @@
                 #:stack-add-named)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
-                #:buffer-version
                 #:ensure-preview-buffer
                 #:preview-buffer-source
                 #:text-buffer-path)
@@ -26,6 +25,8 @@
   (:import-from :yogi/workbench/faces
                 #:theme-color)
   (:import-from :yogi/workbench/preview
+                #:preview-stamp
+                #:preview-whole-p
                 #:print-preview
                 #:render-preview
                 #:preview-state)
@@ -133,25 +134,26 @@ missing, which is what the pane shows in the place of a page."
 (defun make-web-page (pane buffer namespace)
   "Return the web view that shows the page BUFFER in the pane PANE, which
 draws the page at once and goes on following the text until it is taken
-out of its pane."
+out of its pane. A page that is a text of its own, HTML, is drawn again
+whole when the stamp of its previewer changes, which is when it is saved,
+and any other has its body put in at each change of the text."
   (let ((view (gir:invoke (namespace "WebView" 'new)))
         (source (source-of buffer))
-        (shown-version nil))
-    (labels ((refresh ()
-               (let ((version (buffer-version source)))
-                 (unless (eql version shown-version)
-                   (let ((first (null shown-version)))
-                     (setf shown-version version)
-                     (let ((html (body-of source)))
-                       (if (and (not first)
-                                (ignore-errors
-                                 (replace-body view html)
-                                 t))
-                           nil
-                           (gir:invoke
-                            (view 'load-html)
-                            (apply #'html-document html (page-colors))
-                            (base-uri source))))))))
+        (shown :none))
+    (labels ((draw (html)
+               (gir:invoke (view 'load-html) html (base-uri source)))
+             (refresh ()
+               (let ((stamp (preview-stamp source)))
+                 (unless (equal stamp shown)
+                   (let ((first (eq shown :none))
+                         (html (body-of source)))
+                     (setf shown stamp)
+                     (cond ((preview-whole-p source) (draw html))
+                           ((and (not first)
+                                 (ignore-errors (replace-body view html) t))
+                            nil)
+                           (t (draw (apply #'html-document html
+                                           (page-colors)))))))))
              (tick ()
                (cond ((null (widget-parent view)) nil)
                      (t (when (eq (pane-buffer pane) buffer)

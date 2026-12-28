@@ -402,6 +402,12 @@ that it has the one of its mode, or the one for all."
                                :test #'equalp)
                        t)))))
 
+(defvar *html-types* '("html" "htm" "xhtml")
+  "The file types, without the dot, of HTML.")
+
+(defvar *css-types* '("css")
+  "The file types, without the dot, of style sheets.")
+
 (defvar *elisp-types* '("el")
   "The types of the files of Emacs Lisp.")
 
@@ -418,6 +424,12 @@ one of TYPES, the symbol of a list."
                 (member (pathname-type path) (symbol-value types)
                         :test #'equalp)
                 t)))))
+
+(define-mode :html :label "HTML" :parent :text
+  :match (path-type-matcher '*html-types*))
+
+(define-mode :css :label "CSS" :parent :text
+  :match (path-type-matcher '*css-types*))
 
 (define-mode :elisp :label "Emacs Lisp" :parent :lisp :lexer :elisp
   :match (path-type-matcher '*elisp-types*))
@@ -454,9 +466,10 @@ as a buffer of it would be, or NIL when it has none."
 
 (define-setting :open-types
     (append *lisp-types* *markdown-types* *elisp-types* *scheme-types*
+            *html-types* *css-types*
             '("txt" "text" "org" "sexp" "json" "toml" "yaml" "yml"
               "ini" "conf" "cfg" "sh" "bash" "py" "c" "h" "cpp" "hpp"
-              "js" "ts" "rs" "go" "css" "log"))
+              "js" "ts" "rs" "go" "log"))
   :type 'list :kind :config
   :documentation "The types of the files, such as \"md\", that a double
 click or Return in a listing opens in yogi, as text. Any other file goes

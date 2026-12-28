@@ -2,6 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
+                #:buffer-version
                 #:ensure-preview-buffer
                 #:preview-buffer-source)
   (:import-from :yogi/core/custom
@@ -21,6 +22,8 @@
            #:previewer-for
            #:previewer-name
            #:preview-source
+           #:preview-whole-p
+           #:preview-stamp
            #:preview-state
            #:render-preview
            #:preview-items
@@ -51,25 +54,36 @@ printed, in the address bar, which starts out with the name it would have.
 False to write it beside the text, with the name of the text and the type
 pdf, without asking.")
 
-(defstruct (previewer (:constructor make-previewer (name match render))
+(defstruct (previewer (:constructor make-previewer
+                            (name match render whole stamp))
                       (:copier nil))
   "What can draw some texts as a page: its NAME, a keyword, the MATCH that
-is true of a buffer it is for, and the RENDER that makes the HTML."
+is true of a buffer it is for, and the RENDER that makes the HTML. WHOLE is
+true when that HTML is a whole page of its own, not the body of one. STAMP
+is a function of the text that gives a value that changes when the page is
+to be drawn again."
   (name :none :type keyword)
   (match #'identity :type function)
-  (render #'identity :type function))
+  (render #'identity :type function)
+  (whole nil)
+  (stamp #'buffer-version :type function))
 
 (defvar *previewers* '()
   "The previewers, the last defined first, which is the one that is asked
 first.")
 
-(defun define-previewer (name &key match render)
+(defun define-previewer (name &key match render whole
+                                (stamp #'buffer-version))
   "Add the previewer NAME, a keyword, or put it in the place of the one
 that has the name. MATCH is a function of a buffer, true for a text that
 the previewer is for. RENDER is a function of that buffer that returns the
-HTML of what is in the body of its page. Return NAME."
+HTML of what is in the body of its page, or of the whole page when WHOLE is
+true, which is then drawn as it is, with the colors of its own. STAMP is a
+function of that buffer that returns a value, compared with EQUAL, that
+changes when the page is to be drawn again; by default that is each change
+of the text. Return NAME."
   (check-type name keyword)
-  (let ((new (make-previewer name match render))
+  (let ((new (make-previewer name match render whole stamp))
         (old (find name *previewers* :key #'previewer-name)))
     (setf *previewers* (if old
                            (substitute new old *previewers*)
@@ -96,6 +110,20 @@ page of, as a page, or NIL when none can."
     (find-if (lambda (previewer)
                (funcall (previewer-match previewer) source))
              *previewers*)))
+
+(defun preview-whole-p (buffer)
+  "True when the page of BUFFER, a text or its page, is the HTML of the
+text as it is, a whole page, and not a body that gets the colors of the
+theme."
+  (let ((previewer (previewer-for buffer)))
+    (and previewer (previewer-whole previewer) t)))
+
+(defun preview-stamp (buffer)
+  "Return the value that changes when the page of BUFFER, a text or its
+page, is to be drawn again, or NIL when it has no previewer."
+  (let ((previewer (previewer-for buffer)))
+    (and previewer
+         (funcall (previewer-stamp previewer) (preview-source buffer)))))
 
 (defun preview-state (buffer)
   "Return :PREVIEW when BUFFER is the page of a text, :READY when it is a
