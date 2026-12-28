@@ -201,6 +201,7 @@
                 #:buffer-item
                 #:buffer-item-buffer
                 #:buffers-basket
+                #:extensions-basket
                 #:create-project-entry
                 #:file-buffer-item
                 #:find-rail-basket
@@ -2413,7 +2414,7 @@ opened, once the page has noted it."
 the page, so that the last that is open takes what is left and the shut
 ones are at the bottom."
   (or (typep basket 'yogit-basket) (typep basket 'buffers-basket)
-      (typep basket 'places-basket)))
+      (typep basket 'places-basket) (typep basket 'extensions-basket)))
 
 (defun footer-drawn-open-p (page footer)
   "True when the section of FOOTER, a footer of PAGE, is drawn open. In
@@ -2429,12 +2430,17 @@ is to be open."
   "True when the sections of BASKET are put in order by how they are
 drawn: the places, and the buffers, whose projects drop to the bottom when
 they are shut."
-  (or (typep basket 'places-basket) (typep basket 'buffers-basket)))
+  (or (typep basket 'places-basket) (typep basket 'buffers-basket)
+      (typep basket 'extensions-basket)))
 
 (defun pinned-count (basket)
   "How many sections of BASKET stay on top, shut or not: the favorites and
-the drives of the places, and the general buffers."
-  (if (typep basket 'buffers-basket) 1 2))
+the drives of the places, the general buffers, and the extensions that
+are on."
+  (if (or (typep basket 'buffers-basket)
+          (typep basket 'extensions-basket))
+      1
+      2))
 
 (defun raise-open-footers (page footers)
   "Return FOOTERS, the footers of PAGE, a page of places or of buffers, in

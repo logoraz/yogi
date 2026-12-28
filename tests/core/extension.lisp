@@ -15,6 +15,7 @@
                 #:command-names
                 #:define-command)
   (:import-from :yogi/core/extension
+                #:*core-extensions*
                 #:*extensions*
                 #:*overrides*
                 #:define-extension
@@ -28,6 +29,7 @@
                 #:extension-status
                 #:find-extension
                 #:install-extension
+                #:load-core-extensions
                 #:load-extension-state
                 #:save-extension-state
                 #:start-extension
@@ -268,3 +270,21 @@ it leaves the files."
     (define-extension :ext-second)
     (is (equal '(:ext-first :ext-second) (extension-names)))
     (is (eq :ext-first (extension-name (find-extension :ext-first))))))
+
+(test core-extensions-are-on-unless-the-config-says-not
+  "A core extension is loaded before the config is read and switched on
+after it, unless the config used it with :ENABLED NIL, or the user
+switched it off from the window."
+  (with-registry
+    (let ((*core-extensions* '(:core-on :core-off :core-chosen)))
+      (dolist (name *core-extensions*)
+        (define-with-command name (intern (format nil "~A-COMMAND" name)
+                                          :keyword)))
+      (is (= 3 (length (load-core-extensions))))
+      (is (eq :available (status :core-on)))
+      (use-extension :core-off :enabled nil)
+      (setf (extension-override :core-chosen) :disabled)
+      (is (null (start-extensions)))
+      (is (eq :enabled (status :core-on)))
+      (is (eq :disabled (status :core-off)))
+      (is (eq :disabled (status :core-chosen))))))

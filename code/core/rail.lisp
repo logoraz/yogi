@@ -905,12 +905,15 @@ all there is one section, which says so."))
                       (notify-basket basket))))
 
 (defmethod basket-note ((section extension-section))
+  "What the section says when it has no extensions, in place of its
+title: that it is there for none, for the ones that are on, and its own
+title for the others, so that the heading of Disabled does not change."
   (cond ((null (extension-names))
          (and (extension-section-enabled-p section)
               "No extensions"))
         ((extension-section-enabled-p section)
          "No extensions enabled")
-        (t "No disabled extensions")))
+        (t "Disabled")))
 
 (defmethod basket-act ((basket extensions-basket) key &rest arguments)
   (let ((item (first arguments)))

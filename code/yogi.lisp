@@ -19,6 +19,7 @@
   (:import-from :yogi/core/files
                 #:unreadable-directory)
   (:import-from :yogi/core/extension
+                #:load-core-extensions
                 #:load-extension-state
                 #:start-extensions)
   (:import-from :yogi/core/layout
@@ -225,11 +226,12 @@ not a backtrace, when that directory cannot be read."
     (load-customs)
     (restore-command-usage (setting :command-usage))
     (load-extension-state)
+    (load-core-extensions)
+    (multiple-value-bind (loaded problems) (load-config)
+      (setf summary (and problems (config-summary loaded problems))))
     (dolist (problem (start-extensions))
       (log-message (the-messages-buffer)
                    (format nil "Extension: ~A" problem)))
-    (multiple-value-bind (loaded problems) (load-config)
-      (setf summary (and problems (config-summary loaded problems))))
     (setf *dispatcher* #'post-to-main)
     (connect app "activate"
              (lambda (app)

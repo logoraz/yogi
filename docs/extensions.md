@@ -19,6 +19,20 @@ The config directory is the user's. Yogi reads it and never writes to it.
 Each place honors its `XDG_*_HOME` variable. The directories are made
 when yogi starts, except the config directory.
 
+## Core extensions
+
+The core extensions are on without being asked for. Yogi loads their code
+before it reads the config and switches them on after it, so the config
+can switch one off, or configure it, with `use-extension` as for any
+other:
+
+```lisp
+(use-extension :thumbnailer :enabled nil)
+```
+
+What the user switches on or off from the window is kept, and goes
+before the config.
+
 ## Using one
 
 In `config.lisp`:

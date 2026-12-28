@@ -34,6 +34,8 @@
            #:extension-names
            #:define-extension
            #:use-extension
+           #:*core-extensions*
+           #:load-core-extensions
            #:start-extension
            #:stop-extension
            #:start-extensions
@@ -110,6 +112,10 @@ said what it is, and UNDO what takes it back."
 
 (defvar *extensions* '()
   "The extensions, in the order they were first heard of.")
+
+(defvar *core-extensions* '(:thumbnailer)
+  "The names of the extensions that come with yogi, in contrib, which are
+on unless the config or the user switches them off.")
 
 (defvar *overrides* '()
   "What the user chose from the window, a list of names and :ENABLED or
@@ -509,6 +515,17 @@ with no arguments, after. Return the extension."
              (setf (extension-status extension) :disabled))))
     (changed)
     extension))
+
+(defun load-core-extensions ()
+  "Load the code of each of the core extensions, so that they are there
+for the config to configure or switch off, and for START-EXTENSIONS to
+switch on after it. Return the extensions."
+  (loop :for name :in *core-extensions*
+        :for extension := (ensure-extension name)
+        :for reason := (load-extension extension)
+        :do (when reason
+              (fail extension "~A" reason))
+        :collect extension))
 
 (defmacro use-extension (name &rest options)
   "Use the extension NAME, a keyword, in the config file. OPTIONS are

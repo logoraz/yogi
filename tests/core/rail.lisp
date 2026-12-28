@@ -511,7 +511,7 @@ others, and a section with none says so in place of its title."
     (is (null (basket-note basket)))
     (define-extension :rail-on :title "On" :version "1.0")
     (define-extension :rail-off :title "Off")
-    (is (equal '("No extensions enabled" "No disabled extensions")
+    (is (equal '("No extensions enabled" "Disabled")
                (mapcar #'basket-note (basket-members basket))))
     (start-extension :rail-on)
     (is (equal '("rail-on") (section-names basket 0)))
