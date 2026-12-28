@@ -202,10 +202,6 @@ style each."
   "Return the offset of the end of the text of RV."
   (gir:invoke ((rv-sbuf rv) 'get-char-count)))
 
-(defun all-text (rv)
-  "Return the whole text of RV."
-  (gir:property (rv-sbuf rv) "text"))
-
 (defun apply-named-tag (rv name start end)
   "Give the text of RV from START to END the tag NAME."
   (let* ((sbuf (rv-sbuf rv))
@@ -242,9 +238,10 @@ style each."
 
 (defun start-line (rv)
   "Start a new line at the end of the text of RV, unless it is at one."
-  (let ((text (all-text rv)))
-    (when (and (plusp (length text))
-               (char/= #\Newline (char text (1- (length text)))))
+  (let ((end (end-offset rv)))
+    (when (and (plusp end)
+               (/= (char-code #\Newline)
+                   (gir:invoke ((iter-at rv (1- end)) 'get-char))))
       (append-text rv (string #\Newline) nil))))
 
 (defun insert-above-prompt (rv text tag)
@@ -276,8 +273,11 @@ follows it the input."
 
 (defun input-text (rv)
   "Return what is typed after the prompt of RV."
-  (let ((text (all-text rv)))
-    (subseq text (min (rv-input-start rv) (length text)))))
+  (let ((end (end-offset rv)))
+    (gir:invoke ((rv-sbuf rv) 'get-text)
+                (iter-at rv (min (rv-input-start rv) end))
+                (iter-at rv end)
+                nil)))
 
 (defun set-input (rv text)
   "Put TEXT in the place of the input of RV, with the cursor after it."
