@@ -281,6 +281,12 @@ lines that scrolled off."
   "Return the number of characters of the text of TV."
   (gir:invoke ((tv-sbuf tv) 'get-char-count)))
 
+(defun ends-in-newline-p (tv end)
+  "True when the last character of the text of TV, which has END
+characters, is a line end. Only that character is read, not the text."
+  (eql (char-code #\Newline)
+       (gir:invoke ((offset-iter tv (1- end)) 'get-char))))
+
 (defun lengths-before (tv count)
   "Return how many characters the first COUNT lines that scrolled off take
 in the text of TV, with their line ends."
@@ -378,11 +384,7 @@ as the terminal of VS Code does."
                    (apply-specs tv screen base)
                  (declare (ignore ignored))
                  (let ((end (char-count tv)))
-                   (when (and (plusp end)
-                              (char= #\Newline
-                                     (char (gir:property (tv-sbuf tv)
-                                                         "text")
-                                           (1- end))))
+                   (when (and (plusp end) (ends-in-newline-p tv end))
                      (delete-range tv (1- end) end)))
                  (when cursor
                    (mark-cursor tv cursor)))))
