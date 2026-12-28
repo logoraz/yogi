@@ -212,6 +212,16 @@ directory."
         (when (same-place-p (directory-location browser))
           (arrive-entries browser paths))))))
 
+(defun relist (view)
+  "List the directory of VIEW again. A pane that shows the directory is
+shown it again, as ACT does; one that shows something else, a file or the
+page of the Scribe, is left showing it, so that what the user is in does
+not change under them."
+  (let ((browser (pane-directory view)))
+    (if (pane-listing-p view)
+        (act view (lambda () (refresh browser)))
+        (ignore-errors (refresh browser)))))
+
 (defun finish-operation (view operation done failed &optional destination)
   "Show the result of OPERATION, which is over, in VIEW: the directory
 listed again, the marks off what was done, the open buffers of the files
@@ -235,9 +245,9 @@ about it."
           (set-difference (directory-marks browser) done :test #'string=)
           (directory-flags browser)
           (set-difference (directory-flags browser) done :test #'string=))
-    (act view (lambda () (refresh browser)))
+    (relist view)
     (when peer
-      (act peer (lambda () (refresh (pane-directory peer)))))
+      (relist peer))
     (dolist (function *files-changed-functions*)
       (funcall function view))
     (alert-pane view
