@@ -269,8 +269,11 @@ showed and that are still open. Closing one closes it for every view."))
   (file-buffer-items (entry-files (entry-files-entry basket))
                      (funcall (entry-files-root-function basket))))
 
-(defmethod basket-note ((basket entry-files-basket))
-  "NO FILE BUFFERS")
+(defmethod basket-badge ((basket entry-files-basket))
+  "The number of the files that are open, drawn blue when there are
+some and gray when there are none. The title stays either way."
+  (let ((count (length (basket-items basket))))
+    (values count (plusp count))))
 
 (defmethod basket-collapsible-p ((basket entry-files-basket))
   t)
