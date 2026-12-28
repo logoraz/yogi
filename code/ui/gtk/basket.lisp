@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/basket
   (:use :cl)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+align-center+
@@ -748,9 +750,9 @@ show the places again. When VIEW was in the drive, it goes home."
   (bt2:make-thread
    (lambda ()
      (let ((problem (eject (item-path item))))
-       (glib:idle-add (lambda ()
-                        (finish-eject view item problem)
-                        nil))))
+       (run-on-main (lambda ()
+                      (finish-eject view item problem)
+                      nil))))
    :name "yogi eject"))
 
 (defun make-eject-button (page item)

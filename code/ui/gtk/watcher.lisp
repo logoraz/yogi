@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/watcher
   (:use :cl)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:import-from :gtk
                 #:connect)
   (:import-from :yogi/core/basket
@@ -249,7 +251,7 @@ the watch."
        (unwind-protect
             (loop :until stopped
                   :do (when (wait-for-mounts descriptor 500)
-                        (glib:idle-add
+                        (run-on-main
                          (lambda ()
                            (let ((mine (incf noted)))
                              (glib:timeout-add

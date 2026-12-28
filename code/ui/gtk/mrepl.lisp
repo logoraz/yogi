@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/mrepl
   (:use :cl)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+orientation-horizontal+
@@ -351,7 +353,7 @@ told."
     (setf (rv-events rv) (append (rv-events rv) (list event)))
     (unless (rv-scheduled rv)
       (setf (rv-scheduled rv) t)
-      (glib:idle-add (lambda () (handle-events rv) nil)))))
+      (run-on-main (lambda () (handle-events rv) nil)))))
 
 
 ;;; The input
@@ -663,7 +665,9 @@ true when it is used up."
   "Have GUI run on this thread, the thread of the window."
   (setf *gui-runner*
         (make-gui-runner (lambda (function)
-                           (glib:idle-add (lambda () (funcall function) nil)))
+                           (run-on-main (lambda ()
+                                          (funcall function)
+                                          nil)))
                          (bt2:current-thread))))
 
 (defparameter +local-group+ "yogi (inferior)"
@@ -803,7 +807,7 @@ its own, so that the window goes on."
        (handler-case
            (multiple-value-bind (port token process)
                (spawn-agent :directory directory)
-             (glib:idle-add
+             (run-on-main
               (lambda ()
                 (adopt-link pane
                             (make-link
@@ -812,7 +816,7 @@ its own, so that the window goes on."
                              :process process))
                 nil)))
          (error (condition)
-           (glib:idle-add
+           (run-on-main
             (lambda ()
               (log-problem "mrepl: ~A" condition)
               nil)))))

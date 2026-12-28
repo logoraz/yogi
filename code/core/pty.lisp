@@ -198,16 +198,26 @@ program that was killed gives the number of the signal."
 (defun pty-hangup (pty &optional reader)
   "Hang up the terminal of the program on PTY, as closing a window does,
 and close it on this side. READER is the thread that reads from PTY, if
-there is one: it is given a moment to see the end of what the program writes,
-and is ended when it does not, before the streams are closed, since
-a descriptor that is closed under a thread that waits on it leaves that
-thread behind, and it can spin."
+there is one: it is given a moment to see the end of what the program
+writes, and the program is killed when it does not. The thread is never
+ended from outside, as it may hold a lock or be inside a foreign call, and
+its end of PTY is closed only once it has gone, since a descriptor that is
+closed under a thread that waits on it leaves that thread behind, and it
+can spin. A thread that stays is left to end by itself, when what it reads
+from ends."
   (ignore-errors (sb-ext:process-kill (pty-process pty) 1))
-  (when (and reader (not (eq reader (bt2:current-thread))))
-    (loop :repeat 5
-          :while (bt2:thread-alive-p reader)
-          :do (sleep 0.02))
-    (when (bt2:thread-alive-p reader)
-      (ignore-errors (bt2:destroy-thread reader))))
-  (dolist (stream (list (pty-output pty) (pty-input pty) (pty-stream pty)))
-    (ignore-errors (close stream :abort t))))
+  (let ((waits (and reader (not (eq reader (bt2:current-thread))))))
+    (when waits
+      (loop :repeat 5
+            :while (bt2:thread-alive-p reader)
+            :do (sleep 0.02))
+      (when (bt2:thread-alive-p reader)
+        (ignore-errors (sb-ext:process-kill (pty-process pty) 9))
+        (loop :repeat 10
+              :while (bt2:thread-alive-p reader)
+              :do (sleep 0.02))))
+    (dolist (stream (if (and waits (bt2:thread-alive-p reader))
+                        (list (pty-output pty))
+                        (list (pty-output pty) (pty-input pty)
+                              (pty-stream pty))))
+      (ignore-errors (close stream :abort t)))))

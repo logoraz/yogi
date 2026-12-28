@@ -8,6 +8,7 @@
            #:doas-output
            #:run-doas
            #:*dispatcher*
+           #:run-on-main
            #:job
            #:job-name
            #:job-status
@@ -202,6 +203,14 @@ stays off."
   "The function that runs a thunk where the results of jobs are used. It
 calls the thunk where it is, which is right for a program with no window
 and for tests. The window sets it to run the thunk on its main thread.")
+
+(defun run-on-main (function)
+  "Have FUNCTION called, with no arguments, where the results of jobs are
+used: the main thread, in a window. This is safe from any thread, as
+GLib is not called, and it is how a thread asks for something to be
+done to a widget. Return NIL."
+  (funcall *dispatcher* function)
+  nil)
 
 (defstruct (job (:copier nil) (:constructor %make-job))
   "A piece of work in the background. STATUS is :RUNNING until it is

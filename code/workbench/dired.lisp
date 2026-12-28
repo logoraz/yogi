@@ -25,6 +25,7 @@
                 #:disable-doas
                 #:doas-active-p
                 #:enable-doas
+                #:run-on-main
                 #:start-job)
   (:import-from :yogi/core/keymap
                 #:bind-key
@@ -57,7 +58,6 @@
                 #:act-load
                 #:act-open
                 #:alert-pane
-                #:call-later
                 #:*files-changed-functions*
                 #:entry-at-point
                 #:frame-active
@@ -268,10 +268,9 @@ in DESTINATION already."
      (multiple-value-bind (done failed)
          (let ((*on-conflict* conflicts))
            (perform operation paths destination))
-       (call-later view 0
-                   (lambda ()
-                     (finish-operation view operation done failed
-                                       destination)))))
+       (run-on-main (lambda ()
+                      (finish-operation view operation done failed
+                                        destination)))))
    :name "yogi-operation"))
 
 (defun start-operation (view operation entries destination)

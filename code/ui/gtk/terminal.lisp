@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/terminal
   (:use :cl)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+policy-type-automatic+
@@ -436,7 +438,7 @@ whichever thread it is asked."
   (bt2:with-lock-held ((tv-lock tv))
     (unless (tv-scheduled tv)
       (setf (tv-scheduled tv) t)
-      (glib:idle-add
+      (run-on-main
        (lambda ()
          (bt2:with-lock-held ((tv-lock tv))
            (setf (tv-scheduled tv) nil))
@@ -481,9 +483,9 @@ window is at, or, when there is none that exists, the home directory."
     (let ((closer (tv-closer tv)))
       (cond ((and (eq kind :exit) closer)
              ;; The shell is done, as with exit; its page goes too.
-             (glib:idle-add (lambda ()
-                              (funcall closer)
-                              nil)))
+             (run-on-main (lambda ()
+                            (funcall closer)
+                            nil)))
             (t
              (when (eq kind :exit)
                (with-session-terminal (terminal session)

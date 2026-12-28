@@ -22,6 +22,7 @@
                 #:job-running-p
                 #:job-status
                 #:job-wait
+                #:run-on-main
                 #:start-job)
   (:import-from :yogi/core/files
                 #:perform)
@@ -185,6 +186,23 @@ none of them used, though the work went on."
            (is (null seen))
            (is (job-cancelled-p job))
            (is (eq :cancelled (job-status job))))
+      (setf yogi/core/process:*dispatcher* old))))
+
+(test run-on-main-hands-the-function-to-the-dispatcher
+  "A function given to RUN-ON-MAIN is not called where it is asked, but
+handed to the dispatcher, which runs it where it likes."
+  (let ((queue '())
+        (ran nil)
+        (old yogi/core/process:*dispatcher*))
+    (unwind-protect
+         (progn
+           (setf yogi/core/process:*dispatcher*
+                 (lambda (thunk) (push thunk queue)))
+           (is (null (run-on-main (lambda () (setf ran t)))))
+           (is (null ran))
+           (is (= 1 (length queue)))
+           (funcall (first queue))
+           (is (eq t ran)))
       (setf yogi/core/process:*dispatcher* old))))
 
 (test cancelling-a-finished-job-does-nothing

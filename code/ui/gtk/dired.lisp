@@ -1,5 +1,7 @@
 (defpackage :yogi/ui/gtk/dired
   (:use :cl)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:import-from :yogi/workbench/window
                 #:act
                 #:act-open
@@ -286,7 +288,7 @@ rows."
            entry size
            (lambda (thumbnail)
              (when thumbnail
-               (glib:idle-add
+               (run-on-main
                 (lambda ()
                   (when (string= (widget-name row) path)
                     (setf (image-from-file icon) thumbnail))
