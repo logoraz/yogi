@@ -12,18 +12,34 @@
                 #:buffer-size
                 #:buffer-string
                 #:make-messages-buffer
-                #:make-text-buffer)
+                #:make-text-buffer
+                #:register-buffer
+                #:unregister-buffer)
+  (:import-from :yogi/core/keymap
+                #:run-command)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
   (:import-from :yogi-tests/harness/pane
+                #:fake-pane
+                #:fake-pane-events
                 #:make-fake-pane)
   (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/workbench/window
-                #:*files-changed-functions*)
+                #:*files-changed-functions*
+                #:frame
+                #:frame-active
+                #:frame-views
+                #:*pane-selected-functions*
+                #:mark-views
+                #:pane-buffer
+                #:pane-directory)
   (:import-from :yogi/workbench/buffer
                 #:buffer-closable-p
+                #:close-text-buffer
+                #:forget-editor
+                #:show-buffer
                 #:write-buffer-file
                 #:*slice-guard*
                 #:*slice-margin*
@@ -364,3 +380,79 @@ messages cannot."
   (is (not (buffer-closable-p (make-directory-buffer :location "/tmp"))))
   (is (not (buffer-closable-p (make-messages-buffer)))))
 
+(defmethod show-buffer ((view fake-pane) buffer &key focus)
+  (declare (ignore focus))
+  (setf (pane-buffer view) buffer))
+
+(defmethod forget-editor ((view fake-pane) buffer)
+  (declare (ignore buffer)))
+
+(defclass counted-frame (frame) ()
+  (:documentation "A frame whose panes draw nothing."))
+
+(defmethod mark-views ((frame counted-frame)) nil)
+
+(defmacro with-two-texts ((frame view first second) &body body)
+  "Run BODY with FRAME of one fake pane VIEW, and the registered text
+buffers FIRST and SECOND, which are let go after."
+  `(let* ((,view (make-fake-pane))
+          (,frame (make-instance 'counted-frame))
+          (,first (register-buffer
+                   (make-text-buffer "/tmp/locutus-first.txt")))
+          (,second (register-buffer
+                    (make-text-buffer "/tmp/locutus-second.txt"))))
+     (setf (frame-views ,frame) (list ,view)
+           (frame-active ,frame) ,view)
+     (unwind-protect (progn ,@body)
+       (unregister-buffer ,first)
+       (unregister-buffer ,second))))
+
+(test closing-a-file-goes-back-to-the-directory-it-was-opened-from
+  "A file that is closed gives back the directory it was opened in, and
+not the file that was shown before, which is still open."
+  (with-two-texts (frame view first second)
+    (show-buffer view first)
+    (show-buffer view (pane-directory view))
+    (show-buffer view second)
+    (close-text-buffer frame second)
+    (is (equal '(:home) (fake-pane-events view)))
+    (is (null (member second (yogi/workbench/window:pane-back view))))))
+
+(test closing-a-file-opened-from-a-file-goes-back-to-that-file
+  "A file that was opened from another, not from a directory, is closed
+back to that file, and when that is closed too, to the directory."
+  (with-two-texts (frame view first second)
+    (show-buffer view first)
+    (show-buffer view second)
+    (close-text-buffer frame second)
+    (is (eq first (pane-buffer view)))
+    (close-text-buffer frame first)
+    (is (equal '(:home) (fake-pane-events view)))))
+
+(test a-file-closed-in-one-pane-goes-from-the-others-too
+  "A buffer is one for every pane: closing it takes it out of what each
+pane goes back to."
+  (with-two-texts (frame view first second)
+    (let ((other (make-fake-pane)))
+      (setf (frame-views frame) (list view other))
+      (show-buffer view first)
+      (show-buffer other first)
+      (show-buffer other second)
+      (show-buffer view second)
+      (close-text-buffer frame first)
+      (is (null (member first (yogi/workbench/window:pane-back view))))
+      (is (null (member first (yogi/workbench/window:pane-back other)))))))
+
+(test the-directory-key-goes-round-the-directories
+  "C-x d brings back the directory of the pane, and, when it shows it
+already, goes on to the directory of the next pane."
+  (with-two-texts (frame view first second)
+    (let ((other (make-fake-pane :location "/usr"))
+          (*pane-selected-functions* '()))
+      (setf (frame-views frame) (list view other))
+      (show-buffer view first)
+      (run-command :show-directory frame)
+      (is (equal '(:home) (fake-pane-events view)))
+      (setf (pane-buffer view) (pane-directory view))
+      (run-command :show-directory frame)
+      (is (eq other (frame-active frame))))))

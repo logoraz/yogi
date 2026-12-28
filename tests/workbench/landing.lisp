@@ -13,8 +13,8 @@
                 #:make-directory-buffer)
   (:import-from :yogi/core/buffer
                 #:*buffers*
+                #:buffer-entries
                 #:make-text-buffer
-                #:note-buffer-viewed
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-scribe-buffer
@@ -39,6 +39,7 @@
                 #:frame-active
                 #:close-view
                 #:frame-rail
+                #:pane-frame
                 #:frame-views
                 #:pane-buffer
                 #:pane-directory
@@ -150,10 +151,9 @@ when it showed BUFFER, or its directory when BUFFER is NIL."
     (pane-buffer (frame-active frame))))
 
 (test the-page-of-a-view-is-shown-over-a-file
-  "The page of a view is shown in the pane whatever it shows, and a file
-is not taken from it by entering the view."
+  "The page of a view is shown in the pane whatever it shows, which is
+kept for the view that was left."
   (let ((file (make-text-buffer "/nonexistent/locutus.txt")))
-    (is (eq file (entered file "extensions")))
     (is (eq (the-extensions-buffer) (entered-page file "extensions")))
     (is (eq (the-search-buffer) (entered-page file "search")))
     (is (eq (the-scribe-buffer) (entered-page file "scribe")))))
@@ -172,11 +172,18 @@ view that is entered, and the directory for Dired."
     (is (eq (pane-directory (frame-active frame))
             (pane-buffer (frame-active frame))))))
 
-(test entering-a-view-keeps-a-file
-  "A file that is edited stays in the pane whatever view is entered."
-  (let ((file (make-text-buffer "/nonexistent/locutus.txt")))
+(test entering-a-view-leaves-a-file-to-the-view-it-is-of
+  "A file does not follow to the views that are entered: each shows its
+landing buffer, and the file is brought back by the view it was shown in."
+  (let* ((file (make-text-buffer "/nonexistent/locutus.txt"))
+         (*buffers* (list file)))
     (dolist (name '("search" "buffers" "scribe" "yogit" "extensions"))
-      (is (eq file (entered file name))))))
+      (is (not (eq file (entered file name)))))
+    (let ((frame (frame-on file)))
+      (enter-rail-view frame "scribe")
+      (is (not (eq file (pane-buffer (frame-active frame)))))
+      (enter-rail-view frame "places")
+      (is (eq file (pane-buffer (frame-active frame)))))))
 
 (test entering-dired-replaces-a-file
   "Dired shows its directory over a file that is edited."
@@ -196,21 +203,46 @@ buffer."
            (is (eq (the-scratch-buffer) (entered nil "scribe"))))
       (setf (setting :show-scribe-page) old))))
 
-(test scribe-lands-on-the-file-that-was-visited-last
-  "Entering Scribe from Dired shows the file that was shown last, and the
-Scribe buffer when none was."
+(test a-view-remembers-the-file-it-showed
+  "A view brings back the file it showed when it was left, while it is
+open, and its landing buffer when none was, or it was closed; and a view
+that showed none has none to bring back."
   (let* ((one (make-text-buffer "/nonexistent/locutus.txt"))
          (two (make-text-buffer "/nonexistent/borg.txt"))
-         (*buffers* (list one two)))
-    (is (eq (the-scribe-buffer) (entered nil "scribe")))
-    (note-buffer-viewed one)
-    (note-buffer-viewed two)
-    (note-buffer-viewed one)
-    (is (eq one (entered nil "scribe")))
-    (note-buffer-viewed two)
-    (is (eq two (entered nil "scribe")))
-    (setf *buffers* (list one))
-    (is (eq one (entered nil "scribe")))))
+         (*buffers* (list one two))
+         (frame (frame-on nil))
+         (view (frame-active frame)))
+    (enter-rail-view frame "scribe")
+    (is (eq (the-scribe-buffer) (pane-buffer view)))
+    (setf (pane-buffer view) one)
+    (enter-rail-view frame "yogit")
+    (is (eq (the-yogit-buffer) (pane-buffer view)))
+    (setf (pane-buffer view) two)
+    (enter-rail-view frame "scribe")
+    (is (eq one (pane-buffer view)))
+    (enter-rail-view frame "yogit")
+    (is (eq two (pane-buffer view)))
+    (enter-rail-view frame "scribe")
+    (setf *buffers* (list two))
+    (enter-rail-view frame "yogit")
+    (enter-rail-view frame "scribe")
+    (is (eq (the-scribe-buffer) (pane-buffer view)))))
+
+(test a-file-shown-by-a-view-is-in-its-stack
+  "A file shown while a view is entered is noted for that view, and not
+for the view that was left."
+  (let* ((one (make-text-buffer "/nonexistent/locutus.txt"))
+         (*buffers* (list one))
+         (frame (frame-on nil))
+         (view (frame-active frame)))
+    (setf (pane-frame view) frame)
+    (enter-rail-view frame "scribe")
+    (show-buffer view one)
+    (is (equal '("scribe") (buffer-entries one)))
+    (enter-rail-view frame "places")
+    (enter-rail-view frame "scribe")
+    (is (eq one (pane-buffer view)))
+    (is (equal '("scribe") (buffer-entries one)))))
 
 (defclass split-frame-fake (fake-frame)
   ((splits :initform 0 :accessor splits)

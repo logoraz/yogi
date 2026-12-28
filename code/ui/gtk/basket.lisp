@@ -3240,7 +3240,7 @@ Yogit and that is not none, as VS Code does for source control."
         overlay)))
 
 (defun make-rail (stack entries toggle visible-p user-items settings-items
-                  &optional on-view)
+                  &optional on-view on-current)
   "Return the rail for STACK, the stack of the views of the sidebar, with
 a button for each of ENTRIES, the rail entries of the core. A
 button of a view shows it in STACK, and shows the sidebar if it is
@@ -3250,7 +3250,10 @@ that tells whether the sidebar is shown. USER-ITEMS and SETTINGS-ITEMS
 are functions with no arguments that return the items of the menus of the
 two buttons at the bottom, as MAKE-RAIL-MENU takes them. The button of
 the view that STACK shows is marked, whoever changes the view. ON-VIEW,
-if given, is called with the name of a view when its button shows it."
+if given, is called with the name of a view when its button shows it.
+ON-CURRENT, if given, is called with the name of the view that is shown
+when its button is clicked; when it returns true the click is done, and
+the sidebar stays, which is how a view brings its page back."
   (let ((rail (make-box :orientation +orientation-vertical+ :spacing 2))
         (buttons '())
         (spacer (make-box :orientation +orientation-vertical+ :spacing 0)))
@@ -3269,7 +3272,9 @@ if given, is called with the name of a view when its button shows it."
                      (if (and (funcall visible-p)
                               (string= name
                                        (stack-visible-child-name stack)))
-                         (funcall toggle)
+                         (unless (and on-current
+                                      (funcall on-current name))
+                           (funcall toggle))
                          (progn
                            (setf (stack-visible-child-name stack) name)
                            (unless (funcall visible-p)

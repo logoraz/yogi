@@ -51,6 +51,7 @@
                 #:watch-basket)
   (:import-from :yogi/core/buffer
                 #:*buffers*
+                #:buffer-entries
                 #:buffer-kind
                 #:buffer-label
                 #:buffer-name
@@ -90,6 +91,9 @@
                 #:yogit-basket)
   (:export #:scribe-basket
            #:file-buffer-item
+           #:entry-files
+           #:entry-files-basket
+           #:buffer-origin
            #:file-folder
            #:scribe-basket-root
            #:scribe-watched-directories
@@ -212,26 +216,81 @@ folder, with the home directory written as ~."
                         (text-buffer-path buffer)))
                  *buffers*))
 
+(defun entry-files (name)
+  "Return the open buffers of files that the view NAME of the rail showed,
+which are the stack of that view, in the order they were opened in. A file
+that several views showed is one buffer, and is in the stack of each."
+  (remove-if-not (lambda (buffer)
+                   (member name (buffer-entries buffer) :test #'equal))
+                 (visited-files)))
+
+(defparameter *entry-titles*
+  '(("places" . "Dired") ("search" . "Search") ("buffers" . "Buffers")
+    ("scribe" . "Scribe") ("yogit" . "Yogit")
+    ("extensions" . "Extensions"))
+  "How the views of the rail are called, by their names.")
+
+(defun buffer-origin (buffer)
+  "Return the title of the view of the rail that showed BUFFER first, or
+NIL when none did."
+  (let ((name (first (buffer-entries buffer))))
+    (and name (or (cdr (assoc name *entry-titles* :test #'string=))
+                  name))))
+
+(defun file-buffer-items (files root)
+  "Return the items of the open FILES, each by its name and the folder it
+is in, which is shown as it is under ROOT."
+  (mapcar (lambda (buffer)
+            (make-instance 'file-buffer-item
+                           :buffer buffer
+                           :name (buffer-name buffer)
+                           :path (buffer-name buffer)
+                           :icon "yogi-file-symbolic"
+                           :folder (file-folder (text-buffer-path buffer)
+                                                root)))
+          files))
+
+(defclass entry-files-basket (basket)
+  ((entry :initarg :entry :reader entry-files-entry
+          :documentation "The name of the view of the rail it is for.")
+   (root-function :initarg :root-function :initform (constantly nil)
+                  :reader entry-files-root-function
+                  :documentation "A function with no arguments that returns
+the root of the project, or NIL, which the folders are shown from.")
+   (seen :initform '() :accessor entry-files-seen
+         :documentation "The files that were listed last, to tell the
+basket changed only when they are others, not when one is viewed."))
+  (:default-initargs :title "File Buffers")
+  (:documentation "The stack of a view of the rail: the files that it
+showed and that are still open. Closing one closes it for every view."))
+
+(defmethod basket-items ((basket entry-files-basket))
+  (file-buffer-items (entry-files (entry-files-entry basket))
+                     (funcall (entry-files-root-function basket))))
+
+(defmethod basket-note ((basket entry-files-basket))
+  "NO FILE BUFFERS")
+
+(defmethod basket-collapsible-p ((basket entry-files-basket))
+  t)
+
+(defmethod initialize-instance :after ((basket entry-files-basket) &key)
+  (setf (entry-files-seen basket) (entry-files (entry-files-entry basket)))
+  (watch-buffers (lambda ()
+                   (let ((files (entry-files (entry-files-entry basket))))
+                     (unless (equal files (entry-files-seen basket))
+                       (setf (entry-files-seen basket) files)
+                       (notify-basket basket))))))
+
 (defmethod basket-items ((basket start-basket))
-  (let* ((files (visited-files))
+  (let* ((files (entry-files "scribe"))
          (scribe (start-basket-scribe basket))
          (root (and scribe (scribe-basket-root scribe)))
          (subsections
            (append
             (and files
-                 (list (make-subsection
-                        "File Buffers"
-                        (mapcar (lambda (buffer)
-                                  (make-instance
-                                   'file-buffer-item
-                                   :buffer buffer
-                                   :name (buffer-name buffer)
-                                   :path (buffer-name buffer)
-                                   :icon "yogi-file-symbolic"
-                                   :folder (file-folder
-                                            (text-buffer-path buffer)
-                                            root)))
-                                files))))
+                 (list (make-subsection "File Buffers"
+                                        (file-buffer-items files root))))
             (list (make-subsection
                    "Start"
                    (mapcar (lambda (entry)
@@ -268,9 +327,9 @@ folder, with the home directory written as ~."
   :tree)
 
 (defmethod initialize-instance :after ((basket start-basket) &key)
-  (setf (start-basket-seen basket) (visited-files))
+  (setf (start-basket-seen basket) (entry-files "scribe"))
   (watch-buffers (lambda ()
-                   (let ((files (visited-files)))
+                   (let ((files (entry-files "scribe")))
                      (unless (equal files (start-basket-seen basket))
                        (setf (start-basket-seen basket) files)
                        (notify-basket basket))))))
@@ -469,7 +528,11 @@ it looks at it."))
   (buffer-name (buffer-item-buffer item)))
 
 (defmethod item-detail ((item buffer-item))
-  (buffer-label (buffer-item-buffer item)))
+  (let* ((buffer (buffer-item-buffer item))
+         (origin (buffer-origin buffer)))
+    (if origin
+        (format nil "~A (~A)" (buffer-label buffer) origin)
+        (buffer-label buffer))))
 
 (defmethod item-action ((item buffer-item))
   (list :buffer (buffer-item-buffer item)))
@@ -890,8 +953,18 @@ active pane is in when Scribe has no root."
            (make-rail-entry :name name :icon icon :title title
                             :basket basket)))
     (list (entry "places" "yogi-folder-symbolic" "Dired"
-                 (make-instance 'places-basket :title "Dired"
-                                              :members places))
+                 (make-instance
+                  'places-basket :title "Dired"
+                                 :members
+                                 (append
+                                  places
+                                  (list (make-instance
+                                         'entry-files-basket
+                                         :entry "places"
+                                         :root-function
+                                         (lambda ()
+                                           (scribe-basket-root
+                                            scribe)))))))
           (entry "search" "yogi-search-symbolic" "Search"
                  (make-instance 'search-basket
                                 :root-function

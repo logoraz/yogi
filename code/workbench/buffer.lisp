@@ -1,12 +1,12 @@
 (defpackage :yogi/workbench/buffer
   (:use :cl)
   (:import-from :yogi/core/buffer
+                #:*buffers*
                 #:buffer-kind
                 #:buffer-name
                 #:buffer-size
                 #:buffer-store
                 #:buffer-string
-                #:buffer-viewed
                 #:cancel-buffer-job
                 #:find-preview-buffer
                 #:find-text-buffer
@@ -14,9 +14,9 @@
                 #:make-text-buffer
                 #:neighbor-buffer
                 #:notify-buffers
+                #:note-buffer-entry
                 #:note-buffer-viewed
                 #:preview-buffer-source
-                #:recent-buffers
                 #:register-buffer
                 #:save-buffer-text
                 #:scratch-buffer
@@ -42,6 +42,7 @@
   (:import-from :yogi/workbench/dock
                 #:show-dock)
   (:import-from :yogi/workbench/window
+                #:*entering-entry*
                 #:*entry-open-functions*
                 #:*file-opened-functions*
                 #:*files-changed-functions*
@@ -50,9 +51,13 @@
                 #:alert-pane
                 #:entry-at-point
                 #:frame-active
+                #:frame-layout
                 #:frame-views
+                #:other-view
+                #:pane-back
                 #:pane-buffer
                 #:pane-directory
+                #:pane-frame
                 #:refresh-echelon
                 #:say
                 #:say-pane
@@ -152,12 +157,30 @@ look at it."))
 (defgeneric forget-editor (view buffer)
   (:documentation "Take what shows BUFFER out of the pane VIEW."))
 
+(defparameter *back-limit* 64
+  "The most buffers that a pane remembers having shown.")
+
 (defmethod show-buffer :before ((view yogi/workbench/window:pane) buffer
                                 &key (focus t))
   "Note that BUFFER is viewed, unless it is only looked at, as the list
-of buffers does while its rows are passed over, which would move them."
+of buffers does while its rows are passed over, which would move them. The
+buffer the pane shows now is the one it goes back to when BUFFER is closed."
   (when focus
-    (note-buffer-viewed buffer)))
+    (note-buffer-viewed buffer)
+    (let ((frame (pane-frame view)))
+      (when (and frame (eq (buffer-kind buffer) :text)
+                 (text-buffer-path buffer))
+        (note-buffer-entry buffer (or *entering-entry*
+                                      (frame-layout frame)))))
+    (let ((old (pane-buffer view)))
+      (setf (pane-back view)
+            (remove buffer (pane-back view)))
+      (when (and old (not (eq old buffer)))
+        (setf (pane-back view)
+              (cons old (remove old (pane-back view))))
+        (when (> (length (pane-back view)) *back-limit*)
+          (setf (pane-back view)
+                (subseq (pane-back view) 0 *back-limit*)))))))
 
 (defmethod show-home ((view yogi/workbench/window:pane))
   (show-buffer view (pane-directory view)))
@@ -215,14 +238,15 @@ file that was not there yet is a change of the files."
       (alert-pane view (princ-to-string condition)))))
 
 (defun show-previous (view closing)
-  "Show in the pane VIEW the buffer that was viewed last before the
-buffers CLOSING, which are going away, so that closing a buffer goes back
-to where it was opened from. When that is a directory, or there is none,
-the pane goes home."
+  "Show in the pane VIEW what it showed before the buffers CLOSING, which
+are going away, so that closing a buffer goes back to where it was opened
+from: the directory a file was opened in, or the text a link was followed
+in. When that is a directory, or there is nothing, the pane goes home."
   (let ((target (find-if (lambda (buffer)
                            (and (not (member buffer closing))
-                                (plusp (buffer-viewed buffer))))
-                         (recent-buffers (listed-buffers)))))
+                                (or (eq buffer (pane-directory view))
+                                    (member buffer *buffers*))))
+                         (pane-back view))))
     (if (and target (not (eq (buffer-kind target) :directory)))
         (show-buffer view target)
         (show-home view))))
@@ -235,6 +259,9 @@ directory, and the text and its preview are let go."
     (dolist (view (frame-views frame))
       (when (member (pane-buffer view) (list buffer preview))
         (show-previous view (list buffer preview)))
+      (setf (pane-back view)
+            (remove-if (lambda (old) (member old (list buffer preview)))
+                       (pane-back view)))
       (when preview
         (forget-editor view preview))
       (forget-editor view buffer)))
@@ -386,8 +413,16 @@ active pane when the window has no dock."
       (show-buffer (frame-active frame) (the-messages-buffer))))
 
 (define-command :show-directory (frame)
-  "Show the directory of the active pane again."
-  (show-home (frame-active frame)))
+  "Show the directory of the active pane again. When the pane shows it
+already, go on to the directory of the next pane, which is how one goes
+round all the directories there are."
+  (let ((view (frame-active frame)))
+    (if (eq (pane-buffer view) (pane-directory view))
+        (let ((next (other-view frame)))
+          (if next
+              (go-to-buffer frame (pane-directory next))
+              (say frame "Only one directory")))
+        (show-home view))))
 
 (bind-key :frame "C-x C-d" :open-path)
 (bind-key :frame "C-x C-s" :save-buffer)

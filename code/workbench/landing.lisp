@@ -6,7 +6,6 @@
                 #:*buffers*
                 #:buffer-kind
                 #:buffer-name
-                #:buffer-viewed
                 #:text-buffer-path
                 #:the-scratch-buffer
                 #:the-buffers-buffer
@@ -30,11 +29,13 @@
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
   (:import-from :yogi/workbench/window
+                #:*entering-entry*
                 #:act-load
                 #:close-view
                 #:frame-active
                 #:frame-layout
                 #:frame-layouts
+                #:frame-memory
                 #:frame-rail
                 #:frame-views
                 #:other-view
@@ -93,28 +94,13 @@ date."
   "Return the directory that the active pane of FRAME browses."
   (pane-directory (frame-active frame)))
 
-(defun visited-file-buffer ()
-  "Return the buffer of a file that was shown last, among those that are
-open, or NIL when no file was shown."
-  (let ((best nil))
-    (dolist (buffer *buffers*)
-      (when (and (eq (buffer-kind buffer) :text)
-                 (text-buffer-path buffer)
-                 (plusp (buffer-viewed buffer))
-                 (or (null best)
-                     (> (buffer-viewed buffer) (buffer-viewed best))))
-        (setf best buffer)))
-    best))
-
 (defun scribe-landing (frame)
-  "Return the file that was visited last, as Scribe keeps it, or, when no
-file was, the Scribe buffer, or the scratch buffer when the setting
+  "Return the Scribe buffer, or the scratch buffer when the setting
 :SHOW-SCRIBE-PAGE is off."
   (declare (ignore frame))
-  (or (visited-file-buffer)
-      (if (setting :show-scribe-page)
-          (the-scribe-buffer)
-          (the-scratch-buffer))))
+  (if (setting :show-scribe-page)
+      (the-scribe-buffer)
+      (the-scratch-buffer)))
 
 (defun buffers-landing (frame)
   "Return the page that Buffers lands on."
@@ -228,34 +214,51 @@ others."
           (landing
            (funcall (landing-buffer landing) frame)))))
 
+(defun remembered-file (frame name)
+  "Return the file that the main area of FRAME showed when the view NAME
+was left, if it is still open, or NIL."
+  (let ((buffer (gethash name (frame-memory frame))))
+    (and buffer (member buffer *buffers*) buffer)))
+
+(defun remember-file (frame name buffer)
+  "Keep BUFFER, which the main area of FRAME shows as the view NAME is
+left, to be brought back when it is entered again, if it is a file. When
+it is not, the view has nothing to bring back."
+  (if (and (eq (buffer-kind buffer) :text) (text-buffer-path buffer))
+      (setf (gethash name (frame-memory frame)) buffer)
+      (remhash name (frame-memory frame))))
+
 (defun enter-rail-view (frame name &key page)
-  "Enter the view NAME of the rail of FRAME: show its landing buffer in
-the active pane, if the view has one, and the pane shows a buffer that
-some view owns. Nothing else is taken from the pane, except by Dired,
-which always shows its directory. The panes are laid out for the view that
-is entered then: a split window is one pane in another view, and splits
-again when the view it was split in is entered. With PAGE, the page of
-the view is shown whatever the pane showed, which is kept open in its
-buffer."
+  "Enter the view NAME of the rail of FRAME: show in the active pane what
+the view showed when it was left, if that is a file that is still open,
+and otherwise its landing buffer. What the view that is left showed is
+kept for it, if it is a file, and a file that was opened in a view is in
+the stack of that view. The panes are laid out for the view that is
+entered then: a split window is one pane in another view, and splits again
+when the view it was split in is entered. With PAGE, the page of the view
+is shown whatever the view remembers."
   (let* ((landing (find name *landings* :key #'landing-view
                                         :test #'string=))
-         (buffer (and landing (if page
-                                  (rail-page frame name)
-                                  (funcall (landing-buffer landing)
-                                           frame))))
-         (view (frame-active frame)))
+         (view (frame-active frame))
+         (old (frame-layout frame))
+         (current (pane-buffer view))
+         (buffer (and landing
+                      (cond (page (rail-page frame name))
+                            ((remembered-file frame name))
+                            (t (funcall (landing-buffer landing)
+                                        frame))))))
     (when landing
       (funcall (landing-enter landing) frame))
-    (when (and buffer
-               (not (eq buffer (pane-buffer view)))
-               (or page
-                   (string= name "places")
-                   (rail-view-of (pane-buffer view))))
+    (when buffer
+      (unless (string= name old)
+        (remember-file frame old current))
       ;; The buffer is shown before the other pane is closed, since
       ;; closing it selects the active pane, and the sidebar follows
       ;; what that pane shows, which must not be the buffer left.
-      (show-buffer view buffer)
-      (unless (string= name (frame-layout frame))
+      (unless (eq buffer current)
+        (let ((*entering-entry* name))
+          (show-buffer view buffer)))
+      (unless (string= name old)
         (leave-layout frame)
         (setf (frame-layout frame) name))
       (restore-layout frame name))))

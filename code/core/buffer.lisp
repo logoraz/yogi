@@ -95,6 +95,8 @@
            #:*mode-hooks-function*
            #:neighbor-buffer
            #:buffer-viewed
+           #:buffer-entries
+           #:note-buffer-entry
            #:note-buffer-viewed
            #:recent-buffers
            #:*lisp-types*
@@ -229,7 +231,11 @@ count that only goes up, and that work done on a copy is told it by.")
                    :documentation "How many changes the log has.")
    (viewed :initform 0 :accessor buffer-viewed
            :documentation "When a pane last showed the buffer to be looked
-at, as a count that only goes up, or 0 when none has."))
+at, as a count that only goes up, or 0 when none has.")
+   (entries :initform '() :accessor buffer-entries
+            :documentation "The names of the views of the rail that showed
+the buffer, the one that showed it first first. It is one buffer for all
+of them, and a stack in each."))
   (:documentation "What a pane shows. It holds a text, with the markers in
 it, whatever the kind of the buffer, though only some kinds have one."))
 
@@ -1031,6 +1037,14 @@ viewed last, which it does not when BUFFER was the last already."
   (unless (and (plusp *view-clock*)
                (= (buffer-viewed buffer) *view-clock*))
     (setf (buffer-viewed buffer) (incf *view-clock*))
+    (notify-buffers)))
+
+(defun note-buffer-entry (buffer name)
+  "Note that the view NAME of the rail showed BUFFER, which then is in the
+stack of that view. Tell those who watch the buffers when it was not."
+  (unless (member name (buffer-entries buffer) :test #'equal)
+    (setf (buffer-entries buffer)
+          (append (buffer-entries buffer) (list name)))
     (notify-buffers)))
 
 (defun recent-buffers (buffers)

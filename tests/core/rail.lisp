@@ -49,6 +49,7 @@
                 #:*buffers*
                 #:buffer-name
                 #:make-text-buffer
+                #:note-buffer-entry
                 #:register-buffer
                 #:unregister-buffer)
   (:import-from :yogi/core/custom
@@ -69,6 +70,9 @@
                 #:make-directory-buffer)
   (:import-from :yogi/core/rail
                 #:buffer-group-buffers
+                #:buffer-origin
+                #:entry-files
+                #:entry-files-basket
                 #:buffer-item-buffer
                 #:buffers-basket
                 #:create-project-entry
@@ -602,6 +606,9 @@ shut goes under the one that is open."
                       (make-text-buffer "/tmp/yogi-test-locutus.txt")))
            (setf two (register-buffer
                       (make-text-buffer "/tmp/yogi-test-borg.txt")))
+           (is (equal '("Start") (mapcar #'item-name (basket-items start))))
+           (note-buffer-entry one "scribe")
+           (note-buffer-entry two "scribe")
            (is (= 2 calls))
            (let ((heading (first (basket-items start))))
              (is (typep heading 'subsection-item))
@@ -617,6 +624,35 @@ shut goes under the one that is open."
                       (mapcar #'item-name (basket-items start)))))
       (when one (unregister-buffer one))
       (when two (unregister-buffer two)))))
+
+(test a-view-has-the-files-it-showed-as-a-stack
+  "The files of a view are those that it showed, in the order they were
+opened, and a file that two views showed is one buffer in the stack of
+each, which is shown by the view that showed it first. Closing it takes it
+from both."
+  (let* ((*buffers* '())
+         (basket (make-instance 'entry-files-basket :entry "places"))
+         (one (register-buffer (make-text-buffer "/tmp/yogi-test-one.txt")))
+         (two (register-buffer (make-text-buffer "/tmp/yogi-test-two.txt")))
+         (calls 0))
+    (watch-basket basket (lambda () (incf calls)))
+    (is (null (entry-files "places")))
+    (is (equal "NO FILE BUFFERS" (basket-note basket)))
+    (note-buffer-entry one "places")
+    (note-buffer-entry two "scribe")
+    (note-buffer-entry one "scribe")
+    (note-buffer-entry one "scribe")
+    (is (= 1 calls))
+    (is (equal (list one) (entry-files "places")))
+    (is (equal (list one two) (entry-files "scribe")))
+    (is (equal "Dired" (buffer-origin one)))
+    (is (equal "Scribe" (buffer-origin two)))
+    (is (equal (list one)
+               (mapcar #'buffer-item-buffer (basket-items basket))))
+    (unregister-buffer one)
+    (is (null (entry-files "places")))
+    (is (equal (list two) (entry-files "scribe")))
+    (is (= 2 calls))))
 
 (test a-file-is-shown-by-its-folder-under-the-root
   "The folder of an open file is relative to the root, empty at the root,
@@ -641,6 +677,7 @@ that are shut, the one that was shut last is the lower."
          (scribe (make-instance 'scribe-basket))
          (start (scribe-basket-start scribe))
          (file (register-buffer (make-text-buffer "/tmp/yogi-test-a.txt"))))
+    (note-buffer-entry file "scribe")
     (unwind-protect
          (flet ((names () (mapcar #'item-name (basket-items start)))
                 (shut (name open)

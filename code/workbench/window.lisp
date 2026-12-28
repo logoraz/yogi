@@ -43,6 +43,7 @@
            #:pane-buffer
            #:pane-editors
            #:pane-peer
+           #:pane-back
            #:pane-active-p
            #:pane-listing-p
            #:pane-editing-p
@@ -91,6 +92,8 @@
            #:frame-views
            #:frame-layout
            #:frame-layouts
+           #:frame-memory
+           #:*entering-entry*
            #:frame-active
            #:frame-zone
            #:frame-prefix
@@ -195,6 +198,11 @@ one.")
             :documentation "What shows each other buffer in this pane, by
 buffer, since a widget can only be in one pane while a buffer can be in
 many.")
+   (back :initform '() :accessor pane-back
+         :documentation "The buffers the pane showed before the one it
+shows, the one shown last first, each once. Closing a buffer goes back to
+the first of them that is still there, so that a file that was opened
+from a directory is closed back to it.")
    (peer :initform nil :accessor pane-peer
          :documentation "The other pane, if there is one.")
    (active-p :initform t :accessor pane-active-p
@@ -202,6 +210,11 @@ many.")
 every pane there is when there is only one."))
   (:documentation "The state of one pane. A toolkit subclasses it to add
 what it draws with."))
+
+(defvar *entering-entry* nil
+  "The name of the view of the rail that is being entered, while it shows
+what it remembered, so that a file is noted as shown by it and not by the
+view that is left. NIL at other times.")
 
 (defvar *shelf-typing* nil
   "True while a name is typed in a row of a list of the sidebar, so that
@@ -505,6 +518,11 @@ core, each with the basket of this window.")
            :documentation "The name of the view of the rail that the
 panes of the window are laid out for, as ENTER-RAIL-VIEW of the landings
 keeps it.")
+   (memory :initform (make-hash-table :test #'equal)
+           :accessor frame-memory
+           :documentation "The file that the main area showed when a view
+was left, by the name of the view, to bring it back when the view is
+entered again. A view that showed no file has none.")
    (layouts :initform (make-hash-table :test #'equal)
             :accessor frame-layouts
             :documentation "What the second pane showed when a view was

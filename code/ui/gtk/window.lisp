@@ -90,6 +90,7 @@
                 #:frame-echelon
                 #:frame-reset
                 #:frame-toggle
+                #:show-home
                 #:frame-views
                 #:pane-active-p
                 #:pane-baskets
@@ -395,10 +396,24 @@ mouse is put in them."
                                  (lambda () (rail-user-items frame))
                                  (lambda () (rail-settings-items frame))
                                  (lambda (name)
-                                   (enter-rail-view frame name))))
+                                   (enter-rail-view frame name))
+                                 (lambda (name)
+                                   (rail-page-wanted-p frame name))))
           (box-append body paned)
           (values body sidebar paned))
         (values holder nil nil))))
+
+(defun rail-page-wanted-p (frame name)
+  "Bring back the directory of the active pane of FRAME, when the view NAME
+is Dired and the pane shows something else, a file, say, and return true.
+Otherwise return NIL: the button of the view that is shown hides the
+sidebar when there is nothing to bring back."
+  (let ((view (frame-active frame)))
+    (when (and (string= name "places")
+               (not (eq (pane-buffer view) (pane-directory view))))
+      (show-home view)
+      (focus-entries view)
+      t)))
 
 (defun toggle-sidebar (frame sidebar paned)
   "Show SIDEBAR, the start of PANED, if it is hidden, and hide it if it
