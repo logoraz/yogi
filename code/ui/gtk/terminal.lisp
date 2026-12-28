@@ -413,8 +413,8 @@ Moves of the view that the new text causes itself are not the person's."
                  ;; A whole number of pixels, so the lines are drawn on
                  ;; the pixels and not between them.
                  (setf (adjustment-value adjustment)
-                       (floor (- (adjustment-upper adjustment)
-                                 (adjustment-page-size adjustment)))))))
+                       (ffloor (- (adjustment-upper adjustment)
+                                  (adjustment-page-size adjustment)))))))
     (connect adjustment "value-changed"
              (lambda (adjustment)
                (when (>= (+ (adjustment-value adjustment)
