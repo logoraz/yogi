@@ -2532,10 +2532,10 @@ they are shut."
 
 (defun pinned-count (basket)
   "How many sections of BASKET stay on top, shut or not: the favorites and
-the drives of the places, the general buffers, and the extensions that
-are on."
-  (if (or (typep basket 'buffers-basket)
-          (typep basket 'extensions-basket))
+the drives of the places, the general buffers, and both sections of the
+extensions, which stay in their order, Disabled under Extensions, whether
+it is open or shut."
+  (if (typep basket 'buffers-basket)
       1
       2))
 

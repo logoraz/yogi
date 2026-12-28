@@ -502,20 +502,32 @@ with the choices of the user kept in a directory of their own."
 
 (test extensions-basket-has-two-sections
   "The extensions are in two sections, the ones that are on and the
-others, and a section with none says so in place of its title."
+others, which keep their titles when empty, with a count that is blue for
+the ones that are on, and Disabled starts shut."
   (with-extensions (basket)
     (is (equal '("Extensions" "Disabled")
                (mapcar #'basket-title (basket-members basket))))
     (is (null (section-names basket 0)))
     (is (null (section-names basket 1)))
-    (is (equal '("No extensions" nil)
+    (is (equal '(nil nil)
                (mapcar #'basket-note (basket-members basket))))
-    (is (null (basket-note basket)))
+    (is (equal '((0 t) (0 nil))
+               (mapcar (lambda (section)
+                         (multiple-value-list (basket-badge section)))
+                       (basket-members basket))))
+    (is (equal '(t nil)
+               (mapcar #'basket-open-p (basket-members basket))))
     (define-extension :rail-on :title "On" :version "1.0")
     (define-extension :rail-off :title "Off")
-    (is (equal '("No extensions enabled" "Disabled")
-               (mapcar #'basket-note (basket-members basket))))
+    (is (equal '((0 t) (2 nil))
+               (mapcar (lambda (section)
+                         (multiple-value-list (basket-badge section)))
+                       (basket-members basket))))
     (start-extension :rail-on)
+    (is (equal '((1 t) (1 nil))
+               (mapcar (lambda (section)
+                         (multiple-value-list (basket-badge section)))
+                       (basket-members basket))))
     (is (equal '("rail-on") (section-names basket 0)))
     (is (equal '("rail-off") (section-names basket 1)))
     (is (string= "On" (item-name (first (basket-items

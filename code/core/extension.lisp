@@ -5,9 +5,11 @@
                 #:log-message
                 #:the-messages-buffer)
   (:import-from :yogi/core/files
+                #:data-directory
                 #:home-directory
                 #:join-path
-                #:perform)
+                #:perform
+                #:write-text-file)
   (:import-from :yogi/core/layout
                 #:extension-state-file
                 #:extensions-directory)
@@ -23,6 +25,7 @@
            #:extension-version
            #:extension-author
            #:extension-icon
+           #:extension-readme-file
            #:extension-description
            #:extension-requires
            #:extension-origin
@@ -85,20 +88,21 @@ USE-EXTENSION."))
 (defstruct (extension (:copier nil))
   "What is known of an extension. NAME is a keyword. TITLE, VERSION,
 AUTHOR and DESCRIPTION say what it is, ICON the file of a picture that it
-comes with, or NIL, REQUIRES the names of the extensions it
-needs, and ENABLE and DISABLE are the functions that switch it on and
-off. ORIGIN is :CORE, :REPO or :PATH, with the PATH, REPO and REF that
-go with it, SYSTEM the name of the ASDF system that holds it, and
-DEFAULT whether it is switched on unless the user said otherwise.
-CONFIG is what the config file does after it is switched on. STATUS is
-:AVAILABLE, :ENABLED, :DISABLED, :FAILED or :MISSING, PROBLEM the
-reason for the last two, DEFINED true once the code of the extension has
-said what it is, and UNDO what takes it back."
+comes with, or NIL, README its readme as text, or NIL, REQUIRES the
+names of the extensions it needs, and ENABLE and DISABLE are the
+functions that switch it on and off. ORIGIN is :CORE, :REPO or :PATH,
+with the PATH, REPO and REF that go with it, SYSTEM the name of the ASDF
+system that holds it, and DEFAULT whether it is switched on unless the
+user said otherwise. CONFIG is what the config file does after it is
+switched on. STATUS is :AVAILABLE, :ENABLED, :DISABLED, :FAILED or
+:MISSING, PROBLEM the reason for the last two, DEFINED true once the code
+of the extension has said what it is, and UNDO what takes it back."
   (name nil :read-only t)
   (title nil)
   (version nil)
   (author nil)
   (icon nil)
+  (readme nil)
   (description nil)
   (requires '())
   (enable nil)
@@ -196,12 +200,12 @@ asked, and return NIL and the reason."
 
 ;;; Defining
 
-(defun define-extension (name &key title version author icon description
-                                requires enable disable)
+(defun define-extension (name &key title version author icon readme
+                                description requires enable disable)
   "Say what the extension NAME, a keyword, is: its TITLE, VERSION, AUTHOR,
-ICON, the file of a picture for it, and DESCRIPTION, REQUIRES, the names
-of the extensions it needs, ENABLE, a function with no arguments that
-switches it on, and DISABLE, one that
+ICON, the file of a picture for it, README, its readme as text, and
+DESCRIPTION, REQUIRES, the names of the extensions it needs, ENABLE, a
+function with no arguments that switches it on, and DISABLE, one that
 switches off what the undo log cannot. What ENABLE defines, binds or
 puts on a hook is taken back when the extension is switched off.
 Defining a name again changes what was said. Return NAME."
@@ -211,6 +215,7 @@ Defining a name again changes what was said. Return NAME."
           (extension-version extension) version
           (extension-author extension) author
           (extension-icon extension) icon
+          (extension-readme extension) readme
           (extension-description extension) (or description "")
           (extension-requires extension) requires
           (extension-enable extension) enable
@@ -421,6 +426,30 @@ reason."
 
 
 ;;; Where the code is
+
+(defun find-readme (directory)
+  "Return the path of the readme in DIRECTORY, README.md or README, or
+NIL when there is none."
+  (find-if #'probe-file
+           (mapcar (lambda (name) (join-path directory name))
+                   '("README.md" "readme.md" "README.org" "README"))))
+
+(defun extension-readme-file (extension)
+  "Return the path of a file that holds the readme of EXTENSION, or NIL
+when it has none. The readme that an extension says it has is written to
+a file of the data directory, so that it can be opened and read like any
+other, and the one it keeps in its directory is that file itself."
+  (let ((text (extension-readme extension))
+        (directory (extension-directory extension)))
+    (cond ((and text (plusp (length text)))
+           (let ((file (join-path (data-directory)
+                                  (format nil "readmes/~A.md"
+                                          (lower (extension-name
+                                                  extension))))))
+             (ensure-directories-exist (sb-ext:parse-native-namestring file))
+             (write-text-file file text)
+             file))
+          (directory (find-readme directory)))))
 
 (defun expand-home (path)
   "Return PATH with a ~ at its start, for the home directory, written

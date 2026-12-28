@@ -24,6 +24,7 @@
                 #:extension-name
                 #:extension-names
                 #:extension-origin
+                #:extension-readme-file
                 #:extension-override
                 #:extension-problem
                 #:extension-status
@@ -288,3 +289,16 @@ switched it off from the window."
       (is (eq :enabled (status :core-on)))
       (is (eq :disabled (status :core-off)))
       (is (eq :disabled (status :core-chosen))))))
+
+(test an-extension-has-a-readme-file
+  "The readme that an extension says it has is written to a file that
+can be opened, and one with no readme has no file."
+  (with-registry
+    (define-extension :readme-on :readme "# Locutus")
+    (define-extension :readme-off)
+    (let ((file (extension-readme-file (find-extension :readme-on))))
+      (is (and file (probe-file file)))
+      (is (string= "# Locutus"
+                   (string-trim '(#\Newline)
+                                (uiop:read-file-string file)))))
+    (is (null (extension-readme-file (find-extension :readme-off))))))

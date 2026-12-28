@@ -151,6 +151,9 @@ VIDEO, in the background, and say in VIEW how it went."
   :title "Thumbnailer"
   :version "0.1.0"
   :author "logoraz"
+  :readme #.(uiop:read-file-string
+             (merge-pathnames "README.md"
+                              (or *compile-file-truename* *load-truename*)))
   :description "Put a picture in a copy of a video as its cover."
   :enable (lambda ()
             (define-command :set-thumbnail (view)

@@ -78,6 +78,7 @@
                 #:extension-name
                 #:extension-names
                 #:extension-problem
+                #:extension-readme-file
                 #:extension-status
                 #:extension-title
                 #:extension-version
@@ -840,7 +841,13 @@ switch it on or off, fetch it or remove it."))
                  :icon "yogi-extensions-symbolic"))
 
 (defmethod item-action ((item extension-item))
-  (list :basket :select))
+  "Open the readme of the extension, which shows what it is and does,
+or select it when it has none."
+  (let ((file (ignore-errors
+               (extension-readme-file (extension-item-extension item)))))
+    (if file
+        (list :open file)
+        (list :basket :select))))
 
 (defmethod item-detail ((item extension-item))
   (let* ((extension (extension-item-extension item))
@@ -904,16 +911,16 @@ all there is one section, which says so."))
                         (notify-basket section))
                       (notify-basket basket))))
 
-(defmethod basket-note ((section extension-section))
-  "What the section says when it has no extensions, in place of its
-title: that it is there for none, for the ones that are on, and its own
-title for the others, so that the heading of Disabled does not change."
-  (cond ((null (extension-names))
-         (and (extension-section-enabled-p section)
-              "No extensions"))
-        ((extension-section-enabled-p section)
-         "No extensions enabled")
-        (t "Disabled")))
+(defmethod basket-badge ((section extension-section))
+  "The number of extensions in the section, which is of the active kind,
+and so is drawn blue, for the ones that are on, and gray for the others."
+  (values (length (basket-items section))
+          (and (extension-section-enabled-p section) t)))
+
+(defmethod basket-open-p ((section extension-section))
+  "The extensions that are on are shown; the others are shut until the
+user opens them."
+  (extension-section-enabled-p section))
 
 (defun act-on-extension (key item)
   "Do what the action KEY, one of :ENABLE, :DISABLE, :INSTALL and
