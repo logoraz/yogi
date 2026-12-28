@@ -1,4 +1,4 @@
-(defpackage :yogi/contrib/thumbnailer
+(defpackage :yogi/extensions/thumbnailer/extension
   (:use :cl)
   (:import-from :yogi/core/dired
                 #:arrive-entries
@@ -27,7 +27,7 @@
                 #:pane-directory
                 #:pane-peer
                 #:say-pane)
-  (:import-from :yogi/contrib/thumbnailer/cover
+  (:import-from :yogi/extensions/thumbnailer/cover
                 #:attach-cover
                 #:container-of
                 #:picture-type-p)
@@ -43,7 +43,7 @@ start from. The copy is written beside the video, called NAME-thumb.TYPE,
 in the background, and is shown as arrived when it is done. See
 YOGI-THUMBNAILER/COVER for how a cover is kept."))
 
-(in-package :yogi/contrib/thumbnailer)
+(in-package :yogi/extensions/thumbnailer/extension)
 
 ;;; Code:
 
@@ -150,6 +150,7 @@ VIDEO, in the background, and say in VIEW how it went."
 (define-extension :thumbnailer
   :title "Thumbnailer"
   :version "0.1.0"
+  :author "logoraz"
   :description "Put a picture in a copy of a video as its cover."
   :enable (lambda ()
             (define-command :set-thumbnail (view)

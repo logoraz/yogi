@@ -1,8 +1,10 @@
 # Extensions
 
 An extension is a piece of yogi that can be switched on and off, and is
-a system of its own. The ones that come with yogi live in `contrib/` and
-are core extensions: they can be switched off, never removed.
+a system of its own. The ones that come with yogi live in `code/extensions/`,
+one directory each, and are core extensions: they can be switched off,
+never removed. Extensions written by others, that are not part of yogi,
+live in `contrib/` at the top of the repository.
 
 ## Where things go
 
@@ -61,8 +63,8 @@ file and goes before `:enabled`.
 
 ## Writing one
 
-The system, named `yogi-NAME` (core: `yogi/contrib/NAME`), says what it
-is:
+The system, named `yogi-NAME` (core: `yogi/extensions/NAME/extension`),
+says what it is:
 
 ```lisp
 (define-extension :notes

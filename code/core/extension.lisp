@@ -21,6 +21,8 @@
            #:extension-name
            #:extension-title
            #:extension-version
+           #:extension-author
+           #:extension-icon
            #:extension-description
            #:extension-requires
            #:extension-origin
@@ -51,7 +53,7 @@
 
 An extension is a piece of yogi that can be switched on and off, and
 that is a system of its own. The ones that come with yogi are core
-extensions, in the contrib directory, and the user may switch them off
+extensions, in the extensions directory, and the user may switch them off
 but not remove them. The others are fetched from a repository into the
 extensions directory, or are on the disk where the user says.
 
@@ -81,8 +83,9 @@ USE-EXTENSION."))
 ;;; Code:
 
 (defstruct (extension (:copier nil))
-  "What is known of an extension. NAME is a keyword. TITLE, VERSION and
-DESCRIPTION say what it is, REQUIRES the names of the extensions it
+  "What is known of an extension. NAME is a keyword. TITLE, VERSION,
+AUTHOR and DESCRIPTION say what it is, ICON the file of a picture that it
+comes with, or NIL, REQUIRES the names of the extensions it
 needs, and ENABLE and DISABLE are the functions that switch it on and
 off. ORIGIN is :CORE, :REPO or :PATH, with the PATH, REPO and REF that
 go with it, SYSTEM the name of the ASDF system that holds it, and
@@ -94,6 +97,8 @@ said what it is, and UNDO what takes it back."
   (name nil :read-only t)
   (title nil)
   (version nil)
+  (author nil)
+  (icon nil)
   (description nil)
   (requires '())
   (enable nil)
@@ -114,8 +119,8 @@ said what it is, and UNDO what takes it back."
   "The extensions, in the order they were first heard of.")
 
 (defvar *core-extensions* '(:thumbnailer)
-  "The names of the extensions that come with yogi, in contrib, which are
-on unless the config or the user switches them off.")
+  "The names of the extensions that come with yogi, in code/extensions,
+which are on unless the config or the user switches them off.")
 
 (defvar *overrides* '()
   "What the user chose from the window, a list of names and :ENABLED or
@@ -191,11 +196,12 @@ asked, and return NIL and the reason."
 
 ;;; Defining
 
-(defun define-extension (name &key title version description requires
-                                enable disable)
-  "Say what the extension NAME, a keyword, is: its TITLE, VERSION and
-DESCRIPTION, REQUIRES, the names of the extensions it needs, ENABLE, a
-function with no arguments that switches it on, and DISABLE, one that
+(defun define-extension (name &key title version author icon description
+                                requires enable disable)
+  "Say what the extension NAME, a keyword, is: its TITLE, VERSION, AUTHOR,
+ICON, the file of a picture for it, and DESCRIPTION, REQUIRES, the names
+of the extensions it needs, ENABLE, a function with no arguments that
+switches it on, and DISABLE, one that
 switches off what the undo log cannot. What ENABLE defines, binds or
 puts on a hook is taken back when the extension is switched off.
 Defining a name again changes what was said. Return NAME."
@@ -203,6 +209,8 @@ Defining a name again changes what was said. Return NAME."
     (setf (extension-title extension)
           (or title (string-capitalize (lower name)))
           (extension-version extension) version
+          (extension-author extension) author
+          (extension-icon extension) icon
           (extension-description extension) (or description "")
           (extension-requires extension) requires
           (extension-enable extension) enable
@@ -442,11 +450,11 @@ extension, which is in yogi."
 
 (defun system-name (extension)
   "Return the name of the ASDF system that holds EXTENSION: the one that
-was given, else yogi/contrib/NAME for a core extension and yogi-NAME for
-another."
+was given, else yogi/extensions/NAME/extension for a core extension and
+yogi-NAME for another."
   (or (extension-system extension)
       (format nil (if (extension-core-p extension)
-                      "yogi/contrib/~A"
+                      "yogi/extensions/~A/extension"
                       "yogi-~A")
               (lower (extension-name extension)))))
 

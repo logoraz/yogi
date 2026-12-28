@@ -1068,6 +1068,14 @@ textview.view.diff-text > text {
 .change-name {
   font-size: 0.88em;
 }
+.extension-name,
+.extension-author {
+  font-weight: bold;
+  font-size: 0.9em;
+}
+.extension-author {
+  font-size: 0.82em;
+}
 .subsection-name {
   font-weight: bold;
   color: ${subsection-title};

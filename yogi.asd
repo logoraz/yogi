@@ -19,7 +19,7 @@
                "yogi/workbench/lisp-mode"
                "yogi/workbench/markdown-mode"
                "yogi/workbench/html-mode"
-               "yogi/contrib/thumbnailer"
+               "yogi/extensions/thumbnailer/extension"
                "yogi/workbench/extensions"
                "yogi/workbench/search"
                "yogi/ui/gtk/about"

@@ -58,7 +58,9 @@
                 #:*extensions*
                 #:*overrides*
                 #:define-extension
+                #:extension-author
                 #:extension-origin
+                #:extension-status
                 #:find-extension
                 #:start-extension
                 #:stop-extension)
@@ -574,6 +576,22 @@ tells those who watch the basket."
       (is (eq (find-extension :rail-move)
               (extension-item-extension
                (first (basket-items (first (basket-members basket))))))))))
+
+(test a-section-does-what-its-buttons-say
+  "The window sends the action of a button to the basket of the page,
+which is the section that the extension is in, so a section switches an
+extension off and on as its parent does."
+  (with-extensions (basket)
+    (define-extension :rail-sect :author "locutus")
+    (start-extension :rail-sect)
+    (let ((on (first (basket-members basket)))
+          (off (second (basket-members basket))))
+      (basket-act on :disable (first (basket-items on)))
+      (is (eq :disabled (extension-status (find-extension :rail-sect))))
+      (basket-act off :enable (first (basket-items off)))
+      (is (eq :enabled (extension-status (find-extension :rail-sect))))
+      (is (string= "locutus"
+                   (extension-author (find-extension :rail-sect)))))))
 
 (test rail-entries
   "The rail has the places, a search, the buffers, Scribe, Yogit and the

@@ -1,11 +1,11 @@
-(defpackage :yogi-tests/contrib/thumbnailer
+(defpackage :yogi-tests/extensions/thumbnailer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
                 #:is
                 #:skip
                 #:test)
-  (:import-from :yogi/contrib/thumbnailer/cover
+  (:import-from :yogi/extensions/thumbnailer/cover
                 #:attach-cover
                 #:stream-plan-attachments
                 #:stream-plan-covers
@@ -19,7 +19,7 @@
                 #:workbench-suite)
   (:documentation "Tests for YOGI/CONTRIB/THUMBNAILER/COVER."))
 
-(in-package :yogi-tests/contrib/thumbnailer)
+(in-package :yogi-tests/extensions/thumbnailer)
 
 (in-suite workbench-suite)
 
@@ -104,7 +104,7 @@ WITH-MEDIA.")
 (defun ffmpeg (&rest arguments)
   "Run ffmpeg with ARGUMENTS, and return true when it worked."
   (eql 0 (ignore-errors
-          (yogi/contrib/thumbnailer/cover::run
+          (yogi/extensions/thumbnailer/cover::run
            "ffmpeg" (append (list "-hide_banner" "-loglevel" "error" "-y")
                             arguments)))))
 
@@ -146,7 +146,7 @@ is no ffmpeg to make them with."
 (defun cover-streams (path)
   "Return the indexes of the covers that the file at PATH has."
   (stream-plan-covers
-   (yogi/contrib/thumbnailer/cover::probe path)))
+   (yogi/extensions/thumbnailer/cover::probe path)))
 
 (defun made (video picture)
   "Make the copy of VIDEO with PICTURE, check that it has one cover, and

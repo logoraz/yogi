@@ -1,4 +1,4 @@
-(defpackage :yogi/contrib/thumbnailer/cover
+(defpackage :yogi/extensions/thumbnailer/cover
   (:use :cl)
   (:local-nicknames (:jzon :com.inuoe.jzon))
   (:export #:container-of
@@ -26,7 +26,7 @@ NAME-thumb.TYPE. A cover the video has already is left out of the copy.
 The streams are copied, not encoded again, so it takes as long as
 reading the file."))
 
-(in-package :yogi/contrib/thumbnailer/cover)
+(in-package :yogi/extensions/thumbnailer/cover)
 
 ;;; Code:
 

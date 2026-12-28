@@ -197,10 +197,19 @@
                 #:text-buffer-path)
   (:import-from :yogi/core/context
                 #:context-item)
+  (:import-from :yogi/core/extension
+                #:extension-author
+                #:extension-description
+                #:extension-icon
+                #:extension-problem
+                #:extension-status
+                #:extension-version)
   (:import-from :yogi/core/rail
                 #:buffer-item
                 #:buffer-item-buffer
                 #:buffers-basket
+                #:extension-item
+                #:extension-item-extension
                 #:extensions-basket
                 #:create-project-entry
                 #:file-buffer-item
@@ -1263,6 +1272,94 @@ that closes it, when it can be closed."
       (box-append line (make-buffer-close-button page buffer)))
     line))
 
+
+(defun extension-menu-items (page item)
+  "Return the items of the menu of the extension ITEM, in PAGE, as
+POPUP-ITEMS takes them: one for each of its buttons, such as Disable."
+  (loop :for (nil tooltip action) :in (item-buttons item)
+        :collect (let ((action action))
+                   (cons tooltip
+                         (lambda () (do-action page action item))))))
+
+(defun make-extension-gear (page item)
+  "Return the gear button of the extension ITEM, in PAGE, which opens the
+menu of what can be done to it."
+  (let ((button (make-button :icon-name "yogi-settings-symbolic")))
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "circular")
+    (setf (widget-tooltip-text button) "Manage"
+          (widget-valign button) +align-center+)
+    (connect button "clicked"
+             (lambda (button)
+               (let ((view (frame-active (page-frame page))))
+                 (when view
+                   (popup-items view (extension-menu-items page item)
+                                button 0d0
+                                (float (widget-height button) 1d0))))))
+    button))
+
+(defun extension-icon-image (extension)
+  "Return the picture of EXTENSION: the file it comes with, if it does and
+the file is there, else the general symbol of the extensions."
+  (let ((file (extension-icon extension)))
+    (if (and file (probe-file file))
+        (make-image :filename (namestring file))
+        (make-image :icon-name "yogi-extensions-symbolic"))))
+
+(defmethod make-item-widget ((item extension-item) page owner row)
+  "An extension, as the list of them in VS Code has it: its picture, its
+title and, lighter, its version, what it does under them, and its author
+with the gear that opens the menu of what can be done to it. A failed
+one says why in place of what it does."
+  (declare (ignore owner row))
+  (let* ((extension (extension-item-extension item))
+         (line (make-box :orientation +orientation-horizontal+ :spacing 8))
+         (text (make-box :orientation +orientation-vertical+ :spacing 1))
+         (head (make-box :orientation +orientation-horizontal+ :spacing 6))
+         (foot (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (icon (extension-icon-image extension))
+         (name (make-label :str (item-name item)))
+         (version (make-label :str (or (extension-version extension) "")))
+         (what (make-label
+                :str (if (eq (extension-status extension) :failed)
+                         (or (extension-problem extension) "Failed")
+                         (let ((text (extension-description extension)))
+                           (if (plusp (length text))
+                               text
+                               (or (item-detail item) ""))))))
+         (author (make-label :str (or (extension-author extension) ""))))
+    (setf (image-pixel-size icon) 32
+          (widget-valign icon) +align-start+
+          (label-xalign name) 0.0
+          (label-xalign what) 0.0
+          (label-xalign author) 0.0
+          (gir:property name "ellipsize") 3
+          (gir:property what "ellipsize") 3
+          (widget-hexpand-p text) t
+          (widget-margin-start line) 8
+          (widget-margin-end line) 4
+          (widget-margin-top line) 5
+          (widget-margin-bottom line) 5
+          (widget-tooltip-text line) (extension-description extension))
+    (widget-add-css-class name "extension-name")
+    (widget-add-css-class version "dim-label")
+    (widget-add-css-class version "caption")
+    (widget-add-css-class what "dim-label")
+    (widget-add-css-class what "caption")
+    (widget-add-css-class author "extension-author")
+    (when (member (extension-status extension) '(:disabled :available))
+      (widget-add-css-class icon "dim-label"))
+    (box-append head name)
+    (box-append head version)
+    (setf (widget-hexpand-p author) t)
+    (box-append foot author)
+    (box-append foot (make-extension-gear page item))
+    (box-append text head)
+    (box-append text what)
+    (box-append text foot)
+    (box-append line icon)
+    (box-append line text)
+    line))
 
 ;;; Rows
 

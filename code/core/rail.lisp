@@ -915,15 +915,22 @@ title for the others, so that the heading of Disabled does not change."
          "No extensions enabled")
         (t "Disabled")))
 
+(defun act-on-extension (key item)
+  "Do what the action KEY, one of :ENABLE, :DISABLE, :INSTALL and
+:UNINSTALL, says to the extension that ITEM stands for."
+  (when (typep item 'extension-item)
+    (let ((name (extension-name (extension-item-extension item))))
+      (case key
+        (:enable (enable-extension name))
+        (:disable (disable-extension name))
+        (:install (install-extension name))
+        (:uninstall (uninstall-extension name))))))
+
 (defmethod basket-act ((basket extensions-basket) key &rest arguments)
-  (let ((item (first arguments)))
-    (when (typep item 'extension-item)
-      (let ((name (extension-name (extension-item-extension item))))
-        (case key
-          (:enable (enable-extension name))
-          (:disable (disable-extension name))
-          (:install (install-extension name))
-          (:uninstall (uninstall-extension name)))))))
+  (act-on-extension key (first arguments)))
+
+(defmethod basket-act ((section extension-section) key &rest arguments)
+  (act-on-extension key (first arguments)))
 
 
 ;;; The rail
