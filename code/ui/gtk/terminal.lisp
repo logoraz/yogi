@@ -410,9 +410,11 @@ Moves of the view that the new text causes itself are not the person's."
              (lambda (adjustment pspec)
                (declare (ignore pspec))
                (when (tv-follow tv)
+                 ;; A whole number of pixels, so the lines are drawn on
+                 ;; the pixels and not between them.
                  (setf (adjustment-value adjustment)
-                       (- (adjustment-upper adjustment)
-                          (adjustment-page-size adjustment))))))
+                       (floor (- (adjustment-upper adjustment)
+                                 (adjustment-page-size adjustment)))))))
     (connect adjustment "value-changed"
              (lambda (adjustment)
                (when (>= (+ (adjustment-value adjustment)
@@ -503,9 +505,23 @@ Return starts another]~C~C"
                            :listener (session-listener tv)
                            :terminal (and old (session-terminal old)))))))
 
+(defun line-pitch (tv)
+  "Return the height in pixels that a line of the text view of TV really
+takes, or NIL when it is not laid out yet. The view rounds the height of
+a line to whole pixels, and that is not the height the layout of the font
+tells on a screen with a scale, where it has a fraction."
+  (let* ((view (tv-view tv))
+         (start (nth-value 1 (gir:invoke ((tv-sbuf tv) 'get-start-iter)))))
+    (multiple-value-bind (ignored top height)
+        (gir:invoke (view 'get-line-yrange) start)
+      (declare (ignore ignored top))
+      (and (integerp height) (plusp height) height))))
+
 (defun cell-size (tv)
   "Measure a cell of the font of the text view of TV, as the width and the
-height in pixels."
+height in pixels. The height is the one that the lines of the view have,
+or what the layout of the font tells, rounded as the view rounds it, while
+the view is not laid out."
   (let* ((view (tv-view tv))
          (layout (gir:invoke (view 'create-pango-layout)
                              "0000000000000000000000000")))
@@ -513,7 +529,8 @@ height in pixels."
         (gir:invoke (layout 'get-size))
       (declare (ignore ignored))
       (list (/ width 1024d0 25)
-            (ceiling height 1024)))))
+            (or (line-pitch tv)
+                (max 1 (round height 1024)))))))
 
 (defun fit-size (tv)
   "Find out how many lines of how many cells the page of TV has room for.
