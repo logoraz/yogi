@@ -581,6 +581,7 @@ the round count after the title, hidden until it is given, the sixth."
       (setf (image-pixel-size down) 12
             (image-pixel-size right) 12
             (label-xalign label) 0.0
+            (widget-hexpand-p label) t
             (gir:property label "ellipsize") 3
             (widget-margin-start row) 6
             (button-child header) row)
@@ -590,8 +591,11 @@ the round count after the title, hidden until it is given, the sixth."
       (box-append row down)
       (box-append row right)
       (box-append row label)
+      ;; The count ends where those of the rows end, or, before buttons,
+      ;; as far from the first as the buttons are from each other.
       (setf (widget-valign badge) +align-center+
             (widget-margin-start badge) 6
+            (widget-margin-end badge) (if actions 3 8)
             (widget-visible-p badge) nil)
       (widget-add-css-class badge "group-count")
       (widget-add-css-class badge "section-count")
@@ -930,6 +934,7 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
       (widget-add-css-class count "group-count-active"))
     (box-append box arrow)
     (box-append box name)
+    (box-append box count)
     (let ((actions (make-box :orientation +orientation-horizontal+
                              :spacing 0)))
       (loop :for (button-icon tooltip action) :in (item-buttons item)
@@ -937,7 +942,6 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
                             (make-change-button page item button-icon
                                                 tooltip action)))
       (box-append box actions))
-    (box-append box count)
     box))
 
 (defun change-markup (name folder &optional struck)
@@ -3296,7 +3300,7 @@ rail, or NIL when there is none."
   (let ((file (logo-file)))
     (when file
       (let ((image (make-image :filename file)))
-        (setf (image-pixel-size image) 21
+        (setf (image-pixel-size image) 26
               (widget-margin-start image) 8
               (widget-margin-end image) 12)
         (widget-add-css-class image "yogi-logo")
