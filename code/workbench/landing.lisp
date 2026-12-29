@@ -39,6 +39,7 @@
                 #:frame-rail
                 #:frame-views
                 #:other-view
+                #:pane-back
                 #:pane-buffer
                 #:pane-directory
                 #:pane-listing-p
@@ -242,9 +243,11 @@ is shown whatever the view remembers."
          (view (frame-active frame))
          (old (frame-layout frame))
          (current (pane-buffer view))
+         (remembered (and landing (not page)
+                          (remembered-file frame name)))
          (buffer (and landing
                       (cond (page (rail-page frame name))
-                            ((remembered-file frame name))
+                            (remembered)
                             (t (funcall (landing-buffer landing)
                                         frame))))))
     (when landing
@@ -258,6 +261,12 @@ is shown whatever the view remembers."
       (unless (eq buffer current)
         (let ((*entering-entry* name))
           (show-buffer view buffer)))
+      ;; A page of another view is not where the file was opened from,
+      ;; so closing the file must not go back to it.
+      (when (and remembered (not (eq remembered current))
+                 (rail-view-of current)
+                 (not (eq (buffer-kind current) :directory)))
+        (setf (pane-back view) (remove current (pane-back view))))
       (unless (string= name old)
         (leave-layout frame)
         (setf (frame-layout frame) name))

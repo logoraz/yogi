@@ -41,6 +41,7 @@
                 #:frame-rail
                 #:pane-frame
                 #:frame-views
+                #:pane-back
                 #:pane-buffer
                 #:pane-directory
                 #:rail-current
@@ -243,6 +244,20 @@ for the view that was left."
     (enter-rail-view frame "scribe")
     (is (eq one (pane-buffer view)))
     (is (equal '("scribe") (buffer-entries one)))))
+
+(test closing-a-file-does-not-go-back-to-a-page-of-another-view
+  "A file opened in Dired, then left for a page of another view and come
+back to, is closed back to the directory, not to that page."
+  (let* ((one (make-text-buffer "/nonexistent/locutus.txt"))
+         (*buffers* (list one))
+         (frame (frame-on nil))
+         (view (frame-active frame)))
+    (setf (pane-frame view) frame)
+    (show-buffer view one)
+    (enter-rail-view frame "yogit")
+    (enter-rail-view frame "places")
+    (is (eq one (pane-buffer view)))
+    (is (not (member (the-yogit-buffer) (pane-back view))))))
 
 (defclass split-frame-fake (fake-frame)
   ((splits :initform 0 :accessor splits)
