@@ -13,6 +13,7 @@
                 #:terminal-screen-lines)
   (:import-from :yogi/core/terminal-session
                 #:session-close
+                #:session-program
                 #:session-resize
                 #:session-status
                 #:session-wait
@@ -86,6 +87,23 @@ changed."
     (session-write session (string (code-char 4)))
     (is (session-wait session))
     (is (eql 0 (session-status session)))))
+
+(test the-program-that-has-the-terminal-is-known
+  "The name of the program that has the terminal is told, and it is the
+one that the shell started in its place. The terminal is the one of the
+program, as setsid makes it, which the launcher is not left out for."
+  (let ((session (start-session :program "/bin/sh" :rows 5 :cols 20
+                                :arguments
+                                (list "-c" "echo ready; exec cat"))))
+    (unwind-protect
+         (progn
+           (is (wait-for-line session "ready"))
+           (is (loop :repeat 300
+                     :do (when (equal "cat" (session-program session))
+                           (return t))
+                         (sleep 0.01))))
+      (session-close session)
+      (session-wait session 5))))
 
 (test the-listener-is-told
   "The listener is told of output, and of the end."

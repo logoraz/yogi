@@ -12,6 +12,7 @@
            #:pty-exit-status
            #:pty-wait
            #:pty-hangup
+           #:pty-foreground-program
            #:default-shell
            #:fresh-environment
            #:*fresh-environment*
@@ -194,6 +195,20 @@ program that was killed gives the number of the signal."
   "Wait until the program on PTY has ended, and return its exit code."
   (sb-ext:process-wait (pty-process pty))
   (pty-exit-status pty))
+
+(defun pty-foreground-program (pty)
+  "Return the name of the program that has the terminal of PTY: the one
+at the head of its foreground process group, as the system names it, such
+as \"zsh\" or \"vim\", or NIL when that is not known."
+  (ignore-errors
+   (let ((group (sb-alien:alien-funcall
+                 (sb-alien:extern-alien "tcgetpgrp"
+                                        (function sb-alien:int
+                                                  sb-alien:int))
+                 (sb-sys:fd-stream-fd (pty-stream pty)))))
+     (when (plusp group)
+       (with-open-file (in (format nil "/proc/~D/comm" group))
+         (string-trim '(#\Newline) (read-line in)))))))
 
 (defun pty-hangup (pty &optional reader)
   "Hang up the terminal of the program on PTY, as closing a window does,

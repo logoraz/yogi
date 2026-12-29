@@ -1,7 +1,9 @@
 (defpackage :yogi/core/terminal-keys
   (:use :cl)
-  (:export #:key-string
-           #:paste-string)
+  (:export #:*redo-keys*
+           #:key-string
+           #:paste-string
+           #:redo-string)
   (:documentation "What is written to a program on a terminal for a key
 that is pressed, and for text that is pasted, as xterm does. A key is a
 chord, as YOGI/CORE/KEYMAP names them: C-c, M-x, Return, Up, C-Left, F5."))
@@ -44,6 +46,7 @@ Shift, 2 for Alt and 4 for Control, as xterm has it, and the name of the key."
   (let ((code (char-code (char-upcase char))))
     (cond ((<= 64 code 95) (code-char (logand code #x1f)))
           ((char= char #\?) (code-char 127))
+          ((char= char #\/) (code-char 31))
           ((char= char #\Space) (code-char 0)))))
 
 (defun key-string (chord &key application-cursor)
@@ -91,6 +94,18 @@ written as a program that asked for it wants them."
              (if (and alt (not (eql 0 (search (string #\Escape) base))))
                  (concatenate 'string (string #\Escape) base)
                  base))))))))
+
+(defvar *redo-keys*
+  (list (cons "zsh" (coerce (list (code-char 24) (code-char 31)) 'string)))
+  "What is written to a program, by its name, for redo, which the key C-?
+asks for: C-x C-_ for zsh, which has the widget redo but binds no key to
+it in the mode of Emacs, so that one is bound in its configuration, with
+bindkey '^X^_' redo. Bash has no redo, so it has no entry.")
+
+(defun redo-string (program)
+  "Return what to write to PROGRAM, a name, for redo, or NIL when it has
+none."
+  (and program (cdr (assoc program *redo-keys* :test #'string=))))
 
 (defun paste-string (text bracketed)
   "Return what to write to the program for pasted TEXT: its line ends

@@ -74,5 +74,15 @@ off and the screen; the mouse selects as in any text view.
 | -------------------------- | ------------------------- |
 | `C-S-c`, `C-c` with a selection | copy                 |
 | `C-S-v`, `S-Insert`        | paste, bracketed if asked |
+| `M-w` with a selection     | copy to the kill ring     |
+| `C-y`                      | yank the kill ring        |
+| `C-/`                      | undo, as `^_` does        |
+| `C-?`                      | redo, in a shell that has it |
 | `Return` after the shell ended | start another         |
 | every other key            | goes to the shell         |
+
+Bash has no redo, so `C-?` is sent as it is. For zsh, which has the widget
+but binds no key to it in the mode of Emacs, yogi sends `C-x C-_`; bind it
+in `.zshrc` with `bindkey '^X^_' redo`. The shell is the program that has
+the terminal now, so it is found again as one is started from another.
+`*redo-keys*` of `yogi/core/terminal-keys` says what is sent for what name.

@@ -62,13 +62,15 @@
                 #:tline-chars)
   (:import-from :yogi/core/terminal-keys
                 #:key-string
-                #:paste-string)
+                #:paste-string
+                #:redo-string)
   (:import-from :yogi/core/terminal-session
                 #:session-alive-p
                 #:session-close
                 #:session-resize
                 #:session-status
                 #:session-terminal
+                #:session-program
                 #:session-write
                 #:start-session
                 #:with-session-terminal)
@@ -663,6 +665,14 @@ clipboard."
         ;; As in Emacs, the region is let go once it is copied.
         (gir:invoke (sbuf 'place-cursor) end)))))
 
+(defun redo-in-shell (session)
+  "Write to the program of SESSION what makes it redo, when the program
+that has the terminal is one that has a redo, and return true then."
+  (let ((text (redo-string (session-program session))))
+    (when text
+      (session-write session text)
+      t)))
+
 (defun typed-character (keyval state)
   "Return the character that the key with KEYVAL types, when it types one
 that is not an ASCII character and no Control or Alt is held, else NIL."
@@ -705,6 +715,8 @@ true when it is used up."
        (and chord t))
       ((equal chord "C-y")
        (yank-in-terminal tv)
+       t)
+      ((and (equal chord "C-?") (redo-in-shell session))
        t)
       ((typed-character keyval state)
        (session-write session (string (typed-character keyval state)))

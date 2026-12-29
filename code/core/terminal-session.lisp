@@ -4,6 +4,7 @@
   (:import-from :yogi/core/pty
                 #:*fresh-environment*
                 #:default-shell
+                #:pty-foreground-program
                 #:pty-hangup
                 #:pty-resize
                 #:pty-input
@@ -22,6 +23,7 @@
            #:session-alive-p
            #:session-status
            #:session-write
+           #:session-program
            #:session-resize
            #:session-close
            #:session-wait
@@ -138,6 +140,11 @@ the session."
   "Write STRING, what is typed, to the program of SESSION."
   (bt2:with-lock-held ((session-write-lock session))
     (pty-write (session-pty session) string)))
+
+(defun session-program (session)
+  "Return the name of the program that has the terminal of SESSION, which
+is the shell, or what the shell is running, or NIL when that is not known."
+  (pty-foreground-program (session-pty session)))
 
 (defun session-resize (session rows cols)
   "Make the screen of SESSION, and the terminal of its program, ROWS lines

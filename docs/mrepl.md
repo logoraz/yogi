@@ -13,6 +13,9 @@ runs in, on a thread of its own, so the window is never held up.
 | Earlier lines         | `M-p`; `M-n` goes back                       |
 | Stop an evaluation    | `C-c C-c`                                    |
 | Start of the input    | `C-a`                                        |
+| Copy the selection    | `M-w`, onto the kill ring and the clipboard  |
+| Yank                  | `C-y`, the newest kill, or the clipboard     |
+| Undo, redo            | `C-/`, `C-?`; for the input                  |
 
 ## Editing Lisp
 

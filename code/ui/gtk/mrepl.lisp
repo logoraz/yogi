@@ -32,7 +32,14 @@
                 #:chord-string
                 #:command-keys)
   (:import-from :yogi/core/kill
-                #:kill-new)
+                #:current-kill
+                #:kill-new
+                #:kill-receive)
+  (:import-from :yogi/ui/gtk/buffer
+                #:emit)
+  (:import-from :yogi/workbench/editor
+                #:*clipboard-stale*
+                #:use-clipboard)
   (:import-from :yogi/core/lisp
                 #:backspace
                 #:backward-down-list
@@ -104,7 +111,9 @@ What is above the prompt cannot be changed. Return sends the input when it
 is whole forms, and starts a new line, indented, when it is not; Tab
 completes the symbol before the cursor, M-p and M-n step through the lines
 that were sent, which begin with what was typed, C-c C-c stops what is being
-evaluated, and C-a goes to the start of the input. The input is edited as
+evaluated, and C-a goes to the start of the input. M-w copies what is
+selected onto the kill ring, C-y yanks it into the input, and C-/ and C-?
+undo and redo the changes of the input. The input is edited as
 Lisp is in the editor: the keys of paredit, as the editor has them, keep
 the parentheses balanced, C-k and C-M-k kill, the colors are those of the
 editor, and the parenthesis next to the cursor and the one that goes with
@@ -127,8 +136,11 @@ GUI, which the evaluated forms may use, run on that thread."))
 and the input are (PROMPT-START and INPUT-START, offsets into the text),
 the EVENTS that came from the thread of the evaluation and have not been
 handled, with the LOCK that guards them and whether a call to handle them
-is SCHEDULED, whether the key C-c was just pressed, and the restarts and
-frames that the debugger told last."
+is SCHEDULED, whether the key C-c was just pressed, the restarts and
+frames that the debugger told last, and what the input was before its
+changes, for UNDO, and what undo took back, for REDO, with the text of the
+input as it was last noted, and, while characters are typed one after the
+other, the place of the last one."
   mrepl view sbuf
   (prompt-start 0)
   (input-start 0)
@@ -137,11 +149,23 @@ frames that the debugger told last."
   (scheduled nil)
   (pending-control-c nil)
   (restarts '())
-  (frames '()))
+  (frames '())
+  (undo '())
+  (redo '())
+  (last-text "")
+  (typing nil))
 
 (defvar *quiet* nil
   "True while the text is changed by the page itself, which is not what
 is typed, so that the input is not colored again for it.")
+
+(defvar *undoing* nil
+  "True while undo or redo put the input back, which is not a change to
+keep for them.")
+
+(defvar *batching* nil
+  "True while the input is replaced in more than one step, which are one
+change to keep for undo, and are noted when they are done.")
 
 (defvar *lisp-kinds* '()
   "The kinds of token that have a tag, which the tags of the input are
@@ -269,6 +293,7 @@ follows it the input."
   (setf (rv-input-start rv) (end-offset rv))
   (set-editable rv t)
   (gir:invoke ((rv-sbuf rv) 'place-cursor) (iter-at rv (end-offset rv)))
+  (forget-input-edits rv)
   (scroll-to-end rv))
 
 (defun input-text (rv)
@@ -282,10 +307,13 @@ follows it the input."
 (defun set-input (rv text)
   "Put TEXT in the place of the input of RV, with the cursor after it."
   (let ((sbuf (rv-sbuf rv)))
-    (gir:invoke (sbuf 'delete) (iter-at rv (rv-input-start rv))
-                (iter-at rv (end-offset rv)))
-    (gir:invoke (sbuf 'insert) (iter-at rv (rv-input-start rv)) text -1)
-    (gir:invoke (sbuf 'place-cursor) (iter-at rv (end-offset rv)))))
+    (let ((*batching* t))
+      (gir:invoke (sbuf 'delete) (iter-at rv (rv-input-start rv))
+                  (iter-at rv (end-offset rv)))
+      (gir:invoke (sbuf 'insert) (iter-at rv (rv-input-start rv)) text -1))
+    (gir:invoke (sbuf 'place-cursor) (iter-at rv (end-offset rv)))
+    (unless (or *undoing* *batching*)
+      (note-input-edit rv))))
 
 (defun cursor-in-input (rv)
   "Return where the cursor of RV is in the input, as a number of
@@ -518,7 +546,9 @@ the cursor moves."
                (declare (ignore sbuf))
                (unless *quiet*
                  (recolor-input rv)
-                 (mark-brackets rv))))
+                 (mark-brackets rv)
+                 (unless (or *undoing* *batching*)
+                   (note-input-edit rv)))))
     (connect sbuf "notify::cursor-position"
              (lambda (sbuf pspec)
                (declare (ignore sbuf pspec))
@@ -540,6 +570,124 @@ it."
   (gir:invoke ((rv-sbuf rv) 'place-cursor)
               (iter-at rv (+ (rv-input-start rv)
                              (max 0 (min cursor (length text)))))))
+
+;;; Undo, and the kill ring
+
+(defun forget-input-edits (rv)
+  "Leave nothing to undo or redo in the input of RV, which is as it is."
+  (setf (rv-undo rv) '()
+        (rv-redo rv) '()
+        (rv-typing rv) nil
+        (rv-last-text rv) (input-text rv)))
+
+(defun change-span (old new)
+  "Return where the texts OLD and NEW differ: how many characters they
+share at the start, and how many at the end, which do not overlap."
+  (let* ((start (or (mismatch old new) (length old)))
+         (end (min (- (length old) (or (mismatch old new :from-end t) 0))
+                   (- (min (length old) (length new)) start))))
+    (values start end)))
+
+(defun note-input-edit (rv)
+  "Keep the input of RV as it was before the change that was just made to
+it, for undo, and forget what redo would make again. A character that is
+typed next to the one typed before, and is not a space, is kept with it."
+  (let ((text (input-text rv))
+        (last (rv-last-text rv)))
+    (unless (string= text last)
+      (multiple-value-bind (start end) (change-span last text)
+        (let ((typed (and (= (length text) (1+ (length last)))
+                          (= (+ start end) (length last))
+                          (not (find (char text start)
+                                     '(#\Space #\Newline))))))
+          (unless (and typed (rv-typing rv) (= start (1+ (rv-typing rv))))
+            (push last (rv-undo rv)))
+          (setf (rv-redo rv) '()
+                (rv-typing rv) (and typed start)
+                (rv-last-text rv) text))))))
+
+(defun restore-input (rv text)
+  "Put TEXT in the place of the input of RV, as undo and redo do, with the
+cursor at the end of what changed."
+  (multiple-value-bind (start end) (change-span (input-text rv) text)
+    (declare (ignore start))
+    (let ((*undoing* t))
+      (replace-input rv text (- (length text) end)))
+    (setf (rv-last-text rv) text
+          (rv-typing rv) nil)))
+
+(defun undo-input (rv)
+  "Take back the last change of the input of RV, when the page takes
+input. Return true."
+  (when (gir:property (rv-view rv) "editable")
+    (history-reset (rv-mrepl rv))
+    (let ((text (pop (rv-undo rv))))
+      (when text
+        (push (input-text rv) (rv-redo rv))
+        (restore-input rv text))))
+  t)
+
+(defun redo-input (rv)
+  "Make again the change that undo took back, when the page takes input.
+Return true."
+  (when (gir:property (rv-view rv) "editable")
+    (history-reset (rv-mrepl rv))
+    (let ((text (pop (rv-redo rv))))
+      (when text
+        (push (input-text rv) (rv-undo rv))
+        (restore-input rv text))))
+  t)
+
+(defun copy-to-kill-ring (rv)
+  "Put the text that is selected in RV on the kill ring, and so on the
+clipboard, and let go of the selection, as M-w does in Emacs. Return true
+when there was a selection."
+  (let ((sbuf (rv-sbuf rv)))
+    (multiple-value-bind (selected start end)
+        (gir:invoke (sbuf 'get-selection-bounds))
+      (when selected
+        (use-clipboard (rv-view rv))
+        (kill-new (gir:invoke (sbuf 'get-text) start end nil))
+        (gir:invoke (sbuf 'place-cursor) end)
+        t))))
+
+(defun insert-in-input (rv string)
+  "Put STRING in the input of RV at the cursor, and the cursor after it."
+  (let* ((text (input-text rv))
+         (at (min (length text) (cursor-in-input rv))))
+    (replace-input rv (concatenate 'string (subseq text 0 at) string
+                                   (subseq text at))
+                   (+ at (length string)))))
+
+(defun paste-in-input (rv)
+  "Have GTK put in the input of RV what another program put on the
+clipboard, and take that text onto the kill ring when it has come in."
+  (let ((before (input-text rv))
+        (at (cursor-in-input rv)))
+    (setf *clipboard-stale* nil)
+    (emit (rv-view rv) "paste-clipboard")
+    (glib:timeout-add
+     150
+     (lambda ()
+       (let* ((text (input-text rv))
+              (grew (- (length text) (length before))))
+         (when (plusp grew)
+           (kill-receive (subseq text at (+ at grew)))))
+       nil))))
+
+(defun yank-input (rv)
+  "Put the newest entry of the kill ring in the input of RV at the cursor,
+or, when another program put something on the clipboard since, that, when
+the page takes input. Return true."
+  (when (gir:property (rv-view rv) "editable")
+    (history-reset (rv-mrepl rv))
+    (use-clipboard (rv-view rv))
+    (if *clipboard-stale*
+        (paste-in-input rv)
+        (let ((kill (current-kill 0)))
+          (when kill
+            (insert-in-input rv kill)))))
+  t)
 
 (defparameter *structural*
   (list (list :lisp-open-paren #'open-paren nil)
@@ -649,6 +797,10 @@ true when it is used up."
            (when (gir:property (rv-view rv) "editable")
              (complete-input rv))
            t)
+          ((string= chord "M-w") (copy-to-kill-ring rv))
+          ((string= chord "C-y") (yank-input rv))
+          ((string= chord "C-/") (undo-input rv))
+          ((string= chord "C-?") (redo-input rv))
           ((string= chord "M-p") (step-history rv :previous) t)
           ((string= chord "M-n") (step-history rv :next) t)
           ((string= chord "C-a")

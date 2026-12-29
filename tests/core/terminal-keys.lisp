@@ -8,7 +8,8 @@
                 #:core-suite)
   (:import-from :yogi/core/terminal-keys
                 #:key-string
-                #:paste-string)
+                #:paste-string
+                #:redo-string)
   (:documentation "Tests for YOGI/CORE/TERMINAL-KEYS."))
 
 (in-package :yogi-tests/core/terminal-keys)
@@ -41,6 +42,8 @@ has them."
   (is (string= (string (code-char 0)) (key-string "C-SPC")))
   (is (string= (string (code-char 28)) (key-string "C-\\")))
   (is (string= (string (code-char 27)) (key-string "C-[")))
+  (is (string= (string (code-char 31)) (key-string "C-/")))
+  (is (string= (string (code-char 31)) (key-string "C-_")))
   (is (null (key-string "C-1"))))
 
 (test alt-keys
@@ -81,3 +84,11 @@ when the program asked for it."
                              nil)))
   (is (string= (esc "[200~x" (esc "[201~"))
                (paste-string "x" t))))
+
+(test redo-has-a-key-for-a-shell-that-has-it
+  "zsh is written the keys that its configuration binds to redo, and a
+shell with no redo, or no program, is written nothing."
+  (is (string= (format nil "~C~C" (code-char 24) (code-char 31))
+               (redo-string "zsh")))
+  (is (null (redo-string "bash")))
+  (is (null (redo-string nil))))
