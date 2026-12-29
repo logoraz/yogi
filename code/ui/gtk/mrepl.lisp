@@ -78,6 +78,7 @@
                 #:mrepl-eval
                 #:mrepl-interrupt
                 #:mrepl-level
+                #:implementation-label
                 #:mrepl-package
                 #:mrepl-prompt
                 #:package-label)
@@ -943,7 +944,7 @@ M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
                 (release-link frame link)))
             view
             (lambda ()
-              (values (string-upcase
+              (values (implementation-label
                        (or (and backend
                                 (remote-backend-implementation backend))
                            (lisp-implementation-type)))

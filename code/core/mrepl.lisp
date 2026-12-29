@@ -20,6 +20,7 @@
            #:mrepl-level
            #:mrepl-prompt
            #:package-label
+           #:implementation-label
            #:mrepl-eval
            #:mrepl-choose-restart
            #:backend-eval
@@ -314,6 +315,27 @@ name, as that of a package in another Lisp is."
       (let ((names (cons (package-name package)
                          (package-nicknames package))))
         (first (sort (copy-list names) #'< :key #'length)))))
+
+(defparameter *implementation-labels*
+  '(("clozure" . "CCL")
+    ("ccl" . "CCL")
+    ("clasp" . "CLASP")
+    ("evergreen" . "EGCL")
+    ("egcl" . "EGCL"))
+  "The short names of the Lisps that are known, by a part of the name that
+LISP-IMPLEMENTATION-TYPE gives, which is looked for without regard to the
+case.")
+
+(defun implementation-label (name)
+  "Return the short name of the Lisp that NAME, what
+LISP-IMPLEMENTATION-TYPE says, is: \"CCL\" for Clozure Common Lisp, and
+the like. Another is named in capitals as it says, as \"SBCL\" is."
+  (let ((entry (find-if (lambda (entry)
+                          (search (car entry) name :test #'char-equal))
+                        *implementation-labels*)))
+    (if entry
+        (cdr entry)
+        (string-upcase name))))
 
 (defun mrepl-prompt (mrepl)
   "Return the prompt to show: the package, or the level of the debugger."

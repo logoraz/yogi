@@ -20,6 +20,7 @@
                 #:gui-error-text
                 #:history-add
                 #:history-step
+                #:implementation-label
                 #:make-gui-runner
                 #:make-mrepl
                 #:mrepl-choose-restart
@@ -268,3 +269,12 @@ was."
     (handler-case (gui (error "bad thing"))
       (gui-error (condition)
         (is (search "bad thing" (gui-error-text condition)))))))
+
+(test a-lisp-is-named-in-short
+  "The Lisps that are known have their short names, and another is named
+as it says, in capitals."
+  (is (string= "SBCL" (implementation-label "SBCL")))
+  (is (string= "CCL" (implementation-label "Clozure Common Lisp")))
+  (is (string= "CLASP" (implementation-label "Clasp")))
+  (is (string= "EGCL" (implementation-label "Evergreen Common Lisp")))
+  (is (string= "ECL" (implementation-label "ECL"))))
