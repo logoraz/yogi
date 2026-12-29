@@ -73,6 +73,11 @@ the directory, and loads `yogi-NAME/extension`. The package of
 as it is. The system file that yogi makes is written to the cache.
 
 
+An extension's picture is `data/icon.svg` or `data/icon.png` in its
+directory; for a core extension, that is `code/extensions/NAME/data/`. With
+neither, the general symbol is shown; `:icon` also takes the path of a
+file. Its readme is the `README.md` in the same directory.
+
 The system, named `yogi-NAME` (core: `yogi/extensions/NAME/extension`),
 says what it is:
 

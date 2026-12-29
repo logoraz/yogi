@@ -24,6 +24,7 @@
                 #:extension-name
                 #:extension-names
                 #:extension-origin
+                #:extension-icon-file
                 #:extension-readme-file
                 #:extension-title
                 #:extension-override
@@ -292,6 +293,51 @@ found by its path."
                 "~A" (extension-problem (find-extension :ext-bare)))
             (is (equal "From a bare file"
                        (extension-title (find-extension :ext-bare))))))))))
+
+(test an-extension-has-an-icon-file
+  "The data directory of an extension on a path is searched for its icon,
+that of a core extension is in the source of yogi, and one with neither
+has no file."
+  (with-temp-tree (root '(("extension.lisp" .
+                           "(defpackage :yogi-ext-icon/extension
+  (:use :cl))
+(in-package :yogi-ext-icon/extension)
+(yogi/core/extension:define-extension :ext-icon)")
+                          ("data" . (("icon.svg" . "<svg/>")))))
+    (with-environment ("XDG_STATE_HOME" (tree-path root "state"))
+      (with-environment ("XDG_CACHE_HOME" (tree-path root "cache"))
+        (let ((*extensions* '())
+              (*overrides* '())
+              (asdf:*central-registry* asdf:*central-registry*))
+          (define-extension :icon-none)
+          (is (null (extension-icon-file (find-extension :icon-none))))
+          (use-extension :ext-icon :path root)
+          (is (equal (namestring (probe-file (tree-path root
+                                                        "data/icon.svg")))
+                     (namestring (probe-file
+                                  (extension-icon-file
+                                   (find-extension :ext-icon)))))))))))
+
+(test an-extension-readme-is-found-in-its-directory
+  "The readme in the directory of an extension on a path is its readme
+file, and so is that of a core extension in the source of yogi."
+  (with-temp-tree (root '(("extension.lisp" .
+                           "(defpackage :yogi-ext-readme/extension
+  (:use :cl))
+(in-package :yogi-ext-readme/extension)
+(yogi/core/extension:define-extension :ext-readme)")
+                          ("README.md" . "# Locutus")))
+    (with-environment ("XDG_STATE_HOME" (tree-path root "state"))
+      (with-environment ("XDG_CACHE_HOME" (tree-path root "cache"))
+        (let ((*extensions* '())
+              (*overrides* '())
+              (asdf:*central-registry* asdf:*central-registry*))
+          (use-extension :ext-readme :path root)
+          (is (equal (namestring (probe-file (tree-path root "README.md")))
+                     (namestring
+                      (probe-file
+                       (extension-readme-file
+                        (find-extension :ext-readme)))))))))))
 
 (test names-keep-their-order
   "The names are in the order the extensions were heard of."

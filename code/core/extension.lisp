@@ -26,6 +26,7 @@
            #:extension-version
            #:extension-author
            #:extension-icon
+           #:extension-icon-file
            #:extension-readme-file
            #:extension-description
            #:extension-requires
@@ -204,9 +205,10 @@ asked, and return NIL and the reason."
 (defun define-extension (name &key title version author icon readme
                                 description requires enable disable)
   "Say what the extension NAME, a keyword, is: its TITLE, VERSION, AUTHOR,
-ICON, the file of a picture for it, README, its readme as text, and
-DESCRIPTION, REQUIRES, the names of the extensions it needs, ENABLE, a
-function with no arguments that switches it on, and DISABLE, one that
+ICON, the file of a picture for it, else data/icon.svg or data/icon.png
+of its directory, README, its readme as text, and DESCRIPTION, REQUIRES,
+the names of the extensions it needs, ENABLE, a function with no
+arguments that switches it on, and DISABLE, one that
 switches off what the undo log cannot. What ENABLE defines, binds or
 puts on a hook is taken back when the extension is switched off.
 Defining a name again changes what was said. Return NAME."
@@ -428,6 +430,36 @@ reason."
 
 ;;; Where the code is
 
+(defun find-icon (directory)
+  "Return the path of the picture in the data directory of DIRECTORY,
+icon.svg or icon.png, or NIL when there is none."
+  (find-if #'probe-file
+           (mapcar (lambda (name) (join-path directory name))
+                   '("data/icon.svg" "data/icon.png"))))
+
+(defun core-extension-directory (extension)
+  "Return the directory of the files of the core extension EXTENSION, in
+the source of yogi, as it is installed, or NIL when there is none."
+  (ignore-errors
+   (string-right-trim
+    "/"
+    (namestring
+     (asdf:system-relative-pathname
+      :yogi (format nil "code/extensions/~A/"
+                    (lower (extension-name extension))))))))
+
+(defun extension-icon-file (extension)
+  "Return the path of a file that holds the picture of EXTENSION, or NIL
+when it has none. It is the file that the extension gave as its icon, or
+else data/icon.svg or data/icon.png in its directory, which for a core
+extension is its directory in the source of yogi."
+  (let ((icon (extension-icon extension)))
+    (if (and (stringp icon) (probe-file icon))
+        icon
+        (let ((directory (or (extension-directory extension)
+                             (core-extension-directory extension))))
+          (and directory (find-icon directory))))))
+
 (defun find-readme (directory)
   "Return the path of the readme in DIRECTORY, README.md or README, or
 NIL when there is none."
@@ -437,20 +469,22 @@ NIL when there is none."
 
 (defun extension-readme-file (extension)
   "Return the path of a file that holds the readme of EXTENSION, or NIL
-when it has none. The readme that an extension says it has is written to
-a file of the data directory, so that it can be opened and read like any
-other, and the one it keeps in its directory is that file itself."
-  (let ((text (extension-readme extension))
-        (directory (extension-directory extension)))
-    (cond ((and text (plusp (length text)))
-           (let ((file (join-path (data-directory)
-                                  (format nil "readmes/~A.md"
-                                          (lower (extension-name
-                                                  extension))))))
-             (ensure-directories-exist (sb-ext:parse-native-namestring file))
-             (write-text-file file text)
-             file))
-          (directory (find-readme directory)))))
+when it has none. The readme that an extension says it has, as text, is
+written to a file of the data directory, so that it can be opened and
+read like any other. Otherwise it is the readme in its directory, which
+for a core extension is its directory in the source of yogi."
+  (let ((text (extension-readme extension)))
+    (if (and text (plusp (length text)))
+        (let ((file (join-path (data-directory)
+                               (format nil "readmes/~A.md"
+                                       (lower (extension-name
+                                               extension))))))
+          (ensure-directories-exist (sb-ext:parse-native-namestring file))
+          (write-text-file file text)
+          file)
+        (let ((directory (or (extension-directory extension)
+                             (core-extension-directory extension))))
+          (and directory (find-readme directory))))))
 
 (defun expand-home (path)
   "Return PATH with a ~ at its start, for the home directory, written

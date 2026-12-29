@@ -202,7 +202,7 @@
   (:import-from :yogi/core/extension
                 #:extension-author
                 #:extension-description
-                #:extension-icon
+                #:extension-icon-file
                 #:extension-problem
                 #:extension-status
                 #:extension-version)
@@ -1303,7 +1303,7 @@ menu of what can be done to it."
 (defun extension-icon-image (extension)
   "Return the picture of EXTENSION: the file it comes with, if it does and
 the file is there, else the general symbol of the extensions."
-  (let ((file (extension-icon extension)))
+  (let ((file (ignore-errors (extension-icon-file extension))))
     (if (and file (probe-file file))
         (make-image :filename (namestring file))
         (make-image :icon-name "yogi-extensions-symbolic"))))
