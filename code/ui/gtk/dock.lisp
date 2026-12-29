@@ -108,9 +108,10 @@ page; DRAGGING, which is the distance from the top of the line to the
 pointer while it is dragged, or NIL; the OUTER box that holds the panes
 over the dock; the SLOT that holds the actions of the page that is shown,
 which are ACTIONS; and the button that MAXIMIZES the dock, with whether
-it is MAXIMIZED."
+it is MAXIMIZED; and the HOLDER of the panes over the dock."
   (box nil)
   (outer nil)
+  (holder nil)
   (slot nil)
   (actions nil)
   (maximize nil)
@@ -327,14 +328,16 @@ it."
   (max +dock-minimum-height+ (- (widget-height outer) 120)))
 
 (defun apply-height (dock)
-  "Give the panel of DOCK the height that the setting :DOCK-HEIGHT says,
-or the greatest there is room for while it is maximized."
-  (let ((outer (dock-view-outer dock)))
-    (gir:invoke ((dock-view-panel dock) 'set-size-request)
-                -1 (if (and (dock-view-maximized dock) outer
-                            (plusp (widget-height outer)))
-                       (most-height outer)
-                       (setting :dock-height)))))
+  "Give the panel of DOCK the height that the setting :DOCK-HEIGHT says.
+While it is maximized the panes over it are hidden, and it has all the
+room there is."
+  (let* ((full (and (dock-view-maximized dock) (dock-view-outer dock) t))
+         (panel (dock-view-panel dock)))
+    (setf (widget-visible-p (dock-view-holder dock)) (not full)
+          (widget-vexpand-p (dock-view-box dock)) full
+          (widget-vexpand-p panel) full)
+    (gir:invoke (panel 'set-size-request)
+                -1 (if full -1 (setting :dock-height)))))
 
 (defun set-maximized (dock flag)
   "Make the dock as high as it can be when FLAG is true, else as high as
@@ -379,20 +382,14 @@ while the dock grows, so that the line follows the pointer."
                (declare (ignore gesture presses x))
                (when (dock-view-maximized dock)
                  (setf (setting :dock-height)
-                       (widget-height (dock-view-panel dock)))
+                       (min (widget-height (dock-view-panel dock))
+                            (most-height outer)))
                  (set-maximized dock nil))
                (setf (dock-view-dragging dock) y)))
     (connect click "released"
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x y))
                (setf (dock-view-dragging dock) nil)))
-    ;; A release that never comes, as when the grab is lost, ends the
-    ;; drag too, so that the line does not follow the pointer for good.
-    (dolist (signal '("cancel" "stopped"))
-      (connect click signal
-               (lambda (gesture)
-                 (declare (ignore gesture))
-                 (setf (dock-view-dragging dock) nil))))
     (widget-add-controller sash click)
     (setf (event-controller-propagation-phase motion)
           +propagation-phase-capture+)
@@ -443,7 +440,8 @@ say, and follows the tabs as they change."
          (bar (make-box :orientation +orientation-horizontal+ :spacing 0))
          (slot (make-box :orientation +orientation-horizontal+ :spacing 0))
          (stack (make-stack))
-         (dock (make-dock-view :box box :outer outer :sash sash
+         (dock (make-dock-view :box box :outer outer :holder holder
+                               :sash sash
                                :panel panel :bar bar :slot slot
                                :stack stack)))
     (setf (widget-hexpand-p outer) t

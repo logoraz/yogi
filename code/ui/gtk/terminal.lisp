@@ -132,7 +132,9 @@ a cell, whether the page is FOCUSED, the CLOSER that ends the page, and what
 a paste is waiting for: PASTING is true while the clipboard is read for the
 shell, :RING when its text is to go on the kill ring too, and PASTED is the
 text that came, with the PLACE, the directory the shell was last seen in,
-and CHANGED, the function that tells the list of terminals that it moved."
+and CHANGED, the function that tells the list of terminals that it moved, and
+whether a call to FIT-SIZE is FITTING, with the MARGIN last set under the
+text."
   view sbuf scroller session closer
   (pasting nil)
   (pasted '())
@@ -149,7 +151,9 @@ and CHANGED, the function that tells the list of terminals that it moved."
   (focused nil)
   (follow t)
   (place nil)
-  (changed nil))
+  (changed nil)
+  (fitting nil)
+  (margin 0))
 
 (defconstant +minimum-rows+ 2 "The fewest lines the screen is made.")
 (defconstant +minimum-cols+ 10 "The fewest cells a line of the screen has.")
@@ -593,6 +597,28 @@ the view is not laid out."
             (or (line-pitch tv)
                 (max 1 (round height 1024)))))))
 
+(defconstant +before-redraw+ 100
+  "The priority of what is done once the window has laid out what it
+shows, and before it draws it: just above that of the window's drawing.")
+
+(defun schedule-fit (tv)
+  "Have FIT-SIZE called for TV once the window is done laying out, and
+before it draws, once for however many times this is asked before. The
+size is told while the window allocates its widgets, and changing the text
+view then, its margin or what it shows, makes GTK validate its lines in
+the middle of that, which it does not survive."
+  (unless (tv-fitting tv)
+    (setf (tv-fitting tv) t)
+    (glib:idle-add
+     (lambda ()
+       (setf (tv-fitting tv) nil)
+       (handler-case (fit-size tv)
+         (error (condition)
+           (log-message (the-messages-buffer)
+                        (format nil "terminal: ~A" condition))))
+       nil)
+     +before-redraw+)))
+
 (defun fit-size (tv)
   "Find out how many lines of how many cells the page of TV has room for.
 Start the shell the first time there is room, and tell it of a size that
@@ -611,7 +637,9 @@ changed."
                (spare (max 0 (floor (- height (* rows cell-height))))))
           ;; The blank under the last line takes what is left over, so
           ;; that no line is cut off at the top of the view.
-          (setf (gir:property (tv-view tv) "bottom-margin") spare)
+          (unless (eql spare (tv-margin tv))
+            (setf (tv-margin tv) spare
+                  (gir:property (tv-view tv) "bottom-margin") spare))
           (unless (equal (tv-size tv) (list rows cols))
             (setf (tv-size tv) (list rows cols))
             (cond ((null (tv-session tv))
@@ -824,11 +852,7 @@ terminal is called and where it is."
       (connect adjustment "notify::page-size"
                (lambda (adjustment pspec)
                  (declare (ignore adjustment pspec))
-                 (handler-case (fit-size tv)
-                   (error (condition)
-                     (log-message (the-messages-buffer)
-                                  (format nil "terminal: ~A"
-                                          condition)))))))
+                 (schedule-fit tv))))
     (connect view "map"
              (lambda (view)
                (declare (ignore view))
