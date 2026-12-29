@@ -47,7 +47,8 @@
                 #:rail-focus
                 #:rail-show
                 #:say
-                #:split-frame)
+                #:split-frame
+                #:swap-views)
   (:export #:enter-rail-view
            #:jump-to-rail
            #:rail-view-of
@@ -171,14 +172,18 @@ none does."
 
 (defun leave-layout (frame)
   "Close the pane of FRAME that is not the active one, if there is one,
-and keep what it showed under the view that the panes are laid out for,
-to bring it back. When the window is not split, keep nothing."
+and keep what it showed, and which side it was on, under the view that
+the panes are laid out for, to bring it back. When the window is not
+split, keep nothing."
   (let ((other (other-view frame))
         (layouts (frame-layouts frame)))
     (cond (other
            (setf (gethash (frame-layout frame) layouts)
                  (list (pane-buffer other)
-                       (directory-location (pane-directory other))))
+                       (directory-location (pane-directory other))
+                       (if (eq other (first (frame-views frame)))
+                           :left
+                           :right)))
            (close-view frame other))
           (t (remhash (frame-layout frame) layouts)))))
 
@@ -186,20 +191,22 @@ to bring it back. When the window is not split, keep nothing."
   "Split the window of FRAME again, if it was split when the view NAME was
 left, and show in the new pane what the second pane showed: the directory
 it browsed, or the buffer it showed when that is still open and is not a
-directory."
+directory. The new pane is on the side the second pane was on."
   (let ((saved (gethash name (frame-layouts frame))))
     (when (and saved (null (rest (frame-views frame))))
       (split-frame frame)
       (let ((peer (other-view frame)))
         (when peer
-          (destructuring-bind (buffer location) saved
+          (destructuring-bind (buffer location &optional side) saved
             (if (and (not (eq (buffer-kind buffer) :directory))
                      (member buffer *buffers*))
                 (show-buffer peer buffer)
                 (act-load peer location
                           (lambda ()
                             (navigate (pane-directory peer)
-                                      location))))))))))
+                                      location))))
+            (when (eq side :left)
+              (swap-views frame))))))))
 
 (defun rail-page (frame name)
   "Return the buffer that is the page of the view NAME of the rail of

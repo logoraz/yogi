@@ -47,7 +47,8 @@
                 #:rail-current
                 #:rail-focus
                 #:rail-show
-                #:split-frame)
+                #:split-frame
+                #:swap-views)
   (:documentation "Tests for YOGI/WORKBENCH/LANDING."))
 
 (in-package :yogi-tests/workbench/landing)
@@ -277,6 +278,9 @@ is told that a pane was selected."))
     (setf (pane-buffer new) (pane-directory new)
           (frame-views frame) (list old new))))
 
+(defmethod swap-views ((frame split-frame-fake))
+  (setf (frame-views frame) (reverse (frame-views frame))))
+
 (defmethod close-view ((frame split-frame-fake) view)
   (incf (closed frame))
   (setf (frame-views frame) (list (frame-active frame)))
@@ -313,6 +317,18 @@ again splits the window as it was."
     (enter-rail-view frame "places")
     (is (= 2 (length (frame-views frame))))
     (is (= 1 (splits frame)))))
+
+(test a-split-comes-back-with-the-panes-on-their-sides
+  "The pane that stays is the active one, so when the active pane was the
+right one, the other pane comes back on the left."
+  (let ((frame (split-frame-on-directory)))
+    (setf (frame-active frame) (second (frame-views frame)))
+    (let ((kept (frame-active frame)))
+      (enter-rail-view frame "yogit")
+      (enter-rail-view frame "places")
+      (is (= 2 (length (frame-views frame))))
+      (is (eq kept (second (frame-views frame))))
+      (is (eq kept (frame-active frame))))))
 
 (test search-and-buffers-have-their-own-split
   "Search and Buffers have a landing, so each leaves one pane, and Dired

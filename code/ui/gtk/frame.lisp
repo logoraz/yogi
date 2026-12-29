@@ -61,7 +61,8 @@
                 #:select-view
                 #:set-zone
                 #:show-browser
-                #:split-frame)
+                #:split-frame
+                #:swap-views)
   (:import-from :yogi/ui/gtk/browser-view
                 #:browser-view-bar
                 #:browser-view-nav
@@ -288,6 +289,21 @@ The active pane stays the one the keys are for."
             (show-browser new))
         (error (condition)
           (alert frame (princ-to-string condition)))))))
+
+(defmethod swap-views ((frame window-frame))
+  "Put the two panes of FRAME in each other's places, as they are in the
+line between them, and in the list of panes."
+  (let ((paned (frame-paned frame))
+        (views (frame-views frame)))
+    (when (and paned (rest views))
+      (let ((start (browser-view-pane (first views)))
+            (end (browser-view-pane (second views))))
+        (setf (paned-start-child paned) nil
+              (paned-end-child paned) nil)
+        (setf (paned-start-child paned) end
+              (paned-end-child paned) start
+              (frame-views frame) (reverse views))
+        (mark-views frame)))))
 
 (defmethod close-view ((frame window-frame) view)
   "Close the pane VIEW of FRAME, if there are two. The other one takes

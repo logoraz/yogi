@@ -114,6 +114,7 @@
            #:keep-view
            #:toggle-split
            #:split-frame
+           #:swap-views
            #:close-view
            #:*pane-selected-functions*
            #:pane-selected
@@ -576,6 +577,13 @@ of FRAME."))
   (:documentation "Split the window of FRAME in two, if it is not, with a
 new pane to the right that starts where the active one is, and has a
 history of its own. The active pane stays the one the keys are for."))
+
+(defgeneric swap-views (frame)
+  (:documentation "Put the two panes of FRAME, if there are two, in each
+other's places, the left one on the right. The active pane stays the one
+the keys are for.")
+  (:method ((frame frame))
+    nil))
 
 (defgeneric close-view (frame view)
   (:documentation "Close the pane VIEW of FRAME, if there are two. The

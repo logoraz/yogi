@@ -237,9 +237,9 @@ is not can be staged or discarded. A file that a commit changed has none."
           (list (list "yogi-open-file-symbolic" "Open File"
                       (list :open path) nil))))
    (loop :for (operation icon tooltip) :in
-         '((:discard "yogi-discard-symbolic" "Discard Changes")
+         '((:stage "yogi-stage-symbolic" "Stage Changes")
            (:unstage "yogi-unstage-symbolic" "Unstage Changes")
-           (:stage "yogi-stage-symbolic" "Stage Changes"))
+           (:discard "yogi-discard-symbolic" "Discard Changes"))
          :for action := (change-action operation item)
          :when action
            :collect (list icon tooltip action nil))))
@@ -302,9 +302,9 @@ staged or discarded."
 
 (defmethod item-buttons ((item group-item))
   (loop :for (operation icon tooltip) :in
-        '((:discard "yogi-discard-symbolic" "Discard All Changes")
+        '((:stage "yogi-stage-symbolic" "Stage All Changes")
           (:unstage "yogi-unstage-symbolic" "Unstage All Changes")
-          (:stage "yogi-stage-symbolic" "Stage All Changes"))
+          (:discard "yogi-discard-symbolic" "Discard All Changes"))
         :for action := (group-action operation item)
         :when action
           :collect (list icon tooltip action nil)))
