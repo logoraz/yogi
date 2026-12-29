@@ -15,6 +15,7 @@
                 #:mrepl-package)
   (:export #:remote-backend
            #:remote-backend-name
+           #:remote-backend-implementation
            #:remote-backend-process
            #:remote-backend-open-p
            #:connect-backend
@@ -46,6 +47,10 @@ command line.")
 (defclass remote-backend (backend)
   ((name :initarg :name :initform "SBCL" :accessor remote-backend-name
          :documentation "What the REPL is called in a list.")
+   (implementation :initarg :implementation :initform nil
+                   :reader remote-backend-implementation
+                   :documentation "What the agent says its Lisp is, as
+\"SBCL\", or NIL when it did not say.")
    (stream :initarg :stream :reader backend-stream)
    (socket :initarg :socket :reader backend-socket)
    (process :initarg :process :initform nil :reader remote-backend-process
@@ -196,14 +201,17 @@ kept with. Signal an error when the agent does not take the token."
           (agent:write-message stream (list :hello token))
           (let ((ready (agent:read-message stream)))
             (unless (and (consp ready) (eq (first ready) :ready))
-              (error "The agent did not take the token.")))
-          (let ((backend (make-instance 'remote-backend
-                                        :name name :stream stream
-                                        :socket socket :process process)))
-            (setf (backend-reader backend)
-                  (bt2:make-thread (lambda () (read-loop backend))
-                                   :name "mrepl remote"))
-            backend))
+              (error "The agent did not take the token."))
+            (let ((backend (make-instance
+                            'remote-backend
+                            :name name :stream stream
+                            :socket socket :process process
+                            :implementation (let ((kind (fourth ready)))
+                                              (and (stringp kind) kind)))))
+              (setf (backend-reader backend)
+                    (bt2:make-thread (lambda () (read-loop backend))
+                                     :name "mrepl remote"))
+              backend)))
       (error (condition)
         (ignore-errors (close stream))
         (ignore-errors (sb-bsd-sockets:socket-close socket))

@@ -867,6 +867,10 @@ row:focus-within .buffer-close {
 .instance-row label {
   padding: 0 0 0 8px;
 }
+.instance-row label.instance-place {
+  padding: 0 0 0 6px;
+  opacity: 0.6;
+}
 .instance-row:hover {
   background: alpha(currentColor, 0.08);
 }

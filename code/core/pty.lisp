@@ -13,6 +13,7 @@
            #:pty-wait
            #:pty-hangup
            #:pty-foreground-program
+           #:pty-directory
            #:default-shell
            #:fresh-environment
            #:*fresh-environment*
@@ -209,6 +210,39 @@ as \"zsh\" or \"vim\", or NIL when that is not known."
      (when (plusp group)
        (with-open-file (in (format nil "/proc/~D/comm" group))
          (string-trim '(#\Newline) (read-line in)))))))
+
+(defun process-directory (pid)
+  "Return the directory that the process PID is in, as a string with a
+slash at its end, or NIL when that is not known."
+  (ignore-errors
+   (let ((link (sb-posix:readlink (format nil "/proc/~D/cwd" pid))))
+     (and (plusp (length link))
+          (if (char= (char link (1- (length link))) #\/)
+              link
+              (concatenate 'string link "/"))))))
+
+(defun launcher-p (pid)
+  "True when the process PID is the launcher that a program is started
+through, which then is in the directory it was started in."
+  (ignore-errors
+   (with-open-file (in (format nil "/proc/~D/comm" pid))
+     (string= (string-trim '(#\Newline) (read-line in))
+              (file-namestring (or (first *launcher*) ""))))))
+
+(defun pty-directory (pty)
+  "Return the directory that the program on PTY is in now, as a string with
+a slash at its end, or NIL when that is not known. A program that was
+started through a launcher is looked for under it."
+  (ignore-errors
+   (let ((pid (sb-ext:process-pid (pty-process pty))))
+     (when (launcher-p pid)
+       (let ((child (with-open-file
+                        (in (format nil "/proc/~D/task/~D/children" pid pid))
+                      (let ((text (read-line in nil "")))
+                        (parse-integer text :junk-allowed t)))))
+         (when child
+           (setf pid child))))
+     (process-directory pid))))
 
 (defun pty-hangup (pty &optional reader)
   "Hang up the terminal of the program on PTY, as closing a window does,

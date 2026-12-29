@@ -71,6 +71,7 @@
                 #:remove-instance
                 #:select-instance)
   (:export #:*close-instance*
+           #:*instance-changed*
            #:close-all-instances
            #:make-instances
            #:pane
@@ -113,6 +114,11 @@ the menu with a form."))
 ends the instance that is being made and takes its page out, as a page
 that has nothing more to show does when its program is done, or NIL.")
 
+(defvar *instance-changed* nil
+  "While the maker of a page of instances is called, a function that the
+page calls when what it is called, or where it is, changed, so that its row
+in the list says so at once, or NIL.")
+
 (defvar *panes* (make-hash-table :test 'eq :weakness :key)
   "The pane of instances that each page is the page of.")
 
@@ -122,10 +128,11 @@ CONTENT box that holds the pages that are shown, the LIST box that names
 the instances, the FRAME, the MAKER, the PREFIX of their titles, the
 function GROUPS that says which can be added to, the EXTRAS of the menu,
 the TARGET group that the button adds to, the groups that are SHUT, the
-ADD button, the CHILDREN that the list holds now, and the pages
-DISPLAYED now."
+ADD button, the CHILDREN that the list holds now, the LABELS of the
+rows, and the pages DISPLAYED now."
   set content stack list frame maker prefix groups extras target add
   (shut (make-hash-table :test 'equal))
+  (labels (make-hash-table :test 'eq))
   (children '())
   (displayed '()))
 
@@ -192,6 +199,25 @@ note when there are none."
     (setf (stack-visible-child-name (pane-stack pane))
           (if shown "pages" "empty"))))
 
+(defun describe-instance (instance)
+  "Return what INSTANCE is called and where it is, from the function that
+its page gave, or its title and NIL when it gave none or it failed."
+  (let ((describer (fourth (instance-payload instance))))
+    (or (and describer
+             (multiple-value-bind (name place)
+                 (ignore-errors (funcall describer))
+               (and (stringp name) (list name place))))
+        (list (instance-title instance) nil))))
+
+(defun show-row-text (pane instance)
+  "Say on the row of INSTANCE what it is called and where it is."
+  (let ((labels (gethash instance (pane-labels pane))))
+    (when labels
+      (destructuring-bind (name place) (describe-instance instance)
+        (setf (gir:property (first labels) "label") name
+              (gir:property (second labels) "label") (or place "")
+              (widget-visible-p (second labels)) (and place t))))))
+
 (defun make-hover-button (icon tooltip function)
   "Return a flat button with ICON and TOOLTIP that calls FUNCTION, which is
 only seen while the pointer is over its row."
@@ -212,22 +238,32 @@ chooses the instance, which is taken from the title, so that the list is
 not made again under a button that is being pressed."
   (let ((row (make-box :orientation +orientation-horizontal+ :spacing 0))
         (label (make-label :str (instance-title instance)))
+        (place (make-label :str ""))
         (click (make-gesture-click))
         (set (pane-set pane)))
-    (setf (widget-hexpand-p label) t
-          (gir:property label "xalign") 0.0
-          (gir:property label "ellipsize") 3)
+    (setf (gir:property label "xalign") 0.0
+          (gir:property label "ellipsize") 3
+          (widget-hexpand-p place) t
+          (gir:property place "xalign") 0.0
+          (gir:property place "ellipsize") 3)
+    (widget-add-css-class place "instance-place")
+    (setf (gethash instance (pane-labels pane)) (list label place))
+    (show-row-text pane instance)
     (widget-add-css-class row "instance-row")
     (cond ((eq instance (instance-set-current set))
            (widget-add-css-class row "instance-active"))
           ((member instance (instance-set-shown set))
            (widget-add-css-class row "instance-shown")))
-    (connect click "pressed"
-             (lambda (gesture presses x y)
-               (declare (ignore gesture presses x y))
-               (choose-instance pane instance)))
-    (widget-add-controller label click)
+    (let ((click-place (make-gesture-click)))
+      (dolist (gesture (list click click-place))
+        (connect gesture "pressed"
+                 (lambda (gesture presses x y)
+                   (declare (ignore gesture presses x y))
+                   (choose-instance pane instance))))
+      (widget-add-controller label click)
+      (widget-add-controller place click-place))
     (box-append row label)
+    (box-append row place)
     (box-append row (make-hover-button
                      "view-dual-symbolic" "Split"
                      (lambda ()
@@ -320,6 +356,7 @@ closed. Errors are ignored."
     (handler-case (when (second payload) (funcall (second payload)))
       (error (condition)
         (log-problem "~A: ~A" (instance-title instance) condition)))
+    (remhash instance (pane-labels pane))
     (remove-instance (pane-set pane) instance)
     (refresh pane)))
 
@@ -331,6 +368,11 @@ when there was one made."
   (handler-case
       (let* ((group (or group (target pane)))
              (cell (list nil))
+             (*instance-changed*
+               (lambda ()
+                 (let ((instance (car cell)))
+                   (when instance
+                     (show-row-text pane instance)))))
              (*close-instance*
                (lambda ()
                  (let ((instance (car cell)))
@@ -339,7 +381,7 @@ when there was one made."
                                       (instance-set-instances
                                        (pane-set pane))))
                      (close-instance pane instance))))))
-        (multiple-value-bind (page made close focus)
+        (multiple-value-bind (page made close focus describer)
             (funcall (pane-maker pane) (pane-frame pane) group)
           (when page
             (when close
@@ -347,7 +389,8 @@ when there was one made."
             (remhash made (pane-shut pane))
             (setf (car cell)
                   (add-instance (pane-set pane) made (pane-prefix pane)
-                                (list page close focus) :split split))
+                                (list page close focus describer)
+                                :split split))
             (refresh pane grab)
             t)))
     (error (condition)

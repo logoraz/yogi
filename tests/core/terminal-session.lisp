@@ -15,7 +15,9 @@
                 #:session-close
                 #:session-problem
                 #:session-program
+                #:session-current-directory
                 #:session-resize
+                #:session-shell
                 #:session-status
                 #:session-wait
                 #:session-write
@@ -93,6 +95,28 @@ changed."
     (session-resize session 9 40)
     (is (wait-for-line session "9 40"))
     (is (session-wait session))))
+
+(defun wait-for-directory (session directory)
+  "Wait until the program of SESSION is in DIRECTORY. Return true when it
+is."
+  (loop :repeat 300
+        :do (when (equal directory (session-current-directory session))
+              (return t))
+            (sleep 0.01)))
+
+(test the-session-says-its-shell-and-where-it-is
+  "The name of the program is kept, and the directory it is in is known
+as it changes, with or without the launcher that it is started through."
+  (with-shell (session "cd /tmp; echo here; sleep 1; cd /; sleep 1")
+    (is (string= "sh" (session-shell session)))
+    (is (wait-for-directory session "/tmp/"))
+    (is (wait-for-directory session "/")))
+  (let ((session (start-session :program "/bin/sh"
+                                :arguments '("-c" "cd /tmp; sleep 1"))))
+    (unwind-protect
+         (is (wait-for-directory session "/tmp/"))
+      (session-close session)
+      (session-wait session 5))))
 
 (test what-is-typed-reaches-the-program
   "What is written is read by the program, and echoed by the terminal."

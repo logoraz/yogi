@@ -70,7 +70,9 @@
                 #:session-resize
                 #:session-status
                 #:session-terminal
+                #:session-current-directory
                 #:session-problem
+                #:session-shell
                 #:session-program
                 #:session-write
                 #:start-session
@@ -79,6 +81,7 @@
                 #:define-dock-tab)
   (:import-from :yogi/ui/gtk/instances
                 #:*close-instance*
+                #:*instance-changed*
                 #:make-instances)
   (:import-from :yogi/workbench/faces
                 #:nord-color)
@@ -128,7 +131,8 @@ SCHEDULED, the LOCK for that, the FRAME, and the CELL, the size in pixels of
 a cell, whether the page is FOCUSED, the CLOSER that ends the page, and what
 a paste is waiting for: PASTING is true while the clipboard is read for the
 shell, :RING when its text is to go on the kill ring too, and PASTED is the
-text that came."
+text that came, with the PLACE, the directory the shell was last seen in,
+and CHANGED, the function that tells the list of terminals that it moved."
   view sbuf scroller session closer
   (pasting nil)
   (pasted '())
@@ -143,7 +147,9 @@ text that came."
   (cell '(8.0d0 16.0d0))
   (syncing nil)
   (focused nil)
-  (follow t))
+  (follow t)
+  (place nil)
+  (changed nil))
 
 (defconstant +minimum-rows+ 2 "The fewest lines the screen is made.")
 (defconstant +minimum-cols+ 10 "The fewest cells a line of the screen has.")
@@ -399,8 +405,44 @@ as the terminal of VS Code does."
   "Return the scrolled window that has the text view of TV."
   (tv-scroller tv))
 
+(defun note-directory (tv)
+  "Tell the list of terminals when the shell of TV is in another directory
+than when it was last looked at."
+  (let ((session (tv-session tv)))
+    (when (and session (tv-changed tv) (session-alive-p session))
+      (let ((place (session-current-directory session)))
+        (when (and place (not (equal place (tv-place tv))))
+          (setf (tv-place tv) place)
+          (funcall (tv-changed tv)))))))
+
+(defun place-name (directory)
+  "Return the name of the last directory of DIRECTORY, a string with a
+slash at its end, as VS Code names a terminal: \"~\" for the home
+directory, and \"/\" for the root."
+  (let ((home (ignore-errors (home-directory))))
+    (cond ((null directory) nil)
+          ((and home (string= (string-right-trim "/" directory)
+                              (string-right-trim "/" home)))
+           "~")
+          (t (let* ((trimmed (string-right-trim "/" directory))
+                    (slash (position #\/ trimmed :from-end t)))
+               (if (plusp (length trimmed))
+                   (subseq trimmed (if slash (1+ slash) 0))
+                   "/"))))))
+
+(defun describe-terminal (tv)
+  "Return the name of the shell of TV and the directory that it is in."
+  (let ((session (tv-session tv)))
+    (values (if (and session (plusp (length (session-shell session))))
+                (session-shell session)
+                "shell")
+            (place-name (or (tv-place tv)
+                            (and session
+                                 (session-current-directory session)))))))
+
 (defun sync (tv)
   "Show the screen of the terminal of TV, if it changed."
+  (note-directory tv)
   (let ((snapshot (take-snapshot tv)))
     (when snapshot
       (show-snapshot tv snapshot))))
@@ -752,13 +794,15 @@ true when it is used up."
 directory of its active pane, with its screen. GROUP, a group that the
 terminal is to be added to, is not looked at yet, as there is one. The
 other values are the group it is listed under, the function that ends it,
-and the widget that has the keyboard."
+the widget that has the keyboard, and a function that says what the
+terminal is called and where it is."
   (declare (ignore group))
   (let* ((view (make-text-view))
          (scroller (make-scrolled-window))
          (tv (make-term-view :view view :sbuf (text-view-buffer view)
                              :scroller scroller :frame frame
-                             :closer *close-instance*)))
+                             :closer *close-instance*
+                             :changed *instance-changed*)))
     (watch-paste tv)
     (setf (gir:property view "monospace") t
           (gir:property view "editable") nil
@@ -820,7 +864,8 @@ and the widget that has the keyboard."
             (lambda ()
               (when (tv-session tv)
                 (session-close (tv-session tv))))
-            view)))
+            view
+            (lambda () (describe-terminal tv)))))
 
 (defun make-terminal-page (frame)
   "Return the page of the Terminal tab for FRAME: its terminals, in a list,

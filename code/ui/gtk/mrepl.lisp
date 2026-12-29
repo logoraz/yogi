@@ -78,15 +78,19 @@
                 #:mrepl-eval
                 #:mrepl-interrupt
                 #:mrepl-level
-                #:mrepl-prompt)
+                #:mrepl-package
+                #:mrepl-prompt
+                #:package-label)
   (:import-from :yogi/workbench/dock
                 #:define-dock-tab)
   (:import-from :yogi/core/mrepl-remote
                 #:close-backend
+                #:remote-backend-implementation
                 #:connect-backend
                 #:kill-agent
                 #:spawn-agent)
   (:import-from :yogi/ui/gtk/instances
+                #:*instance-changed*
                 #:add-page
                 #:log-problem
                 #:make-instances
@@ -141,7 +145,7 @@ frames that the debugger told last, and what the input was before its
 changes, for UNDO, and what undo took back, for REDO, with the text of the
 input as it was last noted, and, while characters are typed one after the
 other, the place of the last one."
-  mrepl view sbuf
+  mrepl view sbuf changed
   (prompt-start 0)
   (input-start 0)
   (events '())
@@ -294,7 +298,9 @@ follows it the input."
   (set-editable rv t)
   (gir:invoke ((rv-sbuf rv) 'place-cursor) (iter-at rv (end-offset rv)))
   (forget-input-edits rv)
-  (scroll-to-end rv))
+  (scroll-to-end rv)
+  (when (rv-changed rv)
+    (funcall (rv-changed rv))))
 
 (defun input-text (rv)
   "Return what is typed after the prompt of RV."
@@ -880,7 +886,8 @@ it is not the name of the group of this image."
   "Return the page of one REPL for the window of FRAME: a REPL that
 evaluates in this image, or in the Lisp that the link called GROUP is of.
 The other values are the group it is listed under, the function that ends
-it, and the widget that has the keyboard."
+it, the widget that has the keyboard, and a function that says what Lisp
+it is and what package it is in."
   (let* ((link (and group (find-link frame group)))
          (backend (and link
                        (connect-backend (link-host link) (link-port link)
@@ -890,6 +897,7 @@ it, and the widget that has the keyboard."
          (scroller (make-scrolled-window))
          (sbuf (text-view-buffer view))
          (rv (make-repl-view :view view :sbuf sbuf)))
+    (setf (rv-changed rv) *instance-changed*)
     (setf (gir:property view "monospace") t
           (gir:property view "left-margin") 4
           (gir:property view "right-margin") 4
@@ -933,7 +941,13 @@ M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
               (when link
                 (ignore-errors (close-backend backend))
                 (release-link frame link)))
-            view)))
+            view
+            (lambda ()
+              (values (string-upcase
+                       (or (and backend
+                                (remote-backend-implementation backend))
+                           (lisp-implementation-type)))
+                      (package-label (mrepl-package (rv-mrepl rv))))))))
 
 
 ;;; Other Lisps

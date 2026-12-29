@@ -19,6 +19,7 @@
            #:mrepl-busy-p
            #:mrepl-level
            #:mrepl-prompt
+           #:package-label
            #:mrepl-eval
            #:mrepl-choose-restart
            #:backend-eval

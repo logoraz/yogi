@@ -4,6 +4,7 @@
   (:import-from :yogi/core/pty
                 #:*fresh-environment*
                 #:default-shell
+                #:pty-directory
                 #:pty-foreground-program
                 #:pty-hangup
                 #:pty-resize
@@ -25,6 +26,8 @@
            #:session-problem
            #:session-write
            #:session-program
+           #:session-shell
+           #:session-current-directory
            #:session-resize
            #:session-close
            #:session-wait
@@ -49,13 +52,15 @@ event, :OUTPUT or :EXIT."))
 LOCK that guards the screen, the WRITE-LOCK that keeps what is written to
 the program in order, the THREAD that reads, the STATUS, which is NIL
 while the program runs, and its exit code after, and the PROBLEM, the text
-of the last error met on the thread that reads, or NIL."
+of the last error met on the thread that reads, or NIL, and the SHELL, the
+name of the program that was started."
   terminal pty listener
   (lock (bt2:make-lock :name "terminal screen"))
   (write-lock (bt2:make-lock :name "terminal input"))
   thread
   (status nil)
-  (problem nil))
+  (problem nil)
+  (shell ""))
 
 (defmacro with-session-terminal ((terminal session) &body body)
   "Run BODY with TERMINAL the screen of SESSION, which is not changed
@@ -141,7 +146,9 @@ login shell, in a fresh environment, as *FRESH-ENVIRONMENT* says. Return
 the session."
   (let* ((fresh (and *fresh-environment* (not program-p)))
          (arguments (if (and fresh (null arguments)) (list "-l") arguments))
-         (session (make-session :listener listener))
+         (session (make-session :listener listener
+                                :shell (file-namestring
+                                        (string-right-trim "/" program))))
          (terminal (or terminal
                        (make-terminal
                         rows cols
@@ -168,6 +175,11 @@ the session."
   "Write STRING, what is typed, to the program of SESSION."
   (bt2:with-lock-held ((session-write-lock session))
     (pty-write (session-pty session) string)))
+
+(defun session-current-directory (session)
+  "Return the directory that the program of SESSION is in now, as a string
+with a slash at its end, or NIL when that is not known."
+  (pty-directory (session-pty session)))
 
 (defun session-program (session)
   "Return the name of the program that has the terminal of SESSION, which
