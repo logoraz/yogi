@@ -216,13 +216,13 @@ NIL when the window has no dock.")
 (bind-key :frame "C-x w" :focus-pane)
 
 (define-command :cycle-focus (frame)
-  "Move the focus on: from a pane to the other one when there are two,
-then to the dock when it is shown, then to the sidebar, and from the
-sidebar back to the active pane."
+  "Move the focus on, round and round: from the first pane to the other
+one when there are two, then to the dock when it is shown, then to the
+sidebar, and from the sidebar back to the first pane."
   (let ((zone (if (dock-focused-p frame) :dock (frame-zone frame))))
     (case zone
       (:dock (run-command :focus-sidebar frame))
-      (:shelf (run-command :focus-pane frame))
+      (:shelf (select-view frame (first (frame-views frame))))
       (t
        (let ((other (other-view frame)))
          (cond ((and other

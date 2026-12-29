@@ -2836,10 +2836,11 @@ the first one. Return true when there was something to give it to."
                               (first-selectable (page-list-box footer)))
                             (page-footers page))))
                (when footer
-                 (set-zone frame :shelf)
-                 (widget-grab-focus
-                  (first-selectable (page-list-box footer)))
-                 t))))))
+                 (let ((row (first-selectable (page-list-box footer))))
+                   (set-zone frame :shelf)
+                   (list-box-select-row (page-list-box footer) row)
+                   (widget-grab-focus row)
+                   t)))))))
 
 (defun visible-page (frame)
   "Return the page of FRAME that the sidebar shows, or NIL."

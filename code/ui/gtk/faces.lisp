@@ -414,6 +414,10 @@ gridview > child:selected {
 .pane.inactive gridview > child:selected {
   background-color: alpha(currentColor, 0.04);
 }
+.pane:not(.focused) listview > row:selected,
+.pane:not(.focused) gridview > child:selected {
+  background-color: alpha(currentColor, 0.04);
+}
 gridview > child:focus,
 gridview > child:focus-visible {
   outline: none;
