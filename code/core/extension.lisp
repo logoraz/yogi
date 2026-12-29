@@ -5,6 +5,7 @@
                 #:log-message
                 #:the-messages-buffer)
   (:import-from :yogi/core/files
+                #:cache-directory
                 #:data-directory
                 #:home-directory
                 #:join-path
@@ -496,6 +497,49 @@ yogi-NAME for another."
                (symbol-value registry)
                :test #'equal))))
 
+(defun forget-systems (name)
+  "Make ASDF forget the system NAME and the systems under it, NAME/..., so
+that what it knows of them from before, where they were and that they were
+loaded, does not stand in the way of loading them from where they are now."
+  (let ((prefix (format nil "~A/" name)))
+    (dolist (system (uiop:symbol-call :asdf :registered-systems*))
+      (let ((found (uiop:symbol-call :asdf :component-name system)))
+        (when (or (string= found name)
+                  (and (> (length found) (length prefix))
+                       (string= prefix found :end2 (length prefix))))
+          (uiop:symbol-call :asdf :clear-system found))))))
+
+(defun synthesize-system (extension directory)
+  "Give EXTENSION a system when its DIRECTORY has no system file for it,
+as a package inferred system with the directory as its root, the way a
+module is found by its file name: extension.lisp in the directory is the
+system NAME/extension, where NAME is the name of the system of the
+extension, and a file of it that another uses is NAME/path/to/file. The
+system file is written to the cache, since it can be made again, and the
+cache is where ASDF is told to look, and what ASDF knew of the system
+before is forgotten, as it may have been loaded from somewhere else. Do
+nothing when the directory has a system file of its own, or has no
+extension.lisp. Return true when a system was made."
+  (let ((name (system-name extension)))
+    (when (and (not (find #\/ name))
+               (probe-file (join-path directory "extension.lisp"))
+               (not (probe-file (join-path directory
+                                           (format nil "~A.asd" name)))))
+      (let* ((systems (join-path (cache-directory) "extensions"))
+             (file (join-path systems (format nil "~A.asd" name)))
+             (root (namestring
+                    (uiop:ensure-directory-pathname
+                     (sb-ext:parse-native-namestring directory)))))
+        (ensure-directories-exist (sb-ext:parse-native-namestring file))
+        (write-text-file
+         file
+         (format nil "(asdf:defsystem ~S~%  :class :package-inferred-system~
+                      ~%  :pathname ~S~%  :depends-on (~S))~%"
+                 name root (format nil "~A/extension" name)))
+        (add-to-registry systems)
+        (forget-systems name)
+        t))))
+
 (defun load-extension (extension)
   "Load the code of EXTENSION, unless it said what it is already.
 Return NIL when it is loaded, else the reason it is not. An extension
@@ -510,7 +554,8 @@ whose directory is not there becomes :MISSING."
            (handler-case
                (progn
                  (when directory
-                   (add-to-registry directory))
+                   (add-to-registry directory)
+                   (synthesize-system extension directory))
                  (uiop:symbol-call :asdf :load-system
                                    (system-name extension))
                  (unless (extension-defined extension)

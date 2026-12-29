@@ -844,12 +844,12 @@ switch it on or off, fetch it or remove it."))
                  :icon "yogi-extensions-symbolic"))
 
 (defmethod item-action ((item extension-item))
-  "Open the readme of the extension, which shows what it is and does,
-or select it when it has none."
+  "Show the readme of the extension, as a page, for it shows what the
+extension is and does, or select it when it has none."
   (let ((file (ignore-errors
                (extension-readme-file (extension-item-extension item)))))
     (if file
-        (list :open file)
+        (list :read file)
         (list :basket :select))))
 
 (defmethod item-detail ((item extension-item))

@@ -25,6 +25,7 @@
                 #:extension-names
                 #:extension-origin
                 #:extension-readme-file
+                #:extension-title
                 #:extension-override
                 #:extension-problem
                 #:extension-status
@@ -263,6 +264,34 @@ it leaves the files."
         (is (eq t (uninstall-extension :ext-path)))
         (is (null (find-extension :ext-path)))
         (is (probe-file (tree-path root "ext-path.lisp")))))))
+
+(test a-path-needs-only-its-extension-file
+  "An extension on a path that has no system file is loaded by its file,
+as a package inferred system, and a file of it that the first uses is
+found by its path."
+  (with-temp-tree (root '(("extension.lisp" .
+                           "(defpackage :yogi-ext-bare/extension
+  (:use :cl)
+  (:import-from :yogi-ext-bare/other #:title))
+(in-package :yogi-ext-bare/extension)
+(yogi/core/extension:define-extension :ext-bare :title title)")
+                          ("other.lisp" .
+                           "(defpackage :yogi-ext-bare/other
+  (:use :cl)
+  (:export #:title))
+(in-package :yogi-ext-bare/other)
+(defparameter title \"From a bare file\")")))
+    (with-environment ("XDG_STATE_HOME" (tree-path root "state"))
+      (with-environment ("XDG_CACHE_HOME" (tree-path root "cache"))
+        (dotimes (run 2)
+          (let ((*extensions* '())
+                (*overrides* '())
+                (asdf:*central-registry* asdf:*central-registry*))
+            (use-extension :ext-bare :path root)
+            (is (eq :enabled (status :ext-bare))
+                "~A" (extension-problem (find-extension :ext-bare)))
+            (is (equal "From a bare file"
+                       (extension-title (find-extension :ext-bare))))))))))
 
 (test names-keep-their-order
   "The names are in the order the extensions were heard of."

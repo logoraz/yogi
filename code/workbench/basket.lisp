@@ -63,6 +63,8 @@
                 #:alert
                 #:say
                 #:show-home)
+  (:import-from :yogi/workbench/preview
+                #:preview-state)
   (:import-from :yogi/workbench/dired
                 #:ask-delete
                 #:ask-empty-trash
@@ -268,6 +270,13 @@ it off if it is there. Say nothing when there is no basket for them."
 
 (defmethod perform-action ((kind (eql :open)) frame &rest arguments)
   (open-text-file (frame-active frame) (first arguments)))
+
+(defmethod perform-action ((kind (eql :read)) frame &rest arguments)
+  "Open the file as text, and show it as a page when it has one, which a
+readme is for, and is not to be edited."
+  (when (open-text-file (frame-active frame) (first arguments))
+    (when (eq :ready (preview-state (pane-buffer (frame-active frame))))
+      (run-command :preview-show frame))))
 
 (defmethod perform-action ((kind (eql :buffer)) frame &rest arguments)
   (go-to-buffer frame (first arguments)))

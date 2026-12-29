@@ -63,6 +63,16 @@ file and goes before `:enabled`.
 
 ## Writing one
 
+An extension needs only a file, `extension.lisp`, in its directory. Yogi
+finds it by its name, as Guile finds a module: when the directory has no
+`yogi-NAME.asd`, yogi makes a package inferred system for it, rooted in
+the directory, and loads `yogi-NAME/extension`. The package of
+`extension.lisp` is named `yogi-NAME/extension`, and another file,
+`lib/util.lisp`, is `yogi-NAME/lib/util`, which `extension.lisp` can
+`:import-from`. An `.asd` of its own, when the extension has one, is used
+as it is. The system file that yogi makes is written to the cache.
+
+
 The system, named `yogi-NAME` (core: `yogi/extensions/NAME/extension`),
 says what it is:
 
