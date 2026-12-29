@@ -50,8 +50,11 @@
                 #:watch-messages)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi/core/process
+                #:run-on-main)
   (:import-from :yogi/core/undo
-                #:add-hook)
+                #:add-hook
+                #:remove-hook)
   (:import-from :yogi/workbench/dock
                 #:*dock-tabs*
                 #:*dock-watchers*
@@ -190,9 +193,13 @@ first, and has them again, scrolled to the last, when one is said."
       (watch-messages buffer
                       (lambda (line)
                         (declare (ignore line))
+                        ;; Said from any thread; the view is for the main.
                         (unless pending
                           (setf pending t)
-                          (glib:idle-add #'refill)))))
+                          (run-on-main
+                           (lambda ()
+                             (glib:idle-add #'refill)
+                             nil))))))
     scroller))
 
 (defun make-tab-page (frame tab)
@@ -379,6 +386,13 @@ while the dock grows, so that the line follows the pointer."
              (lambda (gesture presses x y)
                (declare (ignore gesture presses x y))
                (setf (dock-view-dragging dock) nil)))
+    ;; A release that never comes, as when the grab is lost, ends the
+    ;; drag too, so that the line does not follow the pointer for good.
+    (dolist (signal '("cancel" "stopped"))
+      (connect click signal
+               (lambda (gesture)
+                 (declare (ignore gesture))
+                 (setf (dock-view-dragging dock) nil))))
     (widget-add-controller sash click)
     (setf (event-controller-propagation-phase motion)
           +propagation-phase-capture+)
@@ -463,7 +477,13 @@ say, and follows the tabs as they change."
                  (set-zone frame :dock)))
       (widget-add-controller panel gesture))
     (connect-sash outer dock)
-    (add-hook *dock-watchers* (lambda () (refresh-dock frame)))
+    (let ((watcher (lambda () (refresh-dock frame))))
+      (add-hook *dock-watchers* watcher)
+      ;; A window that is gone is not drawn again when the tabs change.
+      (connect outer "destroy"
+               (lambda (widget)
+                 (declare (ignore widget))
+                 (remove-hook *dock-watchers* watcher))))
     (apply-dock-settings frame)
     outer))
 

@@ -74,9 +74,11 @@ its editors: the BUFFER and SBUF, the HIGHLIGHTER of the buffer, the TAGS
 of the kinds of token and the FACES of the kinds of decoration, as lists
 of the kind and a tag. EDITOR and SCROLLER are the view and the window it is
 in, once there are. COLORED is the lines that are colored, as the first
-and the last, or NIL. STALE is true when the text was changed since."
+and the last, or NIL. STALE is true when the text was changed since.
+PENDING and SOON are true while a look at it is asked for, when idle and
+before the window is drawn."
   buffer sbuf highlighter tags faces
-  editor scroller (colored nil) (stale t) (pending nil))
+  editor scroller (colored nil) (stale t) (pending nil) (soon nil))
 
 (defvar *colorings* (make-hash-table :test 'eq :weakness :key)
   "The coloring of each GtkSource buffer that has one.")
@@ -231,6 +233,26 @@ loop is idle. Return true while there is more to do."
         (return-from recolor t))))
   nil)
 
+(defconstant +before-redraw+ 100
+  "The priority of what is to be done once the window has laid out what it
+shows, and before it draws it: just above that of the window's drawing.")
+
+(defun color-before-redraw (coloring)
+  "Color what is on show of COLORING before the window draws it again, and
+once for any number of asks before then. It is not done where it is asked,
+for a scroll range that changes as the window is laid out says so in the
+middle of it, and coloring asks the view where its lines are and changes
+its tags, which GTK does not survive while the view is laid out."
+  (unless (coloring-soon coloring)
+    (setf (coloring-soon coloring) t)
+    (glib:idle-add
+     (lambda ()
+       (setf (coloring-soon coloring) nil)
+       (when (recolor coloring)
+         (schedule coloring))
+       nil)
+     +before-redraw+)))
+
 (defun schedule (coloring)
   "Have COLORING looked at when the main loop is idle, once for any number
 of asks before then."
@@ -289,8 +311,7 @@ once for a whole text, and when the size of the view is known."
                    (declare (ignore adjustment))
                    (if (sliced-editor-p sbuf)
                        (schedule coloring)
-                       (when (recolor coloring)
-                         (schedule coloring)))))
+                       (color-before-redraw coloring))))
         (connect adjustment "changed"
                  (lambda (adjustment)
                    (declare (ignore adjustment))

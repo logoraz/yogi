@@ -221,6 +221,8 @@ not a backtrace, when that directory cannot be read."
                              (car problem) (cdr problem)))))
     (make-callbacks-safe)
     (guard-callbacks)
+    ;; Before anything can start a job, whose result is for this thread.
+    (setf *dispatcher* #'post-to-main)
     (the-scratch-buffer)
     (load-state)
     (load-customs)
@@ -232,7 +234,6 @@ not a backtrace, when that directory cannot be read."
     (dolist (problem (start-extensions))
       (log-message (the-messages-buffer)
                    (format nil "Extension: ~A" problem)))
-    (setf *dispatcher* #'post-to-main)
     (connect app "activate"
              (lambda (app)
                (glib:timeout-add *pending-interval* #'run-pending)

@@ -1280,10 +1280,20 @@ first time."
 the messages BUFFER."
   (push function (messages-watchers buffer)))
 
+(defvar *messages-lock* (bt2:make-recursive-lock :name "yogi messages")
+  "Held while a line is said in a messages buffer, so that two threads do
+not put theirs in at once.")
+
 (defun log-message (buffer text)
   "Say TEXT in the messages BUFFER, a line for each line of TEXT, and
-tell those who watch it. Return the lines. The text of the buffer is the
-lines, the last first, so a line is put in at the start."
+tell those who watch it. Return the lines. It may be called from any
+thread."
+  (bt2:with-recursive-lock-held (*messages-lock*)
+    (say-lines buffer text)))
+
+(defun say-lines (buffer text)
+  "Do what LOG-MESSAGE says, with the lock held. The text of the buffer is
+the lines, the last first, so a line is put in at the start."
   (let ((lines (loop :with start := 0
                      :for end := (position #\Newline text :start start)
                      :collect (subseq text start end)
