@@ -1399,8 +1399,11 @@ the pane has none yet."
   (unless (eq buffer (pane-buffer view))
     (close-find view))
   (let ((stack (browser-view-entry-stack view))
+        ;; A pane that comes back to its directory from a text or another
+        ;; page lists it again, since what was on disk changed while it was
+        ;; not shown, which only the buffer was told of.
         (changed (and (eq (buffer-kind buffer) :directory)
-                      (not (eq buffer (pane-directory view))))))
+                      (not (eq buffer (pane-buffer view))))))
     (cond ((eq (buffer-kind buffer) :directory)
            (setf (pane-directory view) buffer
                  (pane-buffer view) buffer
