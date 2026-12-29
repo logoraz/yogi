@@ -39,6 +39,7 @@
            #:item-open-p
            #:item-heading-p
            #:item-active-p
+           #:item-badge-active-p
            #:file-item
            #:make-file-item
            #:item-directory-p
@@ -273,6 +274,12 @@ the context that is switched to, which a UI marks.")
   (:method ((item item))
     nil))
 
+(defgeneric item-badge-active-p (item)
+  (:documentation "True when the count of ITEM is to be marked as one that
+matters, as a UI draws it blue, without ITEM being the one in use.")
+  (:method ((item item))
+    nil))
+
 (defgeneric item-heading-p (item)
   (:documentation "True when ITEM is a heading over its children: it is
 not chosen, and what is under it is always shown.")
@@ -317,14 +324,23 @@ PATH. DIRECTORY-P says it is a directory."
 
 (defclass subsection-item (item)
   ((members :initarg :members :initform '()
-            :reader subsection-item-members))
+            :reader subsection-item-members)
+   (badge-active :initarg :badge-active :initform nil
+                 :reader subsection-badge-active-p
+                 :documentation "True when the count of the subsection is
+marked, as that of what is kept up to date as it changes."))
   (:documentation "A subsection of a basket: a heading, with an arrow, the
 number of what is under it, and the items under it, which a click on it
 shuts or opens."))
 
-(defun make-subsection (name members)
-  "Return the subsection called NAME over the items MEMBERS."
-  (make-instance 'subsection-item :name name :path name :members members))
+(defun make-subsection (name members &key badge-active)
+  "Return the subsection called NAME over the items MEMBERS. With
+BADGE-ACTIVE its count is marked."
+  (make-instance 'subsection-item :name name :path name :members members
+                                  :badge-active badge-active))
+
+(defmethod item-badge-active-p ((item subsection-item))
+  (subsection-badge-active-p item))
 
 (defmethod item-action ((item subsection-item))
   (list :toggle))

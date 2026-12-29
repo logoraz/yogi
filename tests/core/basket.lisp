@@ -23,8 +23,10 @@
                 #:basket-items
                 #:basket-note
                 #:basket-title
+                #:make-subsection
                 #:drives
                 #:favorites
+                #:item-badge-active-p
                 #:item-buttons
                 #:item-icon
                 #:item-name
@@ -523,3 +525,10 @@ that is in two of them once."
   (is (string= "Bookmarks" (basket-note (make-instance 'shelf))))
   (is (string= "Drives"
                (basket-note (make-instance 'drives)))))
+
+(test a-subsection-marks-its-count-only-when-asked
+  "The count of a subsection is marked when it is made so, and not
+otherwise."
+  (is (item-badge-active-p
+       (make-subsection "Locutus" '() :badge-active t)))
+  (is (not (item-badge-active-p (make-subsection "Locutus" '())))))

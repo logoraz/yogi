@@ -171,6 +171,7 @@
                 #:item-branch-p
                 #:item-buttons
                 #:item-active-p
+                #:item-badge-active-p
                 #:item-count
                 #:item-detail
                 #:item-directory-p
@@ -924,7 +925,8 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
     (widget-add-css-class name "subsection-name")
     (widget-add-css-class count "group-count")
     (when (item-active-p item)
-      (widget-add-css-class name "context-active")
+      (widget-add-css-class name "context-active"))
+    (when (or (item-active-p item) (item-badge-active-p item))
       (widget-add-css-class count "group-count-active"))
     (box-append box arrow)
     (box-append box name)

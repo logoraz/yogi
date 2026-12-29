@@ -294,7 +294,8 @@ some and gray when there are none. The title stays either way."
            (append
             (and files
                  (list (make-subsection "File Buffers"
-                                        (file-buffer-items files root))))
+                                        (file-buffer-items files root)
+                                        :badge-active t)))
             (list (make-subsection
                    "Start"
                    (mapcar (lambda (entry)
