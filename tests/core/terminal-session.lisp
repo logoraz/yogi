@@ -13,6 +13,7 @@
                 #:terminal-screen-lines)
   (:import-from :yogi/core/terminal-session
                 #:session-close
+                #:session-problem
                 #:session-program
                 #:session-resize
                 #:session-status
@@ -63,6 +64,25 @@ for, so that no program and no thread that reads it outlives the test."
     (is (session-wait session))
     (is (eql 3 (session-status session)))
     (is (string= "hello" (first (screen session))))))
+
+(test an-error-in-what-is-fed-does-not-end-the-reading
+  "A chunk that the screen cannot take is dropped and noted, and what the
+program writes after it is read, and its exit code is kept."
+  (let ((failed nil))
+    (sb-int:encapsulate
+     'yogi/core/terminal:terminal-feed 'locutus
+     (lambda (function terminal string)
+       (if (and (not failed) (search "borg" string))
+           (progn (setf failed t) (error "locutus"))
+           (funcall function terminal string))))
+    (unwind-protect
+         (with-shell (session (format nil "printf 'borg\\n'; sleep 0.3; ~
+                                           printf 'ok\\n'; exit 4"))
+           (is (session-wait session))
+           (is (eql 4 (session-status session)))
+           (is (equal "locutus" (session-problem session)))
+           (is (member "ok" (screen session) :test #'string=)))
+      (sb-int:unencapsulate 'yogi/core/terminal:terminal-feed 'locutus))))
 
 (test the-program-has-its-size
   "The program sees the size of its terminal, and a new size when it is

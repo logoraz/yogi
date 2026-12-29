@@ -22,6 +22,7 @@
            #:session-terminal
            #:session-alive-p
            #:session-status
+           #:session-problem
            #:session-write
            #:session-program
            #:session-resize
@@ -46,13 +47,15 @@ event, :OUTPUT or :EXIT."))
 (defstruct (session (:copier nil))
   "A program on a terminal: the TERMINAL screen, the PTY, the LISTENER, the
 LOCK that guards the screen, the WRITE-LOCK that keeps what is written to
-the program in order, the THREAD that reads, and the STATUS, which is NIL
-while the program runs, and its exit code after."
+the program in order, the THREAD that reads, the STATUS, which is NIL
+while the program runs, and its exit code after, and the PROBLEM, the text
+of the last error met on the thread that reads, or NIL."
   terminal pty listener
   (lock (bt2:make-lock :name "terminal screen"))
   (write-lock (bt2:make-lock :name "terminal input"))
   thread
-  (status nil))
+  (status nil)
+  (problem nil))
 
 (defmacro with-session-terminal ((terminal session) &body body)
   "Run BODY with TERMINAL the screen of SESSION, which is not changed
@@ -88,19 +91,44 @@ NIL at its end."
                         (return))))
         (coerce chunk 'simple-string)))))
 
+(defun note-problem (session condition)
+  "Keep the text of CONDITION, an error met on the thread that reads
+SESSION, and tell the listener; the thread goes on."
+  (setf (session-problem session) (princ-to-string condition))
+  (notify session :problem))
+
 (defun read-loop (session)
   "Feed the screen of SESSION what its program writes, until it ends, then
-wait for its exit code."
+wait for its exit code. An error in what is fed is noted and that chunk is
+dropped, so that one sequence the screen cannot take does not end the
+thread, which in a debugger would stop it, and in an image end yogi."
   (let ((stream (pty-input (session-pty session))))
     (loop
       (let ((chunk (read-chunk stream)))
         (unless chunk
           (return))
-        (bt2:with-lock-held ((session-lock session))
-          (terminal-feed (session-terminal session) chunk))
+        (handler-case
+            (bt2:with-lock-held ((session-lock session))
+              (terminal-feed (session-terminal session) chunk))
+          (error (condition)
+            (note-problem session condition)))
         (notify session :output))))
-  (setf (session-status session) (pty-wait (session-pty session)))
+  (setf (session-status session)
+        (handler-case (pty-wait (session-pty session))
+          (error (condition)
+            (note-problem session condition)
+            1)))
   (notify session :exit))
+
+(defun guarded-read-loop (session)
+  "Run READ-LOOP for SESSION so that no error escapes the thread: one that
+is not met inside it ends the session, as the program ending does."
+  (handler-case (read-loop session)
+    (error (condition)
+      (note-problem session condition)
+      (unless (session-status session)
+        (setf (session-status session) 1))
+      (notify session :exit))))
 
 (defun start-session (&key (rows 24) (cols 80) directory
                         (program (default-shell) program-p) arguments
@@ -128,7 +156,7 @@ the session."
                                        :rows rows :cols cols
                                        :fresh fresh)
           (session-thread session)
-          (bt2:make-thread (lambda () (read-loop session))
+          (bt2:make-thread (lambda () (guarded-read-loop session))
                            :name "terminal"))
     session))
 

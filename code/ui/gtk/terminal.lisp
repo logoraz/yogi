@@ -70,6 +70,7 @@
                 #:session-resize
                 #:session-status
                 #:session-terminal
+                #:session-problem
                 #:session-program
                 #:session-write
                 #:start-session
@@ -485,7 +486,14 @@ window is at, or, when there is none that exists, the home directory."
   "Return the function that is told what the shell of TV does."
   (lambda (session kind)
     (let ((closer (tv-closer tv)))
-      (cond ((and (eq kind :exit) closer)
+      (cond ((eq kind :problem)
+             (let ((problem (session-problem session)))
+               (run-on-main (lambda ()
+                              (log-message (the-messages-buffer)
+                                           (format nil "terminal: ~A"
+                                                   problem))
+                              nil))))
+            ((and (eq kind :exit) closer)
              ;; The shell is done, as with exit; its page goes too.
              (run-on-main (lambda ()
                             (funcall closer)
@@ -505,11 +513,16 @@ Return starts another]~C~C"
   "Start a shell for TV, of the size it has, and show what it writes."
   (destructuring-bind (rows cols) (tv-size tv)
     (let ((old (tv-session tv)))
-      (setf (tv-session tv)
-            (start-session :rows rows :cols cols
-                           :directory (session-directory tv)
-                           :listener (session-listener tv)
-                           :terminal (and old (session-terminal old)))))))
+      (handler-case
+          (setf (tv-session tv)
+                (start-session :rows rows :cols cols
+                               :directory (session-directory tv)
+                               :listener (session-listener tv)
+                               :terminal (and old (session-terminal old))))
+        (error (condition)
+          (log-message (the-messages-buffer)
+                       (format nil "terminal: no shell was started: ~A"
+                               condition)))))))
 
 (defun line-pitch (tv)
   "Return the height in pixels that a line of the text view of TV really

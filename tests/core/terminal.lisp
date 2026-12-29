@@ -330,6 +330,12 @@ and cleared."
   (is (equal (list (coerce '(#\┌ #\─ #\┐ #\q) 'string))
              (screen (fed 1 5 (esc "(0") "lqk" (esc "(B") "q")))))
 
+(test a-wide-character-on-a-screen-one-cell-wide-is-taken
+  "A wide character on a screen that is one cell wide is written in the
+one cell, and does not end in an error."
+  (let ((terminal (fed 2 1 (string (code-char #x4E2D)))))
+    (is (equal (list (string (code-char #x4E2D)) "") (screen terminal)))))
+
 (test wide-characters
   "A wide character takes two cells, and the text has it once."
   (let ((terminal (fed 1 6 "a" (string (code-char #x4E2D)) "b")))
