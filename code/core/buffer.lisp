@@ -79,6 +79,8 @@
            #:clear-mark
            #:buffer-kind
            #:buffer-label
+           #:buffer-display-name
+           #:special-buffer-p
            #:text-buffer
            #:make-text-buffer
            #:text-buffer-path
@@ -844,7 +846,28 @@ any text is."))
 (defmethod buffer-label ((buffer scratch-buffer))
   (if (text-buffer-path buffer)
       (call-next-method)
-      (format nil "Lisp Notes~:[~;*~]" (text-buffer-modified-p buffer))))
+      "Lisp Notes"))
+
+(defun special-buffer-p (buffer)
+  "True when BUFFER is one of yogi and not a file or a folder: the
+messages, a search, the scribe, a difference, a preview, the splash and
+the scratch."
+  (or (typep buffer 'scratch-buffer)
+      (and (member (buffer-kind buffer)
+                   '(:messages :search :scribe :splash :preview :diff))
+           t)))
+
+(defun buffer-display-name (buffer)
+  "Return the name of BUFFER as it is shown. The name of a special buffer
+is set apart by stars; shown, it has none and begins with a capital."
+  (let ((name (buffer-name buffer)))
+    (if (special-buffer-p buffer)
+        (let ((bare (string-trim "*" name)))
+          (if (plusp (length bare))
+              (concatenate 'string (string-upcase (subseq bare 0 1))
+                           (subseq bare 1))
+              name))
+        name)))
 
 (defclass messages-buffer (buffer)
   ((lines :initform '() :accessor %messages-lines)

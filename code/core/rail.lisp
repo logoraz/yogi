@@ -53,6 +53,7 @@
                 #:*buffers*
                 #:buffer-entries
                 #:buffer-kind
+                #:buffer-display-name
                 #:buffer-label
                 #:buffer-name
                 #:recent-buffers
@@ -743,7 +744,7 @@ buffers or a project or a context in it, shows, the one viewed last first.")
 is given."
   (apply #'make-instance (if scope 'scoped-buffer-item 'buffer-item)
          :buffer buffer
-         :name (buffer-name buffer)
+         :name (buffer-display-name buffer)
          :path (buffer-name buffer)
          :icon "yogi-file-symbolic"
          (and scope (list :scope scope))))

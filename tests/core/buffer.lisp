@@ -67,6 +67,7 @@
                 #:make-search-buffer
                 #:make-special-buffer
                 #:make-text-buffer
+                #:buffer-display-name
                 #:neighbor-buffer
                 #:notify-buffers
                 #:messages-lines
@@ -116,6 +117,15 @@ to one, and no search for a file finds it."
       (is (eq scratch (the-scratch-buffer)))
       (is (null (find-text-buffer "/tmp/a.lisp")))
       (is (typep (make-scratch-buffer) 'yogi/core/buffer:scratch-buffer)))))
+
+(test a-special-buffer-is-shown-without-stars
+  "The name of the scratch and of the messages is shown with no stars and
+a capital; the name of a text of a file is shown as it is."
+  (is (string= "Scratch" (buffer-display-name (make-scratch-buffer))))
+  (is (string= "Messages"
+               (buffer-display-name (make-messages-buffer "*messages*" 2))))
+  (is (string= "a.txt"
+               (buffer-display-name (make-text-buffer "/tmp/a.txt")))))
 
 (test neighbor-buffer-goes-round
   "The next and the previous buffer wrap at the ends, and a buffer that

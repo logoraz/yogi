@@ -197,6 +197,7 @@
                 #:subsection-item
                 #:watch-basket)
   (:import-from :yogi/core/buffer
+                #:special-buffer-p
                 #:text-buffer-path)
   (:import-from :yogi/core/context
                 #:context-item)
@@ -1273,6 +1274,8 @@ that closes it, when it can be closed."
           (gir:property what "ellipsize") 3)
     (widget-add-css-class what "dim-label")
     (widget-add-css-class what "caption")
+    (when (special-buffer-p buffer)
+      (widget-add-css-class name "special-buffer"))
     (box-append box name)
     (box-append box what)
     (box-append line box)

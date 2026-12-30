@@ -371,8 +371,12 @@ button.echelon-segment:hover {
 .echelon-segment image {
   opacity: 0.85;
 }
-.echelon-dim, .echelon-dim label, .echelon-dim image {
-  opacity: 0.55;
+.echelon-silver, .echelon-silver label, .echelon-silver image {
+  color: #c0c0c0;
+  opacity: 1;
+}
+.special-buffer {
+  color: #c0c0c0;
 }
 .echelon-warning, .echelon-warning label, .echelon-warning image {
   color: #ebcb8b;

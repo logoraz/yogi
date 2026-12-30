@@ -1,11 +1,14 @@
 (defpackage :yogi/workbench/echelon
   (:use :cl)
   (:import-from :yogi/core/buffer
+                #:buffer-display-name
                 #:buffer-kind
                 #:buffer-name
                 #:buffer-store
                 #:editor-point
                 #:preview-buffer-source
+                #:scratch-buffer
+                #:special-buffer-p
                 #:splash-buffer-icon
                 #:splash-buffer-title
                 #:text-buffer-modified-p
@@ -74,7 +77,8 @@
            #:segment-icon
            #:segment-icon-name
            #:segment-warning-p
-           #:segment-dim-p
+           #:segment-silver-p
+           #:segment-mark
            #:define-segment
            #:side-segments
            #:segment-names
@@ -182,9 +186,9 @@ and ORDER puts it among the others of its side, the lowest first. SAY is
 a function of a view that returns the words, or NIL for none, CLICK a
 function of a view to call on a click, or NIL, TOOLTIP what a pointer
 resting on it is told, and ICON a function of a view that returns the
-name of the icon it shows before its words, or NIL for none, WARN a
+name of the icon it shows before its words, or NIL for none, and WARN a
 function of a view that returns true when it is to be drawn as a warning,
-and DIM one that returns true when it is to be drawn dimmed."
+or :SILVER when it is to be drawn in silver."
   (name nil :read-only t)
   (side :left :read-only t)
   (order 0 :read-only t)
@@ -192,19 +196,19 @@ and DIM one that returns true when it is to be drawn dimmed."
   (click nil :read-only t)
   (tooltip nil :read-only t)
   (icon nil :read-only t)
-  (warn nil :read-only t)
-  (dim nil :read-only t))
+  (warn nil :read-only t))
 
 (defvar *segments* '()
   "The segments that are defined, in no particular order.")
 
-(defun define-segment (name side order text &key click tooltip icon warn dim)
+(defun define-segment (name side order text
+                       &key click tooltip icon warn)
   "Define the segment NAME, which goes on SIDE, :LEFT or :RIGHT, at
 ORDER. TEXT is a function of a view that returns what it says, or NIL.
 CLICK, a function of a view, makes it a button. ICON is a function of a
 view that returns the name of an icon, or NIL. WARN is a function of a
-view that returns true when the segment is to be drawn as a warning, and
-DIM one that returns true when it is to be drawn dimmed. A
+view that returns true when the segment is to be drawn as a warning, or
+:SILVER when it is to be drawn in silver. A
 segment with an icon and no words is the icon alone. Defining a name again
 replaces it.
 Return NAME."
@@ -212,8 +216,7 @@ Return NAME."
   (check-type side (member :left :right))
   (setf *segments* (remove name *segments* :key #'segment-name))
   (push (make-segment :name name :side side :order order :say text
-                      :click click :tooltip tooltip :icon icon :warn warn
-                      :dim dim)
+                      :click click :tooltip tooltip :icon icon :warn warn)
         *segments*)
   name)
 
@@ -236,23 +239,25 @@ nothing or an error stops it, which never reaches the window."
          (handler-case (funcall (segment-say segment) view)
            (error () nil)))))
 
-(defun segment-warning-p (name view)
-  "True when the segment NAME is to be drawn as a warning for VIEW, which
-is never when it has no way to tell, or an error stops it."
+(defun segment-mark (name view)
+  "Return how the segment NAME is to be drawn for VIEW: T for a warning,
+:SILVER for silver, or NIL for as it is, which is also when it has no way
+to tell, or an error stops it."
   (let ((segment (find name *segments* :key #'segment-name)))
     (and segment
          (segment-warn segment)
-         (handler-case (and (funcall (segment-warn segment) view) t)
+         (handler-case (let ((mark (funcall (segment-warn segment) view)))
+                         (cond ((eq mark :silver) :silver)
+                               (mark t)))
            (error () nil)))))
 
-(defun segment-dim-p (name view)
-  "True when the segment NAME is to be drawn dimmed for VIEW, which is
-never when it has no way to tell, or an error stops it."
-  (let ((segment (find name *segments* :key #'segment-name)))
-    (and segment
-         (segment-dim segment)
-         (handler-case (and (funcall (segment-dim segment) view) t)
-           (error () nil)))))
+(defun segment-warning-p (name view)
+  "True when the segment NAME is to be drawn as a warning for VIEW."
+  (eq (segment-mark name view) t))
+
+(defun segment-silver-p (name view)
+  "True when the segment NAME is to be drawn in silver for VIEW."
+  (eq (segment-mark name view) :silver))
 
 (defun segment-icon-name (name view)
   "Return the name of the icon that the segment NAME shows for VIEW, or
@@ -567,8 +572,10 @@ when it has changes that are not written, or the name of the folder."
          (if (plusp (length place))
              (subseq place (if slash (1+ slash) 0))
              "/")))
-      (:text (format nil "~A~:[~;*~]" (buffer-name buffer)
-                     (text-buffer-modified-p buffer)))
+      (:text (if (special-buffer-p buffer)
+                 (buffer-display-name buffer)
+                 (format nil "~A~:[~;*~]" (buffer-name buffer)
+                         (text-buffer-modified-p buffer))))
       (:search "Search")
       (:scribe "Scribe")
       (:splash (splash-buffer-title buffer))
@@ -598,6 +605,7 @@ when it has changes that are not written, or the name of the folder."
   "True when VIEW shows a text that has changes that are not written."
   (let ((buffer (pane-buffer view)))
     (and (eq (buffer-kind buffer) :text)
+         (not (special-buffer-p buffer))
          (text-buffer-modified-p buffer))))
 
 (defun unsaved-icon (view)
@@ -608,17 +616,18 @@ that are not written, or NIL when it does not."
 (defun special-p (view)
   "True when VIEW shows a buffer that is neither a file nor a folder: the
 messages, a search, a difference, a preview, the splash and the scratch."
-  (let ((buffer (pane-buffer view)))
-    (case (buffer-kind buffer)
-      ((:messages :search :splash :preview :diff) t)
-      (:text (and (null (text-buffer-path buffer))
-                  (string= (buffer-name buffer) "*scratch*")))
-      (t nil))))
+  (special-buffer-p (pane-buffer view)))
+
+(defun name-mark (view)
+  "Return how the name of VIEW is drawn: T as a warning when its text has
+changes that are not written, :SILVER for a special buffer, or NIL."
+  (cond ((unsaved-p view) t)
+        ((special-p view) :silver)))
 
 (defun special-icon (view)
-  "Return the name of the icon that says VIEW shows a special buffer, or
-NIL when it does not."
-  (and (special-p view) "yogi-lisp-symbolic"))
+  "Return the name of the icon that says VIEW shows the scratch buffer, or
+NIL for any other."
+  (and (typep (pane-buffer view) 'scratch-buffer) "yogi-lisp-symbolic"))
 
 (defun access-icon (view)
   "Return the name of the icon that says whether the file or the folder
@@ -646,7 +655,7 @@ a file nor a folder."
 
 (define-segment :special :left 6 (constantly nil)
   :icon #'special-icon
-  :tooltip "This is not a file; it belongs to yogi")
+  :tooltip "Notes in Lisp that are not kept")
 
 (define-segment :unsaved :left 7 (constantly nil)
   :icon #'unsaved-icon
@@ -654,8 +663,7 @@ a file nor a folder."
   :tooltip "The text has changes that are not saved")
 
 (define-segment :name :left 10 #'name-text
-  :warn #'unsaved-p
-  :dim #'special-p
+  :warn #'name-mark
   :tooltip "What the pane shows")
 
 (define-segment :position :left 20 #'position-text

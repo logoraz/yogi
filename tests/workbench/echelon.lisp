@@ -58,7 +58,7 @@
                 #:segment-names
                 #:segment-text
                 #:segment-warning-p
-                #:segment-dim-p
+                #:segment-silver-p
                 #:unread-notices)
   (:import-from :yogi/workbench/window
                 #:*said-functions*
@@ -390,18 +390,26 @@ from what a command says."
   (is (not (pending-text-p ""))))
 
 (test a-buffer-that-is-not-a-file-is-special
-  "The messages and the scratch have the icon of what belongs to yogi and
-a dimmed name. A folder and a file do not."
+  "The scratch has the Lisp icon and a name in silver with no star, even
+changed. The messages have the silver name and no icon. A folder and a
+file have neither."
   (with-temp-tree (root '("a.txt"))
     (let ((view (make-fake-pane :location root)))
       (is (null (segment-icon-name :special view)))
-      (is (not (segment-dim-p :name view)))
+      (is (not (segment-silver-p :name view)))
       (setf (pane-buffer view) (yogi/core/buffer:make-messages-buffer))
-      (is (string= "yogi-lisp-symbolic" (segment-icon-name :special view)))
-      (is (segment-dim-p :name view))
-      (setf (pane-buffer view) (yogi/core/buffer:make-scratch-buffer))
-      (is (segment-dim-p :name view))
+      (is (null (segment-icon-name :special view)))
+      (is (segment-silver-p :name view))
+      (let ((scratch (yogi/core/buffer:make-scratch-buffer)))
+        (setf (pane-buffer view) scratch)
+        (is (string= "yogi-lisp-symbolic"
+                     (segment-icon-name :special view)))
+        (is (segment-silver-p :name view))
+        (yogi/core/buffer:buffer-insert scratch 0 "x")
+        (is (string= "Scratch" (segment-text :name view)))
+        (is (null (segment-icon-name :unsaved view)))
+        (is (not (segment-warning-p :name view))))
       (setf (pane-buffer view)
             (make-text-buffer (concatenate 'string root "/a.txt")))
       (is (null (segment-icon-name :special view)))
-      (is (not (segment-dim-p :name view))))))
+      (is (not (segment-silver-p :name view))))))

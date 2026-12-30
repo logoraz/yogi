@@ -69,7 +69,7 @@
                 #:segment-text
                 #:segment-tooltip
                 #:segment-warning-p
-                #:segment-dim-p
+                #:segment-silver-p
                 #:show-completion
                 #:side-segments
                 #:typed-prompt-p
@@ -313,10 +313,10 @@ of the right side at the right, the bell last of all."
                                  (and (or text icon) t))
                            (when (or text icon)
                              (funcall setter text icon))
-                           (if (segment-dim-p (segment-name segment) view)
-                               (widget-add-css-class widget "echelon-dim")
+                           (if (segment-silver-p (segment-name segment) view)
+                               (widget-add-css-class widget "echelon-silver")
                                (widget-remove-css-class
-                                widget "echelon-dim"))
+                                widget "echelon-silver"))
                            (if (segment-warning-p (segment-name segment)
                                                   view)
                                (widget-add-css-class widget
