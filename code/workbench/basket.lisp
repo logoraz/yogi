@@ -92,9 +92,13 @@
                 #:rename-project-entry
                 #:find-rail-basket
                 #:listed-buffers
+                #:pin-project
+                #:pinned-projects
                 #:project-root
                 #:scribe-basket-root
-                #:set-project-root)
+                #:set-project-root
+                #:step-pinned-project
+                #:unpin-project)
   (:import-from :yogi/core/context
                 #:activate-context
                 #:active-context
@@ -593,6 +597,87 @@ hidden."
 (bind-key :frame "C-x p w" :show-scribe-page)
 
 
+;;; Pinned projects
+
+(defmethod perform-action ((kind (eql :pinned-project)) frame &rest
+                           arguments)
+  (open-recent-project frame (first arguments)))
+
+(define-command :pin-project (frame)
+  "Pin the project that is open in Scribe, so that it is kept in Scribe
+and in the list of buffers, and is there at the next start."
+  (let ((root (scribe-basket-root (scribe-of frame))))
+    (cond ((null root)
+           (say frame "No project is open"))
+          ((pin-project root)
+           (say frame (format nil "Pinned ~A" (project-name root))))
+          (t
+           (say frame (format nil "~A is pinned already"
+                              (project-name root)))))))
+
+(define-command :unpin-project (frame)
+  "Take the project that is open in Scribe off the pinned projects."
+  (let ((root (scribe-basket-root (scribe-of frame))))
+    (cond ((null root)
+           (say frame "No project is open"))
+          ((unpin-project root)
+           (say frame (format nil "Removed ~A" (project-name root))))
+          (t
+           (say frame (format nil "~A is not pinned"
+                              (project-name root)))))))
+
+(defun step-pinned (frame step)
+  "Open the pinned project STEP places on from the open one in the ring of
+the pinned projects, which Scribe shows."
+  (let ((root (step-pinned-project (scribe-basket-root (scribe-of frame))
+                                   step)))
+    (if root
+        (open-recent-project frame root)
+        (say frame "No pinned projects yet"))))
+
+(define-command :pinned-next (frame)
+  "Open the next pinned project in the ring."
+  (step-pinned frame 1))
+
+(define-command :pinned-previous (frame)
+  "Open the previous pinned project in the ring."
+  (step-pinned frame -1))
+
+(defun pinned-choices ()
+  "Return the pinned projects as (LABEL . PATH), each by its name, or by
+its whole path when another has the same name."
+  (let* ((roots (pinned-projects))
+         (names (mapcar #'project-name roots)))
+    (mapcar (lambda (root name)
+              (cons (if (> (count name names :test #'string=) 1)
+                        root
+                        name)
+                    root))
+            roots names)))
+
+(define-command :pinned-switch (frame)
+  "Ask which pinned project to open."
+  (let ((choices (pinned-choices)))
+    (if choices
+        (ask-choice (frame-active frame) "Open pinned project:"
+                    (mapcar #'car choices)
+                    (lambda (choice)
+                      (let ((found (assoc choice choices :test #'string=)))
+                        (when found
+                          (open-recent-project frame (cdr found))))))
+        (say frame "No pinned projects yet"))))
+
+(bind-key :frame "C-x p a" :pin-project)
+
+(bind-key :frame "C-x p r" :unpin-project)
+
+(bind-key :frame "C-x p n" :pinned-next)
+
+(bind-key :frame "C-x p b" :pinned-previous)
+
+(bind-key :frame "C-x p s" :pinned-switch)
+
+
 ;;; Contexts
 
 (defun contexts-of (frame)
@@ -853,7 +938,8 @@ of FRAME: the name of the active context, else Contexts."
 (defun context-switcher-items (frame)
   "Return the items of the menu of the button that switches contexts in the
 title bar of FRAME, as the context menu takes them: each context, the
-active one marked, and then to make one."
+active one marked, to make one, and under a divider to pin the project that
+is open in Scribe and to take it off."
   (let ((basket (contexts-of frame)))
     (when basket
       (let ((active (active-context basket)))
@@ -869,7 +955,12 @@ active one marked, and then to make one."
                      (lambda () (run-command :context-new frame)))
                (cons "New Project Context"
                      (lambda ()
-                       (run-command :context-new-project frame)))))))))
+                       (run-command :context-new-project frame))))
+         (list (cons nil nil)
+               (cons "Pin Project"
+                     (lambda () (run-command :pin-project frame)))
+               (cons "Remove Project"
+                     (lambda () (run-command :unpin-project frame)))))))))
 
 (define-command :context-switch (frame)
   "Ask which context to switch to."

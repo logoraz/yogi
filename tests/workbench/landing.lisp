@@ -27,10 +27,18 @@
                 #:the-yogit-buffer)
   (:import-from :yogi/core/custom
                 #:setting)
+  (:import-from :yogi-tests/harness/tree
+                #:tree-path
+                #:with-temp-tree)
   (:import-from :yogi/core/keymap
-                #:lookup-key)
+                #:lookup-key
+                #:run-command)
   (:import-from :yogi/core/rail
-                #:make-rail-entries)
+                #:find-rail-basket
+                #:make-rail-entries
+                #:pinned-projects
+                #:scribe-basket-root
+                #:set-project-root)
   (:import-from :yogi/workbench/buffer
                 #:close-text-buffer
                 #:show-buffer)
@@ -399,3 +407,54 @@ not to a directory of Dired."
     (close-text-buffer frame file)
     (is (null (fake-pane-events view)))
     (is (eq (the-scribe-buffer) (pane-buffer view)))))
+
+
+(defun fake-said (frame)
+  "Return what the active pane of FRAME was told to say, the last first."
+  (yogi-tests/harness/pane:fake-pane-said (frame-active frame)))
+
+(test pinned-projects-have-commands-and-keys
+  "The open project is pinned and taken off by commands, and the ring of
+the pinned ones opens the next and the previous in Scribe; the keys of
+C-x p are for them."
+  (loop :for (keys command)
+          :in '((("C-x" "p" "a") :pin-project)
+                (("C-x" "p" "r") :unpin-project)
+                (("C-x" "p" "n") :pinned-next)
+                (("C-x" "p" "b") :pinned-previous)
+                (("C-x" "p" "s") :pinned-switch))
+        :do (is (eq command (lookup-key :frame keys))))
+  (with-temp-tree (root '(("one" . ("a.txt")) ("two" . ("b.txt"))))
+    (let* ((old (setting :pinned-projects))
+           (old-root (setting :project-root))
+           (frame (frame-on nil))
+           (scribe (find-rail-basket (frame-rail frame) "scribe"))
+           (one (tree-path root "one"))
+           (two (tree-path root "two")))
+      (setf (setting :pinned-projects) '())
+      (unwind-protect
+           (progn
+             (run-command :pin-project frame)
+             (is (null (pinned-projects)))
+             (is (equal "No project is open" (first (fake-said frame))))
+             (set-project-root scribe one)
+             (run-command :pin-project frame)
+             (run-command :pin-project frame)
+             (is (equal "one is pinned already" (first (fake-said frame))))
+             (set-project-root scribe two)
+             (run-command :pin-project frame)
+             (is (equal (list one two) (pinned-projects)))
+             (run-command :pinned-next frame)
+             (is (equal one (scribe-basket-root scribe)))
+             (is (equal "scribe" (fake-frame-shown frame)))
+             (run-command :pinned-previous frame)
+             (is (equal two (scribe-basket-root scribe)))
+             (run-command :unpin-project frame)
+             (is (equal (list one) (pinned-projects)))
+             (run-command :unpin-project frame)
+             (is (equal "two is not pinned" (first (fake-said frame))))
+             (set-project-root scribe nil)
+             (run-command :pinned-next frame)
+             (is (equal one (scribe-basket-root scribe))))
+        (setf (setting :pinned-projects) old
+              (setting :project-root) old-root)))))

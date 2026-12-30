@@ -185,7 +185,8 @@ active context, nothing is done."
 
 (test the-title-bar-switcher-lists-the-contexts
   "The switcher says the active context, or Contexts, and lists each
-context with the active one marked, a line, and how to make one."
+context with the active one marked, a line, how to make one, and under a
+line how to pin the open project and take it off."
   (let* ((basket (make-instance 'contexts))
          (*baskets* (list basket))
          (frame (make-context-frame))
@@ -197,7 +198,8 @@ context with the active one marked, a line, and how to make one."
     (is (equal "two" (context-switcher-label frame)))
     (let ((items (context-switcher-items frame)))
       (is (equal '("   one" "✓  two" nil "New Context..."
-                   "New Project Context")
+                   "New Project Context" nil "Pin Project"
+                   "Remove Project")
                  (mapcar #'car items))))))
 
 (test directories-can-be-added-to-a-context-from-a-menu

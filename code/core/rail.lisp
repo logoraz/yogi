@@ -36,6 +36,7 @@
                 #:item-detail
                 #:item-key
                 #:item-open-p
+                #:item-operation
                 #:item-path
                 #:item-peek
                 #:make-command-item
@@ -103,6 +104,13 @@
            #:set-project-root
            #:restore-project-root
            #:recent-projects
+           #:pinned-projects
+           #:project-pinned-p
+           #:pin-project
+           #:unpin-project
+           #:step-pinned-project
+           #:watch-pins
+           #:project-pin-item
            #:create-project-entry
            #:rename-project-entry
            #:buffers-basket
@@ -160,10 +168,111 @@ the rail. Otherwise it shows the scratch buffer.")
   :documentation "The directories of the projects that were open, the last
 one first, which the Scribe page lists.")
 
+(define-setting :pinned-projects '()
+  :type 'list
+  :documentation "The directories of the projects that are pinned, in the
+order they were pinned in, which stay in Scribe and in the list of buffers
+until they are taken off, and are there again at the next start.")
+
 (define-setting :basket-section-open nil
   :type 'boolean
   :documentation "True when the Basket section at the bottom of the Scribe
 view is open while a project is.")
+
+
+;;; Pinned projects
+
+(defvar *pin-watchers* '()
+  "The functions that are called when the pinned projects change.")
+
+(defun watch-pins (function)
+  "Have FUNCTION, with no arguments, called whenever a project is pinned
+or taken off."
+  (push function *pin-watchers*))
+
+(defun notify-pins ()
+  "Tell those who watch the pinned projects that they changed."
+  (dolist (watcher (reverse *pin-watchers*))
+    (funcall watcher)))
+
+(defun pinned-projects ()
+  "Return the directories of the pinned projects, in the order they were
+pinned in, leaving out those that are not there any more."
+  (remove-if-not #'directory-p (setting :pinned-projects)))
+
+(defun project-pinned-p (root)
+  "True when the directory ROOT is a pinned project."
+  (and root
+       (member (normalize-path root) (setting :pinned-projects)
+               :test #'string=)
+       t))
+
+(defun pin-project (root)
+  "Pin the directory ROOT as a project, after those that are pinned, and
+keep it for the next run. Return true when it was not pinned yet."
+  (let ((root (normalize-path root)))
+    (unless (project-pinned-p root)
+      (setf (setting :pinned-projects)
+            (append (setting :pinned-projects) (list root)))
+      (notify-pins)
+      t)))
+
+(defun unpin-project (root)
+  "Take the directory ROOT off the pinned projects. Return true when it
+was pinned."
+  (let ((root (normalize-path root)))
+    (when (project-pinned-p root)
+      (setf (setting :pinned-projects)
+            (remove root (setting :pinned-projects) :test #'string=))
+      (notify-pins)
+      t)))
+
+(defun step-pinned-project (current step)
+  "Return the pinned project STEP places on from the directory CURRENT in
+the ring of the pinned projects, or NIL when there are none. When CURRENT
+is not pinned, STEP 1 gives the first and STEP -1 the last."
+  (let* ((list (pinned-projects))
+         (count (length list))
+         (at (and current
+                  (position (normalize-path current) list
+                            :test #'string=))))
+    (when (plusp count)
+      (nth (mod (if at (+ at step) (if (plusp step) 0 -1)) count)
+           list))))
+
+(defclass project-pin-item (item)
+  ((current :initarg :current :initform nil :reader item-active-p
+            :documentation "True for the project that is open."))
+  (:documentation "A pinned project, in the Projects subsection of Scribe:
+its name and nothing else. One click opens it, and a button that is seen
+while the row is passed over takes it off."))
+
+(defmethod item-key ((item project-pin-item))
+  (concatenate 'string "pin:" (item-path item)))
+
+(defmethod item-action ((item project-pin-item))
+  (list :pinned-project (item-path item)))
+
+(defmethod item-peek ((item project-pin-item))
+  nil)
+
+(defmethod item-buttons ((item project-pin-item))
+  '(("window-close-symbolic" "Remove Project" (:basket :unpin))))
+
+(defmethod item-operation ((item project-pin-item) operation)
+  (when (eq operation :discard)
+    (list :basket :unpin)))
+
+(defun pin-items (root)
+  "Return the items of the pinned projects, the one at ROOT, the project
+that is open, marked."
+  (mapcar (lambda (path)
+            (make-instance 'project-pin-item
+                           :name (project-name path)
+                           :path path
+                           :icon "folder-symbolic"
+                           :current (equal path root)))
+          (pinned-projects)))
 
 
 ;;; Scribe
@@ -297,6 +406,9 @@ some and gray when there are none. The title stays either way."
                  (list (make-subsection "File Buffers"
                                         (file-buffer-items files root)
                                         :badge-active t)))
+            (and (pinned-projects)
+                 (list (make-subsection "Projects" (pin-items root)
+                                        :badge-active t)))
             (list (make-subsection
                    "Start"
                    (mapcar (lambda (entry)
@@ -334,6 +446,7 @@ some and gray when there are none. The title stays either way."
 
 (defmethod initialize-instance :after ((basket start-basket) &key)
   (setf (start-basket-seen basket) (entry-files "scribe"))
+  (watch-pins (lambda () (notify-basket basket)))
   (watch-buffers (lambda ()
                    (let ((files (entry-files "scribe")))
                      (unless (equal files (start-basket-seen basket))
@@ -342,6 +455,10 @@ some and gray when there are none. The title stays either way."
 
 (defmethod basket-collapsible-p ((basket start-basket))
   t)
+
+(defmethod basket-act ((basket start-basket) key &rest arguments)
+  (when (and (eq key :unpin) (typep (first arguments) 'project-pin-item))
+    (unpin-project (item-path (first arguments)))))
 
 (defmethod basket-open-p ((basket start-basket))
   (or (null (scribe-basket-root (start-basket-scribe basket)))
@@ -629,31 +746,39 @@ of none."
 (defun buffer-project-root (basket buffer)
   "Return the root of the project that BUFFER belongs to, a directory, or
 NIL when it belongs to none. Only a text that is a file, or a directory,
-does: to the open project when it is under it, else to the project that
-holds it."
+does: to the open project when it is under it, else to the pinned project
+that holds it, else to the project that holds it."
   (let ((path (buffer-place buffer)))
     (when path
-      (let ((current (funcall (buffers-basket-root-function basket))))
-        (if (and current (path-under-p path current))
-            current
-            (let* ((cache (buffers-basket-roots basket))
-                   (directory (if (typep buffer 'directory-buffer)
-                                  path
-                                  (directory-namestring path)))
-                   (found (gethash directory cache)))
-              (unless found
-                (setf found (or (ignore-errors (project-root path)) :none)
-                      (gethash directory cache) found))
-              (and (not (eq found :none)) found)))))))
+      (let* ((current (funcall (buffers-basket-root-function basket)))
+             (pinned (find-if (lambda (root) (path-under-p path root))
+                              (sort (copy-list (pinned-projects)) #'>
+                                    :key #'length))))
+        (cond
+          ((and current (path-under-p path current))
+           current)
+          (pinned pinned)
+          (t
+           (let* ((cache (buffers-basket-roots basket))
+                  (directory (if (typep buffer 'directory-buffer)
+                                 path
+                                 (directory-namestring path)))
+                  (found (gethash directory cache)))
+             (unless found
+               (setf found (or (ignore-errors (project-root path)) :none)
+                     (gethash directory cache) found))
+             (and (not (eq found :none)) found))))))))
 
 (defun sync-groups (basket)
   "Work out what the groups of BASKET hold again from the buffers: the
-general ones, those of each project, the open one first and the others in
-the order they were, and those of each context."
+general ones, those of each project, the open one first, then the pinned
+ones, which are there with no buffers too, and the others in the order they
+were, and those of each context."
   (let ((general '())
         (projects '())
         (current (funcall (buffers-basket-root-function basket)))
         (known (mapcar #'car (buffers-basket-projects basket)))
+        (pinned (pinned-projects))
         (contexts (and (buffers-basket-contexts basket)
                        (contexts-list (buffers-basket-contexts basket))))
         (listed (recent-buffers (listed-buffers))))
@@ -665,9 +790,17 @@ the order they were, and those of each context."
                   (push buffer (cdr entry))
                   (push (list root buffer) projects)))
             (push buffer general))))
+    ;; The pinned projects are all there, with or without buffers.
+    (dolist (root pinned)
+      (unless (assoc root projects :test #'equal)
+        (push (list root) projects)))
     (flet ((position-of (entry)
-             (or (position (car entry) known :test #'equal)
-                 (length known))))
+             (let ((pin (position (car entry) pinned :test #'equal)))
+               (if pin
+                   pin
+                   (+ (length pinned)
+                      (or (position (car entry) known :test #'equal)
+                          (length known)))))))
       (setf projects (stable-sort
                       (mapcar (lambda (entry)
                                 (cons (car entry) (reverse (cdr entry))))
@@ -706,6 +839,9 @@ the order they were, and those of each context."
                   (lambda ()
                     (sync-groups basket)
                     (notify-basket basket))))
+  (watch-pins (lambda ()
+                (sync-groups basket)
+                (notify-basket basket)))
   (watch-buffers (lambda ()
                    (sync-groups basket)
                    (notify-basket basket))))
@@ -819,12 +955,16 @@ scratch."
 
 (defmethod basket-badge ((group buffer-group))
   "The number of the general buffers, drawn blue when some of them are not
-the ones that are there from the start; the projects and the contexts
-count in their subsections."
-  (when (eq (buffer-group-kind group) :general)
-    (let ((buffers (buffer-group-buffers group)))
-      (values (length buffers)
-              (and (notevery #'default-buffer-p buffers) t)))))
+the ones that are there from the start, and the number of the projects,
+always drawn blue; the contexts count in their subsections."
+  (case (buffer-group-kind group)
+    (:general
+     (let ((buffers (buffer-group-buffers group)))
+       (values (length buffers)
+               (and (notevery #'default-buffer-p buffers) t))))
+    (:projects
+     (values (length (buffers-basket-projects (buffer-group-owner group)))
+             t))))
 
 (defmethod basket-actions ((group buffer-group))
   `(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
@@ -832,9 +972,21 @@ count in their subsections."
      (:menu (("Close Buffers" (:close-buffers ,group)))))))
 
 (defmethod basket-act ((group buffer-group) key &rest arguments)
-  (declare (ignore arguments))
-  (when (eq key :refresh)
-    (basket-refresh (buffer-group-owner group))))
+  (case key
+    (:refresh (basket-refresh (buffer-group-owner group)))
+    (:unpin (let ((item (first arguments)))
+              (when (and (typep item 'buffer-subsection)
+                         (eq (buffer-subsection-kind item) :project))
+                (unpin-project (buffer-subsection-key item)))))))
+
+(defmethod item-operation ((item buffer-subsection) operation)
+  "The keys of the sidebar on a project: to open it, and to take it off the
+pinned ones when it is pinned."
+  (when (eq (buffer-subsection-kind item) :project)
+    (case operation
+      (:current (list :pinned-project (buffer-subsection-key item)))
+      (:discard (and (project-pinned-p (buffer-subsection-key item))
+                     (list :basket :unpin))))))
 
 
 ;;; Extensions

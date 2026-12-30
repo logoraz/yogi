@@ -48,8 +48,21 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x p d` | open a directory as project       |
 | `C-x p p` | open a project                    |
 | `C-x p c` | close the project                 |
+| `C-x p a` | pin the project (kept at restart) |
+| `C-x p r` | remove the project from the pins  |
+| `C-x p n` | open the next pinned project      |
+| `C-x p b` | open the previous pinned project  |
+| `C-x p s` | choose a pinned project to open   |
 | `g`       | in the sidebar: refresh the tree  |
 | `F2` `r`  | in the sidebar: rename in the row |
+| `Return`  | in the sidebar: open a pinned one |
+| `k`       | in the sidebar: remove a pinned one |
+| `j`       | in Buffers: open the project      |
+
+Pinned projects are listed under Projects in the Basket section of Scribe,
+and always in the Projects section of Buffers, with or without buffers.
+The title bar contexts menu has Pin Project and Remove Project under a
+line.
 
 ## Contexts
 

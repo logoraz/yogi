@@ -217,6 +217,7 @@
                 #:extensions-basket
                 #:create-project-entry
                 #:file-buffer-item
+                #:project-pin-item
                 #:find-rail-basket
                 #:scribe-basket
                 #:scribe-basket-root
@@ -1254,6 +1255,47 @@ chosen or has the focus."
                                                      buffer)
                                 nil))))
     button))
+
+(defun make-pin-close-button (page item)
+  "Return a button that takes the pinned project ITEM off, in the window of
+PAGE. It is seen while its row is passed over, chosen or has the focus."
+  (let ((button (make-button :icon-name "window-close-symbolic")))
+    (widget-add-css-class button "flat")
+    (widget-add-css-class button "circular")
+    (widget-add-css-class button "buffer-close")
+    (setf (widget-tooltip-text button) "Remove Project"
+          (widget-valign button) +align-center+)
+    (connect button "clicked"
+             (lambda (button)
+               (declare (ignore button))
+               (do-action page (item-operation item :discard) item)))
+    button))
+
+(defmethod make-item-widget ((item project-pin-item) page owner row)
+  "A pinned project, drawn as an open file is: the icon of a folder and
+the name of the project, with a button at the end of the row that takes it
+off, seen while the row is passed over. The project that is open is marked."
+  (declare (ignore owner row))
+  (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
+         (icon (make-image :icon-name (item-icon item)))
+         (name (make-label :str (item-name item))))
+    (setf (image-pixel-size icon) 12
+          (label-xalign name) 0.0
+          (label-markup name) (change-markup (item-name item) "")
+          (widget-hexpand-p name) t
+          (widget-margin-start box) 16
+          (widget-margin-end box) 8
+          (widget-margin-top box) 1
+          (widget-margin-bottom box) 1
+          (widget-tooltip-text box) (item-path item)
+          (gir:property name "ellipsize") 3)
+    (widget-add-css-class name "change-name")
+    (when (item-active-p item)
+      (widget-add-css-class name "context-active"))
+    (box-append box icon)
+    (box-append box name)
+    (box-append box (make-pin-close-button page item))
+    box))
 
 (defmethod make-item-widget ((item buffer-item) page owner row)
   "An open buffer: its name, and under it what it holds, and a button

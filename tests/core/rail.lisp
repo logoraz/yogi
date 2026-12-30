@@ -36,6 +36,7 @@
                 #:item-active-p
                 #:item-children
                 #:item-open-p
+                #:item-operation
                 #:item-count
                 #:subsection-item
                 #:item-detail
@@ -89,7 +90,14 @@
                 #:scribe-basket-start
                 #:scribe-watched-directories
                 #:file-folder
+                #:pin-project
+                #:pinned-projects
+                #:project-pin-item
+                #:project-pinned-p
                 #:rename-project-entry
+                #:step-pinned-project
+                #:unpin-project
+                #:watch-pins
                 #:rail-entry-basket
                 #:recent-projects
                 #:rail-entry-name
@@ -772,3 +780,144 @@ is above them when both are open, and below them when it is shut."
     (is (= 2 (length members)))
     (is (typep (first members) 'entry-files-basket))
     (is (eq contexts (second members)))))
+
+
+(defmacro with-pins (&body body)
+  "Run BODY with no project pinned, and leave the pinned projects as they
+were."
+  `(let ((old (setting :pinned-projects)))
+     (setf (setting :pinned-projects) '())
+     (unwind-protect (progn ,@body)
+       (setf (setting :pinned-projects) old))))
+
+(test projects-are-pinned-and-taken-off
+  "A project is pinned once, after those that are, and taken off, which
+those who watch the pins are told. A directory that is gone is not listed."
+  (with-temp-tree (root *tree*)
+    (with-pins
+      (let ((app (tree-path root "app"))
+            (plain (tree-path root "plain"))
+            (calls 0))
+        (watch-pins (lambda () (incf calls)))
+        (is (null (pinned-projects)))
+        (is (pin-project app))
+        (is (pin-project plain))
+        (is (null (pin-project app)))
+        (is (= 2 calls))
+        (is (equal (list app plain) (pinned-projects)))
+        (is (project-pinned-p app))
+        (is (unpin-project app))
+        (is (null (unpin-project app)))
+        (is (= 3 calls))
+        (is (not (project-pinned-p app)))
+        (is (equal (list plain) (pinned-projects)))
+        (setf (setting :pinned-projects)
+              (list plain (tree-path root "gone")))
+        (is (equal (list plain) (pinned-projects)))))))
+
+(test pinned-projects-form-a-ring
+  "The next pinned project is the one after the open one, wrapping round,
+the first when the open one is not pinned, and none when none is."
+  (with-temp-tree (root *tree*)
+    (with-pins
+      (let ((app (tree-path root "app"))
+            (plain (tree-path root "plain")))
+        (is (null (step-pinned-project app 1)))
+        (pin-project app)
+        (pin-project plain)
+        (is (equal plain (step-pinned-project app 1)))
+        (is (equal app (step-pinned-project plain 1)))
+        (is (equal app (step-pinned-project plain -1)))
+        (is (equal plain (step-pinned-project app -1)))
+        (is (equal app (step-pinned-project nil 1)))
+        (is (equal plain (step-pinned-project nil -1)))))))
+
+(test scribe-lists-the-pinned-projects-below-the-files
+  "The Basket section of Scribe has a Projects subsection, below File
+Buffers, of the names of the pinned projects, with the open one marked and
+a button that takes each off, which it is told of when they change, and
+that is not there when none is pinned."
+  (with-temp-tree (root *tree*)
+    (with-pins
+      (with-project (basket)
+        (let* ((start (scribe-basket-start basket))
+               (app (tree-path root "app"))
+               (plain (tree-path root "plain"))
+               (calls 0))
+          (watch-basket start (lambda () (incf calls)))
+          (is (equal '("Start") (mapcar #'item-name (basket-items start))))
+          (pin-project app)
+          (pin-project plain)
+          (is (= 2 calls))
+          (let ((heading (first (basket-items start))))
+            (is (equal "Projects" (item-name heading)))
+            (is (= 2 (item-count heading)))
+            (is (equal '("app" "plain")
+                       (mapcar #'item-name (item-children heading))))
+            (is (every (lambda (item) (typep item 'project-pin-item))
+                       (item-children heading)))
+            (is (equal (list :pinned-project app)
+                       (item-action (first (item-children heading)))))
+            (is (notany #'item-peek (item-children heading)))
+            (is (notany #'item-active-p (item-children heading))))
+          (set-project-root basket app)
+          (is (equal '(t nil)
+                     (mapcar #'item-active-p
+                             (item-children (first (basket-items start))))))
+          (let ((item (first (item-children (first (basket-items start))))))
+            (is (equal '(:basket :unpin) (item-operation item :discard)))
+            (is (null (item-operation item :stage)))
+            (is (equal '(:basket :unpin)
+                       (third (first (item-buttons item)))))
+            (basket-act start :unpin item))
+          (is (equal (list plain) (pinned-projects)))
+          (is (= 1 (item-count (first (basket-items start)))))
+          (unpin-project plain)
+          (is (equal '("Start") (mapcar #'item-name
+                                        (basket-items start)))))))))
+
+(test buffers-list-the-pinned-projects-with-or-without-buffers
+  "A pinned project has a subsection in the list of buffers with none
+open, the open one first and then the pinned ones in the order they were
+pinned, and the section of the projects counts them, drawn blue always. A
+file under a pinned directory belongs to it though no marker is found."
+  (with-temp-tree (root *tree*)
+    (with-pins
+      (let* ((*buffers* '())
+             (*root-markers* '(".git"))
+             (basket (make-instance 'buffers-basket))
+             (projects (second (basket-members basket)))
+             (app (tree-path root "app"))
+             (plain (tree-path root "plain"))
+             (note nil))
+        (is (equal '(0 t) (multiple-value-list (basket-badge projects))))
+        (pin-project plain)
+        (pin-project app)
+        (unwind-protect
+             (progn
+               (is (equal (list plain app) (project-keys basket)))
+               (is (equal '(2 t)
+                          (multiple-value-list (basket-badge projects))))
+               (is (null (buffer-group-buffers
+                          (project-section basket plain))))
+               (setf note (register-buffer
+                           (make-text-buffer
+                            (tree-path root "plain" "note.txt"))))
+               (is (equal (list plain app) (project-keys basket)))
+               (is (equal (list note)
+                          (buffer-group-buffers
+                           (project-section basket plain))))
+               (is (null (member note
+                                 (buffer-group-buffers
+                                  (first (basket-members basket)))))))
+          (when note (unregister-buffer note)))
+        (let ((section (project-section basket plain)))
+          (is (equal (list :pinned-project plain)
+                     (item-operation section :current)))
+          (is (equal '(:basket :unpin) (item-operation section :discard)))
+          (basket-act projects :unpin section))
+        (is (equal (list app) (project-keys basket)))
+        (is (null (item-operation (project-section basket app) :stage)))
+        (unpin-project app)
+        (is (null (project-keys basket)))
+        (is (equal '(0 t) (multiple-value-list (basket-badge projects))))))))
