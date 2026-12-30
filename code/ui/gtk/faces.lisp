@@ -371,6 +371,10 @@ button.echelon-segment:hover {
 .echelon-segment image {
   opacity: 0.85;
 }
+.echelon-warning, .echelon-warning label, .echelon-warning image {
+  color: #ebcb8b;
+  opacity: 1;
+}
 .menu-bar menubutton > button {
   padding: 0 7px;
   min-height: 24px;

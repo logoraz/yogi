@@ -57,6 +57,7 @@
                 #:segment-icon-name
                 #:segment-names
                 #:segment-text
+                #:segment-warning-p
                 #:unread-notices)
   (:import-from :yogi/workbench/window
                 #:*said-functions*
@@ -75,7 +76,8 @@ nothing."))
 (test segments-describe-the-file-and-what-goes-on
   "The left segments are about the file, the right ones about what goes
 on and how things are shown."
-  (is (equal '(:kind :access :name :position :lines :pending :echo)
+  (is (equal '(:kind :access :unsaved :name :position :lines :pending
+               :echo)
              (segment-names :left)))
   (is (equal '(:process :selection :free :hidden :doas :view-mode :mode)
              (segment-names :right))))
@@ -202,6 +204,24 @@ many entries it lists, and has no cursor."
       (is (string= "3 items" (segment-text :lines view)))
       (is (null (segment-text :position view)))
       (is (eq (pane-buffer view) (pane-buffer view))))))
+
+(test a-text-with-changes-not-saved-is-marked
+  "A text that was changed and not written has the icon of saving and is
+drawn as a warning, as its name is, which keeps its star. A directory and
+a text that is as it was written are neither."
+  (with-temp-tree (root '("a.txt"))
+    (let* ((view (make-fake-pane :location root))
+           (text (make-text-buffer (concatenate 'string root "/a.txt"))))
+      (is (null (segment-icon-name :unsaved view)))
+      (is (not (segment-warning-p :name view)))
+      (setf (pane-buffer view) text)
+      (is (null (segment-icon-name :unsaved view)))
+      (yogi/core/buffer:buffer-insert text 0 "x")
+      (is (string= "yogi-save-symbolic" (segment-icon-name :unsaved view)))
+      (is (segment-warning-p :unsaved view))
+      (is (segment-warning-p :name view))
+      (is (char= #\* (char (segment-text :name view)
+                           (1- (length (segment-text :name view)))))))))
 
 (test the-user-can-write-where-the-system-says
   "A place that is not there cannot be written, and the temporary folder

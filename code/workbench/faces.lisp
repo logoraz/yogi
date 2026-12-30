@@ -321,6 +321,12 @@ USE-PACKAGE, as keyword and value:
           "1-1-1V8a1 1 0 0 1 1-1z'/>"
           "<path d='M5.2 7.2V5a2.8 2.8 0 0 1 5.6 0v2.2H9.6V5a1.6 1.6 0 "
           "0 0-3.2 0v2.2z'/>"))
+   (cons "yogi-save-symbolic"
+         (concatenate
+          'string
+          "<path fill-rule='evenodd' d='M3 2h8.6L14 4.4V13a1 1 0 0 1-1 "
+          "1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm1.5 1.2v3h5.6v-3zM4 "
+          "9.5v3.3h8V9.5z'/>"))
    (cons "yogi-check-symbolic"
          "<path d='M6.3 11.8L2.8 8.3l1-1 2.5 2.5 5.9-5.9 1 1z'/>")
    (cons "yogi-cross-symbolic"

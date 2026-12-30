@@ -73,6 +73,7 @@
            #:segment-tooltip
            #:segment-icon
            #:segment-icon-name
+           #:segment-warning-p
            #:define-segment
            #:side-segments
            #:segment-names
@@ -103,6 +104,8 @@
            #:name-text
            #:kind-icon
            #:access-icon
+           #:unsaved-p
+           #:unsaved-icon
            #:prompt
            #:make-prompt
            #:prompt-kind
@@ -176,30 +179,34 @@ and ORDER puts it among the others of its side, the lowest first. SAY is
 a function of a view that returns the words, or NIL for none, CLICK a
 function of a view to call on a click, or NIL, TOOLTIP what a pointer
 resting on it is told, and ICON a function of a view that returns the
-name of the icon it shows before its words, or NIL for none."
+name of the icon it shows before its words, or NIL for none, and WARN a
+function of a view that returns true when it is to be drawn as a warning."
   (name nil :read-only t)
   (side :left :read-only t)
   (order 0 :read-only t)
   (say nil :read-only t)
   (click nil :read-only t)
   (tooltip nil :read-only t)
-  (icon nil :read-only t))
+  (icon nil :read-only t)
+  (warn nil :read-only t))
 
 (defvar *segments* '()
   "The segments that are defined, in no particular order.")
 
-(defun define-segment (name side order text &key click tooltip icon)
+(defun define-segment (name side order text &key click tooltip icon warn)
   "Define the segment NAME, which goes on SIDE, :LEFT or :RIGHT, at
 ORDER. TEXT is a function of a view that returns what it says, or NIL.
 CLICK, a function of a view, makes it a button. ICON is a function of a
-view that returns the name of an icon, or NIL. A segment with an icon
-and no words is the icon alone. Defining a name again replaces it.
+view that returns the name of an icon, or NIL. WARN is a function of a
+view that returns true when the segment is to be drawn as a warning. A
+segment with an icon and no words is the icon alone. Defining a name again
+replaces it.
 Return NAME."
   (check-type name keyword)
   (check-type side (member :left :right))
   (setf *segments* (remove name *segments* :key #'segment-name))
   (push (make-segment :name name :side side :order order :say text
-                      :click click :tooltip tooltip :icon icon)
+                      :click click :tooltip tooltip :icon icon :warn warn)
         *segments*)
   name)
 
@@ -220,6 +227,15 @@ nothing or an error stops it, which never reaches the window."
   (let ((segment (find name *segments* :key #'segment-name)))
     (and segment
          (handler-case (funcall (segment-say segment) view)
+           (error () nil)))))
+
+(defun segment-warning-p (name view)
+  "True when the segment NAME is to be drawn as a warning for VIEW, which
+is never when it has no way to tell, or an error stops it."
+  (let ((segment (find name *segments* :key #'segment-name)))
+    (and segment
+         (segment-warn segment)
+         (handler-case (and (funcall (segment-warn segment) view) t)
            (error () nil)))))
 
 (defun segment-icon-name (name view)
@@ -562,6 +578,17 @@ when it has changes that are not written, or the name of the folder."
       (:diff "yogi-branch-symbolic")
       (t nil))))
 
+(defun unsaved-p (view)
+  "True when VIEW shows a text that has changes that are not written."
+  (let ((buffer (pane-buffer view)))
+    (and (eq (buffer-kind buffer) :text)
+         (text-buffer-modified-p buffer))))
+
+(defun unsaved-icon (view)
+  "Return the name of the icon that says VIEW shows a text with changes
+that are not written, or NIL when it does not."
+  (and (unsaved-p view) "yogi-save-symbolic"))
+
 (defun access-icon (view)
   "Return the name of the icon that says whether the file or the folder
 that VIEW shows can be written: a lock when it cannot, a pencil when it
@@ -586,7 +613,13 @@ a file nor a folder."
   :icon #'access-icon
   :tooltip "Whether the file can be written")
 
+(define-segment :unsaved :left 7 (constantly nil)
+  :icon #'unsaved-icon
+  :warn #'unsaved-p
+  :tooltip "The text has changes that are not saved")
+
 (define-segment :name :left 10 #'name-text
+  :warn #'unsaved-p
   :tooltip "What the pane shows")
 
 (define-segment :position :left 20 #'position-text

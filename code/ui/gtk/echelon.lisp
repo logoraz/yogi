@@ -27,6 +27,7 @@
                 #:stack-add-named
                 #:stack-visible-child-name
                 #:widget-add-css-class
+                #:widget-remove-css-class
                 #:widget-grab-focus
                 #:widget-hexpand-p
                 #:widget-margin-bottom
@@ -67,6 +68,7 @@
                 #:segment-name
                 #:segment-text
                 #:segment-tooltip
+                #:segment-warning-p
                 #:show-completion
                 #:side-segments
                 #:typed-prompt-p
@@ -309,7 +311,13 @@ of the right side at the right, the bell last of all."
                            (setf (widget-visible-p widget)
                                  (and (or text icon) t))
                            (when (or text icon)
-                             (funcall setter text icon)))))
+                             (funcall setter text icon))
+                           (if (segment-warning-p (segment-name segment)
+                                                  view)
+                               (widget-add-css-class widget
+                                                     "echelon-warning")
+                               (widget-remove-css-class
+                                widget "echelon-warning")))))
                      (funcall paint))))
             (jobs 0)
             (echoed nil))
