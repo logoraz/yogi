@@ -48,6 +48,9 @@
            #:cell-view-selected-text
            #:cell-view-has-selection-p
            #:cell-view-clear-selection
+           #:cell-view-selection
+           #:cell-view-select
+           #:cell-view-scroll
            #:cell-view-copy
            #:cell-view-read-clipboard)
   (:documentation "A grid of cells drawn the way the terminal of VS Code draws
@@ -93,8 +96,9 @@ as a cons, and the CURSOR, the line and the cell of it, or NIL."
   "A view of cells. Its AREA is where they are drawn, its WIDGET the box that
 has the area and its scroll bar. FETCH gives the lines in view, STYLE gives
 the colors and the flags of an attribute, TEXT the text between two cells and
-WORDS the bounds of the word at a cell, and ON-RESIZE is told the rows and
-cells of a size that changed. TOP is the first line in view, kept while the
+WORDS the bounds of the word at a cell, ON-RESIZE is told the rows and
+cells of a size that changed, and ON-CLICK the line and the cell of a press
+of the mouse. TOP is the first line in view, kept while the
 view FOLLOWS the end, and DROPPED how many lines were dropped from the start
 of the lines that the view was told of. SIZE is the rows and cells there are
 room for, FRAME what is in view, METRICS the size of a cell for the SCALE of
@@ -104,7 +108,7 @@ SYNCING while the scroll bar is set from here, and FOCUSED when the view has
 the focus. COLORS and STYLES keep what was worked out of a color and of an
 attribute, WHEEL what the wheel has scrolled by less than a line, and ID is
 how a call from the toolkit finds the view."
-  area widget scrollbar adjustment fetch style text words on-resize
+  area widget scrollbar adjustment fetch style text words on-resize on-click
   (top 0)
   (follow t)
   (dropped 0)
@@ -749,6 +753,8 @@ word under it for two, and the line for three."
                        (selection-head-col (cv-selection view)) end))))
           (3 (setf (cv-selection view) (make-selection line 0)
                    (selection-head-col (cv-selection view)) cols)))
+        (when (and (= presses 1) (cv-on-click view))
+          (funcall (cv-on-click view) line column))
         (widget-queue-draw (cv-area view))))))
 
 (defun extend-selection (view x y)
@@ -811,6 +817,25 @@ word under it for two, and the line for three."
     (multiple-value-bind (line column to-line to-column)
         (selection-bounds (cv-selection view))
       (funcall (cv-text view) line column to-line to-column))))
+
+(defun cell-view-selection (view)
+  "Return the line and the cell where the selection of VIEW begins, and the
+line and the cell after its last, or NIL when nothing is selected."
+  (when (cell-view-has-selection-p view)
+    (selection-bounds (cv-selection view))))
+
+(defun cell-view-select (view line column to-line to-column)
+  "Select the cells of VIEW from the cell COLUMN of LINE to the one before
+the cell TO-COLUMN of TO-LINE, in either order."
+  (let ((selection (make-selection line column)))
+    (setf (selection-head-line selection) to-line
+          (selection-head-col selection) to-column
+          (cv-selection view) selection)
+    (widget-queue-draw (cv-area view))))
+
+(defun cell-view-scroll (view delta)
+  "Scroll VIEW by DELTA lines, later ones when it is positive."
+  (scroll-lines view delta))
 
 (defun cell-view-clear-selection (view)
   "Select nothing in VIEW."
@@ -876,7 +901,7 @@ given, with NIL when there is none."
 
 ;;; Making one
 
-(defun make-cell-view (&key fetch style text words on-resize)
+(defun make-cell-view (&key fetch style text words on-resize on-click)
   "Return a view of cells. FETCH is called with a function of the number of
 lines and the number of lines dropped, which gives the first line to show,
 and the rows in view, and gives the number of lines, the number dropped, the
@@ -885,8 +910,9 @@ each, copies, the cursor as a cons of a line and a cell or NIL, and the first
 line. STYLE gives the colors and the flags of an attribute, as
 ATTR-STYLE does. TEXT is called with the line and the cell where a selection
 begins and ends and returns its text, WORDS with a line and a cell and
-returns where the word there begins and ends, and ON-RESIZE is called with the
-rows and the cells of a row each time they change."
+returns where the word there begins and ends, ON-RESIZE is called with the
+rows and the cells of a row each time they change, and ON-CLICK with the line
+and the cell of a press of the mouse."
   (let* ((area (make-drawing-area))
          (adjustment (make-adjustment :value 0d0 :lower 0d0 :upper 1d0
                                       :step-increment 1d0
@@ -899,6 +925,7 @@ rows and the cells of a row each time they change."
                                       :adjustment adjustment :fetch fetch
                                       :style style :text text :words words
                                       :on-resize on-resize
+                                      :on-click on-click
                                       :id (incf *view-count*))))
     (setf (gethash (cv-id view) *views*) view
           (widget-hexpand-p area) t

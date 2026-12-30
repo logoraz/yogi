@@ -6,7 +6,6 @@
   (:import-from :gtk
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
-                #:+policy-type-automatic+
                 #:box-append
                 #:connect
                 #:editable-text
@@ -14,12 +13,7 @@
                 #:make-button
                 #:make-entry
                 #:make-label
-                #:make-scrolled-window
-                #:make-text-view
-                #:scrolled-window-child
-                #:scrolled-window-policy
                 #:popover-popdown
-                #:text-view-buffer
                 #:widget-add-css-class
                 #:widget-hexpand-p
                 #:widget-vexpand-p)
@@ -35,8 +29,35 @@
                 #:current-kill
                 #:kill-new
                 #:kill-receive)
-  (:import-from :yogi/ui/gtk/buffer
-                #:emit)
+  (:import-from :yogi/ui/gtk/cellview
+                #:cell-view-area
+                #:cell-view-clear-selection
+                #:cell-view-copy
+                #:cell-view-follow
+                #:cell-view-has-selection-p
+                #:cell-view-read-clipboard
+                #:cell-view-refresh
+                #:cell-view-scroll
+                #:cell-view-select
+                #:cell-view-selection
+                #:cell-view-size
+                #:cell-view-widget
+                #:make-cell-view)
+  (:import-from :yogi/core/transcript
+                #:make-transcript
+                #:offset-place
+                #:place-offset
+                #:transcript-char
+                #:transcript-delete
+                #:transcript-insert
+                #:transcript-length
+                #:transcript-row-bounds
+                #:transcript-row-cells
+                #:transcript-row-count
+                #:transcript-set-style
+                #:transcript-style-at
+                #:transcript-substring
+                #:transcript-wrap)
   (:import-from :yogi/workbench/editor
                 #:*clipboard-stale*
                 #:use-clipboard)
@@ -109,8 +130,12 @@
                 #:connect-keys)
   (:export #:make-mrepl-page)
   (:documentation "The page of the MREPL tab of the dock, drawn with GTK:
-a text view that holds what has been said, as in the buffer of SLIME,
-with the prompt at the end and what is typed after it.
+a view of cells, from CELLVIEW, that holds what has been said, as in the
+buffer of SLIME, with the prompt at the end and what is typed after it. The
+text is a TRANSCRIPT, cut into rows of the cells there is room for, and the
+input is edited here, by the keys of a text view: characters, Backspace and
+Delete, the arrows by a character, a word with Control and a line, Home and
+End, Shift to select, and the mouse.
 
 What is above the prompt cannot be changed. Return sends the input when it
 is whole forms, and starts a new line, indented, when it is not; Tab
@@ -137,21 +162,32 @@ GUI, which the evaluated forms may use, run on that thread."))
 ;;; Code:
 
 (defstruct (repl-view (:conc-name rv-) (:copier nil))
-  "The page of one REPL: the REPL, the VIEW and its SBUF, where the prompt
-and the input are (PROMPT-START and INPUT-START, offsets into the text),
-the EVENTS that came from the thread of the evaluation and have not been
-handled, with the LOCK that guards them and whether a call to handle them
-is SCHEDULED, whether the key C-c was just pressed, the restarts and
-frames that the debugger told last, and what the input was before its
-changes, for UNDO, and what undo took back, for REDO, with the text of the
-input as it was last noted, and, while characters are typed one after the
-other, the place of the last one."
-  mrepl view sbuf changed
+  "The page of one REPL: the REPL, its CELLS, the view that draws it, and the
+TRANSCRIPT, the text of it, where the prompt and the input are (PROMPT-START
+and INPUT-START, offsets into the text), the CURSOR, an offset in the input,
+whether the input takes what is typed, as EDITABLE, and the MARK, where a
+selection that is made with the keys began.
+
+The EVENTS came from the thread of the evaluation and have not been handled,
+with the LOCK that guards them and whether a call to handle them is
+SCHEDULED. REFRESHING is true while a call to draw the text again is
+waiting, and FOLLOWING when the view is to show the end then. PENDING-CONTROL-C
+is true when the key C-c was just pressed. The RESTARTS and FRAMES are those
+that the debugger told last. UNDO is what the input was before its changes,
+and REDO what undo took back, with LAST-TEXT, the text of the input as it was
+last noted, and, while characters are typed one after the other, TYPING, the
+place of the last one."
+  mrepl cells transcript changed
   (prompt-start 0)
   (input-start 0)
+  (cursor 0)
+  (editable nil)
+  (mark nil)
   (events '())
   (lock (bt2:make-lock :name "mrepl view"))
   (scheduled nil)
+  (refreshing nil)
+  (following nil)
   (pending-control-c nil)
   (restarts '())
   (frames '())
@@ -159,10 +195,6 @@ other, the place of the last one."
   (redo '())
   (last-text "")
   (typing nil))
-
-(defvar *quiet* nil
-  "True while the text is changed by the page itself, which is not what
-is typed, so that the input is not colored again for it.")
 
 (defvar *undoing* nil
   "True while undo or redo put the input back, which is not a change to
@@ -173,121 +205,124 @@ keep for them.")
 change to keep for undo, and are noted when they are done.")
 
 (defvar *lisp-kinds* '()
-  "The kinds of token that have a tag, which the tags of the input are
-named after.")
+  "The kinds of token that have a color, whose styles are numbered after
+their places in this list.")
 
 (defparameter *tag-colors*
   '(("prompt" :nord15 t) ("input" nil nil) ("output" :nord4 nil)
     ("value" :nord14 nil) ("error" :nord11 nil) ("debug" :nord13 nil)
     ("note" :nord3 nil))
-  "The tags that style the text of the transcript, each with the Nord color
-of its text and whether it is bold.")
+  "The styles of the transcript, each with the Nord color of its text and
+whether it is bold. They are numbered from 1, in this order.")
+
+(defconstant +lisp-style+ 8
+  "The number of the style of the first kind of token of Lisp.")
+
+(defconstant +bracket-style+ 255
+  "The number of the style that marks a parenthesis next to the cursor.")
+
+(defconstant +before-redraw+ 100
+  "The priority of what is done once the window has laid out what it shows,
+and before it draws it.")
+
+
+;;; Styles
+
+(defun style-number (name)
+  "Return the number of the style called NAME, a string, or 0 for NIL."
+  (if name
+      (1+ (position name *tag-colors* :key #'first :test #'string=))
+      0))
+
+(defun lisp-style (kind)
+  "Return the number of the style of the tokens of KIND, or NIL."
+  (let ((place (position kind *lisp-kinds*)))
+    (and place (+ +lisp-style+ place))))
+
+(defun make-looks ()
+  "Return a function of the number of a style that says what it looks like,
+as the cell view asks for it: a list of the color of the text, which is NIL
+for the color of the page, and the flags :BOLD and :ITALIC. It makes the
+colors of the editor those of the kinds of token."
+  (setf *lisp-kinds* '())
+  (let ((palette (syntax-palette))
+        (looks (make-hash-table)))
+    (loop :for (name color bold) :in *tag-colors*
+          :for number :from 1
+          :do (setf (gethash number looks)
+                    (list :foreground (and color (nord-color color))
+                          :bold bold)))
+    (setf *lisp-kinds* (mapcar #'car palette))
+    (loop :for (nil . spec) :in palette
+          :for number :from +lisp-style+
+          :for color := (if (consp spec) (first spec) spec)
+          :for words := (and (consp spec) (rest spec))
+          :do (setf (gethash number looks)
+                    (list :foreground color
+                          :bold (member :bold words)
+                          :italic (member :italic words))))
+    (setf (gethash +bracket-style+ looks)
+          (list :foreground (nord-color :nord12) :bold t))
+    (lambda (style)
+      (gethash style looks))))
 
 
 ;;; The text
 
-(defun make-tag (sbuf name properties)
-  "Make a tag called NAME in SBUF with PROPERTIES, a list of a property name
-and its value each."
-  (let ((tag (gir:invoke ((gir:require-namespace "Gtk" "4.0") "TextTag" 'new)
-                         name)))
-    (loop :for (key value) :on properties :by #'cddr
-          :do (setf (gir:property tag key) value))
-    (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'add) tag)
-    tag))
-
-(defun make-tags (sbuf)
-  "Make the tags of the transcript in SBUF: the one that locks it, and a
-style each."
-  (make-tag sbuf "locked" '("editable" nil))
-  (loop :for (name color bold) :in *tag-colors*
-        :when color
-          :do (make-tag sbuf name
-                        (append (list "foreground" (nord-color color))
-                                (and bold (list "weight" 700)))))
-  (setf *lisp-kinds* '())
-  (loop :for (kind . spec) :in (syntax-palette)
-        :for color := (if (consp spec) (first spec) spec)
-        :for words := (and (consp spec) (rest spec))
-        :do (push kind *lisp-kinds*)
-            (make-tag sbuf (lisp-tag-name kind)
-                      (append (list "foreground" color)
-                              (and (member :bold words) (list "weight" 700))
-                              (and (member :italic words)
-                                   (list "style" 2)))))
-  ;; Made last, so that it wins over the colors.
-  (make-tag sbuf "bracket"
-            (list "foreground" (nord-color :nord12) "weight" 700)))
-
-(defun lisp-tag-name (kind)
-  "Return the name of the tag for the tokens of KIND."
-  (format nil "lisp-~(~A~)" kind))
-
-(defun iter-at (rv offset)
-  "Return the iterator of the text of RV at OFFSET."
-  (nth-value 1 (gir:invoke ((rv-sbuf rv) 'get-iter-at-offset) offset)))
-
 (defun end-offset (rv)
   "Return the offset of the end of the text of RV."
-  (gir:invoke ((rv-sbuf rv) 'get-char-count)))
+  (transcript-length (rv-transcript rv)))
 
-(defun apply-named-tag (rv name start end)
-  "Give the text of RV from START to END the tag NAME."
-  (let* ((sbuf (rv-sbuf rv))
-         (tag (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'lookup)
-                          name)))
-    (when tag
-      (gir:invoke (sbuf 'apply-tag) tag (iter-at rv start)
-                  (iter-at rv end)))))
-
-(defun lock-text (rv start end)
-  "Make the text of RV from START to END not editable."
-  (apply-named-tag rv "locked" start end))
+(defun request-refresh (rv)
+  "Have the text of RV drawn again, once for however many times this is asked
+before the window draws, and shown from its end when FOLLOWING is true."
+  (unless (rv-refreshing rv)
+    (setf (rv-refreshing rv) t)
+    (glib:idle-add
+     (lambda ()
+       (setf (rv-refreshing rv) nil)
+       (handler-case
+           (if (shiftf (rv-following rv) nil)
+               (cell-view-follow (rv-cells rv))
+               (cell-view-refresh (rv-cells rv)))
+         (error (condition)
+           (log-message (the-messages-buffer)
+                        (format nil "mrepl: ~A" condition))))
+       nil)
+     +before-redraw+)))
 
 (defun scroll-to-end (rv)
-  "Scroll the view of RV to the cursor, once it is laid out."
-  (glib:idle-add
-   (lambda ()
-     (let ((view (rv-view rv)))
-       (gir:invoke (view 'scroll-to-mark)
-                   (gir:invoke ((rv-sbuf rv) 'get-insert))
-                   0d0 nil 0d0 0d0))
-     nil)))
+  "Show the end of the text of RV, once it is laid out."
+  (setf (rv-following rv) t)
+  (request-refresh rv))
 
 (defun append-text (rv text tag)
   "Add TEXT, locked and in the style TAG, at the end of the text of RV."
-  (let ((start (end-offset rv))
-        (sbuf (rv-sbuf rv))
-        (*quiet* t))
-    (gir:invoke (sbuf 'insert) (iter-at rv start) text -1)
-    (let ((end (end-offset rv)))
-      (lock-text rv start end)
-      (when tag
-        (apply-named-tag rv tag start end)))))
+  (transcript-insert (rv-transcript rv) (end-offset rv) text
+                     (style-number tag))
+  (request-refresh rv))
 
 (defun start-line (rv)
   "Start a new line at the end of the text of RV, unless it is at one."
   (let ((end (end-offset rv)))
     (when (and (plusp end)
-               (/= (char-code #\Newline)
-                   (gir:invoke ((iter-at rv (1- end)) 'get-char))))
+               (char/= #\Newline
+                       (transcript-char (rv-transcript rv) (1- end))))
       (append-text rv (string #\Newline) nil))))
 
 (defun insert-above-prompt (rv text tag)
   "Add TEXT, locked and in the style TAG, before the prompt of RV."
-  (let ((start (rv-prompt-start rv))
-        (sbuf (rv-sbuf rv))
-        (*quiet* t))
-    (gir:invoke (sbuf 'insert) (iter-at rv start) text -1)
-    (let ((end (+ start (length text))))
-      (lock-text rv start end)
-      (apply-named-tag rv tag start end)
-      (incf (rv-prompt-start rv) (length text))
-      (incf (rv-input-start rv) (length text)))))
+  (transcript-insert (rv-transcript rv) (rv-prompt-start rv) text
+                     (style-number tag))
+  (incf (rv-prompt-start rv) (length text))
+  (incf (rv-input-start rv) (length text))
+  (incf (rv-cursor rv) (length text))
+  (cell-view-clear-selection (rv-cells rv))
+  (request-refresh rv))
 
 (defun set-editable (rv editable)
-  "Let what is typed into the view of RV change the text, or not."
-  (setf (gir:property (rv-view rv) "editable") editable))
+  "Let what is typed into RV change the text, or not."
+  (setf (rv-editable rv) editable))
 
 (defun show-prompt (rv)
   "Add the prompt of the REPL at the end of the text of RV, and make what
@@ -295,9 +330,10 @@ follows it the input."
   (start-line rv)
   (setf (rv-prompt-start rv) (end-offset rv))
   (append-text rv (mrepl-prompt (rv-mrepl rv)) "prompt")
-  (setf (rv-input-start rv) (end-offset rv))
+  (setf (rv-input-start rv) (end-offset rv)
+        (rv-cursor rv) (end-offset rv)
+        (rv-mark rv) nil)
   (set-editable rv t)
-  (gir:invoke ((rv-sbuf rv) 'place-cursor) (iter-at rv (end-offset rv)))
   (forget-input-edits rv)
   (scroll-to-end rv)
   (when (rv-changed rv)
@@ -306,27 +342,46 @@ follows it the input."
 (defun input-text (rv)
   "Return what is typed after the prompt of RV."
   (let ((end (end-offset rv)))
-    (gir:invoke ((rv-sbuf rv) 'get-text)
-                (iter-at rv (min (rv-input-start rv) end))
-                (iter-at rv end)
-                nil)))
-
-(defun set-input (rv text)
-  "Put TEXT in the place of the input of RV, with the cursor after it."
-  (let ((sbuf (rv-sbuf rv)))
-    (let ((*batching* t))
-      (gir:invoke (sbuf 'delete) (iter-at rv (rv-input-start rv))
-                  (iter-at rv (end-offset rv)))
-      (gir:invoke (sbuf 'insert) (iter-at rv (rv-input-start rv)) text -1))
-    (gir:invoke (sbuf 'place-cursor) (iter-at rv (end-offset rv)))
-    (unless (or *undoing* *batching*)
-      (note-input-edit rv))))
+    (transcript-substring (rv-transcript rv) (min (rv-input-start rv) end)
+                          end)))
 
 (defun cursor-in-input (rv)
   "Return where the cursor of RV is in the input, as a number of
 characters."
-  (let ((offset (gir:property (rv-sbuf rv) "cursor-position")))
-    (max 0 (- offset (rv-input-start rv)))))
+  (max 0 (- (rv-cursor rv) (rv-input-start rv))))
+
+(defun place-cursor (rv offset)
+  "Put the cursor of RV at OFFSET, kept to the input, and show the end."
+  (setf (rv-cursor rv) (max (rv-input-start rv)
+                            (min offset (end-offset rv))))
+  (request-refresh rv))
+
+(defun recolor-input (rv)
+  "Color the input of RV as the editor colors Lisp."
+  (let* ((transcript (rv-transcript rv))
+         (start (rv-input-start rv))
+         (end (end-offset rv)))
+    (when (< start end)
+      (transcript-set-style transcript start end (style-number "input"))
+      (loop :for (from to kind) :in (lex-text (input-text rv))
+            :for style := (lisp-style kind)
+            :when style
+              :do (transcript-set-style transcript (+ start from)
+                                        (+ start to) style)))))
+
+(defun set-input (rv text)
+  "Put TEXT in the place of the input of RV, with the cursor after it."
+  (let ((transcript (rv-transcript rv)))
+    (let ((*batching* t))
+      (transcript-delete transcript (rv-input-start rv) (end-offset rv))
+      (transcript-insert transcript (rv-input-start rv) text
+                         (style-number "input")))
+    (recolor-input rv)
+    (cell-view-clear-selection (rv-cells rv))
+    (setf (rv-mark rv) nil)
+    (place-cursor rv (end-offset rv))
+    (unless (or *undoing* *batching*)
+      (note-input-edit rv))))
 
 
 ;;; What the evaluation tells
@@ -399,20 +454,22 @@ told."
 
 (defun accept-input (rv)
   "Lock the input of RV, which is sent, and end its line."
-  (lock-text rv (rv-input-start rv) (end-offset rv))
-  (append-text rv (string #\Newline) nil)
-  (set-editable rv nil))
+  (set-editable rv nil)
+  (cell-view-clear-selection (rv-cells rv))
+  (setf (rv-mark rv) nil)
+  (append-text rv (string #\Newline) nil))
 
 (defun newline-and-indent (rv)
   "Start a new line of the input of RV, indented as the forms are."
   (let* ((text (format nil "~A~%" (input-text rv)))
-         (column (or (indentation text (length text)) 0))
-         (sbuf (rv-sbuf rv)))
-    (gir:invoke (sbuf 'insert) (iter-at rv (end-offset rv))
-                (format nil "~%~A" (make-string column :initial-element
-                                                #\Space))
-                -1)
-    (gir:invoke (sbuf 'place-cursor) (iter-at rv (end-offset rv)))))
+         (column (or (indentation text (length text)) 0)))
+    (transcript-insert (rv-transcript rv) (end-offset rv)
+                       (format nil "~%~A" (make-string column
+                                                       :initial-element
+                                                       #\Space))
+                       (style-number "input"))
+    (place-cursor rv (end-offset rv))
+    (note-input-edit rv)))
 
 (defun abort-restart-number (rv)
   "Return the number of the restart that gives up, or 0."
@@ -485,13 +542,14 @@ prompt."
           (mrepl-complete (rv-mrepl rv) prefix)
         (when names
           (if (> (length common) (length prefix))
-              (let ((sbuf (rv-sbuf rv))
-                    (at (+ (rv-input-start rv) start)))
-                (gir:invoke (sbuf 'delete) (iter-at rv at)
-                            (iter-at rv (+ at (length prefix))))
-                (gir:invoke (sbuf 'insert) (iter-at rv at) common -1)
-                (gir:invoke (sbuf 'place-cursor)
-                            (iter-at rv (+ at (length common)))))
+              (let ((at (+ (rv-input-start rv) start))
+                    (transcript (rv-transcript rv)))
+                (transcript-delete transcript at (+ at (length prefix)))
+                (transcript-insert transcript at common
+                                   (style-number "input"))
+                (recolor-input rv)
+                (place-cursor rv (+ at (length common)))
+                (note-input-edit rv))
               (when (cdr names)
                 (insert-above-prompt
                  rv
@@ -506,61 +564,34 @@ prompt."
     (when line
       (set-input rv line))))
 
+(defun selection-offsets (rv)
+  "Return the offset where what is selected in RV begins and the one after
+its end, or NIL when nothing is."
+  (let ((transcript (rv-transcript rv)))
+    (multiple-value-bind (line column to-line to-column)
+        (cell-view-selection (rv-cells rv))
+      (when line
+        (values (place-offset transcript line column)
+                (place-offset transcript to-line to-column))))))
+
 (defun selection-p (rv)
   "True when some of the text of RV is selected."
-  (gir:invoke ((rv-sbuf rv) 'get-has-selection)))
+  (cell-view-has-selection-p (rv-cells rv)))
 
-(defun remove-named-tag (rv name start end)
-  "Take the tag NAME off the text of RV from START to END."
-  (let* ((sbuf (rv-sbuf rv))
-         (tag (gir:invoke ((gir:invoke (sbuf 'get-tag-table)) 'lookup)
-                          name)))
-    (when tag
-      (gir:invoke (sbuf 'remove-tag) tag (iter-at rv start)
-                  (iter-at rv end)))))
+(defun select-offsets (rv from to)
+  "Select the text of RV from FROM to TO, in either order."
+  (let ((transcript (rv-transcript rv)))
+    (multiple-value-bind (line column) (offset-place transcript from)
+      (multiple-value-bind (to-line to-column) (offset-place transcript to)
+        (cell-view-select (rv-cells rv) line column to-line to-column)))))
 
-(defun recolor-input (rv)
-  "Color the input of RV as the editor colors Lisp."
-  (let ((start (rv-input-start rv))
-        (end (end-offset rv)))
-    (when (< start end)
-      (dolist (kind *lisp-kinds*)
-        (remove-named-tag rv (lisp-tag-name kind) start end))
-      (loop :for (from to kind) :in (lex-text (input-text rv))
-            :when (member kind *lisp-kinds*)
-              :do (apply-named-tag rv (lisp-tag-name kind)
-                                   (+ start from) (+ start to))))))
-
-(defun mark-brackets (rv)
-  "Mark the parenthesis of the input of RV that the cursor is next to, and
-the one that goes with it, and no other."
-  (let ((start (rv-input-start rv))
-        (end (end-offset rv)))
-    (when (<= start end)
-      (remove-named-tag rv "bracket" start end)
-      (when (gir:property (rv-view rv) "editable")
-        (let ((pair (bracket-partner (input-text rv) (cursor-in-input rv))))
-          (dolist (offset pair)
-            (apply-named-tag rv "bracket" (+ start offset)
-                             (+ start offset 1))))))))
-
-(defun watch-input (rv)
-  "Color the input of RV, and mark the parentheses, as it is typed in and
-the cursor moves."
-  (let ((sbuf (rv-sbuf rv)))
-    (connect sbuf "changed"
-             (lambda (sbuf)
-               (declare (ignore sbuf))
-               (unless *quiet*
-                 (recolor-input rv)
-                 (mark-brackets rv)
-                 (unless (or *undoing* *batching*)
-                   (note-input-edit rv)))))
-    (connect sbuf "notify::cursor-position"
-             (lambda (sbuf pspec)
-               (declare (ignore sbuf pspec))
-               (unless *quiet*
-                 (mark-brackets rv))))))
+(defun bracket-offsets (rv)
+  "Return the offsets of the parenthesis of the input of RV that the cursor
+is next to, and of the one that goes with it, and none while the input is
+not taken."
+  (when (rv-editable rv)
+    (mapcar (lambda (offset) (+ (rv-input-start rv) offset))
+            (bracket-partner (input-text rv) (cursor-in-input rv)))))
 
 (defun apply-edits (text edits)
   "Return TEXT with EDITS, each (AT DELETE INSERT) as places of TEXT, made."
@@ -574,9 +605,9 @@ the cursor moves."
   "Put TEXT in the place of the input of RV, with the cursor at CURSOR in
 it."
   (set-input rv text)
-  (gir:invoke ((rv-sbuf rv) 'place-cursor)
-              (iter-at rv (+ (rv-input-start rv)
-                             (max 0 (min cursor (length text)))))))
+  (place-cursor rv (+ (rv-input-start rv)
+                      (max 0 (min cursor (length text))))))
+
 
 ;;; Undo, and the kill ring
 
@@ -626,7 +657,7 @@ cursor at the end of what changed."
 (defun undo-input (rv)
   "Take back the last change of the input of RV, when the page takes
 input. Return true."
-  (when (gir:property (rv-view rv) "editable")
+  (when (rv-editable rv)
     (history-reset (rv-mrepl rv))
     (let ((text (pop (rv-undo rv))))
       (when text
@@ -637,7 +668,7 @@ input. Return true."
 (defun redo-input (rv)
   "Make again the change that undo took back, when the page takes input.
 Return true."
-  (when (gir:property (rv-view rv) "editable")
+  (when (rv-editable rv)
     (history-reset (rv-mrepl rv))
     (let ((text (pop (rv-redo rv))))
       (when text
@@ -645,50 +676,59 @@ Return true."
         (restore-input rv text))))
   t)
 
+(defun selected-text (rv)
+  "Return the text that is selected in RV, or NIL."
+  (multiple-value-bind (from to) (selection-offsets rv)
+    (and from (transcript-substring (rv-transcript rv) from to))))
+
 (defun copy-to-kill-ring (rv)
   "Put the text that is selected in RV on the kill ring, and so on the
 clipboard, and let go of the selection, as M-w does in Emacs. Return true
 when there was a selection."
-  (let ((sbuf (rv-sbuf rv)))
-    (multiple-value-bind (selected start end)
-        (gir:invoke (sbuf 'get-selection-bounds))
-      (when selected
-        (use-clipboard (rv-view rv))
-        (kill-new (gir:invoke (sbuf 'get-text) start end nil))
-        (gir:invoke (sbuf 'place-cursor) end)
-        t))))
+  (let ((text (selected-text rv)))
+    (when (and text (plusp (length text)))
+      (use-clipboard (cell-view-area (rv-cells rv)))
+      (kill-new text)
+      (cell-view-clear-selection (rv-cells rv))
+      (setf (rv-mark rv) nil)
+      t)))
 
 (defun insert-in-input (rv string)
-  "Put STRING in the input of RV at the cursor, and the cursor after it."
+  "Put STRING in the input of RV at the cursor, in the place of what is
+selected there, and the cursor after it."
   (let* ((text (input-text rv))
-         (at (min (length text) (cursor-in-input rv))))
-    (replace-input rv (concatenate 'string (subseq text 0 at) string
-                                   (subseq text at))
-                   (+ at (length string)))))
+         (at (min (length text) (cursor-in-input rv)))
+         (from at)
+         (to at))
+    (multiple-value-bind (start end) (selection-offsets rv)
+      (when (and start (>= start (rv-input-start rv)))
+        (setf from (- start (rv-input-start rv))
+              to (- end (rv-input-start rv)))))
+    (when (> from to)
+      (rotatef from to))
+    (replace-input rv (concatenate 'string (subseq text 0 from) string
+                                   (subseq text to))
+                   (+ from (length string)))
+    (scroll-to-end rv)))
 
 (defun paste-in-input (rv)
-  "Have GTK put in the input of RV what another program put on the
-clipboard, and take that text onto the kill ring when it has come in."
-  (let ((before (input-text rv))
-        (at (cursor-in-input rv)))
-    (setf *clipboard-stale* nil)
-    (emit (rv-view rv) "paste-clipboard")
-    (glib:timeout-add
-     150
-     (lambda ()
-       (let* ((text (input-text rv))
-              (grew (- (length text) (length before))))
-         (when (plusp grew)
-           (kill-receive (subseq text at (+ at grew)))))
-       nil))))
+  "Put in the input of RV what another program put on the clipboard, once
+it is given, and take that text onto the kill ring too."
+  (setf *clipboard-stale* nil)
+  (cell-view-read-clipboard
+   (rv-cells rv)
+   (lambda (text)
+     (when (and text (plusp (length text)) (rv-editable rv))
+       (insert-in-input rv text)
+       (kill-receive text)))))
 
 (defun yank-input (rv)
   "Put the newest entry of the kill ring in the input of RV at the cursor,
 or, when another program put something on the clipboard since, that, when
 the page takes input. Return true."
-  (when (gir:property (rv-view rv) "editable")
+  (when (rv-editable rv)
     (history-reset (rv-mrepl rv))
-    (use-clipboard (rv-view rv))
+    (use-clipboard (cell-view-area (rv-cells rv)))
     (if *clipboard-stale*
         (paste-in-input rv)
         (let ((kill (current-kill 0)))
@@ -733,6 +773,7 @@ one of them and there is something to do. Return true if it did."
             (when answer
               (destructuring-bind (edits cursor) answer
                 (replace-input rv (apply-edits text edits) cursor))
+              (scroll-to-end rv)
               (return t))))))))
 
 (defun kill-input (rv function)
@@ -755,15 +796,165 @@ did."
 place in it and its length."
   (let* ((text (input-text rv))
          (to (funcall function (cursor-in-input rv) (length text))))
-    (gir:invoke ((rv-sbuf rv) 'place-cursor)
-                (iter-at rv (+ (rv-input-start rv)
-                               (max 0 (min to (length text))))))))
+    (place-cursor rv (+ (rv-input-start rv)
+                        (max 0 (min to (length text)))))))
+
+
+;;; Moving and typing, as a text view does
+
+(defun word-char-p (char)
+  "True when CHAR is part of a word of Lisp, for the keys that move by
+words."
+  (not (or (member char '(#\Space #\Tab #\Newline #\( #\) #\" #\' #\` #\,
+                          #\;)))))
+
+(defun word-end (text point direction)
+  "Return where the word of TEXT that is next to POINT in DIRECTION, 1 for
+forward and -1 for back, ends: past the space, then past the word."
+  (let ((index point))
+    (flet ((at (index) (char text (if (plusp direction) index (1- index))))
+           (inside (index) (if (plusp direction)
+                               (< index (length text))
+                               (plusp index))))
+      (loop :while (and (inside index) (not (word-char-p (at index))))
+            :do (incf index direction))
+      (loop :while (and (inside index) (word-char-p (at index)))
+            :do (incf index direction)))
+    index))
+
+(defun line-place (text point direction)
+  "Return the place in TEXT that is on the line before, when DIRECTION is
+-1, or after, when it is 1, the one of POINT, in the same column, kept to
+its line, or NIL when there is no such line."
+  (let* ((start (let ((newline (position #\Newline text :end point
+                                                        :from-end t)))
+                  (if newline (1+ newline) 0)))
+         (column (- point start)))
+    (if (minusp direction)
+        (when (plusp start)
+          (let ((before (let ((newline (position #\Newline text
+                                                 :end (1- start)
+                                                 :from-end t)))
+                          (if newline (1+ newline) 0))))
+            (min (+ before column) (1- start))))
+        (let ((newline (position #\Newline text :start point)))
+          (when newline
+            (let ((after (1+ newline))
+                  (end (or (position #\Newline text :start (1+ newline))
+                           (length text))))
+              (min (+ after column) end)))))))
+
+(defun extend-or-move (rv to extend)
+  "Put the cursor of RV at the offset TO, and select what is between it and
+where it was when EXTEND is true, else select nothing."
+  (let ((from (rv-cursor rv)))
+    (cond (extend
+           (unless (rv-mark rv)
+             (setf (rv-mark rv) from))
+           (place-cursor rv to)
+           (select-offsets rv (rv-mark rv) (rv-cursor rv)))
+          (t
+           (setf (rv-mark rv) nil)
+           (cell-view-clear-selection (rv-cells rv))
+           (place-cursor rv to)))))
+
+(defun delete-selection (rv)
+  "Take out of the input of RV what is selected in it. Return true when
+something was."
+  (multiple-value-bind (from to) (selection-offsets rv)
+    (when (and from (>= from (rv-input-start rv)) (< from to))
+      (let ((text (input-text rv))
+            (start (- from (rv-input-start rv)))
+            (end (- to (rv-input-start rv))))
+        (replace-input rv (concatenate 'string (subseq text 0 start)
+                                       (subseq text end))
+                       start)
+        t))))
+
+(defun typed-character (keyval state)
+  "Return the character that the key with KEYVAL types, when no Control or
+Alt is held, else NIL."
+  (when (and (not (logtest state 4)) (not (logtest state 8)))
+    (let ((code (ignore-errors
+                 (cffi:foreign-funcall "gdk_keyval_to_unicode"
+                                       :uint keyval :uint32))))
+      (and code (>= code 32) (/= code 127) (code-char code)))))
+
+(defun plain-key (rv keyval state chord)
+  "Do what a text view does for the key CHORD, with KEYVAL and STATE, in the
+input of RV: type a character, delete one, or move the cursor, by a
+character, a word or a line, selecting as it goes when Shift is held.
+Return true if it did."
+  (let* ((text (input-text rv))
+         (point (min (length text) (cursor-in-input rv)))
+         (base (rv-input-start rv))
+         (shift (logtest state 1))
+         (name (and chord (string-left-trim "CMS-" chord))))
+    (flet ((move (to) (extend-or-move rv (+ base (max 0 (min to
+                                                             (length text))))
+                                      shift)
+             t))
+      (cond
+        ((string= chord "BackSpace")
+         (or (delete-selection rv)
+             (when (plusp point)
+               (replace-input rv (concatenate 'string
+                                              (subseq text 0 (1- point))
+                                              (subseq text point))
+                              (1- point))))
+         t)
+        ((string= chord "Delete")
+         (or (delete-selection rv)
+             (when (< point (length text))
+               (replace-input rv (concatenate 'string (subseq text 0 point)
+                                              (subseq text (1+ point)))
+                              point)))
+         t)
+        ((member name '("Left") :test #'string=)
+         (if (and (not shift) (selection-p rv))
+             (move (or (let ((from (selection-offsets rv)))
+                         (and from (- from base)))
+                       point))
+             (move (if (logtest state 4)
+                       (word-end text point -1)
+                       (1- point)))))
+        ((member name '("Right") :test #'string=)
+         (if (and (not shift) (selection-p rv))
+             (move (or (let ((to (nth-value 1 (selection-offsets rv))))
+                         (and to (- to base)))
+                       point))
+             (move (if (logtest state 4)
+                       (word-end text point 1)
+                       (1+ point)))))
+        ((string= name "Home")
+         (move (let ((newline (position #\Newline text :end point
+                                                       :from-end t)))
+                 (if (logtest state 4) 0 (if newline (1+ newline) 0)))))
+        ((string= name "End")
+         (move (if (logtest state 4)
+                   (length text)
+                   (or (position #\Newline text :start point)
+                       (length text)))))
+        ((string= name "Up")
+         (let ((to (line-place text point -1)))
+           (when to (move to))
+           t))
+        ((string= name "Down")
+         (let ((to (line-place text point 1)))
+           (when to (move to))
+           t))
+        ((and (string= chord "Escape") (selection-p rv))
+         (extend-or-move rv (rv-cursor rv) nil)
+         t)
+        ((typed-character keyval state)
+         (insert-in-input rv (string (typed-character keyval state)))
+         t)))))
 
 (defun edit-key (rv chord)
   "Do what CHORD does to the input of RV when it is a key that edits Lisp
 or moves in a line, and return true. Nothing is done while the page does
 not take input."
-  (when (gir:property (rv-view rv) "editable")
+  (when (rv-editable rv)
     (cond ((structural-key rv chord) t)
           ((string= chord "C-k") (kill-input rv #'kill-line-region))
           ((equal chord "C-M-k") (kill-input rv #'kill-sexp-region))
@@ -783,39 +974,152 @@ not take input."
                                (1- point)))
            t))))
 
+(defun page-key (rv chord)
+  "Scroll the view of RV by a page for PageUp and PageDown. Return true if
+CHORD is one of them."
+  (let* ((rows (or (cell-view-size (rv-cells rv)) 2))
+         (page (max 1 (1- rows))))
+    (cond ((string= chord "PageUp")
+           (cell-view-scroll (rv-cells rv) (- page))
+           t)
+          ((string= chord "PageDown")
+           (cell-view-scroll (rv-cells rv) page)
+           t))))
+
+(defun copy-selected (rv)
+  "Put what is selected in RV on the clipboard, as C-c does. Return true when
+something was."
+  (let ((text (selected-text rv)))
+    (when (and text (plusp (length text)))
+      (cell-view-copy (rv-cells rv) text)
+      t)))
+
+(defun cut-selected (rv)
+  "Put what is selected in RV on the clipboard and take it out of the input,
+as C-x does. Return true when something was."
+  (when (and (copy-selected rv) (rv-editable rv))
+    (delete-selection rv)
+    t))
+
 (defun handle-key (rv keyval state)
   "Do what the key with KEYVAL and STATE means in the page of RV. Return
 true when it is used up."
   (let ((chord (chord-string keyval state))
         (pending (rv-pending-control-c rv)))
     (setf (rv-pending-control-c rv) nil)
-    (cond ((null chord) nil)
-          ((and pending (string= chord "C-c"))
+    (cond ((and (null chord) (not (typed-character keyval state))) nil)
+          ((and pending (equal chord "C-c"))
            (mrepl-interrupt (rv-mrepl rv))
            t)
-          ((and (string= chord "C-c") (not (selection-p rv)))
+          ((and (equal chord "C-c") (selection-p rv))
+           (copy-selected rv)
+           t)
+          ((equal chord "C-c")
            (setf (rv-pending-control-c rv) t)
            t)
-          ((string= chord "Return")
-           (when (gir:property (rv-view rv) "editable")
+          ((member chord '("C-S-c" "C-S-C") :test #'equal)
+           (copy-selected rv)
+           t)
+          ((equal chord "C-x")
+           (cut-selected rv)
+           t)
+          ((member chord '("C-v" "C-S-v" "C-S-V" "S-Insert") :test #'equal)
+           (when (rv-editable rv)
+             (paste-in-input rv))
+           t)
+          ((equal chord "Return")
+           (when (rv-editable rv)
              (submit rv))
            t)
-          ((string= chord "Tab")
-           (when (gir:property (rv-view rv) "editable")
+          ((equal chord "Tab")
+           (when (rv-editable rv)
              (complete-input rv))
            t)
-          ((string= chord "M-w") (copy-to-kill-ring rv))
-          ((string= chord "C-y") (yank-input rv))
-          ((string= chord "C-/") (undo-input rv))
-          ((string= chord "C-?") (redo-input rv))
-          ((string= chord "M-p") (step-history rv :previous) t)
-          ((string= chord "M-n") (step-history rv :next) t)
-          ((string= chord "C-a")
-           (gir:invoke ((rv-sbuf rv) 'place-cursor)
-                       (iter-at rv (rv-input-start rv)))
+          ((equal chord "M-w") (copy-to-kill-ring rv))
+          ((equal chord "C-y") (yank-input rv))
+          ((equal chord "C-/") (undo-input rv))
+          ((equal chord "C-?") (redo-input rv))
+          ((equal chord "M-p") (step-history rv :previous) t)
+          ((equal chord "M-n") (step-history rv :next) t)
+          ((equal chord "C-a")
+           (extend-or-move rv (rv-input-start rv) nil)
            t)
+          ((and chord (page-key rv chord)) t)
           (t (history-reset (rv-mrepl rv))
-             (edit-key rv chord)))))
+             (when (rv-editable rv)
+               (or (and chord (edit-key rv chord))
+                   (and (or chord (typed-character keyval state))
+                        (plain-key rv keyval state (or chord ""))
+                        (progn (scroll-to-end rv) t))))))))
+
+
+;;; Drawing it
+
+(defun fetch-rows (rv chooser rows)
+  "Return what the cells of RV show, copied, as CELLVIEW asks for it: the
+number of rows there are, 0 lines dropped, the rows from the first, which
+CHOOSER gives for that number, as conses of characters and attributes, the
+cursor, or NIL when the input is not taken, and the first row."
+  (let* ((transcript (rv-transcript rv))
+         (cols (nth-value 1 (cell-view-size (rv-cells rv)))))
+    (when cols
+      (transcript-wrap transcript cols))
+    (let* ((total (transcript-row-count transcript))
+           (first (funcall chooser total 0))
+           (brackets (bracket-offsets rv)))
+      (flet ((style (offset)
+               (if (member offset brackets)
+                   +bracket-style+
+                   (transcript-style-at transcript offset))))
+        (values total 0
+                (loop :for row :from first :below (min total (+ first rows))
+                      :collect (multiple-value-bind (chars attrs)
+                                   (transcript-row-cells transcript row
+                                                         #'style)
+                                 (cons chars attrs)))
+                (and (rv-editable rv)
+                     (multiple-value-bind (row cell)
+                         (offset-place transcript (rv-cursor rv))
+                       (cons row cell)))
+                first)))))
+
+(defun rows-text (rv line column to-line to-column)
+  "Return the text of RV between two cells, given as lines and cells of
+rows."
+  (let ((transcript (rv-transcript rv)))
+    (transcript-substring transcript
+                          (place-offset transcript line column)
+                          (place-offset transcript to-line to-column))))
+
+(defun row-word (rv line column)
+  "Return the first cell and the one after the last of the word of the row
+LINE at the cell COLUMN, or NIL when the cell is not in one."
+  (let ((transcript (rv-transcript rv)))
+    (multiple-value-bind (start end) (transcript-row-bounds transcript line)
+      (when start
+        (let* ((offset (place-offset transcript line column))
+               (text (transcript-substring transcript start end))
+               (at (- offset start)))
+          (when (and (< at (length text)) (word-char-p (char text at)))
+            (let ((from at) (to at))
+              (loop :while (and (plusp from)
+                                (word-char-p (char text (1- from))))
+                    :do (decf from))
+              (loop :while (and (< to (length text))
+                                (word-char-p (char text to)))
+                    :do (incf to))
+              (values (nth-value 1 (offset-place transcript (+ start from)))
+                      (nth-value 1 (offset-place transcript
+                                                 (+ start to)))))))))))
+
+(defun click-in-input (rv line column)
+  "Put the cursor of RV where a press of the mouse is, at the cell COLUMN
+of the row LINE, when that is in the input."
+  (when (rv-editable rv)
+    (let ((offset (place-offset (rv-transcript rv) line column)))
+      (when (>= offset (rv-input-start rv))
+        (setf (rv-mark rv) nil)
+        (place-cursor rv offset)))))
 
 
 ;;; The page
@@ -894,25 +1198,23 @@ it is and what package it is in."
                        (connect-backend (link-host link) (link-port link)
                                         (link-token link)
                                         :name (link-name link))))
-         (view (make-text-view))
-         (scroller (make-scrolled-window))
-         (sbuf (text-view-buffer view))
-         (rv (make-repl-view :view view :sbuf sbuf)))
-    (setf (rv-changed rv) *instance-changed*)
-    (setf (gir:property view "monospace") t
-          (gir:property view "left-margin") 4
-          (gir:property view "right-margin") 4
-          (gir:property view "top-margin") 0
-          (gir:property view "bottom-margin") 0
-          (gir:property view "wrap-mode") 3
-          (widget-hexpand-p scroller) t
-          (widget-vexpand-p scroller) t
-          (scrolled-window-policy scroller)
-          (list +policy-type-automatic+ +policy-type-automatic+)
-          (scrolled-window-child scroller) view)
-    (widget-add-css-class view "dock-text")
-    (widget-add-css-class scroller "dock-page")
-    (make-tags sbuf)
+         (rv (make-repl-view :transcript (make-transcript)))
+         (cells (make-cell-view
+                 :fetch (lambda (chooser rows)
+                          (fetch-rows rv chooser rows))
+                 :style (make-looks)
+                 :text (lambda (line column to-line to-column)
+                         (rows-text rv line column to-line to-column))
+                 :words (lambda (line column) (row-word rv line column))
+                 :on-resize (lambda (rows cols)
+                              (declare (ignore rows))
+                              (transcript-wrap (rv-transcript rv) cols))
+                 :on-click (lambda (line column)
+                             (click-in-input rv line column))))
+         (area (cell-view-area cells)))
+    (setf (rv-cells rv) cells
+          (rv-changed rv) *instance-changed*)
+    (widget-add-css-class (cell-view-widget cells) "dock-page")
     (flet ((listener (event) (post-event rv event)))
       (setf (rv-mrepl rv)
             (if link
@@ -929,20 +1231,19 @@ it is and what package it is in."
 M-p and M-n step through the history,~%; C-c C-c stops an evaluation.~%")
                  "note")
     (show-prompt rv)
-    (watch-input rv)
-    (claim-keys view)
-    (let ((cycle (cycle-key-handler view frame)))
-      (connect-keys view (lambda (keyval state)
+    (claim-keys area)
+    (let ((cycle (cycle-key-handler area frame)))
+      (connect-keys area (lambda (keyval state)
                            (or (funcall cycle keyval state)
                                (handle-key rv keyval state)))
                     :owned nil))
-    (values scroller (if link (link-name link) +local-group+)
+    (values (cell-view-widget cells) (if link (link-name link) +local-group+)
             (lambda ()
               (ignore-errors (mrepl-interrupt (rv-mrepl rv)))
               (when link
                 (ignore-errors (close-backend backend))
                 (release-link frame link)))
-            view
+            area
             (lambda ()
               (values (implementation-label
                        (or (and backend

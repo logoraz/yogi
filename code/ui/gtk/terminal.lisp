@@ -464,7 +464,6 @@ terminal is called and where it is."
     (setf (tv-cells tv) cells)
     (connect area "map"
              (lambda (area)
-               (declare (ignore area))
                (glib:idle-add (lambda ()
                                 (widget-grab-focus area)
                                 nil))))
