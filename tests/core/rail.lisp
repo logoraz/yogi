@@ -480,8 +480,8 @@ it is in no project."
                                    (third (basket-members basket))))))
                (is (item-open-p (context-section basket "one")))
                (is (not (item-open-p (context-section basket "two"))))
-               (is (eq nil (nth-value 1 (basket-badge
-                                         (first (basket-members basket)))))))
+               (is (eq t (nth-value 1 (basket-badge
+                                       (first (basket-members basket)))))))
           (dolist (buffer opened)
             (unregister-buffer buffer)))))))
 

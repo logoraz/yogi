@@ -807,11 +807,22 @@ one for each project that has a buffer, and for each context."
 (defmethod item-buttons ((item buffer-subsection))
   `(("window-close-symbolic" "Close Buffers" (:close-buffers ,item))))
 
+(defun default-buffer-p (buffer)
+  "True when BUFFER is one that is there from the start and is not one the
+user opened: the directory, the messages, the splash and the scratch."
+  (or (member (buffer-kind buffer) '(:directory :messages :splash))
+      (and (eq (buffer-kind buffer) :text)
+           (null (text-buffer-path buffer))
+           (string= (buffer-name buffer) "*scratch*"))))
+
 (defmethod basket-badge ((group buffer-group))
-  "The number of the general buffers, which are never the active ones; the
-projects and the contexts count in their subsections."
+  "The number of the general buffers, drawn blue when some of them are not
+the ones that are there from the start; the projects and the contexts
+count in their subsections."
   (when (eq (buffer-group-kind group) :general)
-    (values (length (buffer-group-buffers group)) nil)))
+    (let ((buffers (buffer-group-buffers group)))
+      (values (length buffers)
+              (and (notevery #'default-buffer-p buffers) t)))))
 
 (defmethod basket-actions ((group buffer-group))
   `(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
