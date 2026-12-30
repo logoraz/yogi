@@ -1352,6 +1352,7 @@ and the messages are only read."
       (emit editor "move-cursor" 8 -1 0))
     (when text-p
       (let* ((modified (buffer-modified-p buffer))
+             (pending nil)
              (hook (add-change-hook
                     buffer
                     (lambda (buffer &rest changes)
@@ -1359,8 +1360,17 @@ and the messages are only read."
                       (update-editor-wrap editor buffer)
                       (unless (eq modified (buffer-modified-p buffer))
                         (setf modified (buffer-modified-p buffer))
-                        (notify-buffers)
-                        (refresh-echelon view))))))
+                        (notify-buffers))
+                      ;; The echelon says the lines and whether the text
+                      ;; is saved, so it says again once each change is
+                      ;; made, and once for the changes of a moment.
+                      (unless pending
+                        (setf pending t)
+                        (glib:idle-add
+                         (lambda ()
+                           (setf pending nil)
+                           (refresh-echelon view)
+                           nil)))))))
         (editor-on-close state
                          (lambda () (remove-change-hook buffer hook)))))
     (dolist (function *editor-functions*)

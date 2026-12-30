@@ -208,7 +208,7 @@ many entries it lists, and has no cursor."
 
 (test a-text-with-changes-not-saved-is-marked
   "A text that was changed and not written has the icon of saving and is
-drawn as a warning, as its name is, which keeps its star. A directory and
+drawn as a warning, as its name is, which has no star. A directory and
 a text that is as it was written are neither."
   (with-temp-tree (root '("a.txt"))
     (let* ((view (make-fake-pane :location root))
@@ -221,8 +221,7 @@ a text that is as it was written are neither."
       (is (string= "yogi-save-symbolic" (segment-icon-name :unsaved view)))
       (is (segment-warning-p :unsaved view))
       (is (segment-warning-p :name view))
-      (is (char= #\* (char (segment-text :name view)
-                           (1- (length (segment-text :name view)))))))))
+      (is (string= "a.txt" (segment-text :name view))))))
 
 (test the-user-can-write-where-the-system-says
   "A place that is not there cannot be written, and the temporary folder

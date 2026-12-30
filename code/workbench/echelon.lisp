@@ -560,8 +560,9 @@ directory it shows lists, or NIL for what is neither."
       (:directory (items-text (pane-directory view))))))
 
 (defun name-text (view)
-  "Return the name of what VIEW shows: the name of the file, with a star
-when it has changes that are not written, or the name of the folder."
+  "Return the name of what VIEW shows: the name of the file, or of the
+folder. That the text has changes that are not written is said by the
+icon and the color, not by a star."
   (let ((buffer (pane-buffer view)))
     (case (buffer-kind buffer)
       (:directory
@@ -572,10 +573,7 @@ when it has changes that are not written, or the name of the folder."
          (if (plusp (length place))
              (subseq place (if slash (1+ slash) 0))
              "/")))
-      (:text (if (special-buffer-p buffer)
-                 (buffer-display-name buffer)
-                 (format nil "~A~:[~;*~]" (buffer-name buffer)
-                         (text-buffer-modified-p buffer))))
+      (:text (buffer-display-name buffer))
       (:search "Search")
       (:scribe "Scribe")
       (:splash (splash-buffer-title buffer))
