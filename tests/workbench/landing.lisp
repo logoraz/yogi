@@ -8,13 +8,16 @@
                 #:workbench-suite)
   (:import-from :yogi-tests/harness/pane
                 #:fake-pane
+                #:fake-pane-events
                 #:make-fake-pane)
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:buffer-entries
+                #:buffer-kind
                 #:make-text-buffer
+                #:register-buffer
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-scribe-buffer
@@ -29,6 +32,7 @@
   (:import-from :yogi/core/rail
                 #:make-rail-entries)
   (:import-from :yogi/workbench/buffer
+                #:close-text-buffer
                 #:show-buffer)
   (:import-from :yogi/workbench/landing
                 #:enter-rail-view
@@ -363,3 +367,35 @@ even after it was split before."
     (enter-rail-view frame "places")
     (is (= 1 (length (frame-views frame))))
     (is (= 1 (splits frame)))))
+
+(defclass stack-pane (fake-pane) ()
+  (:documentation "A fake pane that keeps the buffer it is shown, and the
+stack of what it showed before."))
+
+(defmethod show-buffer ((view stack-pane) buffer &key focus)
+  (declare (ignore focus))
+  (when (eq (buffer-kind buffer) :directory)
+    (setf (pane-directory view) buffer))
+  (setf (pane-buffer view) buffer))
+
+(test closing-a-file-of-scribe-does-not-go-back-to-dired
+  "A file opened in Scribe, then Dired visited and left for another
+directory, and Scribe come back to, is closed back to the Scribe page and
+not to a directory of Dired."
+  (let* ((file (register-buffer (make-text-buffer "/tmp/locutus.txt")))
+         (first (make-directory-buffer :location "/tmp"))
+         (view (make-instance 'stack-pane :directory first :buffer first))
+         (frame (make-instance 'fake-frame)))
+    (setf (frame-views frame) (list view)
+          (frame-active frame) view
+          (pane-frame view) frame
+          (frame-rail frame) (make-rail-entries '()))
+    (enter-rail-view frame "scribe")
+    (show-buffer view file)
+    (enter-rail-view frame "places")
+    (show-buffer view (make-directory-buffer :location "/"))
+    (enter-rail-view frame "scribe")
+    (is (eq file (pane-buffer view)))
+    (close-text-buffer frame file)
+    (is (null (fake-pane-events view)))
+    (is (eq (the-scribe-buffer) (pane-buffer view)))))

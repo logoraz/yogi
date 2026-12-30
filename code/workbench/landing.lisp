@@ -268,12 +268,15 @@ is shown whatever the view remembers."
       (unless (eq buffer current)
         (let ((*entering-entry* name))
           (show-buffer view buffer)))
-      ;; A page of another view is not where the file was opened from,
-      ;; so closing the file must not go back to it.
-      (when (and remembered (not (eq remembered current))
-                 (rail-view-of current)
-                 (not (eq (buffer-kind current) :directory)))
-        (setf (pane-back view) (remove current (pane-back view))))
+      ;; What belongs to another view is not where the file was opened
+      ;; from, so closing the file must not go back to it: not a page, and
+      ;; not the directories that Dired showed meanwhile.
+      (when (and remembered (not (eq remembered current)))
+        (setf (pane-back view)
+              (remove-if (lambda (old)
+                           (let ((owner (rail-view-of old)))
+                             (and owner (string/= owner name))))
+                         (pane-back view))))
       (unless (string= name old)
         (leave-layout frame)
         (setf (frame-layout frame) name))
