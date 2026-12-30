@@ -58,6 +58,7 @@
                 #:segment-names
                 #:segment-text
                 #:segment-warning-p
+                #:segment-dim-p
                 #:unread-notices)
   (:import-from :yogi/workbench/window
                 #:*said-functions*
@@ -76,8 +77,8 @@ nothing."))
 (test segments-describe-the-file-and-what-goes-on
   "The left segments are about the file, the right ones about what goes
 on and how things are shown."
-  (is (equal '(:kind :access :unsaved :name :position :lines :pending
-               :echo)
+  (is (equal '(:kind :access :special :unsaved :name :position :lines
+               :pending :echo)
              (segment-names :left)))
   (is (equal '(:process :selection :free :hidden :doas :view-mode :mode)
              (segment-names :right))))
@@ -387,3 +388,20 @@ from what a command says."
   (is (not (pending-text-p "Quit")))
   (is (not (pending-text-p "-")))
   (is (not (pending-text-p ""))))
+
+(test a-buffer-that-is-not-a-file-is-special
+  "The messages and the scratch have the icon of what belongs to yogi and
+a dimmed name. A folder and a file do not."
+  (with-temp-tree (root '("a.txt"))
+    (let ((view (make-fake-pane :location root)))
+      (is (null (segment-icon-name :special view)))
+      (is (not (segment-dim-p :name view)))
+      (setf (pane-buffer view) (yogi/core/buffer:make-messages-buffer))
+      (is (string= "yogi-lisp-symbolic" (segment-icon-name :special view)))
+      (is (segment-dim-p :name view))
+      (setf (pane-buffer view) (yogi/core/buffer:make-scratch-buffer))
+      (is (segment-dim-p :name view))
+      (setf (pane-buffer view)
+            (make-text-buffer (concatenate 'string root "/a.txt")))
+      (is (null (segment-icon-name :special view)))
+      (is (not (segment-dim-p :name view))))))
