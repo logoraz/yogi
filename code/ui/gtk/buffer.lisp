@@ -1266,11 +1266,63 @@ numbers and the line."
           (gir:property editor "show-right-margin")
           (and text-p (buffer-setting buffer :show-fill-column) t))))
 
+(defvar *end-space-fitters* (make-hash-table :test #'eq :weakness :key)
+  "For each editor, the function that fits the room under its last line.")
+
+(defconstant +end-space-priority+ 100
+  "The priority at which the room under the last line is fitted: once the
+window has laid out what it shows, and before it draws it, as GTK does not
+survive a change of the margins of a view while it lays it out.")
+
+(defun fit-end-space (editor scroller buffer sbuf)
+  "Give EDITOR the blank room under its last line that the setting
+:SCROLL-BEYOND-LAST-LINE of BUFFER asks for: as high as the window of the
+text, less one line, as in VS Code, so that the last line can be scrolled
+up to the top, and the text keeps its place when the window grows. None
+when the setting is false, and for a text of which SBUF holds only a
+window."
+  (let* ((on (and (eq (buffer-kind buffer) :text)
+                  (buffer-setting buffer :scroll-beyond-last-line)
+                  (not (sliced-editor-p sbuf))))
+         (page (gir:property (scrolled-window-vadjustment scroller)
+                             "page-size"))
+         (line (nth-value 1 (gir:invoke (editor 'get-line-yrange)
+                                        (local-iter sbuf 0))))
+         (wanted (if (and on (plusp page))
+                     (max 0 (round (- page line)))
+                     0)))
+    (unless (eql wanted (gir:property editor "bottom-margin"))
+      (setf (gir:property editor "bottom-margin") wanted))))
+
+(defun watch-end-space (editor scroller buffer sbuf)
+  "Fit the room under the last line of EDITOR, in SCROLLER, once the
+window is laid out, and again whenever the height of the window of the
+text changes or the settings are applied, once for any number of asks."
+  (let* ((pending nil)
+         (fit (lambda ()
+                (unless pending
+                  (setf pending t)
+                  (glib:idle-add
+                   (lambda ()
+                     (setf pending nil)
+                     (fit-end-space editor scroller buffer sbuf)
+                     nil)
+                   +end-space-priority+)))))
+    (setf (gethash editor *end-space-fitters*) fit)
+    (connect (scrolled-window-vadjustment scroller) "notify::page-size"
+             (lambda (&rest arguments)
+               (declare (ignore arguments))
+               (funcall fit)))
+    (funcall fit)))
+
 (defun refresh-editor-settings ()
   "Apply the settings again to every editor there is, after a setting was
 changed, as when the config file was read."
   (loop :for (widget . state) :in (all-editor-states)
-        :do (apply-editor-settings widget (editor-buffer state))))
+        :do (apply-editor-settings widget (editor-buffer state))
+            (let ((fit (gethash widget *end-space-fitters*)))
+              (when fit
+                (funcall fit)))))
 
 (defun watch-line (view sbuf)
   "Have the echelon of VIEW say again where the cursor is, when the
@@ -1344,6 +1396,8 @@ and the messages are only read."
           (widget-vexpand-p scroller) t
           (scrolled-window-child scroller) editor)
     (apply-editor-settings editor buffer)
+    (when text-p
+      (watch-end-space editor scroller buffer sbuf))
     (widget-add-css-class editor "yogi-editor")
     (widget-add-css-class scroller "yogi-editor-scroller")
     ;; Setting the text leaves the cursor at its end; a file is opened

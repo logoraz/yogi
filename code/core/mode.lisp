@@ -89,6 +89,13 @@ the word that does not fit, false to let it run on.")
   :type 'boolean :kind :config
   :documentation "True to number the lines in the margin of a text.")
 
+(define-setting :scroll-beyond-last-line t
+  :type 'boolean :kind :config
+  :documentation "True to leave blank room under the last line of a text,
+as high as the window, so that the last line can be scrolled up to the top
+and the text does not move when the window is made higher or lower. False
+to stop the scrolling at the end of the text.")
+
 (define-setting :fill-column 80
   :type '(integer 10 1000) :kind :config
   :documentation "The column that a line is filled to, which is shown by

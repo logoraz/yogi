@@ -113,6 +113,15 @@ defining it again changes it in place."
   "Building a mode on one that is not there is an error."
   (signals error (define-mode :test-orphan :parent :no-such-mode)))
 
+(test the-room-under-the-last-line-is-on-by-default
+  "As in VS Code, a text can be scrolled past its last line, until the
+setting says it cannot."
+  (with-clean-settings
+    (let ((buffer (make-text-buffer "/tmp/a.lisp")))
+      (is (eq t (buffer-setting buffer :scroll-beyond-last-line)))
+      (setf (setting :scroll-beyond-last-line) nil)
+      (is (null (buffer-setting buffer :scroll-beyond-last-line))))))
+
 (test a-setting-is-the-buffer-then-the-mode-then-all
   "The value is the buffer's own when it has one, else the mode's, else
 the one for all, and each can be taken away."
