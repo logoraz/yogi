@@ -21,23 +21,27 @@
   (:import-from :yogi/workbench/faces
                 #:nord-color)
   (:import-from :gtk
-                #:+orientation-horizontal+
+                #:+align-end+
                 #:+orientation-vertical+
-                #:box-append
                 #:connect
                 #:make-adjustment
-                #:make-box
                 #:make-drawing-area
                 #:make-event-controller-focus
+                #:make-event-controller-motion
                 #:make-gesture-click
                 #:make-gesture-drag
+                #:make-overlay
                 #:make-scrollbar
+                #:overlay-add-overlay
+                #:overlay-child
                 #:widget-add-controller
                 #:widget-add-css-class
                 #:widget-grab-focus
+                #:widget-halign
                 #:widget-hexpand-p
                 #:widget-queue-draw
-                #:widget-vexpand-p)
+                #:widget-vexpand-p
+                #:widget-visible-p)
   (:export #:make-cell-view
            #:cell-view-area
            #:cell-view-widget
@@ -107,7 +111,9 @@ place where the mouse began. FITTING is true while a call to fit is waiting,
 SYNCING while the scroll bar is set from here, and FOCUSED when the view has
 the focus. COLORS and STYLES keep what was worked out of a color and of an
 attribute, WHEEL what the wheel has scrolled by less than a line, and ID is
-how a call from the toolkit finds the view."
+how a call from the toolkit finds the view. The scroll bar is over the area
+and seen only while HOVER, the pointer is over the view, or for a moment after
+the wheel, which REVEAL counts so that only the last timer hides it."
   area widget scrollbar adjustment fetch style text words on-resize on-click
   (top 0)
   (follow t)
@@ -124,6 +130,8 @@ how a call from the toolkit finds the view."
   (styles (make-hash-table))
   (wheel 0d0)
   (drag nil)
+  (hover nil)
+  (reveal 0)
   id)
 
 (defun cell-view-area (view)
@@ -671,6 +679,41 @@ end again when that is where it gets to."
               (cv-follow view) (>= top (bottom-top total rows)))
         (cell-view-refresh view)))))
 
+(defconstant +scrollbar-rest+ 1000
+  "How many milliseconds the scroll bar is seen after the wheel is turned.")
+
+(defun show-scrollbar (view shown)
+  "Show the scroll bar of VIEW when SHOWN is true, else hide it."
+  (setf (widget-visible-p (cv-scrollbar view)) shown))
+
+(defun reveal-scrollbar (view)
+  "Show the scroll bar of VIEW for a moment, as an overlay scroll bar is
+when the wheel is turned, and hide it again unless the pointer is over the
+view by then."
+  (show-scrollbar view t)
+  (let ((mine (incf (cv-reveal view))))
+    (glib:timeout-add +scrollbar-rest+
+                      (lambda ()
+                        (when (and (= mine (cv-reveal view))
+                                   (not (cv-hover view)))
+                          (show-scrollbar view nil))
+                        nil))))
+
+(defun connect-hover (view widget)
+  "Show the scroll bar of VIEW while the pointer is over WIDGET."
+  (let ((motion (make-event-controller-motion)))
+    (connect motion "enter"
+             (lambda (&rest arguments)
+               (declare (ignore arguments))
+               (setf (cv-hover view) t)
+               (show-scrollbar view t)))
+    (connect motion "leave"
+             (lambda (&rest arguments)
+               (declare (ignore arguments))
+               (setf (cv-hover view) nil)
+               (show-scrollbar view nil)))
+    (widget-add-controller widget motion)))
+
 (defun connect-wheel (view)
   "Scroll VIEW by lines with the wheel, as many as the wheel turns."
   (let ((wheel (gir:invoke ((gir:require-namespace "Gtk" "4.0")
@@ -683,7 +726,8 @@ end again when that is where it gets to."
                (let ((lines (truncate (cv-wheel view))))
                  (unless (zerop lines)
                    (decf (cv-wheel view) lines)
-                   (scroll-lines view lines)))
+                   (scroll-lines view lines)
+                   (reveal-scrollbar view)))
                t))
     (widget-add-controller (cv-area view) wheel)))
 
@@ -919,7 +963,7 @@ and the cell of a press of the mouse."
                                       :page-increment 10d0 :page-size 1d0))
          (scrollbar (make-scrollbar :orientation +orientation-vertical+
                                     :adjustment adjustment))
-         (box (make-box :orientation +orientation-horizontal+ :spacing 0))
+         (box (make-overlay))
          (view (make-cell-view-struct :area area :widget box
                                       :scrollbar scrollbar
                                       :adjustment adjustment :fetch fetch
@@ -943,8 +987,11 @@ and the cell of a press of the mouse."
                           :pointer (cffi:make-pointer (cv-id view))
                           :pointer (cffi:null-pointer)
                           :void)
-    (box-append box area)
-    (box-append box scrollbar)
+    (setf (overlay-child box) area
+          (widget-halign scrollbar) +align-end+
+          (widget-visible-p scrollbar) nil)
+    (overlay-add-overlay box scrollbar)
+    (connect-hover view box)
     (connect area "resize"
              (lambda (area width height)
                (declare (ignore area width height))
