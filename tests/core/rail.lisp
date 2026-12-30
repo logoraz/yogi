@@ -48,6 +48,8 @@
   (:import-from :yogi/core/buffer
                 #:*buffers*
                 #:buffer-name
+                #:make-scratch-buffer
+                #:make-scribe-buffer
                 #:make-text-buffer
                 #:note-buffer-entry
                 #:register-buffer
@@ -484,6 +486,22 @@ it is in no project."
                                        (first (basket-members basket)))))))
           (dolist (buffer opened)
             (unregister-buffer buffer)))))))
+
+(test the-general-count-is-blue-only-for-buffers-the-user-opened
+  "The scribe and the scratch are there from the start, so the count of the
+general buffers is blue only when a file or another text is open too."
+  (with-temp-tree (root '())
+    (let* ((*buffers* '())
+           (*root-markers* '(".git"))
+           (basket (make-instance 'buffers-basket))
+           (general (first (basket-members basket)))
+           (note (make-text-buffer (tree-path root "note.txt"))))
+      (register-buffer (make-scribe-buffer))
+      (register-buffer (make-scratch-buffer))
+      (is (equal '(2 nil) (multiple-value-list (basket-badge general))))
+      (register-buffer note)
+      (is (equal '(3 t) (multiple-value-list (basket-badge general))))
+      (unregister-buffer note))))
 
 (defmacro with-extensions ((basket) &body body)
   "Run BODY with BASKET an extensions basket, over no extensions, and

@@ -810,8 +810,9 @@ one for each project that has a buffer, and for each context."
 
 (defun default-buffer-p (buffer)
   "True when BUFFER is one that is there from the start and is not one the
-user opened: the directory, the messages, the splash and the scratch."
-  (or (member (buffer-kind buffer) '(:directory :messages :splash))
+user opened: the directory, the messages, the splash, the scribe and the
+scratch."
+  (or (member (buffer-kind buffer) '(:directory :messages :splash :scribe))
       (and (eq (buffer-kind buffer) :text)
            (null (text-buffer-path buffer))
            (string= (buffer-name buffer) "*scratch*"))))
