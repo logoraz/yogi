@@ -229,20 +229,35 @@ through, which then is in the directory it was started in."
      (string= (string-trim '(#\Newline) (read-line in))
               (file-namestring (or (first *launcher*) ""))))))
 
+(defun program-pid (pty)
+  "Return the process of the program on PTY: the one that was started, or,
+when it was started through a launcher, the first child of that."
+  (let ((pid (sb-ext:process-pid (pty-process pty))))
+    (when (launcher-p pid)
+      (let ((child (ignore-errors
+                    (with-open-file
+                        (in (format nil "/proc/~D/task/~D/children" pid pid))
+                      (let ((text (read-line in nil "")))
+                        (parse-integer text :junk-allowed t))))))
+        (when child
+          (setf pid child))))
+    pid))
+
 (defun pty-directory (pty)
   "Return the directory that the program on PTY is in now, as a string with
 a slash at its end, or NIL when that is not known. A program that was
 started through a launcher is looked for under it."
   (ignore-errors
-   (let ((pid (sb-ext:process-pid (pty-process pty))))
-     (when (launcher-p pid)
-       (let ((child (with-open-file
-                        (in (format nil "/proc/~D/task/~D/children" pid pid))
-                      (let ((text (read-line in nil "")))
-                        (parse-integer text :junk-allowed t)))))
-         (when child
-           (setf pid child))))
-     (process-directory pid))))
+   (process-directory (program-pid pty))))
+
+(defun signal-group (pid signal)
+  "Send SIGNAL to the processes of the group that the process PID leads,
+those that it started too, which a signal to it alone does not reach. Do
+nothing when PID does not lead a group of its own, as yogi's own would be
+signaled then."
+  (ignore-errors
+   (when (eql pid (sb-posix:getpgid pid))
+     (sb-posix:kill (- pid) signal))))
 
 (defun pty-hangup (pty &optional reader)
   "Hang up the terminal of the program on PTY, as closing a window does,
@@ -254,13 +269,24 @@ its end of PTY is closed only once it has gone, since a descriptor that is
 closed under a thread that waits on it leaves that thread behind, and it
 can spin. A thread that stays is left to end by itself, when what it reads
 from ends."
-  (ignore-errors (sb-ext:process-kill (pty-process pty) 1))
+  (let ((leader (ignore-errors (program-pid pty))))
+    (when leader
+      (signal-group leader 1))
+    (ignore-errors (sb-ext:process-kill (pty-process pty) 1))
+    (hangup-wait pty reader leader)))
+
+(defun hangup-wait (pty reader leader)
+  "Do the rest of PTY-HANGUP: give READER, the thread that reads PTY, a
+moment to end, kill the program and its group, LEADER, when it does not,
+and close what is left."
   (let ((waits (and reader (not (eq reader (bt2:current-thread))))))
     (when waits
       (loop :repeat 5
             :while (bt2:thread-alive-p reader)
             :do (sleep 0.02))
       (when (bt2:thread-alive-p reader)
+        (when leader
+          (signal-group leader 9))
         (ignore-errors (sb-ext:process-kill (pty-process pty) 9))
         (loop :repeat 10
               :while (bt2:thread-alive-p reader)

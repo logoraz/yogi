@@ -107,12 +107,12 @@ is."
 (test the-session-says-its-shell-and-where-it-is
   "The name of the program is kept, and the directory it is in is known
 as it changes, with or without the launcher that it is started through."
-  (with-shell (session "cd /tmp; echo here; sleep 1; cd /; sleep 1")
+  (with-shell (session "cd /tmp; echo here; sleep 0.3; cd /; sleep 30")
     (is (string= "sh" (session-shell session)))
     (is (wait-for-directory session "/tmp/"))
     (is (wait-for-directory session "/")))
   (let ((session (start-session :program "/bin/sh"
-                                :arguments '("-c" "cd /tmp; sleep 1"))))
+                                :arguments '("-c" "cd /tmp; sleep 30"))))
     (unwind-protect
          (is (wait-for-directory session "/tmp/"))
       (session-close session)
