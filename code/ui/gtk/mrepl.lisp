@@ -1214,7 +1214,6 @@ it is and what package it is in."
          (area (cell-view-area cells)))
     (setf (rv-cells rv) cells
           (rv-changed rv) *instance-changed*)
-    (widget-add-css-class (cell-view-widget cells) "dock-page")
     (flet ((listener (event) (post-event rv event)))
       (setf (rv-mrepl rv)
             (if link

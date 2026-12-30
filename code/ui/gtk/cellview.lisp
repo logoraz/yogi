@@ -979,6 +979,7 @@ and the cell of a press of the mouse."
           (gtk:widget-focusable-p area) t)
     (widget-add-css-class area "monospace")
     (widget-add-css-class area "dock-text")
+    (widget-add-css-class box "dock-page")
     (cffi:foreign-funcall "gtk_widget_set_cursor_from_name"
                           :pointer (gir::this-of area) :string "text" :void)
     (cffi:foreign-funcall "gtk_drawing_area_set_draw_func"
