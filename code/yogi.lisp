@@ -25,6 +25,7 @@
   (:import-from :yogi/core/layout
                 #:ensure-yogi-directories)
   (:import-from :yogi/core/logfile
+                #:capture-errors
                 #:start-logging)
   (:import-from :yogi/core/history
                 #:history-file
@@ -213,6 +214,7 @@ not a backtrace, when that directory cannot be read."
         (frame nil)
         (summary nil))
     (let ((failed (ensure-yogi-directories)))
+      (capture-errors)
       (start-logging (the-messages-buffer))
       (log-message (the-messages-buffer) "Yogi started")
       (dolist (problem failed)

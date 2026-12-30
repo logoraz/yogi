@@ -11,6 +11,8 @@
   (:export #:*log-limit*
            #:*log-keep*
            #:log-file
+           #:error-file
+           #:capture-errors
            #:rotate-log
            #:write-log
            #:start-logging)
@@ -43,6 +45,10 @@ things from a thread of its own.")
 (defun log-file ()
   "Return the name of the log file."
   (join-path (log-directory) "yogi.log"))
+
+(defun error-file ()
+  "Return the name of the file that what stops yogi is written in."
+  (join-path (log-directory) "yogi.err"))
 
 (defun numbered (file number)
   "Return the name of FILE as it is called once put aside NUMBER times."
@@ -88,6 +94,28 @@ true when it was written, and NIL, without a signal, when it was not."
           (format out "~A ~A~%" (time-text time) line)
           t)
       (error () nil))))
+
+(defun capture-errors (&optional (file (error-file)) (descriptor 2))
+  "Have what is written to DESCRIPTOR, the standard error output, where
+GTK and the Lisp say what stops yogi, go to FILE, with a line that says
+when yogi started. A terminal is left as it is, since it shows it. Return
+FILE, or NIL when nothing was done; this never keeps yogi from starting."
+  (handler-case
+      (unless (eql 1 (sb-unix:unix-isatty descriptor))
+        (rotate-log file)
+        (let ((out (psx:open file
+                             (logior psx:o-wronly psx:o-creat psx:o-append)
+                             #o644)))
+          (unwind-protect
+               (progn
+                 (psx:dup2 out descriptor)
+                 (let ((line (sb-ext:string-to-octets
+                              (format nil "~&--- yogi started ~A ---~%"
+                                      (time-text)))))
+                   (sb-unix:unix-write descriptor line 0 (length line))))
+            (psx:close out)))
+        file)
+    (error () nil)))
 
 (defun start-logging (buffer &optional (file (log-file)))
   "Put the old log file aside if it is big, and have each line said in

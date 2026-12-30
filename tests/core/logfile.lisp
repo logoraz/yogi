@@ -17,6 +17,7 @@
   (:import-from :yogi/core/logfile
                 #:*log-keep*
                 #:*log-limit*
+                #:capture-errors
                 #:log-file
                 #:rotate-log
                 #:start-logging
@@ -96,3 +97,19 @@ move up, and only *LOG-KEEP* are kept."
       (start-logging buffer file)
       (log-message buffer "hello")
       (is (search " hello" (file-text file))))))
+
+(test errors-are-kept-in-a-file
+  "What is written to the descriptor goes to the file, after a line that
+says when yogi started; a terminal is left as it is."
+  (with-temp-tree (root '())
+    (let ((file (tree-path root "yogi.err"))
+          (descriptor (sb-posix:open "/dev/null" sb-posix:o-wronly)))
+      (unwind-protect
+           (progn
+             (is (equal file (capture-errors file descriptor)))
+             (sb-unix:unix-write descriptor
+                                 (sb-ext:string-to-octets "boom") 0 4)
+             (let ((text (file-text file)))
+               (is (search "--- yogi started" text))
+               (is (search "boom" text))))
+        (sb-posix:close descriptor)))))
