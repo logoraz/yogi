@@ -77,8 +77,11 @@
   (:import-from :yogi/ui/gtk/dired
                 #:make-icon-size-controls)
   (:import-from :yogi/workbench/minibuffer
+                #:minibuffer-task-p
                 #:setting-minibuffer-p
                 #:start-typing)
+  (:import-from :yogi/workbench/providers
+                #:provider-for-text)
   (:import-from :yogi/ui/gtk/minibuffer-list
                 #:minibuffer-list
                 #:mlist-open-p
@@ -486,6 +489,8 @@ show the history at once."
                       nil)
                      ((mlist-open-p mlist)
                       (refresh-minibuffer-list mlist))
-                     ((commands-text-p (mlist-text mlist))
+                     ((or (commands-text-p (mlist-text mlist))
+                          (and (provider-for-text (mlist-text mlist))
+                               (not (minibuffer-task-p view))))
                       (open-minibuffer-list mlist)))))
     button))

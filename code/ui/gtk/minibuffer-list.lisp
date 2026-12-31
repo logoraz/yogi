@@ -91,6 +91,13 @@
                 #:quick-open-choose
                 #:quick-open-list
                 #:quick-open-root)
+  (:import-from :yogi/workbench/providers
+                #:minibuffer-buffer-picks
+                #:pick-action
+                #:pick-detail
+                #:pick-text
+                #:provider-for-text
+                #:update-minibuffer-buffer)
   (:import-from :yogi/workbench/minibuffer
                 #:destination-matches
                 #:finish-minibuffer-task
@@ -495,6 +502,43 @@ list of indexes into NAME, underlined."
           (widget-margin-bottom title) 4)
     title))
 
+(defun make-pick-label (pick)
+  "Return the row for PICK, a row of the list of a provider: its text,
+and its detail, if it has one, in a lighter colour."
+  (let ((box (make-box :orientation +orientation-horizontal+ :spacing 12))
+        (title (make-label :str (pick-text pick))))
+    (setf (label-xalign title) 0.0
+          (widget-margin-start box) 8
+          (widget-margin-end box) 8
+          (widget-margin-top box) 4
+          (widget-margin-bottom box) 4)
+    (box-append box title)
+    (when (pick-detail pick)
+      (let ((about (make-label :str (pick-detail pick))))
+        (setf (label-xalign about) 0.0
+              (widget-hexpand-p about) t)
+        (setf (gir:property about "ellipsize") 3)
+        (widget-add-css-class about "dim-label")
+        (box-append box about)))
+    box))
+
+(defun fill-picks (list-box view text)
+  "Replace the rows of LIST-BOX with the picks that the provider the
+prefix of TEXT asks for lists for VIEW, which the special buffer of the
+minibuffer of VIEW holds. Return them as a vector, in the order of the
+rows."
+  (list-box-remove-all list-box)
+  (let ((picks (minibuffer-buffer-picks
+                (update-minibuffer-buffer view text))))
+    (dolist (pick picks)
+      (list-box-append list-box (make-pick-label pick)))
+    (unless picks
+      (list-box-append list-box (make-no-match-label "Nothing to list"))
+      (setf (gir:property (list-box-get-row-at-index list-box 0)
+                          "selectable")
+            nil))
+    (coerce picks 'vector)))
+
 (defun fill-choices (list-box choices text)
   "Replace the rows of LIST-BOX with the strings of CHOICES that the text
 TEXT fuzzy matches, the best first, or all of them when TEXT is empty.
@@ -650,8 +694,14 @@ is still what it was when the list opened, else the ones it fuzzy
 matches. The first match is chosen, or the current place when all of the
 history are shown."
   (let* ((text (mlist-text mlist))
-         (mode (if (commands-text-p text) :commands (mlist-section mlist)))
+         (mode (cond ((commands-text-p text) :commands)
+                     ((and (provider-for-text text)
+                           (member (mlist-section mlist)
+                                   '(:history :favorites)))
+                      :provider)
+                     (t (mlist-section mlist))))
          (query (cond ((eq mode :commands) (minibuffer-query text))
+                      ((eq mode :provider) text)
                       ((eq mode :files) (string-trim " " text))
                       ((eq mode :directories) text)
                       ((eq mode :choices) (string-trim " " text))
@@ -668,6 +718,8 @@ history are shown."
               (ecase mode
                 (:commands
                  (fill-commands (mlist-list-box mlist) query))
+                (:provider
+                 (fill-picks (mlist-list-box mlist) view query))
                 (:favorites
                  (fill-favorites (pane-baskets view)
                                  (mlist-list-box mlist) query))
@@ -763,6 +815,9 @@ when it lists commands, run the command of the row, for what it is for."
       (return-from go-to-row nil))
     (close-minibuffer-list mlist)
     (ecase (mlist-mode mlist)
+      (:provider
+       (run-command :stop-typing view)
+       (funcall (pick-action place) view))
       (:commands
        (run-command :stop-typing view)
        (note-command-run place)

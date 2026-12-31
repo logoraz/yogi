@@ -128,6 +128,7 @@
            #:the-yogit-buffer
            #:special-buffer
            #:make-special-buffer
+           #:buffer-keymap
            #:search-buffer
            #:make-search-buffer
            #:search-buffer-root
@@ -951,6 +952,16 @@ sidebar are."))
 
 (defmethod buffer-kind ((buffer special-buffer))
   :special)
+
+(defgeneric buffer-keymap (buffer)
+  (:documentation "Return the name of the keymap of the keys that work
+while BUFFER has the keys, a keyword, or NIL when it has none of its
+own. A special buffer has :SPECIAL, and its subclasses have keymaps that
+inherit from it.")
+  (:method ((buffer buffer))
+    nil)
+  (:method ((buffer special-buffer))
+    :special))
 
 (defparameter *hit-limit* 500
   "How many of the best hits a search buffer keeps.")

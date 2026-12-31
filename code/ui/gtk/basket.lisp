@@ -238,8 +238,21 @@
                 #:follow-mounts
                 #:follow-tree
                 #:follow-repository)
+  (:import-from :yogi/core/buffer
+                #:buffer-keymap)
+  (:import-from :yogi/core/basket-buffer
+                #:basket-buffer
+                #:basket-buffer-for)
+  (:import-from :yogi/workbench/special
+                #:special-leave
+                #:special-next
+                #:special-open
+                #:special-previous
+                #:special-refresh
+                #:view-special-buffer)
   (:import-from :yogi/workbench/pane
                 #:*sidebar-typing*
+                #:pane
                 #:act
                 #:act-load
                 #:focus-entries
@@ -389,7 +402,7 @@ button, puts the current place among the bookmarks, or takes it off.
 Control+C o gives the sidebar the focus; there N and Control+N, and P and
 Control+P, choose the next row and the one before, Enter does what the
 chosen one says, and Escape, or Control+G, gives the focus back to the
-pane, as the :SIDEBAR-LIST keymap has it.
+pane, as the :BASKET keymap, which every basket inherits, has it.
 
 The Project view of the sidebar, which the lambda in
 the rail shows: the files under the root of the project as a tree whose
@@ -2945,17 +2958,23 @@ it that has the focus, for VIEW."
         (declare (ignore list-box))
         page))))
 
-(define-command :sidebar-next (view)
+(defmethod view-special-buffer ((view pane))
+  "The special buffer of the basket that has the focus in the sidebar of
+VIEW, when one has it."
+  (let ((page (key-page view)))
+    (and page (basket-buffer-for (page-basket page)))))
+
+(defmethod special-next ((buffer basket-buffer) view)
   "Choose the row below the chosen one in the list of the sidebar."
   (let ((page (key-page view)))
     (if page (step-row page 1) :pass)))
 
-(define-command :sidebar-previous (view)
+(defmethod special-previous ((buffer basket-buffer) view)
   "Choose the row above the chosen one in the list of the sidebar."
   (let ((page (key-page view)))
     (if page (step-row page -1) :pass)))
 
-(define-command :sidebar-leave (view)
+(defmethod special-leave ((buffer basket-buffer) view)
   "Give the focus back to the pane."
   (let ((frame (pane-frame view)))
     (focus-entries view)
@@ -2964,7 +2983,7 @@ it that has the focus, for VIEW."
       (pane-selected frame))
     t))
 
-(define-command :sidebar-open (view)
+(defmethod special-open ((buffer basket-buffer) view)
   "Do what the chosen row of the sidebar says, and give the focus back to
 the pane when that goes to a place, a file or a buffer."
   (let* ((page (key-page view))
@@ -2978,7 +2997,7 @@ the pane when that goes to a place, a file or a buffer."
                (focus-zone view :pane))
              t))))
 
-(define-command :sidebar-refresh (view)
+(defmethod special-refresh ((buffer basket-buffer) view)
   "Make the basket that has the focus in the sidebar work its rows out
 again, so that the tree shows what is on disk."
   (let ((page (key-page view)))
@@ -3017,35 +3036,35 @@ done, and the one at the place of the chosen row is chosen then."
            t)
           (t :pass))))
 
-(define-command :sidebar-stage (view)
+(define-command :yogit-stage (view)
   "Stage the chosen change of the list of changes."
   (run-item-operation view :stage))
 
-(define-command :sidebar-unstage (view)
+(define-command :yogit-unstage (view)
   "Unstage the chosen change of the list of changes."
   (run-item-operation view :unstage))
 
-(define-command :sidebar-discard (view)
+(define-command :yogit-discard (view)
   "Discard the chosen change of the list of changes, after asking."
   (run-item-operation view :discard))
 
-(define-command :sidebar-fetch (view)
+(define-command :yogit-fetch (view)
   "Fetch from every remote, from a commit of the graph, as Magit does."
   (run-item-operation view :fetch))
 
-(define-command :sidebar-pull (view)
+(define-command :yogit-pull (view)
   "Pull, from a commit of the graph, as Magit does."
   (run-item-operation view :pull))
 
-(define-command :sidebar-push (view)
+(define-command :yogit-push (view)
   "Push, from a commit of the graph, as Magit does."
   (run-item-operation view :push))
 
-(define-command :sidebar-current (view)
+(define-command :yogit-current (view)
   "Go to the commit at HEAD, from a commit of the graph."
   (run-item-operation view :current))
 
-(define-command :sidebar-rename (view)
+(define-command :scribe-rename (view)
   "Type a new name for the chosen row of the project tree, in the row."
   (let* ((page (key-page view))
          (item (and page (selected-item page))))
@@ -3053,29 +3072,23 @@ done, and the one at the place of the chosen row is chosen then."
           (t (basket-act (page-basket page) :rename item)
              t))))
 
-(bind-key :sidebar-list "g" :sidebar-refresh)
-(bind-key :sidebar-list "s" :sidebar-stage)
-(bind-key :sidebar-list "u" :sidebar-unstage)
-(bind-key :sidebar-list "k" :sidebar-discard)
-(bind-key :sidebar-list "f" :sidebar-fetch)
-(bind-key :sidebar-list "F" :sidebar-pull)
-(bind-key :sidebar-list "P" :sidebar-push)
-(bind-key :sidebar-list "j" :sidebar-current)
-(bind-key :sidebar-list "F2" :sidebar-rename)
-(bind-key :sidebar-list "r" :sidebar-rename)
-(bind-key :sidebar-list "n" :sidebar-next)
-(bind-key :sidebar-list "C-n" :sidebar-next)
-(bind-key :sidebar-list "p" :sidebar-previous)
-(bind-key :sidebar-list "C-p" :sidebar-previous)
-(bind-key :sidebar-list "Return" :sidebar-open)
-(bind-key :sidebar-list "Escape" :sidebar-leave)
-(bind-key :sidebar-list "C-g" :sidebar-leave)
+(bind-key :yogit-basket "s" :yogit-stage)
+(bind-key :yogit-basket "u" :yogit-unstage)
+(bind-key :yogit-basket "k" :yogit-discard)
+(bind-key :yogit-basket "f" :yogit-fetch)
+(bind-key :yogit-basket "F" :yogit-pull)
+(bind-key :yogit-basket "P" :yogit-push)
+(bind-key :yogit-basket "j" :yogit-current)
+(bind-key :scribe-basket "F2" :scribe-rename)
+(bind-key :scribe-basket "r" :scribe-rename)
+(bind-key :places-basket "F2" :scribe-rename)
+(bind-key :places-basket "r" :scribe-rename)
 
 (defun connect-sidebar-keys (source window)
-  "Make the keys of the :SIDEBAR-LIST keymap work in WINDOW for the view that
-SOURCE stands for, while a list of the sidebar has the focus, except
-after the keys of a prefix, such as C-x, which the key that goes with it
-is awaited for."
+  "Make the keys of the keymap of the basket that has the focus in the
+sidebar work in WINDOW, for the view that SOURCE stands for, while a list
+of the sidebar has the focus, except after the keys of a prefix, such as
+C-x, which the key that goes with it is awaited for."
   (connect-keys window
                 (lambda (keyval state)
                   (let* ((view (resolve-view source))
@@ -3086,7 +3099,11 @@ is awaited for."
                     (and list-box
                          (not *sidebar-typing*)
                          (not (frame-prefix frame))
-                         (run-key :sidebar-list keyval state view))))))
+                         (let ((buffer (view-special-buffer view)))
+                           (and buffer
+                                (buffer-keymap buffer)
+                                (run-key (buffer-keymap buffer)
+                                         keyval state view))))))))
 
 
 ;;; Bookmarks

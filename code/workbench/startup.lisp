@@ -11,9 +11,17 @@
                 #:*recent-commands*
                 #:command-context
                 #:command-count
+                #:command-documentation
                 #:command-keymaps
                 #:command-names
-                #:define-command)
+                #:define-command
+                #:note-command-run
+                #:run-command)
+  (:import-from :yogi/core/completion
+                #:fuzzy-filter)
+  (:import-from :yogi/workbench/providers
+                #:define-provider
+                #:make-pick)
   (:import-from :yogi/core/files
                 #:config-directory
                 #:home-directory)
@@ -207,9 +215,10 @@ follows the >, without the spaces around it."
   (string-trim " " (subseq text 1)))
 
 (defparameter *modal-keymaps*
-  '(:prompt :minibuffer :basket :sidebar-list :minibuffer-list :editor :lisp
-    :auto-fill :search :search-list :search-panel :search-panel-list
-    :find-panel)
+  '(:prompt :minibuffer :special :special-list :basket :places-basket
+    :scribe-basket :buffers-basket :yogit-basket :extensions-basket
+    :search-basket :minibuffer-list :editor :lisp :auto-fill :search
+    :search-list :search-panel :search-panel-list :find-panel)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the
 palette.")
@@ -267,3 +276,24 @@ the baskets that are not drives, in the order of the baskets."
   "Return the text a query is matched against for the favorite ITEM: its
 name and its path, so either finds it."
   (format nil "~A ~A" (item-name item) (item-path item)))
+
+(define-provider :commands #\> (query view)
+  "The commands of the palette, those run most often first."
+  (let* ((names (minibuffer-order (minibuffer-commands)))
+         (found (if (string= query "")
+                    (mapcar #'list names)
+                    (fuzzy-filter query names :key #'command-text))))
+    (loop :for (name) :in found
+          :collect (let ((name name))
+                     (make-pick (command-text name)
+                                :detail (first-sentence
+                                         (or (command-documentation name)
+                                             ""))
+                                :action
+                                (lambda (view)
+                                  (note-command-run name)
+                                  (run-command
+                                   name
+                                   (if (eq (command-context name) :frame)
+                                       (pane-frame view)
+                                       view))))))))

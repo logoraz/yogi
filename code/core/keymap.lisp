@@ -177,25 +177,37 @@ or one is not a key."
 
 (defstruct (keymap (:copier nil))
   "What keys do: a NAME, a keyword, or NIL for the keymap of a prefix, a
-DOCUMENTATION, and a TABLE of what each chord is bound to, which is a
-command name, a function, or the keymap of the keys that follow it."
+DOCUMENTATION, a TABLE of what each chord is bound to, which is a
+command name, a function, or the keymap of the keys that follow it, and
+a PARENT, a keymap or NIL, whose keys work where this one binds none."
   (name nil :read-only t)
   (documentation "" :read-only t)
-  (table (make-hash-table :test #'equal) :read-only t))
+  (table (make-hash-table :test #'equal) :read-only t)
+  (parent nil))
 
 (defvar *keymaps* (make-hash-table :test #'eq)
   "The keymaps, by name.")
 
-(defun define-keymap (name &optional (documentation ""))
+(defun define-keymap (name &optional (documentation "") parent)
   "Define the keymap NAME, a keyword, with the DOCUMENTATION that says
-what its context is, unless there is one. A keymap that is there keeps
-its bindings. Return it."
+what its context is, unless there is one. PARENT, the name of a keymap
+or NIL, makes the keys of that keymap work in this one wherever it binds
+none of its own. A keymap that is there keeps its bindings. Return it."
   (check-type name keyword)
-  (or (gethash name *keymaps*)
-      (progn
-        (record-undo (lambda () (remhash name *keymaps*)))
-        (setf (gethash name *keymaps*)
-              (make-keymap :name name :documentation documentation)))))
+  (let ((map (or (gethash name *keymaps*)
+                 (progn
+                   (record-undo (lambda () (remhash name *keymaps*)))
+                   (setf (gethash name *keymaps*)
+                         (make-keymap :name name
+                                      :documentation documentation))))))
+    (when parent
+      (let ((old (keymap-parent map))
+            (new (find-keymap parent)))
+        (when (eq new map)
+          (keymap-error "The keymap ~S can not be its own parent." name))
+        (record-undo (lambda () (setf (keymap-parent map) old)))
+        (setf (keymap-parent map) new)))
+    map))
 
 (defun find-keymap (keymap)
   "Return KEYMAP, or the keymap it names. Signal a KEYMAP-ERROR if there
@@ -212,11 +224,21 @@ is none by that name."
         #'string<))
 
 (defun lookup-key (keymap chords)
-  "Look the list CHORDS up in KEYMAP, a keymap or its name. Return what
-they are bound to and what it is: a command, as a name or a function,
-and :COMMAND, a keymap of the keys that go on, and :PREFIX, or NIL and
-NIL, if they are bound to nothing."
+  "Look the list CHORDS up in KEYMAP, a keymap or its name, and, where it
+binds none, in its parent. Return what they are bound to and what it is:
+a command, as a name or a function, and :COMMAND, a keymap of the keys
+that go on, and :PREFIX, or NIL and NIL, if they are bound to nothing."
   (let ((map (find-keymap keymap)))
+    (loop
+      (multiple-value-bind (binding kind) (lookup-own-key map chords)
+        (when (or kind (null (keymap-parent map)))
+          (return (values binding kind)))
+        (setf map (keymap-parent map))))))
+
+(defun lookup-own-key (keymap chords)
+  "Look CHORDS up in KEYMAP, which is a keymap, as LOOKUP-KEY does, but
+leave its parent out."
+  (let ((map keymap))
     (loop :for (chord . more) :on chords
           :for entry := (gethash chord (keymap-table map))
           :do (cond ((null entry)
@@ -371,7 +393,25 @@ keymap or its name. Return true if there was one."
 (defun keymap-bindings (keymap)
   "Return the bindings of KEYMAP, a keymap or its name, as a list of
 conses of the keys, written as \"C-x 3\" is, and what they are bound to,
-sorted by the keys. The keys that follow a prefix are listed with it."
+sorted by the keys. The keys that follow a prefix are listed with it, and
+so are those of the parents of KEYMAP that it does not bind itself."
+  (let ((map (find-keymap keymap))
+        (found '()))
+    (loop :for each := (keymap-parent map) :then (keymap-parent each)
+          :while each
+          :do (dolist (binding (own-bindings each))
+                (unless (assoc (car binding) found :test #'string=)
+                  (push binding found))))
+    (let ((own (own-bindings map)))
+      (setf found (remove-if (lambda (binding)
+                               (assoc (car binding) own :test #'string=))
+                             found))
+      (setf found (append own found)))
+    (sort found #'string< :key #'car)))
+
+(defun own-bindings (keymap)
+  "Return the bindings of KEYMAP as KEYMAP-BINDINGS does, without those
+of its parents."
   (let ((found '()))
     (labels ((walk (map before)
                (maphash (lambda (chord entry)
@@ -604,17 +644,59 @@ view of the pane.")
   "Keys while a question for a path is open. The context is the view of
 the pane.")
 
+(define-keymap :special
+  "Keys that every special buffer has, which are safe in a text entry as
+well as in a list: to leave, to step to the next and the previous row,
+and to go round the views of the rail. The context is the view of the
+active pane."
+  nil)
+
+(define-keymap :special-list
+  "Keys that every special buffer that is a list has, besides those of
+:SPECIAL, which are plain characters, so only for a list, never an entry:
+to open the row, and to make the rows again. The context is the view of
+the active pane."
+  :special)
+
 (define-keymap :minibuffer-list
-  "Keys while the history is shown under the minibuffer. The context is
-the popup that shows it.")
+  "Keys while the list of the Command Palette is shown under the
+minibuffer. The context is the view of the pane."
+  :special)
 
 (define-keymap :basket
-  "Keys while the sidebar has the focus. The context is the view of the
-active pane.")
+  "Keys that every basket has, while its list has the focus in the
+sidebar. The context is the view of the active pane."
+  :special-list)
 
-(define-keymap :sidebar-list
-  "Keys while the list of the buffers, or the tree of the project, has the
-focus in the sidebar. The context is the view of the active pane.")
+(define-keymap :places-basket
+  "Keys while the places of the sidebar have the focus. The context is
+the view of the active pane."
+  :basket)
+
+(define-keymap :scribe-basket
+  "Keys while the tree of the project, or its file buffers, have the
+focus in the sidebar. The context is the view of the active pane."
+  :basket)
+
+(define-keymap :buffers-basket
+  "Keys while the list of the buffers has the focus in the sidebar. The
+context is the view of the active pane."
+  :basket)
+
+(define-keymap :yogit-basket
+  "Keys while the changes or the graph of Yogit have the focus in the
+sidebar. The context is the view of the active pane."
+  :basket)
+
+(define-keymap :extensions-basket
+  "Keys while the list of the extensions has the focus in the sidebar.
+The context is the view of the active pane."
+  :basket)
+
+(define-keymap :search-basket
+  "Keys while what a search found has the focus in the sidebar. The
+context is the view of the active pane."
+  :basket)
 
 (define-keymap :editor
   "Keys for moving about and editing in the text of a pane, which do

@@ -33,110 +33,113 @@ keeps it so. `scripts/file-map.lisp` prints what each file takes from.
 
 ## Core
 
-| File           | Holds                                                      |
-| -------------- | ---------------------------------------------------------- |
-| files          | paths, listings, file operations and search, text files    |
-| text           | the text store: a rope with lazy leaves, lines, files      |
-| decoration     | ranges over a text that move with its changes              |
-| lisp-lexer     | Lisp read a line at a time, from the state before it       |
-| markdown-lexer | Markdown read a line at a time                             |
-| highlight      | lexers, and the states of lines kept for a window          |
-| fill           | filling paragraphs and breaking lines at a column          |
-| dired          | the directory buffer, sizes and times, thumbnails          |
-| process        | background jobs; commands run as root with doas            |
-| regex          | a small regex engine and globs; text search and replace    |
-| completion     | fuzzy matching and scoring                                 |
-| buffer         | what a pane shows: its text, markers, undo and work        |
-| kill           | the kill ring: kills, yanks, and the clipboard's copy      |
-| find           | matches of a query in a buffer; replace as one change      |
-| quick-open     | recent files and project files for Quick Open, matched     |
-| mode           | modes, and settings of a mode and of a buffer              |
-| history        | a tree of values: visited places, changes for undo         |
-| keymap         | keys, commands and named keymaps                           |
-| undo           | what a piece of code did, kept so it can be taken back     |
-| extension      | the registry: define, use, switch on and off, fetch        |
-| layout         | where yogi writes: data, state, cache, never config        |
-| logfile        | the messages, written to a rotated log file                |
-| mrepl          | REPL engine: backends, worker thread, debugger, history    |
-| mrepl-remote   | a backend that evaluates in another SBCL, spawned or not   |
-| agent          | code/agent: the wire and the server the other SBCL runs    |
-| terminal       | terminal screen: cells, scrollback, escape sequences       |
-| terminal-keys  | keys and pastes as a terminal sends them (xterm)           |
-| pty            | a program on a pseudo terminal: spawn, size, hang up       |
-| terminal-session | a shell, its reader thread and its screen                |
-| custom         | every setting, state or config                             |
-| lisp           | Lisp scan, eval, completion; paredit, comments as edits    |
-| rect           | rectangles of text, as spans and edits                     |
-| basket         | items and baskets: places, nested, derived; row flattening |
-| search-basket  | the search as a basket: inputs, job, hits, replace         |
-| rail           | the entries of the rail, each with the basket it shows     |
-| projects       | the project that is open, the recent ones, pinned projects |
-| scribe-basket  | Scribe: the tree under a root, the start section, files    |
-| buffers-basket | the open buffers: general, projects and contexts           |
-| extensions-basket | the extensions as a basket                              |
-| yogit          | source control: runs git, finds repositories, the basket   |
-| about          | the version of yogi and the Lisp that runs it              |
+| File              | Holds                                                       |
+| ----------------- | ----------------------------------------------------------- |
+| files             | paths, listings, file operations and search, text files     |
+| text              | the text store: a rope with lazy leaves, lines, files       |
+| decoration        | ranges over a text that move with its changes               |
+| lisp-lexer        | Lisp read a line at a time, from the state before it        |
+| markdown-lexer    | Markdown read a line at a time                              |
+| highlight         | lexers, and the states of lines kept for a window           |
+| fill              | filling paragraphs and breaking lines at a column           |
+| dired             | the directory buffer, sizes and times, thumbnails           |
+| process           | background jobs; commands run as root with doas             |
+| regex             | a small regex engine and globs; text search and replace     |
+| completion        | fuzzy matching and scoring                                  |
+| buffer            | what a pane shows: its text, markers, undo and work         |
+| kill              | the kill ring: kills, yanks, and the clipboard's copy       |
+| find              | matches of a query in a buffer; replace as one change       |
+| quick-open        | recent files and project files for Quick Open, matched      |
+| mode              | modes, and settings of a mode and of a buffer               |
+| history           | a tree of values: visited places, changes for undo          |
+| keymap            | keys, commands and named keymaps                            |
+| undo              | what a piece of code did, kept so it can be taken back      |
+| extension         | the registry: define, use, switch on and off, fetch         |
+| layout            | where yogi writes: data, state, cache, never config         |
+| logfile           | the messages, written to a rotated log file                 |
+| mrepl             | REPL engine: backends, worker thread, debugger, history     |
+| mrepl-remote      | a backend that evaluates in another SBCL, spawned or not    |
+| agent             | code/agent: the wire and the server the other SBCL runs     |
+| terminal          | terminal screen: cells, scrollback, escape sequences        |
+| terminal-keys     | keys and pastes as a terminal sends them (xterm)            |
+| pty               | a program on a pseudo terminal: spawn, size, hang up        |
+| terminal-session  | a shell, its reader thread and its screen                   |
+| custom            | every setting, state or config                              |
+| lisp              | Lisp scan, eval, completion; paredit, comments as edits     |
+| rect              | rectangles of text, as spans and edits                      |
+| basket            | items and baskets: places, nested, derived; row flattening  |
+| search-basket     | the search as a basket: inputs, job, hits, replace          |
+| basket-buffer     | the special buffer of each basket, with a keymap of its own |
+| rail              | the entries of the rail, each with the basket it shows      |
+| projects          | the project that is open, the recent ones, pinned projects  |
+| scribe-basket     | Scribe: the tree under a root, the start section, files     |
+| buffers-basket    | the open buffers: general, projects and contexts            |
+| extensions-basket | the extensions as a basket                                  |
+| yogit             | source control: runs git, finds repositories, the basket    |
+| about             | the version of yogi and the Lisp that runs it               |
 
 ## Workbench
 
 One package per file. For the Emacs file each one stands for, see
 [Files and Emacs](#files-and-emacs).
 
-| File       | Holds                                                       |
-| ---------- | ----------------------------------------------------------- |
-| pane       | pane state, what a toolkit draws, opening and listing       |
-| frame      | the panes of a window: split, close, the focus, the rail    |
-| status-line | segments, echo and notices                                 |
-| prompt     | a question at the bottom: keys, text, completion            |
-| find       | find bar state: query, matches, replace; keys               |
-| quick-open | Quick Open: root, list, `C-x C-f`, `C-x C-d`                |
-| faces      | Nord colors, themes, icons, token and decoration colors     |
-| startup    | user `config.lisp`; favorites, history, `M-x` lists         |
-| dired      | mark and file commands and keys; sizes, times, settings     |
-| buffer     | show, open, save, close buffers; window of a big text       |
-| editor     | editor state, motions, edits, kills, fill, clipboard        |
-| lisp-mode  | Lisp colors, eval, completion, indent; paredit, comments    |
-| rect       | rectangle selection; the `C-x r` commands                   |
-| menu       | menu items; the Scribe page's actions                      |
-| basket     | basket pages as state; item actions; bookmarks; projects    |
-| landing    | what each view of the rail lands on; `C-x v`, `C-Tab`       |
-| yogit      | commands of Yogit, the source control view                  |
-| minibuffer | the Command Palette: typing, completion, going to a place   |
-| search     | commands of the Search view                                 |
-| extensions | commands that list, switch, fetch and remove extensions     |
-| dock       | the tabs of the bottom panel; `` C-` `` shows or hides it   |
-| instances  | the several of a kind in a tab: titles, groups, the current |
+| File        | Holds                                                       |
+| ----------- | ----------------------------------------------------------- |
+| pane        | pane state, what a toolkit draws, opening and listing       |
+| frame       | the panes of a window: split, close, the focus, the rail    |
+| status-line | segments, echo and notices                                  |
+| prompt      | a question at the bottom: keys, text, completion            |
+| special     | next, previous, open, leave, refresh of a special buffer    |
+| providers   | the Command Palette: a provider per prefix, its buffer      |
+| find        | find bar state: query, matches, replace; keys               |
+| quick-open  | Quick Open: root, list, `C-x C-f`, `C-x C-d`                |
+| faces       | Nord colors, themes, icons, token and decoration colors     |
+| startup     | user `config.lisp`; favorites, history, `M-x` lists         |
+| dired       | mark and file commands and keys; sizes, times, settings     |
+| buffer      | show, open, save, close buffers; window of a big text       |
+| editor      | editor state, motions, edits, kills, fill, clipboard        |
+| lisp-mode   | Lisp colors, eval, completion, indent; paredit, comments    |
+| rect        | rectangle selection; the `C-x r` commands                   |
+| menu        | menu items; the Scribe page's actions                       |
+| basket      | basket pages as state; item actions; bookmarks; projects    |
+| landing     | what each view of the rail lands on; `C-x v`, `C-Tab`       |
+| yogit       | commands of Yogit, the source control view                  |
+| minibuffer  | the Command Palette: typing, completion, going to a place   |
+| search      | commands of the Search view                                 |
+| extensions  | commands that list, switch, fetch and remove extensions     |
+| dock        | the tabs of the bottom panel; `` C-` `` shows or hides it   |
+| instances   | the several of a kind in a tab: titles, groups, the current |
 
 ## GTK UI
 
-| File         | Holds                                                    |
-| ------------ | -------------------------------------------------------- |
-| window       | the window: shell, body, sidebar and main area           |
-| header       | the title bar: menus, nav, Command Palette, controls     |
-| frame        | widgets of one or two panes                              |
-| pane-view    | widgets of one pane, a subclass of `pane`                |
-| dired        | dired keys on a window; rows and thumbnail grid          |
-| minibuffer   | breadcrumbs, the entry of the Command Palette            |
-| minibuffer-list | favorites, history and `M-x` under the minibuffer     |
-| keys         | claimed keys, key handlers, the keys that cycle panes    |
-| field-keys   | Emacs keys in a text entry and in a text view            |
-| basket       | renderer of every basket: sections, rows, rail, new file |
-| status-line  | status line widgets, echo, bell                          |
-| prompt       | the entry of a prompt at the bottom                      |
-| dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
-| instances    | the list of instances beside a tab, with + and close     |
-| mrepl        | the MREPL tab: transcript, prompt, keys, the debugger    |
-| terminal     | the Terminal tab: screen, colors, keys, copy and paste   |
-| find         | the find bar widgets; match tags in the text             |
-| menu         | context, three dot and menu bar menus, with their keys   |
-| buffer       | GtkSourceView of a buffer; big text window, scroll bar   |
-| editor       | GTK methods of the editor generics; key hookup           |
-| coloring     | colors the lines on show, from lexer and decorations     |
-| rect         | the shade of a rectangle                                 |
-| search-view  | page of a file search: entry and hits                    |
-| search-panel | hits in the Search basket, and its commands              |
-| faces        | yogi's icons in GTK; CSS on top of the GTK theme         |
-| about        | the about text, said on the status line                  |
+| File            | Holds                                                    |
+| --------------- | -------------------------------------------------------- |
+| window          | the window: shell, body, sidebar and main area           |
+| header          | the title bar: menus, nav, Command Palette, controls     |
+| frame           | widgets of one or two panes                              |
+| pane-view       | widgets of one pane, a subclass of `pane`                |
+| dired           | dired keys on a window; rows and thumbnail grid          |
+| minibuffer      | breadcrumbs, the entry of the Command Palette            |
+| minibuffer-list | favorites, history and `M-x` under the minibuffer        |
+| keys            | claimed keys, key handlers, the keys that cycle panes    |
+| field-keys      | Emacs keys in a text entry and in a text view            |
+| basket          | renderer of every basket: sections, rows, rail, new file |
+| status-line     | status line widgets, echo, bell                          |
+| prompt          | the entry of a prompt at the bottom                      |
+| dock            | the bottom panel: line to drag, tabs, pages of the tabs  |
+| instances       | the list of instances beside a tab, with + and close     |
+| mrepl           | the MREPL tab: transcript, prompt, keys, the debugger    |
+| terminal        | the Terminal tab: screen, colors, keys, copy and paste   |
+| find            | the find bar widgets; match tags in the text             |
+| menu            | context, three dot and menu bar menus, with their keys   |
+| buffer          | GtkSourceView of a buffer; big text window, scroll bar   |
+| editor          | GTK methods of the editor generics; key hookup           |
+| coloring        | colors the lines on show, from lexer and decorations     |
+| rect            | the shade of a rectangle                                 |
+| search-view     | page of a file search: entry and hits                    |
+| search-panel    | hits in the Search basket, and its commands              |
+| faces           | yogi's icons in GTK; CSS on top of the GTK theme         |
+| about           | the about text, said on the status line                  |
 
 ## Flow
 
@@ -275,23 +278,23 @@ The files of `workbench` and `ui/gtk` are grouped as Emacs groups its own,
 with one package per file. A name that both directories have is the same
 thing twice: the state in `workbench`, the widgets in `ui/gtk`.
 
-| File        | Emacs          | Took the place of, in `workbench`       |
-| ----------- | -------------- | --------------------------------------- |
-| `pane`      | `window.c`     | `pane`                                  |
-| `frame`     | `window.c`     | `frame`                                 |
-| `status-line` | `modeline`   | `echo`, `modeline`                      |
-| `prompt`    | `minibuf.c`    | `minibuffer` of the bottom              |
-| `minibuffer` | `minibuf.c`   | `location`, the Command Palette         |
-| `faces`     | `faces.c`      | `palette`, `theme`, `icons`, `coloring` |
-| `startup`   | `startup.el`   | `config`, `lookup`                      |
-| `dired`     | `dired.el`     | `dired`, `listing`                      |
-| `buffer`    | `buffer.c`     | `buffer`, `slice`                       |
-| `lisp-mode` | `lisp-mode.el` | `lisp-mode`, `lisp-edit-view`           |
-| `rect`      | `rect.el`      | `rectangle`                             |
-| `basket`    | `bookmark.el`  | `basket`, `project`                     |
-| `menu`      | `menu.c`       | `menu`                                  |
-| `search`    | `grep.el`      | `search`                                |
-| `editor`    | `simple.el`    | `editor`                                |
+| File          | Emacs          | Took the place of, in `workbench`       |
+| ------------- | -------------- | --------------------------------------- |
+| `pane`        | `window.c`     | `pane`                                  |
+| `frame`       | `window.c`     | `frame`                                 |
+| `status-line` | `modeline`     | `echo`, `modeline`                      |
+| `prompt`      | `minibuf.c`    | `minibuffer` of the bottom              |
+| `minibuffer`  | `minibuf.c`    | `location`, the Command Palette         |
+| `faces`       | `faces.c`      | `palette`, `theme`, `icons`, `coloring` |
+| `startup`     | `startup.el`   | `config`, `lookup`                      |
+| `dired`       | `dired.el`     | `dired`, `listing`                      |
+| `buffer`      | `buffer.c`     | `buffer`, `slice`                       |
+| `lisp-mode`   | `lisp-mode.el` | `lisp-mode`, `lisp-edit-view`           |
+| `rect`        | `rect.el`      | `rectangle`                             |
+| `basket`      | `bookmark.el`  | `basket`, `project`                     |
+| `menu`        | `menu.c`       | `menu`                                  |
+| `search`      | `grep.el`      | `search`                                |
+| `editor`      | `simple.el`    | `editor`                                |
 
 ## Addendum
 

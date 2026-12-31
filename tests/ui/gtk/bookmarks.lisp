@@ -22,9 +22,11 @@ YOGI/UI/GTK/BASKET."))
 (test sidebar-lists-have-emacs-keys
   "n and C-n go down a list of the sidebar, p and C-p go up, and Escape
 and C-g leave it."
-  (loop :for (keys command) :in '(("n" :sidebar-next) ("C-n" :sidebar-next)
-                                  ("p" :sidebar-previous)
-                                  ("C-p" :sidebar-previous)
-                                  ("Escape" :sidebar-leave)
-                                  ("C-g" :sidebar-leave))
-        :do (is (eq command (lookup-key :sidebar-list (list keys))))))
+  (loop :for (keys command) :in '(("n" :special-next) ("C-n" :special-next)
+                                  ("p" :special-previous)
+                                  ("C-p" :special-previous)
+                                  ("Return" :special-open)
+                                  ("Escape" :special-leave)
+                                  ("C-g" :special-leave))
+        :do (is (eq command (lookup-key :yogit-basket (list keys))))
+            (is (eq command (lookup-key :scribe-basket (list keys))))))

@@ -37,7 +37,9 @@ A configurable GTK4 File Manager in Common Lisp.
 - Optional doas: file operations as root, after a password
 - List or thumbnail grid (images, PDFs, videos)
 - Branching history tree, with fuzzy search
-- Command Palette (the minibuffer) with completion and breadcrumbs; `M-x`
+- Command Palette (the minibuffer): completion and breadcrumbs, `M-x`, and
+  the prefixes `>` commands, `@` symbols, `#` project symbols, `%` text
+  search and `:` Lisp
 - Quick Open (`C-x C-f`): recent files, project files by name, new files
 - Search in the sidebar: text or regex in files, with replace, or
   file names
@@ -164,8 +166,12 @@ for Lisp and what is built on it. A Markdown file is colored by headings,
 emphasis, code, fences, links and list marks.
 
 Keymaps: `:window` `:frame` `:pane` `:dired` `:minibuffer` `:prompt`
-`:minibuffer-list` `:basket` `:search` `:search-list` `:search-panel`
-`:search-panel-list` `:lisp` `:auto-fill`. Roles: `:accent`
+`:minibuffer-list` `:special` `:special-list` `:basket` `:places-basket`
+`:scribe-basket` `:buffers-basket` `:yogit-basket` `:extensions-basket`
+`:search-basket` `:search` `:search-list` `:search-panel`
+`:search-panel-list` `:lisp` `:auto-fill`. A keymap inherits the keys of
+its parent: every basket keymap has those of `:basket`, which has those of
+`:special-list`, which has those of `:special`. Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.
 

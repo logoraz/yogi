@@ -300,3 +300,32 @@ refused."
     (define-key :global "s-j" nil "s-k" nil))
   (is (null (lookup-key :frame (parse-keys "s-j"))))
   (is (null (lookup-key :pane (parse-keys "s-k")))))
+
+(define-keymap :test-parent "Keys that a test keymap inherits.")
+(define-keymap :test-child "A keymap with a parent." :test-parent)
+
+(test keymap-falls-back-to-its-parent
+  "A key the keymap binds none of is looked up in its parent, and what
+the keymap binds itself wins."
+  (bind-key :test-parent "C-j" :test-note)
+  (bind-key :test-parent "C-k" :test-note)
+  (bind-key :test-child "C-k" :test-other)
+  (is (eq :test-note (lookup-key :test-child (parse-keys "C-j"))))
+  (is (eq :test-other (lookup-key :test-child (parse-keys "C-k"))))
+  (is (eq :test-note (lookup-key :test-parent (parse-keys "C-k")))))
+
+(test keymap-bindings-list-the-keys-of-the-parents
+  "The bindings of a keymap are its own, and those of its parents that it
+does not bind itself."
+  (bind-key :test-parent "C-j" :test-note)
+  (bind-key :test-child "C-j" :test-other)
+  (bind-key :test-parent "C-l" :test-note)
+  (is (equal '(("C-j" . :test-other) ("C-l" . :test-note))
+             (remove-if-not (lambda (binding)
+                              (member (car binding) '("C-j" "C-l")
+                                      :test #'string=))
+                            (keymap-bindings :test-child)))))
+
+(test keymap-can-not-be-its-own-parent
+  "A keymap that is made its own parent is refused."
+  (signals keymap-error (define-keymap :test-child "" :test-child)))
