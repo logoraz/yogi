@@ -217,7 +217,7 @@ follows the >, without the spaces around it."
 (defparameter *modal-keymaps*
   '(:prompt :minibuffer :special :special-list :basket :places-basket
     :scribe-basket :buffers-basket :yogit-basket :extensions-basket
-    :search-basket :minibuffer-list :editor :lisp :auto-fill :search
+    :search-basket :editor :lisp :auto-fill :search
     :search-list :search-panel :search-panel-list :find-panel)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the

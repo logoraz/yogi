@@ -643,9 +643,6 @@ The context is the view of the pane.")
   "Keys for working on files, which do nothing while the location is
 being typed or a question is open. The context is the view of the pane.")
 
-(define-keymap :minibuffer
-  "Keys in the entry in which a location is typed. The context is the
-view of the pane.")
 
 (define-keymap :prompt
   "Keys while a question for a path is open. The context is the view of
@@ -665,9 +662,13 @@ to open the row, and to make the rows again. The context is the view of
 the active pane."
   :special)
 
-(define-keymap :minibuffer-list
-  "Keys while the list of the Command Palette is shown under the
-minibuffer. The context is the view of the pane."
+(define-keymap :minibuffer
+  "Keys of the Command Palette, in the entry in which a location, a
+command or a question is typed and in the list that is shown under it,
+which are one special buffer. They are those of :SPECIAL, safe in an
+entry, with the keys that choose a row and open it. A key that does
+nothing there, as there is no list, goes on to the entry. The context is
+the view of the pane."
   :special)
 
 (define-keymap :basket

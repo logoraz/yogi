@@ -91,7 +91,13 @@
                 #:quick-open-choose
                 #:quick-open-list
                 #:quick-open-root)
+  (:import-from :yogi/workbench/special
+                #:special-leave
+                #:special-next
+                #:special-open
+                #:special-previous)
   (:import-from :yogi/workbench/providers
+                #:minibuffer-buffer
                 #:minibuffer-buffer-picks
                 #:pick-action
                 #:pick-detail
@@ -102,6 +108,8 @@
                 #:destination-matches
                 #:finish-minibuffer-task
                 #:hide-minibuffer-list
+                #:minibuffer-list-open-p
+                #:minibuffer-list-tab
                 #:replace-minibuffer
                 #:show-minibuffer-list
                 #:start-typing)
@@ -870,21 +878,23 @@ when it lists commands, run the command of the row, for what it is for."
           (close-minibuffer-list mlist)
           (open-minibuffer-list mlist)))))
 
-(define-command :minibuffer-next (mlist)
+(defun list-next (mlist)
   "Choose the place below the chosen one."
   (setf (mlist-explicit mlist) t)
   (choose-row mlist (let ((index (chosen-index mlist)))
-                      (if index (1+ index) 0))))
+                      (if index (1+ index) 0)))
+  t)
 
-(define-command :minibuffer-previous (mlist)
+(defun list-previous (mlist)
   "Choose the place above the chosen one."
   (setf (mlist-explicit mlist) t)
   (choose-row mlist (let ((index (chosen-index mlist)))
-                      (if index (1- index) 0))))
+                      (if index (1- index) 0)))
+  t)
 
-(define-command :minibuffer-create (mlist)
+(defun list-create (mlist)
   "While files are listed, make a new file of what is typed, whatever
-the list shows, or open the file when it is there."
+the list shows, or open the file when it is there. Give :PASS otherwise."
   (if (eq (mlist-mode mlist) :files)
       (let* ((view (mlist-view mlist))
              (root (mlist-root mlist))
@@ -900,7 +910,7 @@ the list shows, or open the file when it is there."
         t)
       :pass))
 
-(define-command :minibuffer-tab (mlist)
+(defun list-tab (mlist)
   "Choose the place below the chosen one. While folders are listed, finish
 what is typed: with a row chosen by the keys, go into that folder, else as
 far as all the folders that match share. While the entries of a path typed
@@ -927,46 +937,86 @@ to open a file are listed, the same, for folders and files."
                  (complete-entry (string-trim " " (mlist-text mlist))
                                  (mlist-root mlist))))
        t))
-    (t (run-command :minibuffer-next mlist))))
+    (t (list-next mlist))))
 
-(define-command :minibuffer-jump (mlist)
+(defun list-jump (mlist)
   "Go to the chosen place. While the entries of a path are listed and none
-is chosen, open the file the path names, or make it."
+is chosen, open the file the path names, or make it. Give :PASS when
+there is nothing to go to."
   (let ((index (chosen-index mlist)))
-    (cond (index (go-to-row mlist index))
-          ((path-mode-p mlist) (run-command :minibuffer-create mlist))
+    (cond (index (go-to-row mlist index) t)
+          ((path-mode-p mlist) (list-create mlist))
           (t :pass))))
 
-(define-command :minibuffer-close (mlist)
+(defun list-close (mlist)
   "Hide the list, and give up what was typed if it was a command or the
 name of a file."
   (close-minibuffer-list mlist)
   (when (member (mlist-mode mlist)
                 '(:commands :files :directories :choices))
-    (run-command :stop-typing (mlist-view mlist))))
+    (run-command :stop-typing (mlist-view mlist)))
+  t)
 
-(bind-key :minibuffer-list "Tab" :minibuffer-tab)
-(bind-key :minibuffer-list "C-n" :minibuffer-next)
-(bind-key :minibuffer-list "Down" :minibuffer-next)
-(bind-key :minibuffer-list "C-p" :minibuffer-previous)
-(bind-key :minibuffer-list "Up" :minibuffer-previous)
-(bind-key :minibuffer-list "Return" :minibuffer-jump)
-(bind-key :minibuffer-list "C-Return" :minibuffer-create)
-(bind-key :minibuffer-list "Escape" :minibuffer-close)
-(bind-key :minibuffer-list "C-g" :minibuffer-close)
+(defun open-list (view)
+  "Return the list under the minibuffer of VIEW when it is shown, else
+NIL."
+  (let ((mlist (pane-view-minibuffer-list view)))
+    (and mlist (mlist-open-p mlist) mlist)))
 
+(defmethod minibuffer-list-open-p ((view pane-view))
+  (and (open-list view) t))
+
+(defmethod minibuffer-list-tab ((view pane-view))
+  (let ((mlist (open-list view)))
+    (and mlist (list-tab mlist) t)))
+
+(defmacro define-list-method (generic function)
+  "Define the method of the generic GENERIC for the special buffer of the
+minibuffer, which runs FUNCTION on the list while it is shown, gives
+:PASS when the view has a list that is hidden, and else goes on to the
+method that works on the picks."
+  `(defmethod ,generic :around ((buffer minibuffer-buffer) view)
+     (let ((mlist (and (typep view 'pane-view)
+                       (pane-view-minibuffer-list view))))
+       (cond ((null mlist) (call-next-method))
+             ((mlist-open-p mlist) (,function mlist))
+             (t :pass)))))
+
+(define-list-method special-next list-next)
+(define-list-method special-previous list-previous)
+(define-list-method special-open list-jump)
+
+(defmethod special-leave :around ((buffer minibuffer-buffer) view)
+  "Hide the list when it is shown, and give up what was typed if it was
+a command or the name of a file, else leave as the keys do."
+  (let ((mlist (and (typep view 'pane-view)
+                    (pane-view-minibuffer-list view))))
+    (if (and mlist (mlist-open-p mlist))
+        (list-close mlist)
+        (call-next-method))))
+
+(define-command :minibuffer-create (view)
+  "While files are listed, make a new file of what is typed, or open the
+file when it is there."
+  (let ((mlist (open-list view)))
+    (if mlist
+        (list-create mlist)
+        :pass)))
+
+(bind-key :minibuffer "Down" :special-next)
+(bind-key :minibuffer "Up" :special-previous)
+(bind-key :minibuffer "Return" :special-open)
+(bind-key :minibuffer "C-Return" :minibuffer-create)
 
 (defun connect-minibuffer-list-keys (source window)
-  "Make the keys of the :MINIBUFFER-LIST keymap work in WINDOW for the view
+  "Make the keys of the :MINIBUFFER keymap work in WINDOW for the view
 that SOURCE stands for, while its list is shown. Keys that are not bound
 there go on to the minibuffer, so that it can still be typed in."
   (connect-keys window
                 (lambda (keyval state)
-                  (let ((mlist (pane-view-minibuffer-list
-                                (resolve-view source))))
-                    (and mlist
-                         (mlist-open-p mlist)
-                         (run-key :minibuffer-list keyval state mlist))))))
+                  (let ((view (resolve-view source)))
+                    (and (open-list view)
+                         (run-key :minibuffer keyval state view))))))
 
 (defmethod show-minibuffer-list ((view pane-view) kind &optional choices)
   (let ((mlist (pane-view-minibuffer-list view)))

@@ -144,8 +144,7 @@ One package per file. For the Emacs file each one stands for, see
 ## Flow
 
 A key press goes to a keymap, which names a command. Commands are
-defined with `define-command` and take a view, frame or minibuffer list as their
-context. A command asks the directory buffer to move, and the view
+defined with `define-command` and take a view or a frame as their context. A command asks the directory buffer to move, and the view
 redraws from what it holds. The view keeps no copy of a place, a history
 or a setting.
 

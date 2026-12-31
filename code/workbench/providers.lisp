@@ -20,7 +20,13 @@
                 #:find-rail-basket)
   (:import-from :yogi/workbench/editor
                 #:editor-of)
+  (:import-from :yogi/core/keymap
+                #:run-command)
+  (:import-from :yogi/workbench/minibuffer
+                #:minibuffer-focused-p
+                #:minibuffer-list-open-p)
   (:import-from :yogi/workbench/pane
+                #:pane
                 #:pane-buffer
                 #:pane-frame
                 #:say-pane)
@@ -32,10 +38,12 @@
                 #:quick-open-choose
                 #:quick-open-root)
   (:import-from :yogi/workbench/special
+                #:special-leave
                 #:special-next
                 #:special-open
                 #:special-previous
-                #:special-refresh)
+                #:special-refresh
+                #:view-special-buffer)
   (:export #:pick
            #:make-pick
            #:pick-text
@@ -167,10 +175,17 @@ rows.")
 NIL."))
   (:documentation "The special buffer of the minibuffer of a view: what
 is typed, what that lists and which row is chosen. Its keys are those of
-the :MINIBUFFER-LIST keymap."))
+the :MINIBUFFER keymap, for the entry and for the list under it."))
 
 (defmethod buffer-keymap ((buffer minibuffer-buffer))
-  :minibuffer-list)
+  :minibuffer)
+
+(defmethod view-special-buffer :around ((view pane))
+  "The special buffer of the minibuffer while its entry has the focus, or
+its list is shown, and else what the toolkit says."
+  (if (or (minibuffer-focused-p view) (minibuffer-list-open-p view))
+      (minibuffer-buffer-for view)
+      (call-next-method)))
 
 (defvar *minibuffer-buffers* (make-hash-table :test #'eq :weakness :key)
   "The special buffer of the minibuffer of each view.")
@@ -224,6 +239,11 @@ an end. Return true when there are picks."
          (action (and pick (pick-action pick))))
     (cond (action (funcall action view) t)
           (t :pass))))
+
+(defmethod special-leave ((buffer minibuffer-buffer) view)
+  "Give up typing, as the keys that leave do."
+  (run-command :stop-typing view)
+  t)
 
 (defmethod special-refresh ((buffer minibuffer-buffer) view)
   (update-minibuffer-buffer view (minibuffer-buffer-text buffer))

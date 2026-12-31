@@ -169,12 +169,14 @@ for Lisp and what is built on it. A Markdown file is colored by headings,
 emphasis, code, fences, links and list marks.
 
 Keymaps: `:window` `:frame` `:pane` `:dired` `:minibuffer` `:prompt`
-`:minibuffer-list` `:special` `:special-list` `:basket` `:places-basket`
+`:special` `:special-list` `:basket` `:places-basket`
 `:scribe-basket` `:buffers-basket` `:yogit-basket` `:extensions-basket`
 `:search-basket` `:search` `:search-list` `:search-panel`
 `:search-panel-list` `:lisp` `:auto-fill`. A keymap inherits the keys of
 its parent: every basket keymap has those of `:basket`, which has those of
-`:special-list`, which has those of `:special`. Roles: `:accent`
+`:special-list`, which has those of `:special`; the Command Palette,
+`:minibuffer`, has those of `:special` too, for its entry and its list.
+Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.
 

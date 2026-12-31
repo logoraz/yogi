@@ -42,6 +42,8 @@
            #:command-minibuffer-p
            #:typing-p
            #:hide-minibuffer-list
+           #:minibuffer-list-open-p
+           #:minibuffer-list-tab
            #:show-minibuffer-list
            #:set-minibuffer-question
            #:begin-minibuffer-task
@@ -118,6 +120,20 @@ list of strings, that what is typed narrows down, when it is :CHOICES.")
 empty, as the question that is asked there. An empty TEXT takes it away.")
   (:method (view text)
     (declare (ignore view text))
+    nil))
+
+(defgeneric minibuffer-list-open-p (view)
+  (:documentation "True when the list under the minibuffer of VIEW is
+shown.")
+  (:method (view)
+    (declare (ignore view))
+    nil))
+
+(defgeneric minibuffer-list-tab (view)
+  (:documentation "Do what Tab does in the list under the minibuffer of
+VIEW while it is shown, and return true, or return NIL when it is not.")
+  (:method (view)
+    (declare (ignore view))
     nil))
 
 (defgeneric hide-minibuffer-list (view)
@@ -278,16 +294,20 @@ left to the list of commands."
 (define-command :complete-minibuffer (view)
   "Complete the text in the location entry as far as it goes, and list
 the directories that match. When nothing has been typed yet, or there is
-nothing more to complete, show the history, to choose a place from."
-  (let* ((location (directory-location (pane-directory view)))
-         (start (if (string= location "/")
-                    location
-                    (concatenate 'string location "/")))
-         (before (minibuffer-text view)))
-    (if (string= before start)
-        (run-command :show-history view)
-        (when (string= before (complete-minibuffer view))
-          (run-command :show-history view)))))
+nothing more to complete, show the history, to choose a place from. While
+a list is shown, do what Tab does there."
+  (unless (minibuffer-list-tab view)
+    (let* ((location (directory-location (pane-directory view)))
+           (start (if (string= location "/")
+                      location
+                      (concatenate 'string location "/")))
+           (before (minibuffer-text view)))
+      (if (string= before start)
+          (run-command :show-history view)
+          (when (string= before (complete-minibuffer view))
+            (run-command :show-history view))))))
+
+(bind-key :minibuffer "Tab" :complete-minibuffer)
 
 (define-command :stop-typing (view)
   "Give up typing a location, and show the buttons again."
@@ -317,10 +337,6 @@ pane that shows text, a command."
     (start-typing view (and (not (pane-listing-p view)) ">"))))
 
 (bind-key :frame-base "C-x a" :focus-minibuffer)
-
-(bind-key :minibuffer "Tab" :complete-minibuffer)
-(bind-key :minibuffer "Escape" :stop-typing)
-(bind-key :minibuffer "C-g" :stop-typing)
 
 (bind-key :pane "C-l" :edit-minibuffer)
 (bind-key :pane "/" :edit-minibuffer-root)

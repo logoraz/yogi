@@ -225,7 +225,7 @@ takes."
     (is (not (member :complete-minibuffer names)))
     (is (not (member :cancel-prompt names)))
     (is (not (member :basket-next names)))
-    (is (not (member :minibuffer-next names)))
+    (is (not (member :minibuffer-create names)))
     (is (equal names (sort (copy-list names) #'string<)))))
 
 (test palette-order-puts-most-used-commands-first
