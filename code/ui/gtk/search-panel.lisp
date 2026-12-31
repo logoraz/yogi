@@ -65,15 +65,8 @@
   (:import-from :yogi/ui/gtk/pane-view
                 #:pane-view)
   (:import-from :yogi/ui/gtk/basket
-                #:add-item-buttons
-                #:after-make-page
-                #:focus-page
                 #:find-page
-                #:make-item-widget
-                #:page-fields
                 #:page-frame
-                #:page-list-box
-                #:reveal-group
                 #:show-page)
   (:import-from :yogi/workbench/pane
                 #:focus-entries
@@ -101,6 +94,17 @@
                 #:set-zone
                 #:frame-active
                 #:frame-rail)
+  (:import-from :yogi/ui/gtk/basket-page
+                #:after-make-page
+                #:page-fields
+                #:page-list-box)
+  (:import-from :yogi/ui/gtk/basket-items
+                #:add-item-buttons
+                #:make-item-widget)
+  (:import-from :yogi/ui/gtk/basket-inputs
+                #:reveal-group)
+  (:import-from :yogi/ui/gtk/basket-focus
+                #:focus-page)
   (:export #:snippet)
   (:documentation "The Search view of the sidebar, as the Search view of
 VS Code has it: a line to type what to look for, with buttons for the

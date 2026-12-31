@@ -82,11 +82,7 @@
                 #:apply-dock-settings
                 #:wrap-dock)
   (:import-from :yogi/ui/gtk/basket
-                #:connect-sidebar-keys
-                #:focus-page
-                #:make-rail
                 #:make-sidebar
-                #:reset-sections
                 #:show-baskets)
   (:import-from :yogi/ui/gtk/dired
                 #:connect-dired-keys
@@ -143,6 +139,13 @@
                 #:make-titlebar)
   (:import-from :yogi/core/rail
                 #:make-rail-entries)
+  (:import-from :yogi/ui/gtk/basket-sections
+                #:reset-sections)
+  (:import-from :yogi/ui/gtk/basket-focus
+                #:connect-sidebar-keys
+                #:focus-page)
+  (:import-from :yogi/ui/gtk/basket-rail
+                #:make-rail)
   (:export #:make-browser-window)
   (:documentation "The window of yogi in GTK: its shell, the body with the
 sidebar and the main area, and the panes of the active view."))

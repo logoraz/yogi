@@ -6,6 +6,12 @@
                 #:test)
   (:import-from :yogi-tests/suite
                 #:workbench-suite)
+  (:import-from :yogi/ui/gtk/basket-page
+                #:basket-page
+                #:page-members-p
+                #:page-open)
+  (:import-from :yogi/ui/gtk/basket-footers
+                #:raise-open-footers)
   (:import-from :yogi/workbench/faces
                 #:icon-names)
   (:import-from :yogi/core/rail
@@ -52,25 +58,25 @@ order of the baskets, whatever order they were in."
                                                 :title title)))
          (nest (make-instance 'yogi/core/basket:places-basket
                               :title "Dired" :members baskets))
-         (page (make-instance 'yogi/ui/gtk/basket::basket-page
+         (page (make-instance 'basket-page
                               :basket nest))
          (footers (mapcar (lambda (basket)
-                            (make-instance 'yogi/ui/gtk/basket::basket-page
+                            (make-instance 'basket-page
                                            :basket basket))
                           baskets)))
-    (setf (yogi/ui/gtk/basket::page-members-p page) t)
+    (setf (page-members-p page) t)
     (flet ((titles (list)
              (mapcar (lambda (footer)
                        (yogi/core/basket:basket-title
-                        (yogi/ui/gtk/basket::page-basket footer)))
+                        (yogi/workbench/basket:page-basket footer)))
                      list))
            (arranged (favorites drives bookmarks contexts)
              (destructuring-bind (f d b c) footers
-               (setf (yogi/ui/gtk/basket::page-open f) favorites
-                     (yogi/ui/gtk/basket::page-open d) drives
-                     (yogi/ui/gtk/basket::page-open b) bookmarks
-                     (yogi/ui/gtk/basket::page-open c) contexts)
-               (yogi/ui/gtk/basket::raise-open-footers
+               (setf (page-open f) favorites
+                     (page-open d) drives
+                     (page-open b) bookmarks
+                     (page-open c) contexts)
+               (raise-open-footers
                 page (list c d b f)))))
       (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
                  (titles (arranged t t t t))))

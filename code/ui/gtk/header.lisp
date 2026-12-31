@@ -103,8 +103,7 @@
                 #:setting)
   (:import-from :yogi/ui/gtk/basket
                 #:make-bookmark-button
-                #:make-context-button
-                #:make-logo)
+                #:make-context-button)
   (:import-from :yogi/ui/gtk/frame
                 #:frame-header
                 #:frame-nav)
@@ -121,6 +120,8 @@
                 #:toggle-split
                 #:frame-active
                 #:frame-status-line)
+  (:import-from :yogi/ui/gtk/basket-rail
+                #:make-logo)
   (:export #:make-header-minibuffer
            #:make-tool-button
            #:connect-zone-click

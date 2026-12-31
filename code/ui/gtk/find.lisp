@@ -52,10 +52,6 @@
   (:import-from :yogi/ui/gtk/pane-view
                 #:pane-view
                 #:pane-view-find-panel)
-  (:import-from :yogi/ui/gtk/basket
-                #:make-icon-button
-                #:make-toggle
-                #:widget-of)
   (:import-from :yogi/ui/gtk/buffer
                 #:*window-functions*
                 #:iter-at
@@ -63,6 +59,10 @@
                 #:sbuf-of)
   (:import-from :yogi/ui/gtk/keys
                 #:connect-keys)
+  (:import-from :yogi/ui/gtk/basket-widgets
+                #:make-icon-button
+                #:make-toggle
+                #:widget-of)
   (:export #:make-find-panel
            #:connect-find-keys)
   (:documentation "The find bar of a pane of the GTK window: a line along
