@@ -39,7 +39,7 @@
                 #:widget-grab-focus
                 #:widget-halign
                 #:widget-hexpand-p
-                #:widget-opacity
+                #:widget-remove-css-class
                 #:widget-queue-draw
                 #:widget-vexpand-p)
   (:export #:make-cell-view
@@ -112,8 +112,10 @@ SYNCING while the scroll bar is set from here, and FOCUSED when the view has
 the focus. COLORS and STYLES keep what was worked out of a color and of an
 attribute, WHEEL what the wheel has scrolled by less than a line, and ID is
 how a call from the toolkit finds the view. The scroll bar is over the area
-and seen only while HOVER, the pointer is over the bar itself, or for a moment
-after the wheel, which REVEAL counts so that only the last timer hides it."
+and fades away, as an overlay scroll bar does: it is seen while HOVER, the
+pointer is over the bar itself, and for a moment after the pointer moved in
+the view or the wheel was turned, which SEEN, a time, says. REVEAL is true
+while a timer waits to hide it."
   area widget scrollbar adjustment fetch style text words on-resize on-click
   (top 0)
   (follow t)
@@ -131,7 +133,8 @@ after the wheel, which REVEAL counts so that only the last timer hides it."
   (wheel 0d0)
   (drag nil)
   (hover nil)
-  (reveal 0)
+  (reveal nil)
+  (seen 0)
   id)
 
 (defun cell-view-area (view)
@@ -679,42 +682,83 @@ end again when that is where it gets to."
               (cv-follow view) (>= top (bottom-top total rows)))
         (cell-view-refresh view)))))
 
-(defconstant +scrollbar-rest+ 1000
-  "How many milliseconds the scroll bar is seen after the wheel is turned.")
+(defconstant +scrollbar-rest+ 1500
+  "How many milliseconds the scroll bar is seen after the last move of the
+pointer in the view, or turn of the wheel.")
 
 (defun show-scrollbar (view shown)
   "Show the scroll bar of VIEW when SHOWN is true, else hide it. It is made
 clear, not taken away, so that it still feels the pointer that comes over
-it."
-  (setf (widget-opacity (cv-scrollbar view)) (if shown 1d0 0d0)))
+it. The style fades it."
+  (if shown
+      (widget-add-css-class (cv-scrollbar view) "shown")
+      (widget-remove-css-class (cv-scrollbar view) "shown")))
+
+(defun elapsed-milliseconds (since)
+  "Return how many milliseconds have passed since SINCE, a time of
+GET-INTERNAL-REAL-TIME."
+  (floor (* 1000 (- (get-internal-real-time) since))
+         internal-time-units-per-second))
+
+(defun hide-scrollbar-later (view)
+  "Hide the scroll bar of VIEW once it has been at rest for
++SCROLLBAR-REST+ milliseconds, unless the pointer is over the bar by then.
+One timer waits at a time, and waits on if there was a sign of life."
+  (unless (cv-reveal view)
+    (setf (cv-reveal view) t)
+    (labels ((wait (milliseconds)
+               (glib:timeout-add
+                milliseconds
+                (lambda ()
+                  (let ((left (- +scrollbar-rest+
+                                 (elapsed-milliseconds (cv-seen view)))))
+                    (cond ((cv-hover view)
+                           (setf (cv-reveal view) nil))
+                          ((plusp left)
+                           (wait left))
+                          (t
+                           (setf (cv-reveal view) nil)
+                           (show-scrollbar view nil))))
+                  nil))))
+      (wait +scrollbar-rest+))))
 
 (defun reveal-scrollbar (view)
   "Show the scroll bar of VIEW for a moment, as an overlay scroll bar is
-when the wheel is turned, and hide it again unless the pointer is over the
-view by then."
+when the pointer moves in its view or the wheel is turned, and let it fade
+when nothing more happens."
+  (setf (cv-seen view) (get-internal-real-time))
   (show-scrollbar view t)
-  (let ((mine (incf (cv-reveal view))))
-    (glib:timeout-add +scrollbar-rest+
-                      (lambda ()
-                        (when (and (= mine (cv-reveal view))
-                                   (not (cv-hover view)))
-                          (show-scrollbar view nil))
-                        nil))))
+  (hide-scrollbar-later view))
 
 (defun connect-hover (view widget)
-  "Show the scroll bar of VIEW while the pointer is over WIDGET, which is
-the bar itself, and not the rest of the view."
+  "Keep the scroll bar of VIEW in full while the pointer is over WIDGET,
+which is the bar itself, and let it fade after the pointer leaves it. The
+bar is a thin one, as an overlay scroll bar is, that the style class
+hovering widens, which a scrolled window sets itself and this sets here."
   (let ((motion (make-event-controller-motion)))
     (connect motion "enter"
              (lambda (&rest arguments)
                (declare (ignore arguments))
                (setf (cv-hover view) t)
+               (widget-add-css-class widget "hovering")
                (show-scrollbar view t)))
     (connect motion "leave"
              (lambda (&rest arguments)
                (declare (ignore arguments))
                (setf (cv-hover view) nil)
-               (show-scrollbar view nil)))
+               (widget-remove-css-class widget "hovering")
+               (reveal-scrollbar view)))
+    (widget-add-controller widget motion)))
+
+(defun connect-reveal (view widget)
+  "Show the scroll bar of VIEW whenever the pointer enters or moves over
+WIDGET, which is the whole view."
+  (let ((motion (make-event-controller-motion)))
+    (flet ((moved (&rest arguments)
+             (declare (ignore arguments))
+             (reveal-scrollbar view)))
+      (connect motion "enter" #'moved)
+      (connect motion "motion" #'moved))
     (widget-add-controller widget motion)))
 
 (defun connect-wheel (view)
@@ -992,10 +1036,12 @@ and the cell of a press of the mouse."
                           :pointer (cffi:null-pointer)
                           :void)
     (setf (overlay-child box) area
-          (widget-halign scrollbar) +align-end+
-          (widget-opacity scrollbar) 0d0)
+          (widget-halign scrollbar) +align-end+)
+    (widget-add-css-class scrollbar "cell-bar")
+    (widget-add-css-class scrollbar "overlay-indicator")
     (overlay-add-overlay box scrollbar)
     (connect-hover view scrollbar)
+    (connect-reveal view area)
     (connect area "resize"
              (lambda (area width height)
                (declare (ignore area width height))

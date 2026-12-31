@@ -628,6 +628,14 @@ scrollbar.overlay-indicator:hover trough {
 scrollbar.slice-bar {
   transition: opacity 250ms ease-out;
 }
+scrollbar.cell-bar {
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+scrollbar.cell-bar.shown {
+  opacity: 1;
+  transition: opacity 100ms ease-out;
+}
 .location-pill button.controls-button image {
   opacity: 0.55;
 }
@@ -686,6 +694,7 @@ popover.history-panel > contents {
   background-color: alpha(currentColor, 0.12);
   border-radius: 6px;
 }
+scrollbar slider:hover,
 scrollbar slider:active {
   background-color: ~A;
 }
