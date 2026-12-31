@@ -9,6 +9,8 @@
                 #:basket-items
                 #:basket-members
                 #:basket-note
+                #:basket-room-role
+                #:basket-shares-room-p
                 #:basket-shape
                 #:basket-splash
                 #:directory-p
@@ -970,6 +972,13 @@ when it changes."))
   (:documentation "The view of source control: the Changes and the Graph
 of the repository that the directory of the window is in, or, with no
 repository, the way to make one."))
+
+(defmethod basket-shares-room-p ((basket yogit-basket))
+  t)
+
+(defmethod basket-room-role ((section yogit-section))
+  "The graph is a third of the page high while a section is open over it."
+  (and (eq (yogit-section-kind section) :graph) :graph))
 
 (defmethod initialize-instance :after ((basket yogit-basket) &key)
   (dolist (section (basket-members basket))

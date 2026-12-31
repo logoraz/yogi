@@ -39,9 +39,9 @@
                 #:widget-grab-focus
                 #:widget-halign
                 #:widget-hexpand-p
+                #:widget-opacity
                 #:widget-queue-draw
-                #:widget-vexpand-p
-                #:widget-visible-p)
+                #:widget-vexpand-p)
   (:export #:make-cell-view
            #:cell-view-area
            #:cell-view-widget
@@ -112,8 +112,8 @@ SYNCING while the scroll bar is set from here, and FOCUSED when the view has
 the focus. COLORS and STYLES keep what was worked out of a color and of an
 attribute, WHEEL what the wheel has scrolled by less than a line, and ID is
 how a call from the toolkit finds the view. The scroll bar is over the area
-and seen only while HOVER, the pointer is over the view, or for a moment after
-the wheel, which REVEAL counts so that only the last timer hides it."
+and seen only while HOVER, the pointer is over the bar itself, or for a moment
+after the wheel, which REVEAL counts so that only the last timer hides it."
   area widget scrollbar adjustment fetch style text words on-resize on-click
   (top 0)
   (follow t)
@@ -683,8 +683,10 @@ end again when that is where it gets to."
   "How many milliseconds the scroll bar is seen after the wheel is turned.")
 
 (defun show-scrollbar (view shown)
-  "Show the scroll bar of VIEW when SHOWN is true, else hide it."
-  (setf (widget-visible-p (cv-scrollbar view)) shown))
+  "Show the scroll bar of VIEW when SHOWN is true, else hide it. It is made
+clear, not taken away, so that it still feels the pointer that comes over
+it."
+  (setf (widget-opacity (cv-scrollbar view)) (if shown 1d0 0d0)))
 
 (defun reveal-scrollbar (view)
   "Show the scroll bar of VIEW for a moment, as an overlay scroll bar is
@@ -700,7 +702,8 @@ view by then."
                         nil))))
 
 (defun connect-hover (view widget)
-  "Show the scroll bar of VIEW while the pointer is over WIDGET."
+  "Show the scroll bar of VIEW while the pointer is over WIDGET, which is
+the bar itself, and not the rest of the view."
   (let ((motion (make-event-controller-motion)))
     (connect motion "enter"
              (lambda (&rest arguments)
@@ -990,9 +993,9 @@ and the cell of a press of the mouse."
                           :void)
     (setf (overlay-child box) area
           (widget-halign scrollbar) +align-end+
-          (widget-visible-p scrollbar) nil)
+          (widget-opacity scrollbar) 0d0)
     (overlay-add-overlay box scrollbar)
-    (connect-hover view box)
+    (connect-hover view scrollbar)
     (connect area "resize"
              (lambda (area width height)
                (declare (ignore area width height))

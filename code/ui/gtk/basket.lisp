@@ -100,9 +100,19 @@
                 #:commit-item
                 #:commit-item-current-p
                 #:more-item)
-  (:import-from :yogi/core/custom
-                #:define-setting
-                #:setting)
+  (:import-from :yogi/workbench/rows
+                #:change-markup
+                #:find-selectable
+                #:row-space)
+  (:import-from :yogi/workbench/sections
+                #:+least-body+
+                #:make-claim
+                #:order-sections
+                #:plan-room
+                #:remember-section-height
+                #:resize-heights
+                #:saved-section-height
+                #:section-height-key)
   (:import-from :yogi/core/yogit
                 #:change-code
                 #:change-item
@@ -118,6 +128,10 @@
                 #:yogit-section-kind)
   (:import-from :yogi/core/basket
                 #:basket-act
+                #:basket-pinned-count
+                #:basket-raising-p
+                #:basket-room-role
+                #:basket-shares-room-p
                 #:basket-composer
                 #:item-badges
                 #:item-card
@@ -965,28 +979,6 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
       (box-append box actions))
     box))
 
-(defun change-markup (name folder &optional struck)
-  "Return the markup of the line of a change: NAME, then FOLDER in a
-lighter, smaller type. They are one label, so that the folder is the first
-to be cut short and the name the last, as in VS Code. When STRUCK is true,
-as for a file that was deleted, the whole line is crossed out."
-  (flet ((escape (text)
-           (with-output-to-string (out)
-             (loop :for char :across text
-                   :do (case char
-                         (#\& (write-string "&amp;" out))
-                         (#\< (write-string "&lt;" out))
-                         (#\> (write-string "&gt;" out))
-                         (t (write-char char out)))))))
-    (let ((markup (if (zerop (length folder))
-                      (escape name)
-                      (format nil "~A <span alpha=\"55%\" ~
-                                   size=\"smaller\">~A</span>"
-                              (escape name) (escape folder)))))
-      (if struck
-          (format nil "<s>~A</s>" markup)
-          markup))))
-
 (defmethod make-item-widget ((item change-item) page owner row)
   "A change of the working tree, as the source control of VS Code has it:
 the icon of the file, its name and the folder it is in, in a lighter color,
@@ -1561,37 +1553,21 @@ first, so that the lines sit only between the sections."
           (when shown
             (setf first nil)))))))
 
-(defconstant +least-height+ 24
-  "The least height, in pixels, that dragging a line leaves a section.")
-
-(define-setting :section-heights '()
-  :type 'list
-  :documentation "The heights, in pixels, that the user gave the sections
-of the pages of the sidebar by dragging the line over them, as (NAME .
-HEIGHT) pairs, which they have again at the next start.")
-
 (defun part-key (page part)
   "Return the name that the height of PART, a section of PAGE, is kept
-under in the setting :SECTION-HEIGHTS: that of the page and the title of
-the basket of the part."
-  (format nil "~A/~A" (page-name page)
-          (string-downcase (basket-title (page-basket part)))))
+under in the setting :SECTION-HEIGHTS."
+  (section-height-key (page-name page)
+                      (basket-title (page-basket part))))
 
 (defun remember-height (page part height)
   "Keep that the user gave the section PART of PAGE the height HEIGHT."
-  (let ((key (part-key page part)))
-    (setf (setting :section-heights)
-          (acons key height
-                 (remove key (setting :section-heights)
-                         :key #'car :test #'string=)))))
+  (remember-section-height (part-key page part) height))
 
 (defun restore-heights (page)
   "Give the sections of PAGE the heights that the user left them with."
   (dolist (part (section-parts page))
-    (let ((saved (cdr (assoc (part-key page part)
-                             (setting :section-heights)
-                             :test #'string=))))
-      (when (and (integerp saved) (>= saved +least-height+))
+    (let ((saved (saved-section-height (part-key page part))))
+      (when saved
         (fix-height page part saved nil)))))
 
 (defun fix-height (page part height &optional (remember t))
@@ -1614,15 +1590,14 @@ The section over the line grows by what the one under it shrinks by. A
 section that fills the room that is left, as the tree of a project does,
 takes up what is left over, and keeps no height of its own."
   (destructuring-bind (above below high low) start
-    (let* ((total (+ high low))
-           (most (- total +least-height+))
-           (new (max +least-height+ (min most (+ high offset)))))
+    (multiple-value-bind (new-high new-low)
+        (resize-heights high low offset)
       (cond ((eq above page)
-             (fix-height page below (- total new)))
+             (fix-height page below new-low))
             ((eq below page)
-             (fix-height page above new))
-            (t (fix-height page above new)
-               (fix-height page below (- total new)))))))
+             (fix-height page above new-high))
+            (t (fix-height page above new-high)
+               (fix-height page below new-low))))))
 
 (defun sash-start (page part)
   "Return what a drag of the line over PART, a section of PAGE, needs to
@@ -1673,67 +1648,47 @@ over it."
                          begin-window))))))
       (widget-add-controller sash drag))))
 
-(defconstant +least-body+ 120
-  "The least height, in pixels, of the body of the section of a nested
-basket that takes the room that is left.")
-
-(defun graph-part-p (part)
-  "True when PART is the section of the graph of Yogit."
-  (let ((basket (page-basket part)))
-    (and (typep basket 'yogit-section)
-         (eq (yogit-section-kind basket) :graph))))
+(defun footer-claim (page footer)
+  "Return what the sharing of room needs to know of FOOTER, a section of
+PAGE."
+  (make-claim :open (and (footer-drawn-open-p page footer)
+                        (widget-visible-p (page-widget footer)))
+             :drawn-open (footer-drawn-open-p page footer)
+             :fixed (and (gethash footer (page-heights page)) t)
+             :role (basket-room-role (page-basket footer))))
 
 (defun share-room (page)
   "Give the room that the window has left to one of the sections of PAGE,
-a nested basket: the last that is open and has not been given a height by
-a drag of its line. It scrolls its rows, and the sections under it are
-pushed to the bottom when it is shut, as the sections of VS Code are. The
-graph of Yogit, when a section is open over it and the user has not given
-it a height, is a third of the page high, and the section over it takes
-the room. The others are as high as their rows."
-  (let* ((open (remove-if-not
-                (lambda (footer)
-                  (and (footer-drawn-open-p page footer)
-                       (widget-visible-p (page-widget footer))))
-                (page-footers page)))
-         (free (remove-if (lambda (footer)
-                            (gethash footer (page-heights page)))
-                          open))
-         (capped (and (rest open) (find-if #'graph-part-p free)))
-         (found (find-if (lambda (footer) (not (eq footer capped)))
-                         free :from-end t))
-         (drives (and (typep (page-basket page) 'places-basket)
-                      (second (page-footers page))))
-         ;; The room goes to the drives, even when shut, when no section
-         ;; under them is open to take it, so that they stay by the
-         ;; favorites and the shut sections are at the bottom.
-         (grower (if (and drives
-                          (or (null found)
-                              (eq found (first (page-footers page))))
-                          (not (footer-drawn-open-p page drives))
-                          (not (gethash drives (page-heights page))))
-                     drives
-                     found)))
-    (dolist (footer (page-footers page))
-      (unless (gethash footer (page-heights page))
-        (let* ((scroller (page-scroller footer))
-               (body (gir:invoke (scroller 'get-parent)))
-               (grow (eq footer grower))
-               (third (and (eq footer capped) grower
-                           (max +least-body+
-                                (floor (widget-height (page-widget page))
-                                       3)))))
-          (setf (widget-vexpand-p (page-widget footer)) grow
-                (widget-vexpand-p body) grow
-                (widget-vexpand-p scroller) grow
-                (scrolled-window-policy scroller)
-                (list +policy-type-external+
-                      (if (or grow third)
-                          +policy-type-automatic+
-                          +policy-type-never+))
-                (gir:property scroller "height-request") (or third -1)
-                (gir:property scroller "min-content-height")
-                (if grow +least-body+ 0)))))))
+a nested basket, as PLAN-ROOM says: it scrolls its rows, and the sections
+under it are pushed to the bottom when it is shut, as the sections of VS
+Code are."
+  (let ((footers (page-footers page)))
+    (loop :for footer :in footers
+          :for plan :in (plan-room
+                         (mapcar (lambda (footer)
+                                   (footer-claim page footer))
+                                 footers))
+          :unless (gethash footer (page-heights page))
+            :do (let* ((scroller (page-scroller footer))
+                       (body (gir:invoke (scroller 'get-parent)))
+                       (grow (eq plan :grow))
+                       (third (and (eq plan :third)
+                                   (max +least-body+
+                                        (floor (widget-height
+                                                (page-widget page))
+                                               3)))))
+                  (setf (widget-vexpand-p (page-widget footer)) grow
+                        (widget-vexpand-p body) grow
+                        (widget-vexpand-p scroller) grow
+                        (scrolled-window-policy scroller)
+                        (list +policy-type-external+
+                              (if (or grow third)
+                                  +policy-type-automatic+
+                                  +policy-type-never+))
+                        (gir:property scroller "height-request")
+                        (or third -1)
+                        (gir:property scroller "min-content-height")
+                        (if grow +least-body+ 0))))))
 
 (defun reset-sections (frame)
   "Give the sections of every page of FRAME the heights they have by
@@ -1820,8 +1775,8 @@ while its basket is busy, and hide it when it is not."
         (setf (widget-vexpand-p (page-widget footer))
               (and (not any) open (not (page-members-p page))
                    (not (gethash footer (page-heights page)))))))
-    (when (and (page-members-p page) (shares-room-p basket))
-      (when (raising-p basket)
+    (when (and (page-members-p page) (basket-shares-room-p basket))
+      (when (basket-raising-p basket)
         (raise-footers page))
       (share-room page))
     (update-dividers page)
@@ -2143,36 +2098,24 @@ its caption, which start hidden."
 
 ;;; Pages
 
-(define-setting :basket-scroll-beyond-last-row t
-  :type 'boolean
-  :documentation "True to leave blank room under the last row of a section
-of the sidebar that scrolls, as high as the section, so that the rows keep
-their place when the section is made higher or lower, as the text of a
-pane does. False to stop the scrolling at the last row, which scrolls the
-rows when the section grows.")
-
 (defconstant +row-space-priority+ 100
   "The priority at which the room under the last row is fitted: once the
 window has laid out what it shows, and before it draws it.")
 
 (defun fit-row-space (scroller list-box)
-  "Give LIST-BOX, in SCROLLER, the blank room under its last row that the
-setting :BASKET-SCROLL-BEYOND-LAST-ROW asks for: as high as the section,
-less one row, but only for a section that scrolls, and whose rows are more
-than it shows. The rows then keep their place when the section changes its
-height. None when the setting is false."
+  "Give LIST-BOX, in SCROLLER, the blank room under its last row that
+ROW-SPACE says, so that the rows keep their place when the section changes
+its height."
   (let* ((adjustment (gir:property scroller "vadjustment"))
-         (page (gir:property adjustment "page-size"))
-         (upper (gir:property adjustment "upper"))
-         (margin (widget-margin-bottom list-box))
          (first (list-box-get-row-at-index list-box 0))
-         (scrolls (eql (nth-value 2 (gir:invoke (scroller 'get-policy)))
-                       +policy-type-automatic+))
-         (overflows (> (- upper margin) page))
-         (wanted (if (and scrolls overflows first
-                          (setting :basket-scroll-beyond-last-row))
-                     (max 0 (round (- page (widget-height first))))
-                     0)))
+         (margin (widget-margin-bottom list-box))
+         (wanted (row-space
+                  (gir:property adjustment "page-size")
+                  (gir:property adjustment "upper")
+                  margin
+                  (and first (widget-height first))
+                  (eql (nth-value 2 (gir:invoke (scroller 'get-policy)))
+                       +policy-type-automatic+))))
     (unless (eql wanted margin)
       (setf (widget-margin-bottom list-box) wanted))))
 
@@ -2631,59 +2574,26 @@ opened, once the page has noted it."
       (follow-mounts basket (page-widget page)))
     page))
 
-(defun shares-room-p (basket)
-  "True when the sections of BASKET, a nested basket, share the room of
-the page, so that the last that is open takes what is left and the shut
-ones are at the bottom."
-  (or (typep basket 'yogit-basket) (typep basket 'buffers-basket)
-      (typep basket 'places-basket) (typep basket 'extensions-basket)))
-
 (defun footer-drawn-open-p (page footer)
   "True when the section of FOOTER, a footer of PAGE, is drawn open. In
 the places and the buffers that is whether its body is shown, which an
 empty section has not, though it is to be open; elsewhere it is whether it
 is to be open."
-  (if (and (raising-p (page-basket page))
+  (if (and (basket-raising-p (page-basket page))
            (page-scroller footer))
       (widget-visible-p (page-scroller footer))
       (footer-open-p page footer)))
 
-(defun raising-p (basket)
-  "True when the sections of BASKET are put in order by how they are
-drawn: the places, and the buffers, whose projects drop to the bottom when
-they are shut."
-  (or (typep basket 'places-basket) (typep basket 'buffers-basket)
-      (typep basket 'extensions-basket)))
-
-(defun pinned-count (basket)
-  "How many sections of BASKET stay on top, shut or not: the favorites and
-the drives of the places, the general buffers, and both sections of the
-extensions, which stay in their order, Disabled under Extensions, whether
-it is open or shut."
-  (if (typep basket 'buffers-basket)
-      1
-      2))
-
 (defun raise-open-footers (page footers)
-  "Return FOOTERS, the footers of PAGE, a page of places or of buffers, in
-order: those that stay on top, shut or not (see PINNED-COUNT), and then
-those that are drawn open, and then those that are drawn shut, each in the
-order that the basket of PAGE has its members in, whatever order they were
-in."
-  (let* ((members (basket-members (page-basket page)))
-         (sorted (stable-sort (copy-list footers) #'<
-                              :key (lambda (footer)
-                                     (position (page-basket footer)
-                                               members))))
-         (pinned (pinned-count (page-basket page)))
-         (rest (nthcdr pinned sorted)))
-    (append (subseq sorted 0 (min pinned (length sorted)))
-            (remove-if-not (lambda (footer)
-                             (footer-drawn-open-p page footer))
-                           rest)
-            (remove-if (lambda (footer)
-                         (footer-drawn-open-p page footer))
-                       rest))))
+  "Return FOOTERS, the footers of PAGE, in the order they are drawn, as
+ORDER-SECTIONS says."
+  (let ((members (basket-members (page-basket page))))
+    (order-sections footers
+                    (lambda (footer)
+                      (position (page-basket footer) members))
+                    (basket-pinned-count (page-basket page))
+                    (lambda (footer)
+                      (footer-drawn-open-p page footer)))))
 
 (defun raise-footers (page)
   "Put the sections of PAGE, a page of places, in the order that
@@ -2718,9 +2628,9 @@ gone."
                          (let ((sub (make-footer
                                      frame name member members-p
                                      (and members-p
-                                          (shares-room-p basket)
+                                          (basket-shares-room-p basket)
                                           (lambda ()
-                                            (when (raising-p basket)
+                                            (when (basket-raising-p basket)
                                               (raise-footers page))
                                             (share-room page))))))
                            (push sub fresh)
@@ -2728,7 +2638,7 @@ gone."
                    (if members-p
                        (basket-members basket)
                        (basket-footers basket)))))
-    (when (and members-p (raising-p basket))
+    (when (and members-p (basket-raising-p basket))
       (setf footers (raise-open-footers page footers)))
     (dolist (footer old)
       (box-remove inner (page-widget footer)))
@@ -2755,7 +2665,7 @@ the new ones are made and filled."
       (push (cons name (page-list-box footer)) (frame-lists frame)))
     (restore-heights page)
     (fill-page page)
-    (when (shares-room-p (page-basket page))
+    (when (basket-shares-room-p (page-basket page))
       (share-room page))))
 
 (defun make-basket-page (frame name basket)
@@ -2781,7 +2691,7 @@ frame notes, and which is made again whenever the basket changes."
     (dolist (part (section-parts page))
       (attach-sash page part))
     (restore-heights page)
-    (when (and (page-members-p page) (shares-room-p basket))
+    (when (and (page-members-p page) (basket-shares-room-p basket))
       (connect (gir:property widget "vadjustment") "notify::page-size"
                (lambda (adjustment pspec)
                  (declare (ignore adjustment pspec))
@@ -2895,6 +2805,21 @@ active pane, as RAIL-VIEW-OF tells. Any other buffer leaves it as it is."
 
 ;;; Focus
 
+(defun row-state (list-box)
+  "Return the function of an index that FIND-SELECTABLE asks about the rows
+of LIST-BOX."
+  (lambda (index)
+    (let ((row (list-box-get-row-at-index list-box index)))
+      (if row
+          (list-box-row-selectable-p row)
+          :none))))
+
+(defun choose-row (list-box index)
+  "Choose the row of LIST-BOX at INDEX and give it the focus."
+  (let ((row (list-box-get-row-at-index list-box index)))
+    (list-box-select-row list-box row)
+    (widget-grab-focus row)))
+
 (defun selectable-row (list-box index)
   "Return the row of LIST-BOX at INDEX if it can be chosen, or NIL."
   (let ((row (list-box-get-row-at-index list-box index)))
@@ -2902,11 +2827,8 @@ active pane, as RAIL-VIEW-OF tells. Any other buffer leaves it as it is."
 
 (defun first-selectable (list-box)
   "Return the first row of LIST-BOX that can be chosen, or NIL."
-  (loop :for index :from 0
-        :for row := (list-box-get-row-at-index list-box index)
-        :while row
-        :when (list-box-row-selectable-p row)
-          :return row))
+  (let ((at (find-selectable (row-state list-box) 0 1)))
+    (and at (list-box-get-row-at-index list-box at))))
 
 (defun shown-buffer-row (page frame)
   "Return the row of the list of PAGE that holds the buffer that the
@@ -2986,19 +2908,14 @@ WINDOW inside it, or NIL, with the page as the second value."
 -1, passing over those that cannot be chosen, and give it the focus. With
 none chosen, the first is."
   (let* ((list-box (page-list-box page))
-         (selected (list-box-selected-row list-box)))
-    (loop :for index := (if selected
-                            (+ (list-box-row-index selected) step)
-                            0)
-            :then (+ index step)
-          :while (>= index 0)
-          :do (let ((row (list-box-get-row-at-index list-box index)))
-                (unless row
-                  (return))
-                (when (list-box-row-selectable-p row)
-                  (list-box-select-row list-box row)
-                  (widget-grab-focus row)
-                  (return))))
+         (selected (list-box-selected-row list-box))
+         (at (find-selectable (row-state list-box)
+                              (if selected
+                                  (+ (list-box-row-index selected) step)
+                                  0)
+                              step)))
+    (when at
+      (choose-row list-box at))
     t))
 
 (defun key-page (view)
@@ -3062,13 +2979,11 @@ again, so that the tree shows what is on disk."
   "Choose the row of PAGE at INDEX, or the nearest one above it that can
 be chosen, and give it the focus, so that the keys go on from where they
 were when the rows were made again."
-  (let ((list-box (page-list-box page)))
-    (loop :for at :from index :downto 0
-          :do (let ((row (list-box-get-row-at-index list-box at)))
-                (when (and row (list-box-row-selectable-p row))
-                  (list-box-select-row list-box row)
-                  (widget-grab-focus row)
-                  (return))))))
+  (let* ((list-box (page-list-box page))
+         (at (find-selectable (row-state list-box) index -1
+                              :skip-missing t)))
+    (when at
+      (choose-row list-box at))))
 
 (defun run-item-operation (view operation)
   "Do OPERATION, such as :STAGE, to the chosen row of the sidebar, when it

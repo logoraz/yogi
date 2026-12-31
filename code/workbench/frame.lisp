@@ -11,7 +11,10 @@
                 #:dispatch-key
                 #:keys-string)
   (:import-from :yogi/workbench/pane
+                #:pane-directory
                 #:pane-editing-p
+                #:pane-mode
+                #:pane-prompt
                 #:focus-entries
                 #:say-pane
                 #:pane-typing-p

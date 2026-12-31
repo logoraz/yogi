@@ -109,6 +109,10 @@
            #:row-open-p
            #:nested-basket
            #:places-basket
+           #:basket-shares-room-p
+           #:basket-raising-p
+           #:basket-pinned-count
+           #:basket-room-role
            #:basket-members
            #:derived-basket
            #:make-derived-basket
@@ -482,6 +486,34 @@ user may unmount. Most baskets say no.")
   (:method ((basket basket))
     nil))
 
+(defgeneric basket-shares-room-p (basket)
+  (:documentation "True when the members of BASKET, a nested basket, share
+the room of the page: the last that is open and has no height of its own
+takes what is left, and the shut ones are at the bottom.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-raising-p (basket)
+  (:documentation "True when the members of BASKET, a nested basket, are
+put in order by how they are drawn: those that are open rise and those
+that are shut drop, after the first BASKET-PINNED-COUNT.")
+  (:method ((basket basket))
+    nil))
+
+(defgeneric basket-pinned-count (basket)
+  (:documentation "How many members of BASKET, a raising nested basket,
+stay on top, shut or not.")
+  (:method ((basket basket))
+    2))
+
+(defgeneric basket-room-role (basket)
+  (:documentation "Say what BASKET, a member of a nested basket that
+shares room, is for the sharing of it: :GRAPH for a section that is a
+third of the page high while another section is open over it, :DRIVES for
+the one that takes the room when no section under it is open, or NIL.")
+  (:method ((basket basket))
+    nil))
+
 (defgeneric basket-toggled (basket open)
   (:documentation "Called when the user opens BASKET, as a collapsible
 section, or shuts it, which OPEN says. The default does nothing.")
@@ -688,6 +720,12 @@ the favorites and the drives, stay on top, shut or not. Of the others the
 open ones come first, in their order, and the shut ones go to the bottom,
 in theirs, so that a section that is opened raises, and one that is shut
 drops."))
+
+(defmethod basket-raising-p ((basket places-basket))
+  t)
+
+(defmethod basket-shares-room-p ((basket places-basket))
+  t)
 
 (defmethod initialize-instance :after ((basket nested-basket) &key)
   (dolist (member (basket-members basket))
@@ -994,6 +1032,9 @@ are mounted and are under a place for drives, in the order listed."
                                    *drive-places*))
                     (pushnew place places :test #'string=)))))
     (nreverse places)))
+
+(defmethod basket-room-role ((basket drives))
+  :drives)
 
 (defmethod basket-ejectable-p ((basket drives))
   t)

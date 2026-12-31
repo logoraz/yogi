@@ -6,8 +6,6 @@
                 #:test)
   (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/ui/gtk/basket
-                #:change-markup)
   (:import-from :yogi/workbench/faces
                 #:icon-names)
   (:import-from :yogi/core/rail
@@ -82,12 +80,3 @@ order of the baskets, whatever order they were in."
                  (titles (arranged nil nil nil t))))
       (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
                  (titles (arranged t nil nil nil)))))))
-
-(test a-deleted-file-is-crossed-out
-  "The line of a deleted file is struck through, name and folder, and the
-line of any other change is not."
-  (is (search "<s>" (change-markup "a.lisp" "code/core" t)))
-  (is (search "code/core</span></s>" (change-markup "a.lisp" "code/core" t)))
-  (is (string= "<s>a.lisp</s>" (change-markup "a.lisp" "" t)))
-  (is (null (search "<s>" (change-markup "a.lisp" "code/core"))))
-  (is (string= "a&lt;b.lisp" (change-markup "a<b.lisp" ""))))

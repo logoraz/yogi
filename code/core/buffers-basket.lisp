@@ -7,6 +7,9 @@
                 #:basket-act
                 #:basket-items
                 #:basket-members
+                #:basket-pinned-count
+                #:basket-raising-p
+                #:basket-shares-room-p
                 #:basket-note
                 #:basket-refresh
                 #:basket-title
@@ -172,6 +175,16 @@ are others, which they never are, since there are three."))
   (:documentation "The open buffers, in a section for the general ones, one
 for the projects that have something open, and one for the contexts. It is
 made again whenever the buffers change."))
+
+(defmethod basket-shares-room-p ((basket buffers-basket))
+  t)
+
+(defmethod basket-raising-p ((basket buffers-basket))
+  t)
+
+(defmethod basket-pinned-count ((basket buffers-basket))
+  "Only the general buffers stay on top."
+  1)
 
 (defun watch-members (basket function)
   "Have FUNCTION, with no arguments, called whenever the groups of the

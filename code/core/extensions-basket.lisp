@@ -7,6 +7,8 @@
                 #:basket-items
                 #:basket-members
                 #:basket-open-p
+                #:basket-raising-p
+                #:basket-shares-room-p
                 #:item
                 #:item-action
                 #:item-buttons
@@ -124,6 +126,12 @@ one section of the extensions basket."))
 are on, and the others, with a button on each to switch it on or off, and
 to fetch or remove it unless it comes with yogi. With no extension at
 all there is one section, which says so."))
+
+(defmethod basket-shares-room-p ((basket extensions-basket))
+  t)
+
+(defmethod basket-raising-p ((basket extensions-basket))
+  t)
 
 (defmethod initialize-instance :after ((basket extensions-basket) &key)
   (watch-extensions (lambda ()
