@@ -39,7 +39,7 @@ lightest, which is a listing:
   | Gray    | Role       | Where                                    |
   | ------- | ---------- | ---------------------------------------- |
   | #181818 | window-bg  | the window, the header, the rail, the    |
-  |         |            | basket, the shelf and the dock           |
+  |         |            | basket, the sidebar and the dock         |
   | #1f1f1f | editor-bg  | the text of an editor                    |
   | #262626 | pane-bg    | a listing                                |
 

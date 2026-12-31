@@ -21,10 +21,8 @@
                 #:rectangle-width
                 #:string-edits
                 #:yank-edits)
-  (:import-from :yogi/workbench/window
-                #:frame-active
-                #:pane-frame
-                #:say)
+  (:import-from :yogi/workbench/pane
+                #:pane-frame)
   (:import-from :yogi/workbench/editor
                 #:*mark-listeners*
                 #:*rectangle-copy*
@@ -34,8 +32,11 @@
                 #:give-up-mark
                 #:place-point
                 #:select-offsets)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/workbench/prompt
                 #:ask-text)
+  (:import-from :yogi/workbench/frame
+                #:say
+                #:frame-active)
   (:export #:*killed-rectangle*
            #:shade-rectangle
            #:watch-cursor)

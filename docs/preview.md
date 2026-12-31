@@ -33,7 +33,7 @@ the theme. A text that is in no file cannot be printed.
 
 | Setting         | Is                                                    |
 | --------------- | ----------------------------------------------------- |
-| `:print-prompt` | true to ask where to write it, in the address bar     |
+| `:print-prompt` | true to ask where to write it, in the minibuffer     |
 
 ## What draws it
 

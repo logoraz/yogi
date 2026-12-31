@@ -10,7 +10,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | ---------------------- | --------------------------------------------- |
 | `M-x`                  | command palette                               |
 | `C-l`                  | type a location                               |
-| `Tab`                  | other pane; history in the address bar        |
+| `Tab`                  | other pane; history in the minibuffer         |
 | `C-x 3`                | split into two panes                          |
 | `C-x 0`                | close the pane                                |
 | `C-x o`                | focus: pane, dock, sidebar (also in the dock) |
@@ -22,7 +22,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x v v`              | show the page of the view in the sidebar      |
 | `C-Tab` `C-S-Tab`      | next, previous view of the rail               |
 | `C-x w`                | focus the active pane                         |
-| `C-x a`                | focus the address bar                         |
+| `C-x a`                | focus the minibuffer                          |
 | `F9`                   | toggle the sidebar                            |
 | `C-x Right` `C-x Left` | next, previous buffer of its kind             |
 | `C-x x s`              | the scratch buffer                            |
@@ -76,7 +76,7 @@ the next start, unless yogi was started on a directory.
 | ------------------------------ | ------------------------------------- |
 | title bar, at the right        | shows the active context; its menu    |
 |                                | switches, or makes one                |
-| address bar menu, layers icon  | puts this directory in the active one |
+| minibuffer menu, layers icon  | puts this directory in the active one |
 | right click on a directory     | add it to the active or to a context  |
 | right click on the empty part  | the same, for this directory          |
 

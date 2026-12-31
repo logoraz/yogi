@@ -1,4 +1,4 @@
-(defpackage :yogi-tests/workbench/location
+(defpackage :yogi-tests/workbench/minibuffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -16,29 +16,29 @@
                 #:make-entry)
   (:import-from :yogi/core/dired
                 #:entry-marked-p)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-directory
                 #:pane-entries
                 #:refresh-marks)
-  (:import-from :yogi/workbench/echelon
-                #:ask-choice
-                #:ask-in-bar
-                #:ask-path)
   (:import-from :yogi/workbench/dired
                 #:mark-between)
-  (:import-from :yogi/workbench/location
-                #:address-text
-                #:bar-task-p
-                #:begin-bar-task
+  (:import-from :yogi/workbench/minibuffer
+                #:minibuffer-text
+                #:minibuffer-task-p
+                #:begin-minibuffer-task
                 #:destination-matches
-                #:edit-address
-                #:finish-bar-task
-                #:show-address
+                #:edit-minibuffer
+                #:finish-minibuffer-task
+                #:show-minibuffer
                 #:stop-typing)
-  (:documentation "Tests for the questions asked in the address bar, and
+  (:import-from :yogi/workbench/prompt
+                #:ask-choice
+                #:ask-in-minibuffer
+                #:ask-path)
+  (:documentation "Tests for the questions asked in the minibuffer, and
 for the marks of a range, which need no display."))
 
-(in-package :yogi-tests/workbench/location)
+(in-package :yogi-tests/workbench/minibuffer)
 
 
 (in-suite workbench-suite)
@@ -48,86 +48,86 @@ for the marks of a range, which need no display."))
 
 (defclass bar-pane (fake-pane)
   ((text :initform "" :accessor bar-text
-         :documentation "What the address bar holds."))
-  (:documentation "A fake pane with an address bar."))
+         :documentation "What the minibuffer holds."))
+  (:documentation "A fake pane with a minibuffer."))
 
 (defmethod refresh-marks ((view fake-pane)) nil)
-(defmethod edit-address ((view bar-pane) text)
+(defmethod edit-minibuffer ((view bar-pane) text)
   (setf (bar-text view) text))
-(defmethod address-text ((view bar-pane)) (bar-text view))
-(defmethod show-address ((view bar-pane) kind)
+(defmethod minibuffer-text ((view bar-pane)) (bar-text view))
+(defmethod show-minibuffer ((view bar-pane) kind)
   (declare (ignore kind))
   (setf (bar-text view) ""))
-(defmethod ask-in-bar ((view bar-pane) question text function
+(defmethod ask-in-minibuffer ((view bar-pane) question text function
                        &key (kind :directories) choices)
-  (begin-bar-task view question text function
+  (begin-minibuffer-task view question text function
                   :kind kind :choices choices))
 
 (defun make-bar-pane ()
-  "Return a fake pane with an address bar."
+  "Return a fake pane with a minibuffer."
   (let ((view (make-fake-pane)))
     (change-class view 'bar-pane)
     view))
 
 (test ask-path-in-bar
-  "A path is asked in the address bar, which holds the hint, and the
+  "A path is asked in the minibuffer, which holds the hint, and the
 answer typed there goes to the function."
   (let ((view (make-bar-pane))
         (got nil))
     (ask-path view "Move 2 items to:" "/tmp/"
               (lambda (text) (setf got text)))
-    (is (bar-task-p view))
-    (is (string= "/tmp/" (address-text view)))
+    (is (minibuffer-task-p view))
+    (is (string= "/tmp/" (minibuffer-text view)))
     (is (string= "Move 2 items to:" (first (fake-pane-said view))))
-    (is (finish-bar-task view " /tmp/locutus "))
+    (is (finish-minibuffer-task view " /tmp/locutus "))
     (is (string= "/tmp/locutus" got))
-    (is (not (bar-task-p view)))))
+    (is (not (minibuffer-task-p view)))))
 
-(test bar-task-cancel
+(test minibuffer-task-cancel
   "An empty answer, or stopping, drops the question and calls nothing."
   (let ((view (make-bar-pane))
         (called nil))
-    (begin-bar-task view "Where:" "/tmp/" (lambda (text)
+    (begin-minibuffer-task view "Where:" "/tmp/" (lambda (text)
                                            (declare (ignore text))
                                            (setf called t)))
-    (finish-bar-task view "  ")
+    (finish-minibuffer-task view "  ")
     (is (not called))
-    (is (not (bar-task-p view)))
-    (begin-bar-task view "Where:" "/tmp/" (lambda (text)
+    (is (not (minibuffer-task-p view)))
+    (begin-minibuffer-task view "Where:" "/tmp/" (lambda (text)
                                            (declare (ignore text))
                                            (setf called t)))
     (stop-typing view)
-    (is (not (bar-task-p view)))
-    (is (not (finish-bar-task view "/tmp/")))
+    (is (not (minibuffer-task-p view)))
+    (is (not (finish-minibuffer-task view "/tmp/")))
     (is (not called))))
 
-(test bar-task-error
+(test minibuffer-task-error
   "What goes wrong in the function is said, not raised."
   (let ((view (make-bar-pane)))
-    (begin-bar-task view "Where:" "/" (lambda (text)
+    (begin-minibuffer-task view "Where:" "/" (lambda (text)
                                         (error "Cannot go to ~A" text)))
-    (finish-bar-task view "/nowhere")
+    (finish-minibuffer-task view "/nowhere")
     (is (search "Cannot go to /nowhere" (first (fake-pane-said view))))))
 
 (test ask-path-without-bar
-  "A pane with no address bar asks at the bottom, as it did."
+  "A pane with no minibuffer asks at the bottom, as it did."
   (let ((view (make-fake-pane)))
     (ask-path view "Move to:" "/tmp/" (lambda (text) text))
-    (is (not (bar-task-p view)))))
+    (is (not (minibuffer-task-p view)))))
 
 (test ask-choice-in-bar-and-without
-  "A choice is asked in the address bar when there is one, and answered
+  "A choice is asked in the minibuffer when there is one, and answered
 with the string, and at the bottom when there is none."
   (let ((view (make-bar-pane))
         (answer nil))
     (ask-choice view "Delete x?" '("Yes" "No")
                 (lambda (text) (setf answer text)))
-    (is (bar-task-p view))
-    (finish-bar-task view "Yes")
+    (is (minibuffer-task-p view))
+    (finish-minibuffer-task view "Yes")
     (is (equal "Yes" answer)))
   (let ((view (make-fake-pane)))
     (ask-choice view "Delete x?" '("Yes" "No") (lambda (text) text))
-    (is (not (bar-task-p view)))))
+    (is (not (minibuffer-task-p view)))))
 
 (test destination-matches
   "The folders below the typed place are listed, fuzzy matched on the

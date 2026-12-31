@@ -46,15 +46,15 @@
   (:import-from :yogi/workbench/viewer
                 #:adjust-viewer
                 #:reload-viewer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:alert-pane
                 #:call-later
                 #:pane-buffer
                 #:pane-editors
                 #:say-pane)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-entry-stack)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-entry-stack)
   (:import-from :yogi/ui/gtk/viewer
                 #:make-viewer-page)
   (:export #:*pdf-zoom-limits*
@@ -623,7 +623,7 @@ keep the middle of what is seen."
     (gir:invoke (scroller 'set-hexpand) t)
     (gir:invoke (scroller 'set-vexpand) t)
     (attach-wheel view state)
-    (stack-add-named (browser-view-entry-stack view) scroller name)
+    (stack-add-named (pane-view-entry-stack view) scroller name)
     (watch-window view state buffer)
     (handler-case (build-slots view state buffer)
       (error (condition)
@@ -634,7 +634,7 @@ keep the middle of what is seen."
 
 ;;; Toolkit generics
 
-(defmethod adjust-viewer :around ((view browser-view) action)
+(defmethod adjust-viewer :around ((view pane-view) action)
   (if (not (pdf-shown-p view))
       (call-next-method)
       (let ((state (state-of view))
@@ -647,7 +647,7 @@ keep the middle of what is seen."
           (:actual (setf (viewer-buffer-zoom buffer) 1.0)
            (relayout view state buffer :keep t))))))
 
-(defmethod reload-viewer :around ((view browser-view))
+(defmethod reload-viewer :around ((view pane-view))
   (if (not (pdf-shown-p view))
       (call-next-method)
       (let ((state (state-of view))
@@ -673,7 +673,7 @@ keep the middle of what is seen."
           (when (or (< y (+ value 20)) (> y (- (+ value size) 60)))
             (scroll-to state (- y (/ size 3)))))))))
 
-(defmethod show-pdf-state ((view browser-view) what)
+(defmethod show-pdf-state ((view pane-view) what)
   (when (pdf-shown-p view)
     (let ((state (state-of view))
           (buffer (pane-buffer view)))
@@ -697,7 +697,7 @@ keep the middle of what is seen."
           (:marks
            (refresh-marks state buffer)))))))
 
-(defmethod scroll-pdf ((view browser-view) action)
+(defmethod scroll-pdf ((view pane-view) action)
   (when (pdf-shown-p view)
     (let* ((state (state-of view))
            (adjustment (adjustment state :v)))
@@ -705,7 +705,7 @@ keep the middle of what is seen."
         (scroll-to state (+ value (* (if (eq action :screen-down) 0.9 -0.9)
                                      size)))))))
 
-(defmethod copy-pdf-text ((view browser-view) text)
+(defmethod copy-pdf-text ((view pane-view) text)
   (let ((state (state-of view)))
     (when state
       (gir:invoke ((gir:invoke ((state-scroller state) 'get-clipboard))

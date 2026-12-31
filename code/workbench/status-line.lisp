@@ -1,4 +1,4 @@
-(defpackage :yogi/workbench/echelon
+(defpackage :yogi/workbench/status-line
   (:use :cl)
   (:import-from :yogi/core/buffer
                 #:buffer-display-name
@@ -32,7 +32,6 @@
                 #:job-name
                 #:running-jobs)
   (:import-from :yogi/core/files
-                #:complete-path
                 #:entry-directory-p
                 #:entry-size
                 #:free-space
@@ -46,27 +45,19 @@
                 #:editor-state)
   (:import-from :yogi/workbench/faces
                 #:file-icon-name)
-  (:import-from :yogi/workbench/window
-                #:alert-pane
+  (:import-from :yogi/workbench/pane
                 #:entry-at-point
-                #:focus-entries
                 #:pane-buffer
                 #:pane-directory
                 #:pane-editors
                 #:pane-listing-p
                 #:pane-mode
-                #:pane-prompt
-                #:refresh-echelon
-                #:show-status
+                #:refresh-status-line
                 #:status-text
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
   (:import-from :yogi/core/keymap
-                #:*before-command-functions*
-                #:bind-key
-                #:define-command
-                #:modifier-key-p
-                #:run-key)
+                #:*before-command-functions*)
   (:export #:segment
            #:segment-name
            #:segment-side
@@ -112,76 +103,18 @@
            #:unsaved-p
            #:unsaved-icon
            #:special-p
-           #:special-icon
-           #:prompt
-           #:make-prompt
-           #:prompt-kind
-           #:prompt-question
-           #:prompt-function
-           #:typed-prompt-p
-           #:matches-text
-           #:open-prompt
-           #:close-prompt
-           #:prompt-input
-           #:show-completion
-           #:finish-prompt
-           #:prompt-key
-           #:ask-yes-or-no
-           #:ask-path
-           #:ask-choice
-           #:ask-bar-text
-           #:ask-in-bar
-           #:ask-secret
-           #:ask-text)
-  (:documentation "What the echelon says: a line of small segments that
-say how things stand, as the mode line of Emacs does, and as a code
-editor has along the bottom of its window. It is one for the window, and
-says what is true of the pane that has the focus.
+           #:special-icon)
+  (:documentation "What the status line says: a line of small segments that
+show the state of the active pane, notices that a bell lists, and an echo of
+what a command did."))
 
-The left side is about what the pane shows: the icon of the kind of file,
-whether it can be written, its name, where the cursor is in it, as a line
-and a column, and how many lines or entries it has. A directory has no
-cursor, and says how many entries it lists and how many of them are
-marked in place of the lines. The right side is about what is going on
-and in what mode: the jobs that run, the files that are marked or free
-room, how a directory is shown, doas, and the mode of a text, last. A
-segment is defined with DEFINE-SEGMENT, from a function that returns its
-text for a view, and none when it has nothing to say, and, if it has an
-icon, a function that returns its name. One that has a function to call
-when it is clicked is a button, so that a mode can be changed from where
-it is shown.
-
-What a command says about what it did is an echo, as in Emacs: the
-last segment of the left side shows it, cut at 24 characters, until the
-time of the setting :ECHO-SECONDS has gone, or, when that is NIL, until
-the next command runs. What went wrong, and what a job or an evaluation
-says when it ends, is an alert, which is not a segment but a notice: it
-is kept, newest first, for a toolkit to show for a while and to list, as
-the bell of a code editor does. Both are kept in the messages, tagged
-[echo] or [alert]. The keys of a prefix that wait for the next one are a
-segment, as they are in Emacs.
-
-What a segment says comes from the active pane at that moment, so the
-window asks the echelon to say it again whenever that may have changed.
-A toolkit draws the segments.
-
-The questions a pane asks, whatever draws them. A
-question is either one to answer with a key, y or n, or one to answer
-with a path, typed in an entry where Tab completes, Enter gives the
-answer and Escape or Control+G gives up. A secret, such as a password, is
-typed in the same way, with no completion and with the letters hidden.
-While one is open, no other key does anything.
-
-A toolkit shows the question, with methods of OPEN-PROMPT, CLOSE-PROMPT,
-PROMPT-INPUT and SHOW-COMPLETION, and sends the keys to PROMPT-KEY."))
-
-(in-package :yogi/workbench/echelon)
+(in-package :yogi/workbench/status-line)
 
 
 ;;; Code:
 
 (defstruct (segment (:conc-name segment-) (:copier nil))
-  "One thing the echelon says. NAME is a keyword, SIDE :LEFT or :RIGHT,
+  "One thing the status line says. NAME is a keyword, SIDE :LEFT or :RIGHT,
 and ORDER puts it among the others of its side, the lowest first. SAY is
 a function of a view that returns the words, or NIL for none, CLICK a
 function of a view to call on a click, or NIL, TOOLTIP what a pointer
@@ -319,7 +252,7 @@ notice."
   :type '(or null (real (0)))
   :kind :config
   :documentation "How many seconds the echo of a command stays in the
-echelon. NIL keeps it until the next command runs.")
+status line. NIL keeps it until the next command runs.")
 
 (defconstant +echo-width+ 24
   "How many characters an echo shows at most, the dots of a cut one
@@ -330,7 +263,7 @@ included.")
   (text "" :type string :read-only t))
 
 (defvar *echo* nil
-  "The echo that the echelon shows now, or NIL when it shows none.")
+  "The echo that the status line shows now, or NIL when it shows none.")
 
 (defvar *echo-functions* '()
   "Functions called with the echo, or NIL when it went, for a toolkit
@@ -429,7 +362,7 @@ answer, by place.")
 
 (defun cached-free-space (place)
   "Return the free space where PLACE is, asking again only when the last
-answer is more than a few seconds old, since the echelon asks often."
+answer is more than a few seconds old, since the status line asks often."
   (let ((known (gethash place *free-space*))
         (now (get-universal-time)))
     (if (and known (< (- now (car known)) 5))
@@ -472,7 +405,7 @@ answer is more than a few seconds old, since the echelon asks often."
     (and (doas-active-p) "doas"))
   :click (lambda (view)
            (disable-doas)
-           (refresh-echelon view))
+           (refresh-status-line view))
   :tooltip "File operations are done as root; click to stop")
 
 (defun listing-only (function)
@@ -669,186 +602,3 @@ a file nor a folder."
 
 (define-segment :lines :left 30 #'lines-text
   :tooltip "How many lines or entries there are")
-
-
-;;; Minibuffer
-
-(defstruct (prompt (:copier nil))
-  "A question being asked: its KIND, :CONFIRM, :PATH, :TEXT or :SECRET,
-the QUESTION, and the FUNCTION to call with the answer, which for :PATH,
-:TEXT and :SECRET is the text typed and for :CONFIRM nothing."
-  (kind :confirm :read-only t)
-  (question "" :type string :read-only t)
-  (function nil :read-only t))
-
-(defun typed-prompt-p (prompt)
-  "True when PROMPT is answered with text typed in an entry."
-  (member (prompt-kind prompt) '(:path :text :secret)))
-
-(defun matches-text (matches)
-  "Return the names MATCHES as a line for the status bar, no more than
-eight of them."
-  (format nil "~{~A~^  ~}~:[~; ...~]"
-          (subseq matches 0 (min 8 (length matches)))
-          (> (length matches) 8)))
-
-
-;;; What a toolkit draws
-
-(defgeneric open-prompt (view prompt text)
-  (:documentation "Show PROMPT in VIEW. For a typed question, the entry
-holds TEXT to begin with and has the focus, and hides what is typed in it
-if the question is for a secret."))
-
-(defgeneric close-prompt (view prompt)
-  (:documentation "Take the question PROMPT away from VIEW, and wipe what
-was typed for a secret."))
-
-(defgeneric prompt-input (view)
-  (:documentation "Return the text typed in the question of VIEW."))
-
-(defgeneric show-completion (view text question)
-  (:documentation "Put TEXT in the entry of the question of VIEW, with the
-cursor at its end, and say QUESTION as the question."))
-
-
-;;; Asking
-
-(defun start-prompt (view prompt text)
-  "Show PROMPT in VIEW, with TEXT in the entry if it takes typing."
-  (setf (pane-prompt view) prompt)
-  (open-prompt view prompt text))
-
-(defun finish-prompt (view accepted &optional text)
-  "Close the question being asked in VIEW. When ACCEPTED, call its
-function with TEXT, if it is a question for typed text. What goes wrong
-there is said on the status line."
-  (let ((prompt (pane-prompt view)))
-    (when prompt
-      (close-prompt view prompt)
-      (setf (pane-prompt view) nil)
-      (focus-entries view)
-      (show-status view)
-      (when accepted
-        (handler-case (if (typed-prompt-p prompt)
-                          (funcall (prompt-function prompt) text)
-                          (funcall (prompt-function prompt)))
-          (error (condition)
-            (alert-pane view (princ-to-string condition))))))))
-
-(defun ask-yes-or-no (view question function)
-  "Ask QUESTION in VIEW, to be answered with y or n, and call FUNCTION,
-with no arguments, if the answer is y."
-  (start-prompt view
-                (make-prompt :kind :confirm
-                             :question (format nil "~A (y or n)" question)
-                             :function function)
-                nil))
-
-(defgeneric ask-in-bar (view question text function &key kind choices)
-  (:documentation "Ask QUESTION in the address bar of VIEW, which then
-holds TEXT, and call FUNCTION with the answer. KIND says what the answer
-is, and what is listed under the bar: :DIRECTORIES, the default, for a
-place, with the folders that match, :TEXT for any text, with nothing
-listed, and :CHOICES for one of CHOICES, a list of strings, which are
-listed and which what is typed narrows down. Return true when the bar was
-used, and NIL when VIEW has no address bar to ask in.")
-  (:method (view question text function &key kind choices)
-    (declare (ignore view question text function kind choices))
-    nil))
-
-(defun ask-path (view question text function)
-  "Ask QUESTION in VIEW, to be answered with a path, and call FUNCTION
-with what was typed. The path is typed in the address bar, with the
-folders that match listed under it, when VIEW has one, or else in an entry
-that starts out holding TEXT at the bottom."
-  (or (ask-in-bar view question text function)
-      (start-prompt view
-                    (make-prompt :kind :path :question question
-                                 :function function)
-                    text)))
-
-(defun ask-text (view question function)
-  "Ask QUESTION in VIEW, to be answered with any text typed in an entry,
-and call FUNCTION with what was typed. Tab does not complete it. This is
-for a question about what the pane shows, as a search in it is."
-  (start-prompt view
-                (make-prompt :kind :text :question question
-                             :function function)
-                ""))
-
-(defun ask-bar-text (view question function)
-  "Ask QUESTION in VIEW, to be answered with any text, and call FUNCTION
-with what was typed. This is for a question that is not about what the
-pane shows. The text is typed in the address bar, with nothing listed
-under it, when VIEW has one, or else in an entry at the bottom."
-  (or (ask-in-bar view question "" function :kind :text)
-      (start-prompt view
-                    (make-prompt :kind :text :question question
-                                 :function function)
-                    "")))
-
-(defun ask-choice (view question choices function)
-  "Ask QUESTION in VIEW, to be answered with one of CHOICES, a list of
-strings, and call FUNCTION with the one chosen. The choices are listed
-under the address bar, when VIEW has one, and what is typed narrows them
-down. Or else the answer is typed in an entry at the bottom."
-  (or (ask-in-bar view question "" function :kind :choices
-                                            :choices choices)
-      (start-prompt view
-                    (make-prompt :kind :text
-                                 :question (format nil "~A (~{~A~^/~})"
-                                                   question choices)
-                                 :function function)
-                    "")))
-
-(defun ask-secret (view question function)
-  "Ask QUESTION in VIEW, to be answered with a secret typed in an entry
-that shows no letters, and call FUNCTION with what was typed."
-  (start-prompt view
-                (make-prompt :kind :secret :question question
-                             :function function)
-                ""))
-
-(defun complete-prompt (view)
-  "Complete the path in the entry of VIEW, as Tab does, and list the
-directories that match after the question. Text and a secret are not
-completed."
-  (let ((question (prompt-question (pane-prompt view))))
-    (when (member (prompt-kind (pane-prompt view)) '(:text :secret))
-      (return-from complete-prompt nil))
-    (multiple-value-bind (text matches)
-        (complete-path (prompt-input view)
-                       (directory-location (pane-directory view)))
-      (show-completion view text
-                       (if (rest matches)
-                           (format nil "~A  [~A]" question
-                                   (matches-text matches))
-                           question)))))
-
-(define-command :complete-prompt (view)
-  "Complete the path typed in the question, as far as it goes."
-  (complete-prompt view))
-
-(define-command :cancel-prompt (view)
-  "Give up the question."
-  (finish-prompt view nil))
-
-(bind-key :prompt "Tab" :complete-prompt)
-(bind-key :prompt "Escape" :cancel-prompt)
-(bind-key :prompt "C-g" :cancel-prompt)
-
-(defun prompt-key (view keyval state)
-  "Answer the question being asked in VIEW with the key KEYVAL. A
-question for a key is answered by y, or given up with any other key. One
-for a path takes the keys of the :PROMPT keymap, Tab, Escape and
-Control+G; the rest go to the entry. Return true when the key was used,
-and NIL when there is no question or the key is for the entry."
-  (let ((prompt (pane-prompt view)))
-    (when prompt
-      (cond ((modifier-key-p keyval) nil)
-            ((eq (prompt-kind prompt) :confirm)
-             (finish-prompt view (member keyval '(121 89)))
-             t)
-            (t
-             (run-key :prompt keyval state view))))))

@@ -6,7 +6,7 @@
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/frame
                 #:alert)
   (:export #:about-text)
   (:documentation "The about text: the version of yogi, the Lisp

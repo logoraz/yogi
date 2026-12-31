@@ -35,10 +35,7 @@
                 #:run-command)
   (:import-from :yogi/core/rail
                 #:find-rail-basket
-                #:make-rail-entries
-                #:pinned-projects
-                #:scribe-basket-root
-                #:set-project-root)
+                #:make-rail-entries)
   (:import-from :yogi/workbench/buffer
                 #:close-text-buffer
                 #:show-buffer)
@@ -46,21 +43,27 @@
                 #:enter-rail-view
                 #:rail-view-of
                 #:step-rail)
-  (:import-from :yogi/workbench/window
-                #:frame
-                #:frame-active
-                #:close-view
-                #:frame-rail
+  (:import-from :yogi/workbench/pane
                 #:pane-frame
-                #:frame-views
                 #:pane-back
                 #:pane-buffer
-                #:pane-directory
+                #:pane-directory)
+  (:import-from :yogi/workbench/frame
+                #:frame
+                #:close-view
                 #:rail-current
                 #:rail-focus
                 #:rail-show
                 #:split-frame
-                #:swap-views)
+                #:swap-views
+                #:frame-active
+                #:frame-rail
+                #:frame-views)
+  (:import-from :yogi/core/scribe-basket
+                #:set-project-root
+                #:scribe-basket-root)
+  (:import-from :yogi/core/projects
+                #:pinned-projects)
   (:documentation "Tests for YOGI/WORKBENCH/LANDING."))
 
 (in-package :yogi-tests/workbench/landing)

@@ -20,8 +20,6 @@
                 #:html-document)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
-  (:import-from :yogi/workbench/echelon
-                #:ask-path)
   (:import-from :yogi/workbench/faces
                 #:theme-color)
   (:import-from :yogi/workbench/preview
@@ -30,13 +28,15 @@
                 #:print-preview
                 #:render-preview
                 #:preview-state)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-editors
                 #:say-pane)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-entry-stack)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-entry-stack)
+  (:import-from :yogi/workbench/prompt
+                #:ask-path)
   (:export #:make-preview-page
            #:json-string
            #:pdf-path)
@@ -171,7 +171,7 @@ WebKitGTK is missing."
          (page (if namespace
                    (make-web-page pane buffer namespace)
                    (make-missing-page name))))
-    (stack-add-named (browser-view-entry-stack pane) page name)
+    (stack-add-named (pane-view-entry-stack pane) page name)
     page))
 
 
@@ -216,7 +216,7 @@ it has been drawn, and tell the pane PANE how it went."
                                          condition))))
               nil))))))
 
-(defmethod print-preview ((view browser-view))
+(defmethod print-preview ((view pane-view))
   (let* ((buffer (pane-buffer view))
          (state (preview-state buffer))
          (preview (case state

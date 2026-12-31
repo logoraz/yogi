@@ -21,14 +21,14 @@
                 #:entry-path)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*entry-open-functions*
                 #:alert-pane
                 #:pane-buffer
                 #:pane-frame
                 #:pane-prompt
                 #:pane-typing-p
-                #:refresh-echelon
+                #:refresh-status-line
                 #:say-pane)
   (:export #:adjust-viewer
            #:reload-viewer
@@ -104,7 +104,7 @@ place of the one it shows, or say that there is no other."
     (cond (next
            (retarget-viewer-buffer buffer next)
            (reload-viewer view)
-           (refresh-echelon view))
+           (refresh-status-line view))
           (t (say-pane view "No other file of this kind in the folder")))))
 
 (define-command :viewer-zoom-in (view)

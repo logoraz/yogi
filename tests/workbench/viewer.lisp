@@ -32,7 +32,7 @@
                 #:adjust-viewer
                 #:open-entry-as-viewer
                 #:reload-viewer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer)
   (:documentation "Tests for YOGI/WORKBENCH/VIEWER."))
 

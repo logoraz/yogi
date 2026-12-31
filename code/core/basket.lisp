@@ -116,15 +116,15 @@
            #:union-basket
            #:map-basket
            #:favorites
-           #:shelf
+           #:bookmarks
            #:drives
-           #:shelf-file
-           #:shelf-add
-           #:shelf-remove
-           #:shelf-member-p
-           #:shelf-file-name
-           #:save-shelf
-           #:load-shelf
+           #:bookmarks-file
+           #:bookmarks-add
+           #:bookmarks-remove
+           #:bookmarks-member-p
+           #:bookmarks-file-name
+           #:save-bookmarks
+           #:load-bookmarks
            #:default-baskets
            #:parse-user-dirs
            #:parse-mountinfo
@@ -155,7 +155,7 @@ that goes to a match in a file.
 
 FAVORITES lists the home directory and the folders of the desktop, and
 DRIVES what is mounted where a desktop puts drives. Both are asked
-again each time, so they are never out of date. A SHELF holds what the
+again each time, so they are never out of date. A BOOKMARKS holds what the
 user put there. It is saved in the data directory at each change.
 
 What a project is, as far as the editor goes: the directory that holds a
@@ -843,7 +843,7 @@ in, which the drives not in it follow.")
   "The buttons in the header of a basket of places: to list them again,
 and a menu to move them about, or put them back in their order.")
 
-(defparameter *shelf-actions*
+(defparameter *bookmarks-actions*
   '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
     ("yogi-more-symbolic" "More Actions..."
      (:menu (("Edit Order" (:basket :edit))
@@ -1002,7 +1002,7 @@ are mounted and are under a place for drives, in the order listed."
   t)
 
 (defmethod basket-actions ((basket drives))
-  *shelf-actions*)
+  *bookmarks-actions*)
 
 (defmethod basket-act ((basket drives) key &rest arguments)
   (places-act basket key arguments
@@ -1024,58 +1024,60 @@ are mounted and are under a place for drives, in the order listed."
    (setting :drives-order)))
 
 
-;;; Shelf
+;;; Bookmarks
 
-(defclass shelf (basket)
-  ((file :initarg :file :initform nil :reader shelf-file
+(defclass bookmarks (basket)
+  ((file :initarg :file :initform nil :reader bookmarks-file
          :documentation "Where the items are saved, or NIL to keep them
 in memory only.")
-   (items :initform '() :accessor shelf-items))
+   (items :initform '() :accessor bookmarks-items))
   (:default-initargs :title "Bookmarks")
   (:documentation "The places the user keeps. The items are saved each
 time one is added or removed."))
 
-(defmethod basket-items ((basket shelf))
-  (copy-list (shelf-items basket)))
+(defmethod basket-items ((basket bookmarks))
+  (copy-list (bookmarks-items basket)))
 
-(defmethod basket-note ((basket shelf))
+(defmethod basket-note ((basket bookmarks))
   "Bookmarks")
 
-(defmethod basket-editable-p ((basket shelf))
+(defmethod basket-editable-p ((basket bookmarks))
   t)
 
-(defmethod basket-movable-p ((basket shelf))
+(defmethod basket-movable-p ((basket bookmarks))
   t)
 
-(defmethod basket-actions ((basket shelf))
-  *shelf-actions*)
+(defmethod basket-actions ((basket bookmarks))
+  *bookmarks-actions*)
 
-(defmethod basket-act ((basket shelf) key &rest arguments)
+(defmethod basket-act ((basket bookmarks) key &rest arguments)
   (places-act basket key arguments
-              (lambda (shelf item delta)
-                (setf (shelf-items shelf)
-                      (move-in-list (shelf-items shelf)
-                                    (find (item-path item) (shelf-items shelf)
+              (lambda (bookmarks item delta)
+                (setf (bookmarks-items bookmarks)
+                      (move-in-list (bookmarks-items bookmarks)
+                                    (find (item-path item)
+                                          (bookmarks-items bookmarks)
                                           :key #'item-path :test #'string=)
                                     delta))
-                (save-shelf shelf))
+                (save-bookmarks bookmarks))
               nil))
 
-(defun shelf-file-name ()
+(defun bookmarks-file-name ()
   "Return the name of the file that holds the bookmarks."
-  (concatenate 'string (data-directory) "/shelf.sexp"))
+  (concatenate 'string (data-directory) "/bookmarks.sexp"))
 
-(defun shelf-member-p (shelf path)
-  "True when the directory PATH is on SHELF."
+(defun bookmarks-member-p (bookmarks path)
+  "True when the directory PATH is on BOOKMARKS."
   (let ((path (normalize-path path)))
-    (and (find path (shelf-items shelf) :key #'item-path :test #'string=)
+    (and (find path (bookmarks-items bookmarks)
+               :key #'item-path :test #'string=)
          t)))
 
-(defun save-shelf (shelf)
-  "Write the items of SHELF to its file, making the directory if need be.
+(defun save-bookmarks (bookmarks)
+  "Write the items of BOOKMARKS to its file, making the directory if need be.
 The old file stays whole until the new one is complete. Nothing is done
-for a shelf with no file. Return SHELF."
-  (let ((file (shelf-file shelf)))
+for a bookmarks basket with no file. Return BOOKMARKS."
+  (let ((file (bookmarks-file bookmarks)))
     (when file
       (let ((part (concatenate 'string file ".part")))
         (ensure-directories-exist (sb-ext:parse-native-namestring file))
@@ -1084,81 +1086,94 @@ for a shelf with no file. Return SHELF."
                              :external-format :utf-8)
           (with-standard-io-syntax
             (setf *print-readably* nil)
-            (format out "(:yogi-shelf~% :version 1~% :items~% (")
+            (format out "(:yogi-bookmarks~% :version 1~% :items~% (")
             (loop :for first := t :then nil
-                  :for item :in (shelf-items shelf)
+                  :for item :in (bookmarks-items bookmarks)
                   :do (unless first
                         (format out "~%  "))
                       (format out "(:name ~S :path ~S)"
                               (item-name item) (item-path item)))
             (format out "))~%")))
         (psx:rename part file))))
-  shelf)
+  bookmarks)
 
-(defun make-shelf-item (name path)
+(defun make-bookmarks-item (name path)
   "Return the item for a bookmark of the directory PATH called NAME."
   (make-item :name name :path path :icon "folder-symbolic"))
 
-(defun shelf-add (shelf path &optional name)
-  "Put the directory PATH on SHELF, unless it is there, and save the
-shelf. The item is called NAME, or by the last part of PATH. Return the
+(defun bookmarks-add (bookmarks path &optional name)
+  "Put the directory PATH on BOOKMARKS, unless it is there, and save the
+bookmarks. The item is called NAME, or by the last part of PATH. Return the
 item."
   (let ((path (normalize-path path)))
-    (or (find path (shelf-items shelf) :key #'item-path :test #'string=)
-        (let ((item (make-shelf-item (or name (base-name path)) path)))
-          (setf (shelf-items shelf) (append (shelf-items shelf) (list item)))
-          (save-shelf shelf)
+    (or (find path (bookmarks-items bookmarks)
+              :key #'item-path :test #'string=)
+        (let ((item (make-bookmarks-item (or name (base-name path)) path)))
+          (setf (bookmarks-items bookmarks)
+                (append (bookmarks-items bookmarks) (list item)))
+          (save-bookmarks bookmarks)
           item))))
 
-(defun shelf-remove (shelf path)
-  "Take the directory PATH off SHELF, if it is there, and save the shelf.
-Return SHELF."
+(defun bookmarks-remove (bookmarks path)
+  "Take the directory PATH off BOOKMARKS, if it is there, and save them.
+Return BOOKMARKS."
   (let ((path (normalize-path path)))
-    (when (shelf-member-p shelf path)
-      (setf (shelf-items shelf)
-            (remove path (shelf-items shelf)
+    (when (bookmarks-member-p bookmarks path)
+      (setf (bookmarks-items bookmarks)
+            (remove path (bookmarks-items bookmarks)
                     :key #'item-path :test #'string=))
-      (save-shelf shelf)))
-  shelf)
+      (save-bookmarks bookmarks)))
+  bookmarks)
 
-(defun read-shelf-items (data)
+(defun read-bookmarks-items (data)
   "Return the items that DATA, as read from a file, describes. Signal an
 error if it describes none."
   (unless (and (consp data)
-               (eq (first data) :yogi-shelf)
+               (member (first data) '(:yogi-bookmarks :yogi-shelf))
                (eql (getf (rest data) :version) 1))
-    (error "Not a shelf."))
+    (error "Not a bookmarks file."))
   (mapcar (lambda (plist)
             (let ((name (getf plist :name))
                   (path (getf plist :path)))
               (check-type name string)
               (check-type path string)
-              (make-shelf-item name path)))
+              (make-bookmarks-item name path)))
           (getf (rest data) :items)))
 
-(defun load-shelf (file)
-  "Return a shelf that keeps its items in FILE and holds what FILE holds.
-A file that is missing, or holds no shelf, gives a shelf with no items,
-so a bad file never keeps yogi from starting."
-  (let ((shelf (make-instance 'shelf :file file)))
-    (setf (shelf-items shelf)
-          (or (ignore-errors
-               (with-open-file (in (sb-ext:parse-native-namestring file)
-                                   :external-format :utf-8
-                                   :if-does-not-exist nil)
-                 (when in
-                   (read-shelf-items
-                    (with-standard-io-syntax
-                      (let ((*read-eval* nil))
-                        (read in)))))))
+(defun read-bookmarks-file (file)
+  "Return the items that FILE holds, or NIL when FILE is missing or does
+not hold bookmarks."
+  (ignore-errors
+   (with-open-file (in (sb-ext:parse-native-namestring file)
+                       :external-format :utf-8
+                       :if-does-not-exist nil)
+     (when in
+       (read-bookmarks-items
+        (with-standard-io-syntax
+          (let ((*read-eval* nil))
+            (read in))))))))
+
+(defun load-bookmarks (file)
+  "Return a bookmarks basket that keeps its items in FILE and holds what
+FILE holds. A file that is missing, or holds no bookmarks, gives a basket
+with no items, so a bad file never keeps yogi from starting. When FILE
+is missing, the items come from shelf.sexp beside it, where they were
+kept before the basket was called bookmarks."
+  (let ((bookmarks (make-instance 'bookmarks :file file)))
+    (setf (bookmarks-items bookmarks)
+          (or (read-bookmarks-file file)
+              (read-bookmarks-file
+               (sb-ext:native-namestring
+                (merge-pathnames
+                 "shelf.sexp" (sb-ext:parse-native-namestring file))))
               '()))
-    shelf))
+    bookmarks))
 
 (defun default-baskets ()
   "Return the baskets a window starts with, in the order to show them."
   (list (make-instance 'favorites)
         (make-instance 'drives)
-        (load-shelf (shelf-file-name))))
+        (load-bookmarks (bookmarks-file-name))))
 
 ;;; Project
 

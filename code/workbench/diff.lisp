@@ -28,13 +28,14 @@
                 #:show-buffer)
   (:import-from :yogi/workbench/editor
                 #:place-point)
-  (:import-from :yogi/workbench/window
-                #:alert
+  (:import-from :yogi/workbench/pane
                 #:call-later
-                #:frame-active
-                #:frame-views
                 #:pane-editors
                 #:say-pane)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:frame-active
+                #:frame-views)
   (:export #:show-change-diff
            #:open-diff-line)
   (:documentation "What Yogit does with the difference of a change: a row

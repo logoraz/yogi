@@ -1,8 +1,8 @@
 (defpackage :yogi/ui/gtk/terminal
   (:use :cl)
+  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :yogi/core/process
                 #:run-on-main)
-  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:connect
                 #:widget-grab-focus)
@@ -18,8 +18,6 @@
                 #:current-kill
                 #:kill-new
                 #:kill-receive)
-  (:import-from :yogi/core/rail
-                #:scribe-basket-root)
   (:import-from :yogi/workbench/basket
                 #:scribe-of)
   (:import-from :yogi/workbench/editor
@@ -76,18 +74,21 @@
                 #:*close-instance*
                 #:*instance-changed*
                 #:make-instances)
-  (:import-from :yogi/ui/gtk/location
-                #:claim-keys
-                #:cycle-key-handler
-                #:connect-keys)
   (:import-from :yogi/workbench/terminal
                 #:attr-style)
-  (:import-from :yogi/workbench/window
-                #:frame-active
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-directory
                 #:pane-editing-p
                 #:pane-listing-p)
+  (:import-from :yogi/ui/gtk/keys
+                #:claim-keys
+                #:cycle-key-handler
+                #:connect-keys)
+  (:import-from :yogi/workbench/frame
+                #:frame-active)
+  (:import-from :yogi/core/scribe-basket
+                #:scribe-basket-root)
   (:export #:make-terminal-page)
   (:documentation "The page of the Terminal tab of the dock, drawn with GTK:
 a view of cells, from CELLVIEW, that shows the screen of a terminal under the

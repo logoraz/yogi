@@ -10,6 +10,7 @@
                                                  *compile-file-truename*)))))
                   (append
                    '("fiveam" "yogi")
+                   ;; Self-registering independent modules
                    (sort (mapcar (lambda (file)
                                    (concatenate
                                     'string "yogi-tests/"

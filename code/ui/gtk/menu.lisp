@@ -6,11 +6,8 @@
                 #:box-append
                 #:button-child
                 #:connect
-                #:label-text
                 #:label-xalign
-                #:image-pixel-size
                 #:make-box
-                #:make-image
                 #:make-button
                 #:make-label
                 #:make-menu-button
@@ -33,35 +30,17 @@
                 #:widget-unparent)
   (:import-from :yogi/workbench/menu
                 #:background-items
-                #:menu-bar-menus
                 #:menu-items)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:show-background-menu
                 #:show-context-menu)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view-pane)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view-pane)
   (:export #:fill-menu
            #:make-items-button
-           #:make-switcher-button
-           #:popup-items
-           #:make-menu-bar
-           #:make-settings-button)
-  (:documentation "The menus of yogi, drawn with GTK: the right click menu, the
-menu bar and the settings menu.
-
-The menu that the right button pops up over a row, as a popover of
-buttons, for the items of YOGI/WORKBENCH/MENU.
-
-The menu bar at the start of the header, as a code
-editor has it: a button for each menu, which opens the items that
-YOGI/WORKBENCH/MENU says it has, with the keys that do each of them. The
-items are asked for each time a menu opens.
-
-The button with three dots at the end of the header,
-which opens a menu of what can be changed about the window and how it
-shows things. The window says what is in the menu, as a list of items in
-the form of the context menu, so that what the menu offers lives with
-what it acts on."))
+           #:popup-items)
+  (:documentation "Menus of the GTK window: the context menus of the
+entries, and the popovers of items that buttons and menus open."))
 
 (in-package :yogi/ui/gtk/menu)
 
@@ -145,7 +124,7 @@ gives its light text to what is inside it."
 (defun popup-items (view items widget x y)
   "Open a menu of ITEMS, as FILL-MENU takes them, at X and Y of WIDGET,
 over the pane of VIEW."
-  (let ((pane (browser-view-pane view)))
+  (let ((pane (pane-view-pane view)))
     (multiple-value-bind (found pane-x pane-y)
         (widget-translate-coordinates widget pane x y)
       (popover-popup (if found
@@ -153,7 +132,7 @@ over the pane of VIEW."
                          (make-items-popover items pane x y))))))
 
 (defmethod show-context-menu (view entry widget x y)
-  (let ((pane (browser-view-pane view)))
+  (let ((pane (pane-view-pane view)))
     (multiple-value-bind (found pane-x pane-y)
         (widget-translate-coordinates widget pane x y)
       (popover-popup (if found
@@ -163,36 +142,6 @@ over the pane of VIEW."
 
 (defmethod show-background-menu (view widget x y)
   (popup-items view (background-items view) widget x y))
-
-
-;;; Menu Bar
-
-(defun make-menu-title (title items-function)
-  "Return the button of a menu called TITLE, which opens the items that
-ITEMS-FUNCTION, a function with no arguments, returns."
-  (let ((button (make-menu-button))
-        (popover (make-popover)))
-    (setf (gir:property button "child") (make-label :str title)
-          (menu-button-popover button) popover
-          (popover-has-arrow-p popover) nil)
-    (widget-add-css-class button "menu-title")
-    (connect popover "show"
-             (lambda (popover)
-               (let ((box (make-box :orientation +orientation-vertical+
-                                    :spacing 0)))
-                 (widget-add-css-class box "tight-menu")
-                 (fill-menu box (funcall items-function) popover)
-                 (setf (popover-child popover) box))))
-    button))
-
-(defun make-menu-bar (frame)
-  "Return the menu bar of the window of FRAME: its menus, one after the
-other."
-  (let ((bar (make-box :orientation +orientation-horizontal+ :spacing 0)))
-    (widget-add-css-class bar "menu-bar")
-    (loop :for (title . items-function) :in (menu-bar-menus frame)
-          :do (box-append bar (make-menu-title title items-function)))
-    bar))
 
 
 ;;; Settings Menu
@@ -208,33 +157,6 @@ labels tell how things are at that moment."
     (setf (menu-button-icon-name button) icon-name
           (menu-button-popover button) popover
           (widget-tooltip-text button) tooltip)
-    (connect popover "show"
-             (lambda (popover)
-               (let ((box (make-box :orientation +orientation-vertical+
-                                    :spacing 0)))
-                 (widget-add-css-class box "tight-menu")
-                 (fill-menu box (funcall items-function) popover)
-                 (setf (popover-child popover) box))))
-    button))
-
-(defun make-settings-button (items-function)
-  "Return the button, three dots, that opens the menu of the items that
-ITEMS-FUNCTION returns, as MAKE-ITEMS-BUTTON takes them."
-  (make-items-button "yogi-more-symbolic" "Settings" items-function))
-
-;;; The Switcher
-
-(defun make-switcher-button (icon tooltip items-function)
-  "Return a button, with only the ICON, that opens a menu of the items that
-ITEMS-FUNCTION, a function with no arguments, returns, as MAKE-ITEMS-BUTTON
-takes them. They are asked for each time the menu opens."
-  (let* ((button (make-menu-button))
-         (popover (make-popover)))
-    (setf (menu-button-icon-name button) icon
-          (menu-button-popover button) popover
-          (widget-tooltip-text button) tooltip)
-    (widget-add-css-class button "flat")
-    (widget-add-css-class button "context-switcher")
     (connect popover "show"
              (lambda (popover)
                (let ((box (make-box :orientation +orientation-vertical+

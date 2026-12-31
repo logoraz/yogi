@@ -32,9 +32,9 @@
                 #:favorite-text
                 #:history-lanes
                 #:load-config
-                #:palette-commands
-                #:palette-order
-                #:palette-query
+                #:minibuffer-commands
+                #:minibuffer-order
+                #:minibuffer-query
                 #:place-text)
   (:import-from :yogi/workbench/faces
                 #:current-theme
@@ -212,20 +212,20 @@ which."
   (is (commands-text-p ">mark"))
   (is (not (commands-text-p "")))
   (is (not (commands-text-p "/tmp>")))
-  (is (string= "" (palette-query ">")))
-  (is (string= "split pane" (palette-query ">  split pane "))))
+  (is (string= "" (minibuffer-query ">")))
+  (is (string= "split pane" (minibuffer-query ">  split pane "))))
 
 (test palette-lists-commands-for-views-and-frames
   "The palette has the commands of views and frames, and none that keys
 mean only while something is being done, or that a list of its own
 takes."
-  (let ((names (palette-commands)))
+  (let ((names (minibuffer-commands)))
     (is (member :split-pane names))
     (is (member :toggle-view-mode names))
-    (is (not (member :complete-location names)))
+    (is (not (member :complete-minibuffer names)))
     (is (not (member :cancel-prompt names)))
     (is (not (member :basket-next names)))
-    (is (not (member :history-next names)))
+    (is (not (member :minibuffer-next names)))
     (is (equal names (sort (copy-list names) #'string<)))))
 
 (test palette-order-puts-most-used-commands-first
@@ -234,13 +234,13 @@ and the others keep their order."
   (flet ((counts (&rest pairs)
            (lambda (name) (or (getf pairs name) 0))))
     (is (equal '(:a :c :b :d)
-               (palette-order '(:a :b :c :d) '(:c :b :a)
+               (minibuffer-order '(:a :b :c :d) '(:c :b :a)
                               (counts :a 3 :b 1 :c 1))))
     (is (equal '(:c :a :b :d)
-               (palette-order '(:a :b :c :d) '(:c :a)
+               (minibuffer-order '(:a :b :c :d) '(:c :a)
                               (counts :a 1 :c 1))))
-    (is (equal '(:a :b) (palette-order '(:a :b) '(:x) (counts :x 9))))
-    (is (equal '(:a :b) (palette-order '(:a :b) '() (counts))))))
+    (is (equal '(:a :b) (minibuffer-order '(:a :b) '(:x) (counts :x 9))))
+    (is (equal '(:a :b) (minibuffer-order '(:a :b) '() (counts))))))
 
 (defclass fake-basket (basket)
   ((items :initarg :items :reader fake-items)

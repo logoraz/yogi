@@ -18,9 +18,7 @@
                 #:define-command)
   (:import-from :yogi/core/process
                 #:start-job)
-  (:import-from :yogi/workbench/echelon
-                #:ask-path)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act
                 #:alert-pane
                 #:entry-at-point
@@ -31,6 +29,8 @@
                 #:attach-cover
                 #:container-of
                 #:picture-type-p)
+  (:import-from :yogi/workbench/prompt
+                #:ask-path)
   (:export #:thumbnail-operands
            #:picture-hint)
   (:documentation "The thumbnailer: an extension of dired that puts a

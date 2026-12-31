@@ -8,8 +8,7 @@
                 #:editor-buffer
                 #:editor-mark-kind
                 #:editor-point)
-  (:import-from :yogi/workbench/window
-                #:frame-prefix
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-frame
                 #:pane-prompt
@@ -35,10 +34,12 @@
                 #:iter-at
                 #:reveal-offset
                 #:sbuf-of)
-  (:import-from :yogi/workbench/location
+  (:import-from :yogi/workbench/minibuffer
                 #:typing-p)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/keys
                 #:connect-keys)
+  (:import-from :yogi/workbench/frame
+                #:frame-prefix)
   (:export #:connect-editor-keys)
   (:documentation "The editor of the GTK window: a GtkSource view. The
 keys of YOGI/WORKBENCH/EDITOR do what GtkTextView does for the same thing, so

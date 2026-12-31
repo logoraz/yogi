@@ -69,7 +69,11 @@ keeps it so. `scripts/file-map.lisp` prints what each file takes from.
 | rect           | rectangles of text, as spans and edits                     |
 | basket         | items and baskets: places, nested, derived; row flattening |
 | search-basket  | the search as a basket: inputs, job, hits, replace         |
-| rail           | the baskets of the rail: Scribe, buffers, extensions       |
+| rail           | the entries of the rail, each with the basket it shows     |
+| projects       | the project that is open, the recent ones, pinned projects |
+| scribe-basket  | Scribe: the tree under a root, the start section, files    |
+| buffers-basket | the open buffers: general, projects and contexts           |
+| extensions-basket | the extensions as a basket                              |
 | yogit          | source control: runs git, finds repositories, the basket   |
 | about          | the version of yogi and the Lisp that runs it              |
 
@@ -80,8 +84,10 @@ One package per file. For the Emacs file each one stands for, see
 
 | File       | Holds                                                       |
 | ---------- | ----------------------------------------------------------- |
-| window     | pane state and actions; frames: panes, split, close         |
-| echelon    | segments, echo and notices; prompts, completion             |
+| pane       | pane state, what a toolkit draws, opening and listing       |
+| frame      | the panes of a window: split, close, the focus, the rail    |
+| status-line | segments, echo and notices                                 |
+| prompt     | a question at the bottom: keys, text, completion            |
 | find       | find bar state: query, matches, replace; keys               |
 | quick-open | Quick Open: root, list, `C-x C-f`, `C-x C-d`                |
 | faces      | Nord colors, themes, icons, token and decoration colors     |
@@ -95,7 +101,7 @@ One package per file. For the Emacs file each one stands for, see
 | basket     | basket pages as state; item actions; bookmarks; projects    |
 | landing    | what each view of the rail lands on; `C-x v`, `C-Tab`       |
 | yogit      | commands of Yogit, the source control view                  |
-| location   | address bar: typing, completion, going to a place           |
+| minibuffer | the Command Palette: typing, completion, going to a place   |
 | search     | commands of the Search view                                 |
 | extensions | commands that list, switch, fetch and remove extensions     |
 | dock       | the tabs of the bottom panel; `` C-` `` shows or hides it   |
@@ -105,14 +111,18 @@ One package per file. For the Emacs file each one stands for, see
 
 | File         | Holds                                                    |
 | ------------ | -------------------------------------------------------- |
-| window       | the window and its titlebar                              |
+| window       | the window: shell, body, sidebar and main area           |
+| header       | the title bar: menus, nav, Command Palette, controls     |
 | frame        | widgets of one or two panes                              |
-| browser-view | widgets of one pane, a subclass of `pane`                |
+| pane-view    | widgets of one pane, a subclass of `pane`                |
 | dired        | dired keys on a window; rows and thumbnail grid          |
-| location     | breadcrumbs, address entry, completion                   |
-| history-view | favorites, history and `M-x` under the address bar       |
+| minibuffer   | breadcrumbs, the entry of the Command Palette            |
+| minibuffer-list | favorites, history and `M-x` under the minibuffer     |
+| keys         | claimed keys, key handlers, the keys that cycle panes    |
+| field-keys   | Emacs keys in a text entry and in a text view            |
 | basket       | renderer of every basket: sections, rows, rail, new file |
-| echelon      | echelon widgets, echo, bell; prompt widgets and keys     |
+| status-line  | status line widgets, echo, bell                          |
+| prompt       | the entry of a prompt at the bottom                      |
 | dock         | the bottom panel: line to drag, tabs, pages of the tabs  |
 | instances    | the list of instances beside a tab, with + and close     |
 | mrepl        | the MREPL tab: transcript, prompt, keys, the debugger    |
@@ -131,7 +141,7 @@ One package per file. For the Emacs file each one stands for, see
 ## Flow
 
 A key press goes to a keymap, which names a command. Commands are
-defined with `define-command` and take a view, frame or popup as their
+defined with `define-command` and take a view, frame or minibuffer list as their
 context. A command asks the directory buffer to move, and the view
 redraws from what it holds. The view keeps no copy of a place, a history
 or a setting.
@@ -217,7 +227,7 @@ the window moves as the pane scrolls near its edge, from an idle step,
 not in the signal of the scroll. The scroll bar counts the lines of the
 whole text, and floats over the editor, seen only while it scrolls. A
 window has no line numbers, as they would be those of the window; the
-echelon tells the line and the column of the cursor, as it does for any
+status line tells the line and the column of the cursor, as it does for any
 text. A window is colored as a whole text is, for the lines on show.
 
 A line over `*slice-line-limit*` characters is cut in the window: the view
@@ -261,14 +271,17 @@ hand.
 
 ## Files and Emacs
 
-The files of `view` and `view/gtk` are grouped as Emacs groups its own,
+The files of `workbench` and `ui/gtk` are grouped as Emacs groups its own,
 with one package per file. A name that both directories have is the same
-thing twice: the state in `view`, the widgets in `view/gtk`.
+thing twice: the state in `workbench`, the widgets in `ui/gtk`.
 
-| File        | Emacs          | Took the place of, in `view`            |
+| File        | Emacs          | Took the place of, in `workbench`       |
 | ----------- | -------------- | --------------------------------------- |
-| `window`    | `window.c`     | `pane`, `frame`                         |
-| `echelon`   | `minibuf.c`    | `echo`, `modeline`, `minibuffer`        |
+| `pane`      | `window.c`     | `pane`                                  |
+| `frame`     | `window.c`     | `frame`                                 |
+| `status-line` | `modeline`   | `echo`, `modeline`                      |
+| `prompt`    | `minibuf.c`    | `minibuffer` of the bottom              |
+| `minibuffer` | `minibuf.c`   | `location`, the Command Palette         |
 | `faces`     | `faces.c`      | `palette`, `theme`, `icons`, `coloring` |
 | `startup`   | `startup.el`   | `config`, `lookup`                      |
 | `dired`     | `dired.el`     | `dired`, `listing`                      |
@@ -279,7 +292,6 @@ thing twice: the state in `view`, the widgets in `view/gtk`.
 | `menu`      | `menu.c`       | `menu`                                  |
 | `search`    | `grep.el`      | `search`                                |
 | `editor`    | `simple.el`    | `editor`                                |
-| `location`  | none           | `location`                              |
 
 ## Addendum
 

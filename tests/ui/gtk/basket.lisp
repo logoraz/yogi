@@ -11,10 +11,10 @@
   (:import-from :yogi/workbench/faces
                 #:icon-names)
   (:import-from :yogi/core/rail
-                #:make-rail-entries
                 #:rail-entry-icon
                 #:rail-entry-name
-                #:rail-entry-title)
+                #:rail-entry-title
+                #:make-rail-entries)
   (:documentation "Tests for YOGI/UI/GTK/BASKET, the parts that need no
 display."))
 

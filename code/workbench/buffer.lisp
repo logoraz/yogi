@@ -37,11 +37,9 @@
                 #:open-entry)
   (:import-from :yogi/core/mode
                 #:open-in-yogi-p)
-  (:import-from :yogi/core/rail
-                #:listed-buffers)
   (:import-from :yogi/workbench/dock
                 #:show-dock)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*entering-entry*
                 #:*entry-open-functions*
                 #:*file-opened-functions*
@@ -50,26 +48,29 @@
                 #:act
                 #:alert-pane
                 #:entry-at-point
-                #:frame-active
-                #:frame-layout
-                #:frame-views
-                #:other-view
                 #:pane-back
                 #:pane-buffer
                 #:pane-directory
                 #:pane-frame
-                #:refresh-echelon
-                #:say
+                #:refresh-status-line
                 #:say-pane
-                #:select-view
                 #:show-home)
-  (:import-from :yogi/workbench/echelon
-                #:ask-path
-                #:ask-yes-or-no)
   (:import-from :yogi/core/text
                 #:store-line-count
                 #:store-line-start
                 #:store-offset-line)
+  (:import-from :yogi/workbench/prompt
+                #:ask-path
+                #:ask-yes-or-no)
+  (:import-from :yogi/workbench/frame
+                #:other-view
+                #:say
+                #:select-view
+                #:frame-active
+                #:frame-layout
+                #:frame-views)
+  (:import-from :yogi/core/buffers-basket
+                #:listed-buffers)
   (:export #:show-buffer
            #:forget-editor
            #:go-to-buffer
@@ -160,7 +161,7 @@ look at it."))
 (defparameter *back-limit* 64
   "The most buffers that a pane remembers having shown.")
 
-(defmethod show-buffer :before ((view yogi/workbench/window:pane) buffer
+(defmethod show-buffer :before ((view yogi/workbench/pane:pane) buffer
                                 &key (focus t))
   "Note that BUFFER is viewed, unless it is only looked at, as the list
 of buffers does while its rows are passed over, which would move them. The
@@ -182,7 +183,7 @@ buffer the pane shows now is the one it goes back to when BUFFER is closed."
           (setf (pane-back view)
                 (subseq (pane-back view) 0 *back-limit*)))))))
 
-(defmethod show-home ((view yogi/workbench/window:pane))
+(defmethod show-home ((view yogi/workbench/pane:pane))
   (show-buffer view (pane-directory view)))
 
 (defun open-text-file (view path)
@@ -227,7 +228,7 @@ file that was not there yet is a change of the files."
       (let ((new-p (not (probe-file (text-buffer-path buffer)))))
         (save-buffer-text buffer (text-buffer-path buffer))
         (notify-buffers)
-        (refresh-echelon view)
+        (refresh-status-line view)
         (say-pane view (format nil "Wrote ~A" (text-buffer-path buffer)))
         (dolist (function *saved-functions*)
           (funcall function view buffer))

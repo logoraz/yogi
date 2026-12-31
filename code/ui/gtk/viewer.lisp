@@ -19,19 +19,20 @@
                 #:adjust-viewer
                 #:reload-viewer
                 #:viewer-key)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:alert-pane
                 #:call-later
-                #:frame-prefix
                 #:pane-buffer
                 #:pane-editors
                 #:pane-frame
                 #:resolve-view)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-entry-stack)
+  (:import-from :yogi/ui/gtk/keys
                 #:connect-keys)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-entry-stack)
+  (:import-from :yogi/workbench/frame
+                #:frame-prefix)
   (:export #:make-viewer-page
            #:connect-viewer-keys
            #:*zoom-step*
@@ -220,7 +221,7 @@ from the one that fits it, and keep the middle of what is seen."
     (show-page view page)
     (call-later view 30 (lambda () (restore-center page center)))))
 
-(defmethod adjust-viewer ((view browser-view) action)
+(defmethod adjust-viewer ((view pane-view) action)
   (let ((page (page-of view))
         (buffer (pane-buffer view)))
     (when page
@@ -232,7 +233,7 @@ from the one that fits it, and keep the middle of what is seen."
         (:actual (setf (viewer-buffer-zoom buffer) 1.0)
          (show-page view page))))))
 
-(defmethod reload-viewer ((view browser-view))
+(defmethod reload-viewer ((view pane-view))
   (let ((page (page-of view)))
     (when page
       (show-page view page))))
@@ -309,7 +310,7 @@ of viewer buffer, and this one is for an image."))
     (gir:invoke (scroller 'set-vexpand) t)
     (attach-wheel view page)
     (attach-drag page)
-    (stack-add-named (browser-view-entry-stack view) scroller name)
+    (stack-add-named (pane-view-entry-stack view) scroller name)
     (handler-case (draw-page page buffer)
       (error (condition)
         (alert-pane view (format nil "~A: ~A" (viewer-buffer-path buffer)

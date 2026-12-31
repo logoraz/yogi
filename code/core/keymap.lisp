@@ -596,7 +596,7 @@ The context is the view of the pane.")
   "Keys for working on files, which do nothing while the location is
 being typed or a question is open. The context is the view of the pane.")
 
-(define-keymap :location-entry
+(define-keymap :minibuffer
   "Keys in the entry in which a location is typed. The context is the
 view of the pane.")
 
@@ -604,15 +604,15 @@ view of the pane.")
   "Keys while a question for a path is open. The context is the view of
 the pane.")
 
-(define-keymap :history
-  "Keys while the history is shown under the address bar. The context is
+(define-keymap :minibuffer-list
+  "Keys while the history is shown under the minibuffer. The context is
 the popup that shows it.")
 
 (define-keymap :basket
   "Keys while the sidebar has the focus. The context is the view of the
 active pane.")
 
-(define-keymap :shelf-list
+(define-keymap :sidebar-list
   "Keys while the list of the buffers, or the tree of the project, has the
 focus in the sidebar. The context is the view of the active pane.")
 

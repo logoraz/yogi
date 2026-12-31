@@ -69,11 +69,11 @@
                 #:focus-dock
                 #:hide-dock
                 #:show-dock)
-  (:import-from :yogi/workbench/window
-                #:set-zone)
   (:import-from :yogi/ui/gtk/frame
                 #:frame-dock
                 #:window-frame)
+  (:import-from :yogi/workbench/frame
+                #:set-zone)
   (:export #:wrap-dock
            #:dock-page
            #:apply-dock-settings

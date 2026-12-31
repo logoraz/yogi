@@ -1,6 +1,5 @@
 (defpackage :yogi/workbench/startup
   (:use :cl)
-  (:import-from :yogi-user)
   (:import-from :yogi/core/buffer
                 #:buffer-kind
                 #:log-message
@@ -18,11 +17,9 @@
   (:import-from :yogi/core/files
                 #:config-directory
                 #:home-directory)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*saved-functions*
-                #:alert
-                #:pane-frame
-                #:say)
+                #:pane-frame)
   (:import-from :yogi/core/basket
                 #:basket-ejectable-p
                 #:basket-items
@@ -31,6 +28,10 @@
   (:import-from :yogi/core/history
                 #:node-children
                 #:node-parent)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:say)
+  (:import-from :yogi-user)
   (:export #:config-file
            #:config-buffer-p
            #:load-config
@@ -40,10 +41,10 @@
            #:place-text
            #:history-lanes
            #:commands-text-p
-           #:palette-query
+           #:minibuffer-query
            #:*modal-keymaps*
-           #:palette-commands
-           #:palette-order
+           #:minibuffer-commands
+           #:minibuffer-order
            #:command-text
            #:first-sentence
            #:expand-query
@@ -60,7 +61,7 @@ messages, and yogi goes on. Reading the file again does what it says
 once more, on top of what is there, so a key that was taken out of the
 file stays bound until yogi is started anew.
 
-What the popup under the address bar lists, whatever
+What the list under the minibuffer lists, whatever
 draws it: the places of the history, in lanes, the favorites, and the
 commands of the palette, with how they are written and ordered. A query
 starting with > asks for the palette, and one starting with ~ is a place
@@ -195,25 +196,25 @@ a lane to the right of it."
                   0))))))
 
 (defun commands-text-p (text)
-  "True when TEXT, what is typed in the address bar, asks for a command:
+  "True when TEXT, what is typed in the minibuffer, asks for a command:
 it starts with >."
   (and (plusp (length text))
        (char= (char text 0) #\>)))
 
-(defun palette-query (text)
+(defun minibuffer-query (text)
   "Return what is asked for in TEXT, which COMMANDS-TEXT-P holds for: what
 follows the >, without the spaces around it."
   (string-trim " " (subseq text 1)))
 
 (defparameter *modal-keymaps*
-  '(:prompt :location-entry :basket :shelf-list :history :editor :lisp
+  '(:prompt :minibuffer :basket :sidebar-list :minibuffer-list :editor :lisp
     :auto-fill :search :search-list :search-panel :search-panel-list
     :find-panel)
   "The keymaps of keys that only mean something while one thing is being
 done, such as answering a question. Their commands are not for the
 palette.")
 
-(defun palette-commands ()
+(defun minibuffer-commands ()
   "Return the names of the commands the palette lists, sorted: the ones
 for a view or a frame, which a key of a part of the window, such as a
 question being asked, is not the only way to."
@@ -224,7 +225,7 @@ question being asked, is not the only way to."
                   (command-keymaps name))))
    (command-names)))
 
-(defun palette-order (names &optional (recent *recent-commands*)
+(defun minibuffer-order (names &optional (recent *recent-commands*)
                                        (count #'command-count))
   "Return NAMES with the ones that were run first, the one that COUNT,
 a function, says was run most often first, and the one in RECENT, a list

@@ -10,16 +10,17 @@
                 #:run-command)
   (:import-from :yogi/core/undo
                 #:record-undo)
-  (:import-from :yogi/workbench/window
-                #:focus-entries
-                #:frame-active
-                #:frame-views
-                #:frame-zone
+  (:import-from :yogi/workbench/pane
+                #:focus-entries)
+  (:import-from :yogi/workbench/frame
                 #:other-view
                 #:pane-selected
                 #:say
                 #:select-view
-                #:set-zone)
+                #:set-zone
+                #:frame-active
+                #:frame-views
+                #:frame-zone)
   (:export #:*dock-tabs*
            #:*dock-watchers*
            #:dock-tab
@@ -222,7 +223,7 @@ sidebar, and from the sidebar back to the first pane."
   (let ((zone (if (dock-focused-p frame) :dock (frame-zone frame))))
     (case zone
       (:dock (run-command :focus-sidebar frame))
-      (:shelf (select-view frame (first (frame-views frame))))
+      (:sidebar (select-view frame (first (frame-views frame))))
       (t
        (let ((other (other-view frame)))
          (cond ((and other

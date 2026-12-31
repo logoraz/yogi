@@ -46,13 +46,10 @@
                 #:split
                 #:toplevel-form
                 #:wrap-round)
-  (:import-from :yogi/workbench/window
-                #:alert
-                #:frame-active
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-editors
-                #:pane-frame
-                #:say)
+                #:pane-frame)
   (:import-from :yogi/workbench/editor
                 #:*delete-char-hook*
                 #:*kill-line-hook*
@@ -62,6 +59,10 @@
                 #:kill-offsets
                 #:place-point
                 #:selection-offsets)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:say
+                #:frame-active)
   (:export #:lisp-buffer-p)
   (:documentation "The Lisp mode: its colors, evaluation, completion and
 indent, and the keys that edit Lisp by its forms.

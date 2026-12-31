@@ -32,11 +32,12 @@
                 #:previewer-for
                 #:remove-previewer
                 #:render-preview)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
+                #:pane-buffer)
+  (:import-from :yogi/workbench/frame
                 #:frame
                 #:frame-active
-                #:frame-views
-                #:pane-buffer)
+                #:frame-views)
   (:import-from :yogi/workbench/markdown-mode)
   (:documentation "Tests for YOGI/WORKBENCH/PREVIEW."))
 

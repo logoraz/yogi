@@ -51,14 +51,14 @@
   (:import-from :yogi/workbench/startup
                 #:config-summary
                 #:load-config)
-  (:import-from :yogi/workbench/window
-                #:frame-history
-                #:remember-view-modes
-                #:alert)
   (:import-from :yogi/ui/gtk/instances
                 #:close-all-instances)
   (:import-from :yogi/ui/gtk/window
                 #:make-browser-window)
+  (:import-from :yogi/workbench/frame
+                #:frame-history
+                #:remember-view-modes
+                #:alert)
   (:export #:main)
   (:documentation "Entry point for yogi."))
 

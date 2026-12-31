@@ -2,7 +2,6 @@
   (:use :cl)
   (:import-from :yogi/workbench/startup
                 #:*config-loaded-functions*)
-  (:import-from :yogi/ui/gtk/faces)
   (:import-from :yogi/workbench/faces
                 #:theme-color)
   (:import-from :gtk
@@ -71,38 +70,29 @@
                 #:bind-key
                 #:define-command
                 #:run-command)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*file-opened-functions*
                 #:*said-functions*
                 #:*saved-functions*
                 #:act
                 #:entry-at-point
                 #:focus-entries
-                #:frame-active
-                #:frame-history
-                #:frame-views
                 #:pane-buffer
                 #:pane-directory
                 #:pane-editors
                 #:pane-frame
                 #:pane-mode
-                #:pane-selected
-                #:refresh-echelon
-                #:say
-                #:select-view
-                #:set-zone
+                #:refresh-status-line
                 #:show-browser
                 #:show-home)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-entry-stack)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-entry-stack)
   (:import-from :yogi/workbench/find
                 #:close-find)
   (:import-from :yogi/workbench/menu
                 #:*scribe-actions*)
-  (:import-from :yogi/workbench/echelon
-                #:ask-path
-                #:ask-yes-or-no
+  (:import-from :yogi/workbench/status-line
                 #:note-echo
                 #:note-notice
                 #:pending-text-p)
@@ -180,9 +170,6 @@
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:open-entry)
-  (:import-from :yogi/core/rail
-                #:listed-buffers
-                #:recent-projects)
   (:import-from :yogi/core/history
                 #:recent-values)
   (:import-from :yogi/workbench/basket
@@ -193,8 +180,8 @@
                 #:editor-state
                 #:forget-editor-state
                 #:register-editor-state)
-  (:import-from :yogi/workbench/location
-                #:fit-bar)
+  (:import-from :yogi/workbench/minibuffer
+                #:fit-minibuffer)
   (:import-from :yogi/ui/gtk/search-view
                 #:make-search-page)
   (:import-from :yogi/ui/gtk/preview
@@ -203,6 +190,21 @@
                 #:make-viewer-page)
   (:import-from :yogi/ui/gtk/diff
                 #:make-diff-page)
+  (:import-from :yogi/workbench/prompt
+                #:ask-path
+                #:ask-yes-or-no)
+  (:import-from :yogi/workbench/frame
+                #:frame-history
+                #:pane-selected
+                #:say
+                #:select-view
+                #:set-zone
+                #:frame-active
+                #:frame-views)
+  (:import-from :yogi/core/scribe-basket
+                #:recent-projects)
+  (:import-from :yogi/core/buffers-basket
+                #:listed-buffers)
   (:export #:make-scribe-page
            #:make-splash-page
            #:*source-buffer-functions*
@@ -441,7 +443,7 @@ actions of BUFFER."
           (setf first-button button))
         (box-append actions button)))
     (box-append page actions)
-    (stack-add-named (browser-view-entry-stack view) page name)
+    (stack-add-named (pane-view-entry-stack view) page name)
     first-button))
 
 (defparameter *scribe-side-margin* 24
@@ -560,7 +562,7 @@ columns go one under the other."
                             nil))))))
         (box-append outer sensor)
         (box-append outer page)
-        (stack-add-named (browser-view-entry-stack view) outer name)))
+        (stack-add-named (pane-view-entry-stack view) outer name)))
     (setf (gethash view *scribe-lists*) (scribe-lists view))
     first-button))
 
@@ -1325,7 +1327,7 @@ changed, as when the config file was read."
                 (funcall fit)))))
 
 (defun watch-line (view sbuf)
-  "Have the echelon of VIEW say again where the cursor is, when the
+  "Have the status line of VIEW say again where the cursor is, when the
 main loop is idle, as it moves in SBUF."
   (let ((pending nil))
     (connect sbuf "notify::cursor-position"
@@ -1335,7 +1337,7 @@ main loop is idle, as it moves in SBUF."
                  (setf pending t)
                  (glib:idle-add (lambda ()
                                   (setf pending nil)
-                                  (refresh-echelon view)
+                                  (refresh-status-line view)
                                   nil)))))))
 
 (defun make-log-page (scroller)
@@ -1415,7 +1417,7 @@ and the messages are only read."
                       (unless (eq modified (buffer-modified-p buffer))
                         (setf modified (buffer-modified-p buffer))
                         (notify-buffers))
-                      ;; The echelon says the lines and whether the text
+                      ;; The status line says the lines and whether the text
                       ;; is saved, so it says again once each change is
                       ;; made, and once for the changes of a moment.
                       (unless pending
@@ -1423,7 +1425,7 @@ and the messages are only read."
                         (glib:idle-add
                          (lambda ()
                            (setf pending nil)
-                           (refresh-echelon view)
+                           (refresh-status-line view)
                            nil)))))))
         (editor-on-close state
                          (lambda () (remove-change-hook buffer hook)))))
@@ -1431,7 +1433,7 @@ and the messages are only read."
       (funcall function buffer sbuf editor scroller))
     (when (slicing-of sbuf)
       (watch-line view sbuf))
-    (stack-add-named (browser-view-entry-stack view)
+    (stack-add-named (pane-view-entry-stack view)
                      (let ((slicing (slicing-of sbuf)))
                        (cond ((and slicing (slicing-box slicing)))
                              ((eq (buffer-kind buffer) :messages)
@@ -1459,10 +1461,10 @@ the pane has none yet."
                (make-diff-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
-(defmethod show-buffer ((view browser-view) buffer &key (focus t))
+(defmethod show-buffer ((view pane-view) buffer &key (focus t))
   (unless (eq buffer (pane-buffer view))
     (close-find view))
-  (let ((stack (browser-view-entry-stack view))
+  (let ((stack (pane-view-entry-stack view))
         ;; A pane that comes back to its directory from a text or another
         ;; page lists it again, since what was on disk changed while it was
         ;; not shown, which only the buffer was told of.
@@ -1490,21 +1492,21 @@ the pane has none yet."
            (ensure-editor view buffer)
            (setf (pane-buffer view) buffer
                  (stack-visible-child-name stack) (page-name buffer))))
-    (fit-bar view)
+    (fit-minibuffer view)
     (when focus
       (focus-entries view)
       (when (pane-frame view)
         (pane-selected (pane-frame view))))
-    (refresh-echelon view)))
+    (refresh-status-line view)))
 
-(defmethod forget-editor ((view browser-view) buffer)
+(defmethod forget-editor ((view pane-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
     (cond ((null editor))
           ((member (buffer-kind buffer) '(:preview :viewer :diff))
-           (stack-remove (browser-view-entry-stack view) editor)
+           (stack-remove (pane-view-entry-stack view) editor)
            (remhash buffer (pane-editors view)))
           (t
-           (stack-remove (browser-view-entry-stack view)
+           (stack-remove (pane-view-entry-stack view)
                          (let ((slicing (slicing-of (sbuf-of editor))))
                            (or (and slicing (slicing-box slicing))
                                (widget-parent editor))))
@@ -1520,7 +1522,7 @@ the pane has none yet."
 (defun record-said (view kind text)
   "Keep what was said on the status line of VIEW in the messages, tagged
 with its KIND, [echo] or [alert], and show it: an alert is a notice,
-which the echelon shows over its bell, and an echo is what the echelon
+which the status line shows over its bell, and an echo is what the status line
 shows in its echo segment. Not kept is the keys of a prefix that are
 waited on, which end in -, nor an empty line."
   (when (and (plusp (length text))
@@ -1530,7 +1532,7 @@ waited on, which end in -, nor an empty line."
     (ecase kind
       (:alert (note-notice text))
       (:echo (note-echo text))))
-  (refresh-echelon view))
+  (refresh-status-line view))
 
 (pushnew 'record-said *said-functions*)
 

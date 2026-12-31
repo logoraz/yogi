@@ -36,13 +36,14 @@
                 #:place-point
                 #:select-offsets
                 #:selection-offsets)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:focus-entries
-                #:frame-active
                 #:pane-buffer
                 #:pane-find
-                #:pane-frame
-                #:say)
+                #:pane-frame)
+  (:import-from :yogi/workbench/frame
+                #:say
+                #:frame-active)
   (:export #:finding
            #:finding-open-p
            #:find-open-p

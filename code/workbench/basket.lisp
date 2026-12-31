@@ -1,6 +1,7 @@
 (defpackage :yogi/workbench/basket
   (:use :cl)
   (:import-from :yogi/core/basket
+                #:project-root
                 #:basket-act
                 #:basket-current-key
                 #:basket-field-delay
@@ -21,10 +22,10 @@
                 #:row-depth
                 #:row-item
                 #:row-open-p
-                #:shelf
-                #:shelf-add
-                #:shelf-member-p
-                #:shelf-remove)
+                #:bookmarks
+                #:bookmarks-add
+                #:bookmarks-member-p
+                #:bookmarks-remove)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:navigate
@@ -44,24 +45,14 @@
                 #:bind-key
                 #:define-command
                 #:run-command)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act
                 #:act-load
-                #:*action-basket*
                 #:*files-changed-functions*
-                #:frame-active
-                #:close-view
-                #:frame-rail
-                #:frame-views
-                #:split-frame
-                #:select-view
                 #:pane-baskets
                 #:pane-buffer
                 #:pane-directory
                 #:pane-frame
-                #:rail-show
-                #:alert
-                #:say
                 #:show-home)
   (:import-from :yogi/workbench/preview
                 #:preview-state)
@@ -87,18 +78,7 @@
                 #:text-buffer-modified-p
                 #:the-scribe-buffer)
   (:import-from :yogi/core/rail
-                #:buffer-group-buffers
-                #:create-project-entry
-                #:rename-project-entry
-                #:find-rail-basket
-                #:listed-buffers
-                #:pin-project
-                #:pinned-projects
-                #:project-root
-                #:scribe-basket-root
-                #:set-project-root
-                #:step-pinned-project
-                #:unpin-project)
+                #:find-rail-basket)
   (:import-from :yogi/core/context
                 #:activate-context
                 #:active-context
@@ -118,11 +98,35 @@
                 #:keep-context-state
                 #:rename-context
                 #:step-context)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/workbench/prompt
                 #:ask-choice
                 #:ask-path
                 #:ask-text
                 #:ask-yes-or-no)
+  (:import-from :yogi/workbench/frame
+                #:*action-basket*
+                #:close-view
+                #:split-frame
+                #:select-view
+                #:rail-show
+                #:alert
+                #:say
+                #:frame-active
+                #:frame-rail
+                #:frame-views)
+  (:import-from :yogi/core/scribe-basket
+                #:create-project-entry
+                #:rename-project-entry
+                #:set-project-root
+                #:scribe-basket-root)
+  (:import-from :yogi/core/projects
+                #:pinned-projects
+                #:pin-project
+                #:step-pinned-project
+                #:unpin-project)
+  (:import-from :yogi/core/buffers-basket
+                #:buffer-group-buffers
+                #:listed-buffers)
   (:export #:project-item-menu
            #:place-item-menu
            #:context-item-menu
@@ -163,7 +167,7 @@
            #:perform-action
            #:select-match
            #:open-hit
-           #:bookmarks
+           #:view-bookmarks
            #:toggle-bookmark
            #:scribe-of
            #:create-entry)
@@ -249,21 +253,21 @@ its program."
 window FRAME. An item says what it means by ITEM-ACTION, a list of its
 kind and ARGUMENTS."))
 
-(defun bookmarks (view)
+(defun view-bookmarks (view)
   "Return the basket of VIEW that holds the bookmarks, if it has one."
-  (find-if (lambda (basket) (typep basket 'shelf))
+  (find-if (lambda (basket) (typep basket 'bookmarks))
            (pane-baskets view)))
 
 (defun toggle-bookmark (view)
   "Put the location of the browser of VIEW among the bookmarks, or take
 it off if it is there. Say nothing when there is no basket for them."
-  (let ((shelf (bookmarks view))
+  (let ((bookmarks (view-bookmarks view))
         (location (directory-location (pane-directory view))))
-    (when shelf
+    (when bookmarks
       (act view (lambda ()
-                  (if (shelf-member-p shelf location)
-                      (shelf-remove shelf location)
-                      (shelf-add shelf location)))))))
+                  (if (bookmarks-member-p bookmarks location)
+                      (bookmarks-remove bookmarks location)
+                      (bookmarks-add bookmarks location)))))))
 
 (defmethod perform-action ((kind (eql :visit)) frame &rest arguments)
   (let ((view (frame-active frame))

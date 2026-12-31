@@ -26,13 +26,8 @@
   (:import-from :yogi-tests/harness/tree
                 #:tree-path
                 #:with-temp-tree)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*files-changed-functions*
-                #:frame
-                #:frame-active
-                #:frame-views
-                #:*pane-selected-functions*
-                #:mark-views
                 #:pane-buffer
                 #:pane-directory)
   (:import-from :yogi/workbench/buffer
@@ -62,6 +57,12 @@
                 #:slice-start
                 #:slice-text
                 #:sliced-p)
+  (:import-from :yogi/workbench/frame
+                #:frame
+                #:*pane-selected-functions*
+                #:mark-views
+                #:frame-active
+                #:frame-views)
   (:documentation "Tests for the window of lines over a buffer, in
 YOGI/WORKBENCH/BUFFER. They need no toolkit."))
 
@@ -416,7 +417,7 @@ not the file that was shown before, which is still open."
     (show-buffer view second)
     (close-text-buffer frame second)
     (is (equal '(:home) (fake-pane-events view)))
-    (is (null (member second (yogi/workbench/window:pane-back view))))))
+    (is (null (member second (yogi/workbench/pane:pane-back view))))))
 
 (test closing-a-file-opened-from-a-file-goes-back-to-that-file
   "A file that was opened from another, not from a directory, is closed
@@ -440,8 +441,8 @@ pane goes back to."
       (show-buffer other second)
       (show-buffer view second)
       (close-text-buffer frame first)
-      (is (null (member first (yogi/workbench/window:pane-back view))))
-      (is (null (member first (yogi/workbench/window:pane-back other)))))))
+      (is (null (member first (yogi/workbench/pane:pane-back view))))
+      (is (null (member first (yogi/workbench/pane:pane-back other)))))))
 
 (test the-directory-key-goes-round-the-directories
   "C-x d brings back the directory of the pane, and, when it shows it

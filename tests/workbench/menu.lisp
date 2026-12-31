@@ -30,7 +30,7 @@
   (:import-from :yogi-tests/harness/pane
                 #:fake-pane-said
                 #:make-fake-pane)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-directory
                 #:pane-prompt)
   (:import-from :yogi/workbench/dired

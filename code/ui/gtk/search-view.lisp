@@ -45,21 +45,21 @@
                 #:hit-name
                 #:hit-path
                 #:hit-places)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act
                 #:act-load
                 #:pane-buffer
                 #:pane-directory
                 #:pane-editors
                 #:pane-listing-p
-                #:refresh-echelon
+                #:refresh-status-line
                 #:show-home)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view-entry-stack)
-  (:import-from :yogi/ui/gtk/location
-                #:connect-keys)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view-entry-stack)
   (:import-from :yogi/workbench/basket
                 #:open-hit)
+  (:import-from :yogi/ui/gtk/keys
+                #:connect-keys)
   (:export #:make-search-page
            #:escape-markup
            #:hit-markup)
@@ -155,7 +155,7 @@ changes."
                (loop :for hit :across shown
                      :do (list-box-append list-box (make-hit-row hit)))
                (setf (label-text status) (status-text buffer))
-               (refresh-echelon view))
+               (refresh-status-line view))
              (refresh ()
                (unless scheduled
                  (setf scheduled t)
@@ -181,7 +181,7 @@ changes."
       (box-append page entry)
       (box-append page status)
       (box-append page scroller)
-      (stack-add-named (browser-view-entry-stack view) page name)
+      (stack-add-named (pane-view-entry-stack view) page name)
       (watch-search buffer #'refresh)
       (connect entry "changed"
                (lambda (entry)

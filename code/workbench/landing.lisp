@@ -28,9 +28,14 @@
                 #:rail-entry-name)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*entering-entry*
                 #:act-load
+                #:pane-back
+                #:pane-buffer
+                #:pane-directory
+                #:pane-listing-p)
+  (:import-from :yogi/workbench/frame
                 #:close-view
                 #:frame-active
                 #:frame-layout
@@ -39,10 +44,6 @@
                 #:frame-rail
                 #:frame-views
                 #:other-view
-                #:pane-back
-                #:pane-buffer
-                #:pane-directory
-                #:pane-listing-p
                 #:rail-current
                 #:rail-focus
                 #:rail-show

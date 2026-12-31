@@ -1,4 +1,4 @@
-(defpackage :yogi-tests/ui/gtk/location
+(defpackage :yogi-tests/ui/gtk/minibuffer
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -6,12 +6,12 @@
                 #:test)
   (:import-from :yogi-tests/suite
                 #:workbench-suite)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/keys
                 #:cancel-key-p)
   (:documentation "Tests for the keys that give up an entry, in
-YOGI/UI/GTK/LOCATION."))
+YOGI/UI/GTK/MINIBUFFER."))
 
-(in-package :yogi-tests/ui/gtk/location)
+(in-package :yogi-tests/ui/gtk/minibuffer)
 
 (in-suite workbench-suite)
 

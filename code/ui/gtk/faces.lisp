@@ -88,7 +88,7 @@ list,
 scrolledwindow,
 textview > border,
 .pane,
-.shelf {
+.basket-sidebar {
   background-color: transparent;
 }
 textview.view,
@@ -136,7 +136,7 @@ see-through as the window is."
   (let ((window (theme-color :window-bg)))
     (with-output-to-string (out)
       (loop :for (selector role) :in '((".rail" :rail-bg)
-                                       (".shelf" :basket-bg)
+                                       (".basket-sidebar" :basket-bg)
                                        (".dock" :dock-bg))
             :for color := (theme-color role)
             :unless (string= color window)
@@ -168,7 +168,7 @@ COLOR, both hex text, when it is laid over BASE."
     (format nil "rgba(255, 255, 255, ~,4F)" (max 0 (float alpha 1d0)))))
 
 (defun surface-css ()
-  "Return the CSS of the surfaces: the window, the header, the shelf and
+  "Return the CSS of the surfaces: the window, the header, the sidebar and
 the dock in the color :WINDOW-BG of the theme, the text of an editor a
 shade lighter, and the listings lighter still. The lighter ones are laid
 over the window as white of some alpha, so they follow it when the window
@@ -188,10 +188,10 @@ textview.view.yogi-editor > gutter,
 .pane gridview,
 .pane scrolledwindow,
 .pane .view,
-.shelf list,
-.shelf listview,
-.shelf scrolledwindow,
-.shelf .view,
+.basket-sidebar list,
+.basket-sidebar listview,
+.basket-sidebar scrolledwindow,
+.basket-sidebar .view,
 .dock-page,
 textview.view.dock-text,
 textview.view.dock-text > text {
@@ -251,12 +251,12 @@ marked rows are tinted Nord yellow, the ones flagged for deletion Nord
 red, and the ones just moved or copied Nord green, each with a round
 badge on its icon. The selected row is the
 soft gray of a row under the pointer, in the basket as in the panes, and
-fainter in the pane the keys are not for. The panes and the shelf are set
+fainter in the pane the keys are not for. The panes and the sidebar are set
 apart by thin, soft lines, as in a code editor; the selected row, or cell,
 of the one that has the focus has a Nord blue border, which shows where the
-keys are for. The address bar is a rounded pill whose border turns Nord
+keys are for. The minibuffer is a rounded pill whose border turns Nord
 blue when it has the focus. A thin line sets the header apart from them
-too, and another the echelon. The header has no frames: its buttons
+too, and another the status line. The header has no frames: its buttons
 show a soft highlight under the pointer. No row shows a focus ring of
 its own, since the selected row is the one that counts. The circle
 behind the close icon turns red when the pointer is over it and a darker
@@ -339,24 +339,24 @@ listview > row {
   margin: 1px 4px;
 }
 gridview > child,
-.shelf row {
+.basket-sidebar row {
   border: 1px solid transparent;
 }
 .pane.focused listview > row:selected,
 .pane.focused gridview > child:selected,
-.shelf.focused row:selected {
+.basket-sidebar.focused row:selected {
   border-color: ~A;
 }
-.echelon {
+.status-line {
   border-top: 1px solid alpha(currentColor, 0.12);
   padding: 0 4px;
   min-height: 24px;
 }
-.echelon-segment {
+.status-line-segment {
   font-size: 0.85em;
   padding: 0 4px;
 }
-button.echelon-segment {
+button.status-line-segment {
   background: none;
   border: none;
   box-shadow: none;
@@ -365,20 +365,20 @@ button.echelon-segment {
   min-width: 0;
   padding: 0 4px;
 }
-button.echelon-segment:hover {
+button.status-line-segment:hover {
   background-color: alpha(currentColor, 0.1);
 }
-.echelon-segment image {
+.status-line-segment image {
   opacity: 0.85;
 }
-.echelon-silver, .echelon-silver label, .echelon-silver image {
+.status-line-silver, .status-line-silver label, .status-line-silver image {
   color: #c0c0c0;
   opacity: 1;
 }
 .special-buffer {
   color: #c0c0c0;
 }
-.echelon-warning, .echelon-warning label, .echelon-warning image {
+.status-line-warning, .status-line-warning label, .status-line-warning image {
   color: #ebcb8b;
   opacity: 1;
 }
@@ -406,9 +406,9 @@ popover.notice-toast contents {
 .pane.inactive listview > row:selected {
   background-color: alpha(currentColor, 0.04);
 }
-.shelf list row:hover,
-.shelf list row:selected,
-.shelf list row:selected:hover {
+.basket-sidebar list row:hover,
+.basket-sidebar list row:selected,
+.basket-sidebar list row:selected:hover {
   background-color: alpha(currentColor, 0.07);
 }
 listview > row:focus,
@@ -928,21 +928,21 @@ row:focus-within .buffer-close {
 .instance-split {
   border-left: 1px solid alpha(currentColor, 0.15);
 }
-.shelf .project-tree row {
+.basket-sidebar .project-tree row {
   min-height: 0;
   margin: 0;
   padding: 0;
   border-radius: 0;
 }
-.shelf .project-tree row:selected,
-.shelf.focused .project-tree row:selected {
+.basket-sidebar .project-tree row:selected,
+.basket-sidebar.focused .project-tree row:selected {
   background-color: alpha(currentColor, 0.12);
   border-color: transparent;
 }
-.shelf .project-tree:focus-within row:selected {
+.basket-sidebar .project-tree:focus-within row:selected {
   background-color: alpha(@accent_bg_color, 0.28);
 }
-.shelf .project-tree row:focus-visible {
+.basket-sidebar .project-tree row:focus-visible {
   outline: none;
 }
 entry.inline-edit,
@@ -978,15 +978,15 @@ entry.inline-edit > text > selection:focus-within {
 (defun button-css ()
   "Return the CSS of the header buttons that tell a state: the preview
 button has the color of the accent while the pane shows a preview. The
-entry of a question in the minibuffer has the Nord blue border of the
-address bar."
+entry of a question in the prompt has the Nord blue border of the
+minibuffer."
   (format nil ".yogi-previewing,
 .yogi-previewing button,
 .yogi-previewing image {
   color: ~A;
 }
-.minibuffer-entry,
-.minibuffer-entry:focus-within {
+.prompt-entry,
+.prompt-entry:focus-within {
   border: 1px solid ~A;
   box-shadow: none;
   outline: none;

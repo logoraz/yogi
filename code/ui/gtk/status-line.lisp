@@ -1,4 +1,4 @@
-(defpackage :yogi/ui/gtk/echelon
+(defpackage :yogi/ui/gtk/status-line
   (:use :cl)
   (:import-from :gtk
                 #:+orientation-horizontal+
@@ -6,8 +6,6 @@
                 #:box-append
                 #:button-child
                 #:connect
-                #:editable-position
-                #:editable-text
                 #:image-pixel-size
                 #:label-ellipsize
                 #:label-text
@@ -15,25 +13,16 @@
                 #:label-xalign
                 #:make-box
                 #:make-button
-                #:make-entry
                 #:make-image
                 #:make-label
                 #:make-popover
-                #:make-stack
                 #:popover-child
                 #:popover-has-arrow-p
                 #:popover-popdown
                 #:popover-popup
-                #:stack-add-named
-                #:stack-visible-child-name
                 #:widget-add-css-class
                 #:widget-remove-css-class
-                #:widget-grab-focus
                 #:widget-hexpand-p
-                #:widget-margin-bottom
-                #:widget-margin-end
-                #:widget-margin-start
-                #:widget-margin-top
                 #:widget-parent
                 #:widget-tooltip-text
                 #:widget-unparent
@@ -44,24 +33,16 @@
                 #:run-command)
   (:import-from :yogi/core/process
                 #:running-jobs)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-frame
-                #:refresh-echelon
                 #:resolve-view)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/workbench/status-line
                 #:*echo-functions*
                 #:*notice-functions*
                 #:clear-echo
-                #:close-prompt
-                #:finish-prompt
                 #:notice-text
                 #:notice-time
                 #:notices
-                #:open-prompt
-                #:prompt-input
-                #:prompt-key
-                #:prompt-kind
-                #:prompt-question
                 #:read-notices
                 #:segment-click
                 #:segment-icon-name
@@ -70,37 +51,14 @@
                 #:segment-tooltip
                 #:segment-warning-p
                 #:segment-silver-p
-                #:show-completion
                 #:side-segments
-                #:typed-prompt-p
                 #:unread-notices)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-minibuffer
-                #:browser-view-prompt-entry
-                #:browser-view-prompt-label
-                #:browser-view-status-label)
-  (:import-from :yogi/ui/gtk/location
-                #:connect-keys
-                #:entry-key-handler)
-  (:export #:make-echelon
-           #:make-minibuffer
-           #:connect-minibuffer-keys)
-  (:documentation "The echelon and the prompt of the minibuffer, drawn with
-GTK.
+  (:export #:make-status-line)
+  (:documentation "The status line of the GTK window: a bar along the bottom
+with the segments of the pane in focus, a bell that lists the last notices,
+and the echo of a command."))
 
-The echelon of the GTK window: a bar along the
-bottom with, for each segment of YOGI/WORKBENCH/ECHELON, a label or a button, and
-an icon before its words when it has one. At the right end is the bell:
-what yogi says shows over it for a few seconds, as a notice, and the
-bell lists the last ones, with a dot while there are any that were not
-read.
-
-The line at the bottom of the GTK window, which is the
-status line until a question needs asking, and shows the questions of
-YOGI/WORKBENCH/ECHELON."))
-
-(in-package :yogi/ui/gtk/echelon)
+(in-package :yogi/ui/gtk/status-line)
 
 
 ;;; Code:
@@ -147,14 +105,14 @@ is one."
              (let ((button (make-button)))
                (setf (button-child button) box)
                (widget-add-css-class button "flat")
-               (widget-add-css-class button "echelon-segment")
+               (widget-add-css-class button "status-line-segment")
                (connect button "clicked"
                         (lambda (button)
                           (declare (ignore button))
                           (funcall click (resolve-view source))))
                (values button #'setter)))
             (t
-             (widget-add-css-class box "echelon-segment")
+             (widget-add-css-class box "status-line-segment")
              (values box #'setter))))))
 
 
@@ -218,7 +176,7 @@ the messages that yogi keeps, and tell that they were read."
     (read-notices)))
 
 (defun make-bell (source)
-  "Return the bell of the echelon: a button that lists the last notices,
+  "Return the bell of the status line: a button that lists the last notices,
 a function of no arguments that sets its icon, with a dot when there are
 notices that were not read, a function of a notice that shows it over the
 bell for a few seconds, and the popover that the notices show in, which
@@ -228,7 +186,7 @@ is to be taken off the bell when it goes."
          (toast (make-notice-popover bell))
          (shown 0))
     (widget-add-css-class bell "flat")
-    (widget-add-css-class bell "echelon-segment")
+    (widget-add-css-class bell "status-line-segment")
     (widget-add-css-class bell "bell")
     (widget-add-css-class toast "notice-toast")
     (setf (widget-tooltip-text bell) "What yogi said"
@@ -264,10 +222,10 @@ is to be taken off the bell when it goes."
               (list list toast)))))
 
 
-;;; The Echelon
+;;; The Status Line
 
-(defun make-echelon (source)
-  "Return the echelon for the window of the view that SOURCE stands
+(defun make-status-line (source)
+  "Return the status line for the window of the view that SOURCE stands
 for, and a function of no arguments that makes it say what it should of
 that view now. The segments of the left side are at the left, and those
 of the right side at the right, the bell last of all."
@@ -280,7 +238,7 @@ of the right side at the right, the bell last of all."
         (alive t))
     (setf (widget-hexpand-p spacer) t
           (widget-hexpand-p left) t)
-    (widget-add-css-class bar "echelon")
+    (widget-add-css-class bar "status-line")
     (flet ((add (box segment)
              (multiple-value-bind (widget setter)
                  (make-segment-widget segment source)
@@ -314,15 +272,16 @@ of the right side at the right, the bell last of all."
                            (when (or text icon)
                              (funcall setter text icon))
                            (if (segment-silver-p (segment-name segment) view)
-                               (widget-add-css-class widget "echelon-silver")
+                               (widget-add-css-class
+                                widget "status-line-silver")
                                (widget-remove-css-class
-                                widget "echelon-silver"))
+                                widget "status-line-silver"))
                            (if (segment-warning-p (segment-name segment)
                                                   view)
                                (widget-add-css-class widget
-                                                     "echelon-warning")
+                                                     "status-line-warning")
                                (widget-remove-css-class
-                                widget "echelon-warning")))))
+                                widget "status-line-warning")))))
                      (funcall paint))))
             (jobs 0)
             (echoed nil))
@@ -348,7 +307,7 @@ of the right side at the right, the bell last of all."
                          (remove echoed *echo-functions*))
                    (dolist (popover popovers)
                      (widget-unparent popover))))
-        ;; Jobs end without anyone telling the echelon, so it looks.
+        ;; Jobs end without anyone telling the status line, so it looks.
         (glib:timeout-add 500
                           (lambda ()
                             (when alive
@@ -358,94 +317,3 @@ of the right side at the right, the bell last of all."
                                   (funcall say)))
                               t)))
         (values bar say)))))
-
-
-;;; Minibuffer
-
-;;; Code:
-
-(defun fit-minibuffer (view)
-  "Show the minibuffer of VIEW only while a question is being asked in
-it. What the status line says is said in the echelon."
-  (let ((stack (browser-view-minibuffer view)))
-    (setf (widget-visible-p stack)
-          (equal (stack-visible-child-name stack) "prompt"))))
-
-(defun make-minibuffer (view)
-  "Return the minibuffer of VIEW, which shows the status line of VIEW
-until a question is asked."
-  (let ((stack (make-stack))
-        (box (make-box :orientation +orientation-horizontal+ :spacing 8))
-        (label (make-label :str ""))
-        (entry (make-entry)))
-    (setf (widget-margin-start box) 12
-          (widget-margin-end box) 12
-          (widget-margin-top box) 2
-          (widget-margin-bottom box) 2
-          (widget-hexpand-p entry) t)
-    (widget-add-css-class entry "minibuffer-entry")
-    (connect-keys entry (entry-key-handler entry))
-    (box-append box label)
-    (box-append box entry)
-    (stack-add-named stack (browser-view-status-label view) "status")
-    (stack-add-named stack box "prompt")
-    (setf (stack-visible-child-name stack) "status"
-          (browser-view-minibuffer view) stack
-          (browser-view-prompt-label view) label
-          (browser-view-prompt-entry view) entry)
-    (flet ((fit (&rest arguments)
-             (declare (ignore arguments))
-             (fit-minibuffer view)))
-      (connect (browser-view-status-label view) "notify::label"
-               (lambda (&rest arguments)
-                 (declare (ignore arguments))
-                 (refresh-echelon view)))
-      (connect stack "notify::visible-child-name" #'fit))
-    (fit-minibuffer view)
-    (connect entry "activate"
-             (lambda (entry)
-               (finish-prompt view t (editable-text entry))))
-    stack))
-
-(defun hide-letters (entry hidden)
-  "Make ENTRY show dots in place of the letters typed in it when HIDDEN,
-and the letters when not."
-  (setf (gir:property entry "visibility") (not hidden)))
-
-(defmethod open-prompt ((view browser-view) prompt text)
-  (let ((entry (browser-view-prompt-entry view))
-        (path-p (typed-prompt-p prompt)))
-    (hide-letters entry (eq (prompt-kind prompt) :secret))
-    (setf (label-text (browser-view-prompt-label view))
-          (prompt-question prompt)
-          (widget-visible-p entry) path-p
-          (stack-visible-child-name (browser-view-minibuffer view))
-          "prompt")
-    (when path-p
-      (setf (editable-text entry) text)
-      (widget-grab-focus entry)
-      (setf (editable-position entry) -1))))
-
-(defmethod close-prompt ((view browser-view) prompt)
-  (when (eq (prompt-kind prompt) :secret)
-    (setf (editable-text (browser-view-prompt-entry view)) "")
-    (hide-letters (browser-view-prompt-entry view) nil))
-  (setf (stack-visible-child-name (browser-view-minibuffer view))
-        "status"))
-
-(defmethod prompt-input ((view browser-view))
-  (editable-text (browser-view-prompt-entry view)))
-
-(defmethod show-completion ((view browser-view) text question)
-  (let ((entry (browser-view-prompt-entry view)))
-    (setf (editable-text entry) text
-          (editable-position entry) -1
-          (label-text (browser-view-prompt-label view)) question)))
-
-(defun connect-minibuffer-keys (source window)
-  "Make the keys in WINDOW answer the question being asked in the view
-that SOURCE stands for, with YOGI/WORKBENCH/ECHELON:PROMPT-KEY. Without a
-question, no key is used."
-  (connect-keys window
-                (lambda (keyval state)
-                  (prompt-key (resolve-view source) keyval state))))

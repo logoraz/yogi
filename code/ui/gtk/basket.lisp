@@ -1,8 +1,8 @@
 (defpackage :yogi/ui/gtk/basket
   (:use :cl)
+  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :yogi/core/process
                 #:run-on-main)
-  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+align-center+
                 #:+align-end+
@@ -190,10 +190,10 @@
                 #:row-depth
                 #:row-item
                 #:row-open-p
-                #:shelf
-                #:shelf-add
-                #:shelf-member-p
-                #:shelf-remove
+                #:bookmarks
+                #:bookmarks-add
+                #:bookmarks-member-p
+                #:bookmarks-remove
                 #:subsection-item
                 #:watch-basket)
   (:import-from :yogi/core/buffer
@@ -209,25 +209,11 @@
                 #:extension-status
                 #:extension-version)
   (:import-from :yogi/core/rail
-                #:buffer-item
-                #:buffer-item-buffer
-                #:buffers-basket
-                #:extension-item
-                #:extension-item-extension
-                #:extensions-basket
-                #:create-project-entry
-                #:file-buffer-item
-                #:project-pin-item
                 #:find-rail-basket
-                #:scribe-basket
-                #:scribe-basket-root
-                #:scribe-watched-directories
-                #:watch-members
                 #:rail-entry-basket
                 #:rail-entry-icon
                 #:rail-entry-name
-                #:rail-entry-title
-                #:set-project-root)
+                #:rail-entry-title)
   (:import-from :yogi/core/dired
                 #:directory-location
                 #:navigate)
@@ -248,45 +234,27 @@
   (:import-from :yogi/ui/gtk/dired
                 #:select-name
                 #:watch-outside-clicks)
-  (:import-from :yogi/ui/gtk/location
-                #:cancel-key-p
-                #:connect-keys
-                #:view-key-handler)
   (:import-from :yogi/ui/gtk/watcher
                 #:follow-mounts
                 #:follow-tree
                 #:follow-repository)
-  (:import-from :yogi/workbench/window
-                #:*shelf-typing*
+  (:import-from :yogi/workbench/pane
+                #:*sidebar-typing*
                 #:act
                 #:act-load
                 #:focus-entries
                 #:focus-zone
-                #:frame-active
-                #:frame-prefix
-                #:frame-rail
-                #:frame-toggle
                 #:pane-baskets
                 #:pane-directory
                 #:pane-buffer
                 #:pane-frame
-                #:pane-selected
-                #:*pane-selected-functions*
-                #:rail-focus
-                #:rail-focus-hits
-                #:rail-focus-field
-                #:rail-reveal
-                #:rail-current
-                #:rail-show
-                #:resolve-view
-                #:say
-                #:set-zone)
+                #:resolve-view)
   (:import-from :yogi/workbench/basket
                 #:context-item-menu
                 #:place-item-menu
                 #:project-item-menu
                 #:activate-item
-                #:bookmarks
+                #:view-bookmarks
                 #:create-entry
                 #:rename-entry
                 #:do-action
@@ -313,14 +281,14 @@
                 #:selected-item
                 #:toggle-bookmark
                 #:toggle-item)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view-bookmark-button
-                #:browser-view-status-label)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view-bookmark-button
+                #:pane-view-status-label)
   (:import-from :yogi/ui/gtk/frame
                 #:window-frame
                 #:frame-focusers
                 #:frame-lists
-                #:frame-shelf)
+                #:frame-sidebar)
   (:import-from :yogi/workbench/buffer
                 #:buffer-closable-p
                 #:close-buffer-asking
@@ -330,11 +298,49 @@
                 #:show-buffer)
   (:import-from :yogi/workbench/landing
                 #:rail-view-of)
-  (:import-from :yogi/workbench/echelon
-                #:ask-path)
   (:import-from :yogi/ui/gtk/menu
                 #:fill-menu
                 #:popup-items)
+  (:import-from :yogi/ui/gtk/keys
+                #:cancel-key-p
+                #:connect-keys)
+  (:import-from :yogi/ui/gtk/field-keys
+                #:view-key-handler)
+  (:import-from :yogi/workbench/prompt
+                #:ask-path)
+  (:import-from :yogi/workbench/frame
+                #:pane-selected
+                #:*pane-selected-functions*
+                #:rail-focus
+                #:rail-focus-hits
+                #:rail-focus-field
+                #:rail-reveal
+                #:rail-current
+                #:rail-show
+                #:say
+                #:set-zone
+                #:frame-active
+                #:frame-prefix
+                #:frame-rail
+                #:frame-toggle)
+  (:import-from :yogi/core/extensions-basket
+                #:extension-item
+                #:extensions-basket
+                #:extension-item-extension)
+  (:import-from :yogi/core/scribe-basket
+                #:create-project-entry
+                #:file-buffer-item
+                #:scribe-basket
+                #:scribe-watched-directories
+                #:set-project-root
+                #:scribe-basket-root)
+  (:import-from :yogi/core/projects
+                #:project-pin-item)
+  (:import-from :yogi/core/buffers-basket
+                #:buffers-basket
+                #:watch-members
+                #:buffer-item
+                #:buffer-item-buffer)
   (:export #:page
            #:page-frame
            #:page-basket
@@ -361,7 +367,7 @@
            #:make-toggle
            #:widget-of
            #:show-baskets
-           #:connect-shelf-keys
+           #:connect-sidebar-keys
            #:make-bookmark-button
            #:make-context-button
            #:scribe-of
@@ -383,7 +389,7 @@ button, puts the current place among the bookmarks, or takes it off.
 Control+C o gives the sidebar the focus; there N and Control+N, and P and
 Control+P, choose the next row and the one before, Enter does what the
 chosen one says, and Escape, or Control+G, gives the focus back to the
-pane, as the :SHELF-LIST keymap has it.
+pane, as the :SIDEBAR-LIST keymap has it.
 
 The Project view of the sidebar, which the lambda in
 the rail shows: the files under the root of the project as a tree whose
@@ -733,7 +739,7 @@ focus."
                (declare (ignore button))
                (act (frame-active (page-frame page))
                     (lambda ()
-                      (shelf-remove owner (item-path item))))))
+                      (bookmarks-remove owner (item-path item))))))
     button))
 
 (defun finish-eject (view item problem)
@@ -745,14 +751,14 @@ show the places again. When VIEW was in the drive, it goes home."
                            (inside-p (directory-location browser)
                                      (item-path item)))
                   (navigate browser (home-directory)))))
-    (setf (label-text (browser-view-status-label view))
+    (setf (label-text (pane-view-status-label view))
           (if problem
               (format nil "Could not eject ~A: ~A" (item-name item) problem)
               (format nil "Ejected ~A" (item-name item))))))
 
 (defun start-eject (view item)
   "Unmount the drive ITEM, in the background, and tell VIEW when done."
-  (setf (label-text (browser-view-status-label view))
+  (setf (label-text (pane-view-status-label view))
         (format nil "Ejecting ~A..." (item-name item)))
   (bt2:make-thread
    (lambda ()
@@ -2794,7 +2800,7 @@ asks for its page."
 (defun show-page (frame name)
   "Show the page called NAME in the sidebar of FRAME, which is shown if it
 was hidden. Return the page, or NIL when there is no sidebar."
-  (let ((sidebar (frame-shelf frame))
+  (let ((sidebar (frame-sidebar frame))
         (page (find-page frame name)))
     (when (and sidebar page)
       (setf (stack-visible-child-name sidebar) name)
@@ -2806,7 +2812,7 @@ was hidden. Return the page, or NIL when there is no sidebar."
 (defun follow-rail (frame name)
   "Show the page NAME in the sidebar of FRAME, if there is one and it is
 shown. A hidden sidebar stays hidden."
-  (let ((sidebar (frame-shelf frame)))
+  (let ((sidebar (frame-sidebar frame)))
     (when (and sidebar
                (widget-visible-p sidebar)
                (find-page frame name))
@@ -2869,16 +2875,16 @@ the first one. Return true when there was something to give it to."
          (row (and list-box (or (shown-buffer-row page frame)
                                 (list-box-selected-row list-box)
                                 (first-selectable list-box)))))
-    (cond (line (set-zone frame :shelf)
+    (cond (line (set-zone frame :sidebar)
                 (widget-grab-focus line)
                 t)
-          (row (set-zone frame :shelf)
+          (row (set-zone frame :sidebar)
                (list-box-select-row list-box row)
                (widget-grab-focus row)
                t)
           ((and page (shown-footer-row page frame))
            (multiple-value-bind (row footer) (shown-footer-row page frame)
-             (set-zone frame :shelf)
+             (set-zone frame :sidebar)
              (list-box-select-row (page-list-box footer) row)
              (widget-grab-focus row)
              t))
@@ -2888,14 +2894,14 @@ the first one. Return true when there was something to give it to."
                             (page-footers page))))
                (when footer
                  (let ((row (first-selectable (page-list-box footer))))
-                   (set-zone frame :shelf)
+                   (set-zone frame :sidebar)
                    (list-box-select-row (page-list-box footer) row)
                    (widget-grab-focus row)
                    t)))))))
 
 (defun visible-page (frame)
   "Return the page of FRAME that the sidebar shows, or NIL."
-  (let ((sidebar (frame-shelf frame)))
+  (let ((sidebar (frame-sidebar frame)))
     (and sidebar
          (find-page frame (stack-visible-child-name sidebar)))))
 
@@ -2933,23 +2939,23 @@ none chosen, the first is."
   "Return the page that the keys of the sidebar are for, and the list in
 it that has the focus, for VIEW."
   (let* ((frame (pane-frame view))
-         (window (and frame (gtk:widget-root (frame-shelf frame)))))
+         (window (and frame (gtk:widget-root (frame-sidebar frame)))))
     (when window
       (multiple-value-bind (list-box page) (focused-list frame window)
         (declare (ignore list-box))
         page))))
 
-(define-command :shelf-next (view)
+(define-command :sidebar-next (view)
   "Choose the row below the chosen one in the list of the sidebar."
   (let ((page (key-page view)))
     (if page (step-row page 1) :pass)))
 
-(define-command :shelf-previous (view)
+(define-command :sidebar-previous (view)
   "Choose the row above the chosen one in the list of the sidebar."
   (let ((page (key-page view)))
     (if page (step-row page -1) :pass)))
 
-(define-command :shelf-leave (view)
+(define-command :sidebar-leave (view)
   "Give the focus back to the pane."
   (let ((frame (pane-frame view)))
     (focus-entries view)
@@ -2958,7 +2964,7 @@ it that has the focus, for VIEW."
       (pane-selected frame))
     t))
 
-(define-command :shelf-open (view)
+(define-command :sidebar-open (view)
   "Do what the chosen row of the sidebar says, and give the focus back to
 the pane when that goes to a place, a file or a buffer."
   (let* ((page (key-page view))
@@ -2972,7 +2978,7 @@ the pane when that goes to a place, a file or a buffer."
                (focus-zone view :pane))
              t))))
 
-(define-command :shelf-refresh (view)
+(define-command :sidebar-refresh (view)
   "Make the basket that has the focus in the sidebar work its rows out
 again, so that the tree shows what is on disk."
   (let ((page (key-page view)))
@@ -3011,35 +3017,35 @@ done, and the one at the place of the chosen row is chosen then."
            t)
           (t :pass))))
 
-(define-command :shelf-stage (view)
+(define-command :sidebar-stage (view)
   "Stage the chosen change of the list of changes."
   (run-item-operation view :stage))
 
-(define-command :shelf-unstage (view)
+(define-command :sidebar-unstage (view)
   "Unstage the chosen change of the list of changes."
   (run-item-operation view :unstage))
 
-(define-command :shelf-discard (view)
+(define-command :sidebar-discard (view)
   "Discard the chosen change of the list of changes, after asking."
   (run-item-operation view :discard))
 
-(define-command :shelf-fetch (view)
+(define-command :sidebar-fetch (view)
   "Fetch from every remote, from a commit of the graph, as Magit does."
   (run-item-operation view :fetch))
 
-(define-command :shelf-pull (view)
+(define-command :sidebar-pull (view)
   "Pull, from a commit of the graph, as Magit does."
   (run-item-operation view :pull))
 
-(define-command :shelf-push (view)
+(define-command :sidebar-push (view)
   "Push, from a commit of the graph, as Magit does."
   (run-item-operation view :push))
 
-(define-command :shelf-current (view)
+(define-command :sidebar-current (view)
   "Go to the commit at HEAD, from a commit of the graph."
   (run-item-operation view :current))
 
-(define-command :shelf-rename (view)
+(define-command :sidebar-rename (view)
   "Type a new name for the chosen row of the project tree, in the row."
   (let* ((page (key-page view))
          (item (and page (selected-item page))))
@@ -3047,26 +3053,26 @@ done, and the one at the place of the chosen row is chosen then."
           (t (basket-act (page-basket page) :rename item)
              t))))
 
-(bind-key :shelf-list "g" :shelf-refresh)
-(bind-key :shelf-list "s" :shelf-stage)
-(bind-key :shelf-list "u" :shelf-unstage)
-(bind-key :shelf-list "k" :shelf-discard)
-(bind-key :shelf-list "f" :shelf-fetch)
-(bind-key :shelf-list "F" :shelf-pull)
-(bind-key :shelf-list "P" :shelf-push)
-(bind-key :shelf-list "j" :shelf-current)
-(bind-key :shelf-list "F2" :shelf-rename)
-(bind-key :shelf-list "r" :shelf-rename)
-(bind-key :shelf-list "n" :shelf-next)
-(bind-key :shelf-list "C-n" :shelf-next)
-(bind-key :shelf-list "p" :shelf-previous)
-(bind-key :shelf-list "C-p" :shelf-previous)
-(bind-key :shelf-list "Return" :shelf-open)
-(bind-key :shelf-list "Escape" :shelf-leave)
-(bind-key :shelf-list "C-g" :shelf-leave)
+(bind-key :sidebar-list "g" :sidebar-refresh)
+(bind-key :sidebar-list "s" :sidebar-stage)
+(bind-key :sidebar-list "u" :sidebar-unstage)
+(bind-key :sidebar-list "k" :sidebar-discard)
+(bind-key :sidebar-list "f" :sidebar-fetch)
+(bind-key :sidebar-list "F" :sidebar-pull)
+(bind-key :sidebar-list "P" :sidebar-push)
+(bind-key :sidebar-list "j" :sidebar-current)
+(bind-key :sidebar-list "F2" :sidebar-rename)
+(bind-key :sidebar-list "r" :sidebar-rename)
+(bind-key :sidebar-list "n" :sidebar-next)
+(bind-key :sidebar-list "C-n" :sidebar-next)
+(bind-key :sidebar-list "p" :sidebar-previous)
+(bind-key :sidebar-list "C-p" :sidebar-previous)
+(bind-key :sidebar-list "Return" :sidebar-open)
+(bind-key :sidebar-list "Escape" :sidebar-leave)
+(bind-key :sidebar-list "C-g" :sidebar-leave)
 
-(defun connect-shelf-keys (source window)
-  "Make the keys of the :SHELF-LIST keymap work in WINDOW for the view that
+(defun connect-sidebar-keys (source window)
+  "Make the keys of the :SIDEBAR-LIST keymap work in WINDOW for the view that
 SOURCE stands for, while a list of the sidebar has the focus, except
 after the keys of a prefix, such as C-x, which the key that goes with it
 is awaited for."
@@ -3075,23 +3081,23 @@ is awaited for."
                   (let* ((view (resolve-view source))
                          (frame (pane-frame view))
                          (list-box (and frame
-                                        (frame-shelf frame)
+                                        (frame-sidebar frame)
                                         (focused-list frame window))))
                     (and list-box
-                         (not *shelf-typing*)
+                         (not *sidebar-typing*)
                          (not (frame-prefix frame))
-                         (run-key :shelf-list keyval state view))))))
+                         (run-key :sidebar-list keyval state view))))))
 
 
 ;;; Bookmarks
 
 (defun show-star (view)
   "Fill the ribbon of VIEW when its location is among the bookmarks."
-  (let ((button (browser-view-bookmark-button view))
-        (shelf (bookmarks view)))
-    (when (and button shelf)
-      (let ((starred (shelf-member-p
-                      shelf (directory-location
+  (let ((button (pane-view-bookmark-button view))
+        (bookmarks (view-bookmarks view)))
+    (when (and button bookmarks)
+      (let ((starred (bookmarks-member-p
+                      bookmarks (directory-location
                              (pane-directory view)))))
         (setf (button-icon-name button)
               (if starred "yogi-bookmarked-symbolic" "yogi-bookmark-symbolic")
@@ -3124,7 +3130,7 @@ one, in whichever of its sections it is, and no row when there is not."
 
 (defun show-baskets (view)
   "Make the places of the window of VIEW list what their baskets hold now,
-with the place the browser is at marked, and the star of the address bar
+with the place the browser is at marked, and the star of the minibuffer
 filled if that is a bookmark."
   (show-star view)
   (let* ((frame (pane-frame view))
@@ -3139,7 +3145,7 @@ filled if that is a bookmark."
 bookmarks, or takes it off."
   (let ((button (make-button :icon-name "yogi-bookmark-symbolic")))
     (widget-add-css-class button "flat")
-    (setf (browser-view-bookmark-button view) button
+    (setf (pane-view-bookmark-button view) button
           (widget-tooltip-text button) "Bookmark this folder (Ctrl+D)")
     (connect button "clicked"
              (lambda (button)
@@ -3170,7 +3176,7 @@ keys that choose the context are said in its tooltip."
   (and (show-page frame name) t))
 
 (defmethod rail-current ((frame window-frame))
-  (let ((sidebar (frame-shelf frame)))
+  (let ((sidebar (frame-sidebar frame)))
     (and sidebar
          (widget-visible-p sidebar)
          (stack-visible-child-name sidebar))))
@@ -3290,7 +3296,7 @@ row of the tree in which a name is typed, or NIL.")
     (when *name-row-watch*
       (funcall *name-row-watch*)
       (setf *name-row-watch* nil))
-    (setf *shelf-typing* (and pending t))
+    (setf *sidebar-typing* (and pending t))
     (when pending
       (let* ((rows (page-rows page))
              (list-box (page-list-box page))

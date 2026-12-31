@@ -2,7 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/process
                 #:run-on-main)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act
                 #:act-open
                 #:entry-at-point
@@ -15,7 +15,7 @@
                 #:pane-list-location
                 #:pane-listing-p
                 #:pane-mode
-                #:refresh-echelon
+                #:refresh-status-line
                 #:refresh-listing
                 #:refresh-marks
                 #:resolve-view
@@ -38,9 +38,6 @@
                 #:make-disk-watch
                 #:stop-disk-watch
                 #:watch-directories)
-  (:import-from :yogi/ui/gtk/location
-                #:cancel-key-p
-                #:connect-keys)
   (:import-from :gtk
                 #:+propagation-phase-capture+
                 #:+list-scroll-flags-none+
@@ -136,18 +133,21 @@
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-bound
-                #:browser-view-create-row
-                #:browser-view-edit
-                #:browser-view-entry-stack
-                #:browser-view-grid-view
-                #:browser-view-list-view
-                #:browser-view-monitor
-                #:browser-view-pane
-                #:browser-view-selection
-                #:browser-view-stale)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-bound
+                #:pane-view-create-row
+                #:pane-view-edit
+                #:pane-view-entry-stack
+                #:pane-view-grid-view
+                #:pane-view-list-view
+                #:pane-view-monitor
+                #:pane-view-pane
+                #:pane-view-selection
+                #:pane-view-stale)
+  (:import-from :yogi/ui/gtk/keys
+                #:cancel-key-p
+                #:connect-keys)
   (:export #:connect-dired-keys
            #:make-icon-size-controls
            #:make-entry-list
@@ -353,7 +353,7 @@ place of the icon when it gets one."
 (defun selection (view)
   "Return the selection model of the entries of VIEW, which is the same
 whether it shows them as a list or as a grid."
-  (browser-view-selection view))
+  (pane-view-selection view))
 
 (defun point (view)
   "Return the place in the list of the selected row of VIEW, or NIL when
@@ -368,12 +368,12 @@ out of sight."
   (setf (single-selection-selected (selection view)) place)
   (ignore-errors
    (if (eq (pane-mode view) :grid)
-       (grid-view-scroll-to (browser-view-grid-view view) place
+       (grid-view-scroll-to (pane-view-grid-view view) place
                             +list-scroll-flags-none+ nil)
-       (list-view-scroll-to (browser-view-list-view view) place
+       (list-view-scroll-to (pane-view-list-view view) place
                             +list-scroll-flags-none+ nil))))
 
-(defmethod entry-at-point ((view browser-view))
+(defmethod entry-at-point ((view pane-view))
   (let ((place (point view)))
     (and place (aref (pane-entries view) place))))
 
@@ -389,7 +389,7 @@ out of sight."
 that its cells that have a place are at when it shows a grid, and one when
 it shows a list."
   (let ((across '())
-        (grid (browser-view-grid-view view)))
+        (grid (pane-view-grid-view view)))
     (when (eq (pane-mode view) :grid)
       (maphash (lambda (name cell)
                  (declare (ignore name))
@@ -397,10 +397,10 @@ it shows a list."
                      (widget-translate-coordinates cell grid 0.0d0 0.0d0)
                    (when (and found (plusp (widget-width cell)))
                      (pushnew (round x) across))))
-               (browser-view-bound view)))
+               (pane-view-bound view)))
     (max 1 (length across))))
 
-(defmethod move-row ((view browser-view) rows)
+(defmethod move-row ((view pane-view) rows)
   (let ((columns (grid-columns view))
         (count (length (pane-entries view)))
         (place (point view)))
@@ -418,7 +418,7 @@ it shows a list."
                             (floor (1- count) columns)))
                     (set-point view (1- count)))))))))
 
-(defmethod move-point ((view browser-view) delta)
+(defmethod move-point ((view pane-view) delta)
   (let ((count (length (pane-entries view))))
     (when (plusp count)
       (set-point view (max 0 (min (1- count)
@@ -452,13 +452,13 @@ or the plain row for NIL."
             (:flagged "yogi-cross-symbolic")
             (:arrived "yogi-arrow-down-symbolic")))))
 
-(defmethod refresh-marks ((view browser-view))
+(defmethod refresh-marks ((view pane-view))
   (let ((browser (pane-directory view)))
     (maphash (lambda (name row)
                (let ((entry (gethash name (pane-by-name view))))
                  (when entry
                    (show-mark row (mark-state browser entry)))))
-             (browser-view-bound view))))
+             (pane-view-bound view))))
 
 (defun empty-selection ()
   "Return a selection model with nothing in it, for the widget that is
@@ -468,15 +468,15 @@ not shown."
 (defun attach-selection (view)
   "Give the selection model of VIEW to the list or the grid, whichever is
 shown, and an empty one to the other, so only one of them makes rows."
-  (let ((selection (browser-view-selection view)))
+  (let ((selection (pane-view-selection view)))
     (if (eq (pane-mode view) :grid)
-        (setf (list-view-model (browser-view-list-view view))
+        (setf (list-view-model (pane-view-list-view view))
               (empty-selection)
-              (grid-view-model (browser-view-grid-view view))
+              (grid-view-model (pane-view-grid-view view))
               selection)
-        (setf (grid-view-model (browser-view-grid-view view))
+        (setf (grid-view-model (pane-view-grid-view view))
               (empty-selection)
-              (list-view-model (browser-view-list-view view))
+              (list-view-model (pane-view-list-view view))
               selection))))
 
 (defun set-view-mode (view mode)
@@ -485,18 +485,18 @@ entry selected, and give the focus to them."
   (check-type mode (member :list :grid))
   (setf (pane-mode view) mode)
   (when (pane-listing-p view)
-    (setf (stack-visible-child-name (browser-view-entry-stack view))
+    (setf (stack-visible-child-name (pane-view-entry-stack view))
           (string-downcase (symbol-name mode))))
-  (clrhash (browser-view-bound view))
-  (when (browser-view-selection view)
+  (clrhash (pane-view-bound view))
+  (when (pane-view-selection view)
     (attach-selection view))
   (focus-entries view)
   (let ((place (point view)))
     (when place
       (set-point view place)))
-  (refresh-echelon view))
+  (refresh-status-line view))
 
-(defmethod toggle-view-mode ((view browser-view))
+(defmethod toggle-view-mode ((view pane-view))
   (set-view-mode view (if (eq (pane-mode view) :grid)
                           :list
                           :grid))
@@ -504,19 +504,19 @@ entry selected, and give the focus to them."
 
 (defun cancel-follow (view)
   "Stop watching the directory that VIEW shows."
-  (let ((follow (browser-view-monitor view)))
+  (let ((follow (pane-view-monitor view)))
     (when follow
       (stop-disk-watch (second follow))
-      (setf (browser-view-monitor view) nil))))
+      (setf (pane-view-monitor view) nil))))
 
 (defun flush-stale (view)
   "List the directory of VIEW again if it changed on disk and that was not
 done yet, unless a name is being typed in its listing, which a new list
 would take away, or it is being listed already, which will be the newest."
-  (when (and (browser-view-stale view)
-             (not (browser-view-edit view))
+  (when (and (pane-view-stale view)
+             (not (pane-view-edit view))
              (not (buffer-busy-p (pane-directory view))))
-    (setf (browser-view-stale view) nil)
+    (setf (pane-view-stale view) nil)
     (refresh-listing view)))
 
 (defun follow-directory (view)
@@ -524,23 +524,23 @@ would take away, or it is being listed already, which will be the newest."
 it is watched for as long as it is shown, and is watched again when it is
 another directory. Then do what was waiting for the pane to be free."
   (let ((location (directory-location (pane-directory view)))
-        (follow (browser-view-monitor view)))
+        (follow (pane-view-monitor view)))
     (if (and follow (equal (first follow) location))
         (watch-directories (second follow) (list location))
         (progn
           (unless follow
-            (when (browser-view-pane view)
-              (connect (browser-view-pane view) "destroy"
+            (when (pane-view-pane view)
+              (connect (pane-view-pane view) "destroy"
                        (lambda (widget)
                          (declare (ignore widget))
                          (cancel-follow view)))))
           (cancel-follow view)
-          (setf (browser-view-monitor view)
+          (setf (pane-view-monitor view)
                 (list location
                       (watch-directories
                        (make-disk-watch
                         (lambda ()
-                          (setf (browser-view-stale view) t)
+                          (setf (pane-view-stale view) t)
                           (flush-stale view)))
                        (list location))))))
     (flush-stale view)))
@@ -549,7 +549,7 @@ another directory. Then do what was waiting for the pane to be free."
   "Return true when VIEW already shows ENTRIES of LOCATION: the same
 entries, in the same order, each with the same kind, size and time."
   (let ((shown (pane-entries view)))
-    (and (browser-view-selection view)
+    (and (pane-view-selection view)
          (equal location (pane-list-location view))
          (= (length shown) (length entries))
          (every (lambda (old new)
@@ -584,17 +584,17 @@ watched, so that it is listed again when it changes on disk."
             (pane-by-name view) by-name)
       (refresh-marks view)
       (return-from show-entries nil))
-    (clrhash (browser-view-bound view))
+    (clrhash (pane-view-bound view))
     (setf (pane-entries view) (coerce entries 'vector)
           (pane-by-name view) by-name
           (pane-list-location view) location
-          (browser-view-selection view)
+          (pane-view-selection view)
           (make-single-selection
            :model (make-string-list :strings (mapcar #'entry-name entries))))
-    (connect (browser-view-selection view) "selection-changed"
+    (connect (pane-view-selection view) "selection-changed"
              (lambda (model position count)
                (declare (ignore model position count))
-               (refresh-echelon view)))
+               (refresh-status-line view)))
     (attach-selection view)
     (cond ((and old entries)
            (set-point view (restore-place entries old-name old)))
@@ -647,9 +647,9 @@ function that stops the watch, which does no harm after it stopped."
   "Stop the edit going on in the listing of VIEW, if there is one, hide
 what it showed and give the focus back to the entries. Return what the edit
 was, (KIND ENTRY WIDGET STOP), or NIL."
-  (let ((edit (browser-view-edit view)))
+  (let ((edit (pane-view-edit view)))
     (when edit
-      (setf (browser-view-edit view) nil)
+      (setf (pane-view-edit view) nil)
       (when (fourth edit)
         (funcall (fourth edit)))
       (if (eq (first edit) :rename)
@@ -659,7 +659,7 @@ was, (KIND ENTRY WIDGET STOP), or NIL."
                   (row-children row)
                 (declare (ignore icon more))
                 (hide-editor name editor))))
-          (setf (widget-visible-p (first (browser-view-create-row view)))
+          (setf (widget-visible-p (first (pane-view-create-row view)))
                 nil))
       (focus-entries view)
       (flush-stale view)
@@ -708,7 +708,7 @@ is made: an icon and a text entry. It is kept in the view."
     (box-append box icon)
     (box-append box editor)
     (connect-editor view editor)
-    (setf (browser-view-create-row view) (list box icon editor))
+    (setf (pane-view-create-row view) (list box icon editor))
     box))
 
 (defun focus-editor (editor &optional text)
@@ -732,7 +732,7 @@ the extension."
 (defun start-rename (view entry)
   "Show the name of ENTRY in its row as an entry, and take the focus to
 it. Return true, or NIL when the row is not on screen."
-  (let ((row (gethash (entry-name entry) (browser-view-bound view))))
+  (let ((row (gethash (entry-name entry) (pane-view-bound view))))
     (when row
       (destructuring-bind (icon name editor &rest more) (row-children row)
         (declare (ignore icon more))
@@ -740,7 +740,7 @@ it. Return true, or NIL when the row is not on screen."
           (setf (widget-visible-p name) nil
                 (editable-text editor) (entry-name entry)
                 (widget-visible-p editor) t
-                (browser-view-edit view)
+                (pane-view-edit view)
                 (list :rename entry editor
                       (watch-outside-clicks
                        editor (lambda () (end-edit view)))))
@@ -750,22 +750,22 @@ it. Return true, or NIL when the row is not on screen."
 (defun start-create (view kind)
   "Show the row for a new file, or directory when KIND is
 :MAKE-DIRECTORY, above the listing, and take the focus to its entry."
-  (destructuring-bind (box icon editor) (browser-view-create-row view)
+  (destructuring-bind (box icon editor) (pane-view-create-row view)
     (setf (image-from-icon-name icon)
           (if (eq kind :make-directory)
               "folder-symbolic"
               "text-x-generic-symbolic")
           (editable-text editor) ""
           (widget-visible-p box) t
-          (browser-view-edit view)
+          (pane-view-edit view)
           (list kind nil editor
                 (watch-outside-clicks
                  editor (lambda () (end-edit view)))))
     (focus-editor editor)
     t))
 
-(defmethod start-inline-edit ((view browser-view) kind entry)
-  (unless (browser-view-edit view)
+(defmethod start-inline-edit ((view pane-view) kind entry)
+  (unless (pane-view-edit view)
     (case kind
       (:rename (and entry (pane-listing-p view) (start-rename view entry)))
       ((:make-file :make-directory)
@@ -877,7 +877,7 @@ while it shows it."
                                 (mark-state (pane-directory view)
                                             entry))
                      (setf (gethash (entry-name entry)
-                                    (browser-view-bound view))
+                                    (pane-view-bound view))
                            child))))))
     (connect factory "unbind"
              (lambda (factory item)
@@ -890,9 +890,9 @@ while it shows it."
                  ;; A new row for NAME may be bound before the old
                  ;; one is unbound, as when the listing is made again;
                  ;; only the row that is going away is forgotten.
-                 (when (eq (gethash name (browser-view-bound view))
+                 (when (eq (gethash name (pane-view-bound view))
                            child)
-                   (remhash name (browser-view-bound view))))))
+                   (remhash name (pane-view-bound view))))))
     factory))
 
 (defun connect-open (view widget)
@@ -920,7 +920,7 @@ that they have the sizes of the icons that the settings give."
                  (let ((entry (gethash name (pane-by-name view))))
                    (when entry
                      (funcall fill child entry))))
-               (browser-view-bound view)))))
+               (pane-view-bound view)))))
 
 (defun make-icon-size-control (title name low high step)
   "Return a row with the label TITLE and a slider that sets the setting

@@ -23,13 +23,13 @@
                 #:pdf-buffer-match-index)
   (:import-from :yogi/core/viewer
                 #:viewer-buffer-zoom)
-  (:import-from :yogi/workbench/echelon
-                #:ask-text)
   (:import-from :yogi/workbench/viewer
                 #:viewer-keymaps)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:say-pane)
+  (:import-from :yogi/workbench/prompt
+                #:ask-text)
   (:export #:show-pdf-state
            #:scroll-pdf
            #:copy-pdf-text

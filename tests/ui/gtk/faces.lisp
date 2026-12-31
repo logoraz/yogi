@@ -60,11 +60,11 @@ rings are of the focus color, in a rule that names no widget."
 focused one has an accent border."
   (let ((css (css-text)))
     (is (search "paned > separator {" css))
-    (is (search ".shelf.focused row:selected {" css))
+    (is (search ".basket-sidebar.focused row:selected {" css))
     (is (search (format nil "  border-color: ~A;" (nord-color :nord10))
                 css))
     (is (search ".pane.inactive listview > row:selected" css))
-    (is (search ".shelf list row:hover," css))
+    (is (search ".basket-sidebar list row:hover," css))
     (is (search (format nil ".location-pill.focused {~%  border-color: ~A;"
                         (nord-color :nord10))
                 css))))
@@ -83,8 +83,8 @@ focused one has an accent border."
     (is (search "gridview > child:selected {" css))
     (is (search ".pane.inactive gridview > child:selected" css))))
 
-(test css-text-address-bar
-  "The address bar is a pill, and no row has a focus ring."
+(test css-text-minibuffer
+  "The minibuffer is a pill, and no row has a focus ring."
   (let ((css (css-text)))
     (is (search ".location-pill {" css))
     (is (search ".crumb-separator {" css))
@@ -211,7 +211,7 @@ window is."
              (is (search ".dock {
   background-color: #202020;
 }" css))
-             (is (not (search ".shelf" css))))
+             (is (not (search ".basket-sidebar" css))))
            (setf (setting :window-opacity) 0.5)
            (is (search "background-color: alpha(#101010, 0.50);"
                        (yogi/ui/gtk/faces::area-css))))

@@ -24,7 +24,7 @@
                 #:register-editor-state
                 #:select-offsets
                 #:selection-offsets)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-editors)
   (:import-from :yogi/workbench/find

@@ -18,7 +18,7 @@
                 #:table-step)
   (:import-from :yogi/workbench/preview
                 #:define-previewer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer)
   (:import-from :yogi/workbench/editor
                 #:editor-of

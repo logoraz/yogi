@@ -13,7 +13,7 @@ one's own.
   :documentation "Nord Graphite, with a warmer accent."
   :inherit nord-graphite
   :colors (:accent :nord12 :focus "#d08770")
-  :css ".echelon { font-style: italic; }"
+  :css ".status-line { font-style: italic; }"
   :enable t)
 
 (define-syntax-theme dusk
@@ -47,7 +47,7 @@ another role, which has the color that role has.
 | `focus`             | which part of the window has the keys           |
 | `handle`            | a divider or a scroll bar, held or hovered      |
 | `edit`, `on-edit`   | a name typed in a listing, and its selection    |
-| `window-bg`         | the window, the header and the shelf            |
+| `window-bg`         | the window, the header and the sidebar          |
 | `editor-bg`         | the text of an editor, a shade lighter          |
 | `pane-bg`           | a listing, lighter still                        |
 | `rail-bg`           | the rail; the window's unless a theme says      |

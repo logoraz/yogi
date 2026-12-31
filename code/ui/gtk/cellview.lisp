@@ -86,7 +86,7 @@ the focus and an outline while it does not."))
                   "libglib-2.0.so.0"))
     (ignore-errors (cffi:load-foreign-library name))))
 
-(defstruct (frame (:copier nil))
+(defstruct (cell-frame (:copier nil))
   "What is in view: the TOTAL number of lines there are, the FIRST of the
 lines in view, the LINES, a list of the characters and the attributes of each
 as a cons, and the CURSOR, the line and the cell of it, or NIL."
@@ -119,7 +119,7 @@ the wheel, which REVEAL counts so that only the last timer hides it."
   (follow t)
   (dropped 0)
   (size nil)
-  (frame (make-frame))
+  (cell-frame (make-cell-frame))
   (metrics nil)
   (selection nil)
   (anchor nil)
@@ -316,7 +316,7 @@ they changed, the size is worked out again."
 
 (defun total-lines (view)
   "Return how many lines the last frame of VIEW says there are."
-  (frame-total (cv-frame view)))
+  (cell-frame-total (cv-cell-frame view)))
 
 (defun choose-top (view total dropped)
   "Return the line to show first, for TOTAL lines when DROPPED were dropped
@@ -341,12 +341,12 @@ the lines it showed, which have moved up by the lines that were dropped."
 (defun sync-scrollbar (view)
   "Set the scroll bar of VIEW to the lines there are, and the ones in view."
   (let ((rows (first (cv-size view)))
-        (frame (cv-frame view)))
+        (frame (cv-cell-frame view)))
     (setf (cv-syncing view) t)
     (unwind-protect
          (gir:invoke ((cv-adjustment view) 'configure)
-                     (float (frame-first frame) 1d0) 0d0
-                     (float (max (frame-total frame) rows) 1d0)
+                     (float (cell-frame-first frame) 1d0) 0d0
+                     (float (max (cell-frame-total frame) rows) 1d0)
                      1d0 (float (max 1 (1- rows)) 1d0) (float rows 1d0))
       (setf (cv-syncing view) nil))))
 
@@ -361,7 +361,7 @@ thread of the window, and has no effect before the size is known."
                    (lambda (total dropped) (choose-top view total dropped))
                    rows)
         (declare (ignore dropped))
-        (setf (cv-frame view) (make-frame :total total :first first
+        (setf (cv-cell-frame view) (make-cell-frame :total total :first first
                                           :lines lines :cursor cursor))
         (sync-scrollbar view)
         (widget-queue-draw (cv-area view))))))
@@ -573,9 +573,9 @@ spaced to the cells, and the wide characters each by themselves."
   "Draw the cursor, which is at CURSOR, a line and a cell, if it is in
 FRAME: filled with the character of its cell over it while VIEW has the
 focus, and as an outline while it does not."
-  (let* ((row (- (car cursor) (frame-first frame)))
+  (let* ((row (- (car cursor) (cell-frame-first frame)))
          (column (cdr cursor))
-         (entry (and (<= 0 row) (nth row (frame-lines frame)))))
+         (entry (and (<= 0 row) (nth row (cell-frame-lines frame)))))
     (when (and entry (< -1 column cols))
       (let* ((chars (car entry))
              (wide (and (< column (length chars))
@@ -611,7 +611,7 @@ focus, and as an outline while it does not."
       (destructuring-bind (scale font cell-width cell-height margin)
           metrics
         (declare (ignore font))
-        (let* ((frame (cv-frame view))
+        (let* ((frame (cv-cell-frame view))
                (cols (second (cv-size view)))
                (default (widget-color view))
                (layout (cffi:foreign-funcall "pango_cairo_create_layout"
@@ -629,9 +629,9 @@ focus, and as an outline while it does not."
                                        :int -1 :void)
                  (let ((spacing (- (* cell-width 1024)
                                    (round (layout-extents layout) 25))))
-                   (loop :for (chars . attrs) :in (frame-lines frame)
+                   (loop :for (chars . attrs) :in (cell-frame-lines frame)
                          :for row :from 0
-                         :for line := (+ (frame-first frame) row)
+                         :for line := (+ (cell-frame-first frame) row)
                          :for y := (* row cell-height)
                          :do (draw-backgrounds view cr chars attrs y margin
                                                cell-width cell-height)
@@ -640,8 +640,8 @@ focus, and as an outline while it does not."
                              (draw-text-row view cr layout chars attrs y
                                             margin cell-width spacing
                                             default))
-                   (when (frame-cursor frame)
-                     (draw-cursor view cr layout (frame-cursor frame)
+                   (when (cell-frame-cursor frame)
+                     (draw-cursor view cr layout (cell-frame-cursor frame)
                                   frame cols margin cell-width cell-height
                                   spacing))))
             (cffi:foreign-funcall "pango_font_description_free"
@@ -754,12 +754,12 @@ view by then."
   "Return the line, the cell and whether the point is in its right half, for
 the point X, Y of the area of VIEW, in the pixels of the interface."
   (let ((metrics (cv-metrics view))
-        (frame (cv-frame view)))
+        (frame (cv-cell-frame view)))
     (when (and metrics (cv-size view))
       (destructuring-bind (scale font width height margin) metrics
         (declare (ignore font))
-        (cell-at (* x scale) (* y scale) width height (frame-first frame)
-                 (frame-total frame) (second (cv-size view))
+        (cell-at (* x scale) (* y scale) width height (cell-frame-first frame)
+                 (cell-frame-total frame) (second (cv-size view))
                  :margin margin)))))
 
 (defun caret-under (view x y)

@@ -74,36 +74,40 @@
   (:import-from :yogi/core/dired
                 #:make-directory-buffer)
   (:import-from :yogi/core/rail
-                #:buffer-group-buffers
-                #:buffer-origin
-                #:entry-files
-                #:entry-files-basket
-                #:buffer-item-buffer
-                #:buffers-basket
-                #:create-project-entry
-                #:extension-item-extension
-                #:extensions-basket
                 #:find-rail-basket
-                #:make-rail-entries
-                #:scribe-basket
-                #:scribe-basket-root
-                #:scribe-basket-start
-                #:scribe-watched-directories
-                #:file-folder
-                #:pin-project
-                #:pinned-projects
-                #:project-pin-item
-                #:project-pinned-p
-                #:rename-project-entry
-                #:step-pinned-project
-                #:unpin-project
-                #:watch-pins
                 #:rail-entry-basket
-                #:recent-projects
                 #:rail-entry-name
-                #:set-project-root)
+                #:make-rail-entries)
   (:import-from :yogi/core/yogit
                 #:yogit-basket)
+  (:import-from :yogi/core/extensions-basket
+                #:extensions-basket
+                #:extension-item-extension)
+  (:import-from :yogi/core/scribe-basket
+                #:entry-files
+                #:entry-files-basket
+                #:create-project-entry
+                #:scribe-basket
+                #:scribe-watched-directories
+                #:file-folder
+                #:rename-project-entry
+                #:recent-projects
+                #:set-project-root
+                #:scribe-basket-root
+                #:scribe-basket-start)
+  (:import-from :yogi/core/projects
+                #:pinned-projects
+                #:project-pinned-p
+                #:watch-pins
+                #:pin-project
+                #:project-pin-item
+                #:step-pinned-project
+                #:unpin-project)
+  (:import-from :yogi/core/buffers-basket
+                #:buffer-group-buffers
+                #:buffers-basket
+                #:buffer-origin
+                #:buffer-item-buffer)
   (:documentation "Tests for YOGI/CORE/RAIL."))
 
 (in-package :yogi-tests/core/rail)

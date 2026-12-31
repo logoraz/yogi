@@ -35,15 +35,16 @@
                 #:switch-context)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
+                #:pane-buffer
+                #:pane-frame)
+  (:import-from :yogi/workbench/frame
                 #:close-view
                 #:frame
-                #:frame-active
-                #:frame-views
                 #:mark-views
-                #:pane-buffer
-                #:pane-frame
-                #:split-frame)
+                #:split-frame
+                #:frame-active
+                #:frame-views)
   (:documentation "Tests for the state that a context keeps in
 YOGI/WORKBENCH/BASKET."))
 

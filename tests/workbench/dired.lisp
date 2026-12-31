@@ -14,7 +14,7 @@
                 #:fake-pane-said
                 #:fake-pane-typed
                 #:make-fake-pane)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-peer
                 #:pane-prompt)
   (:import-from :yogi/workbench/dired

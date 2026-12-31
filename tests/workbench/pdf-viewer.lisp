@@ -22,16 +22,16 @@
                 #:pdf-buffer-query
                 #:pdf-buffer-select-all
                 #:pdf-buffer-selection-p)
-  (:import-from :yogi/workbench/echelon
-                #:finish-prompt)
   (:import-from :yogi/workbench/pdf-viewer
                 #:copy-pdf-text
                 #:show-pdf-state)
   (:import-from :yogi/workbench/viewer
                 #:viewer-keymaps)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-prompt)
+  (:import-from :yogi/workbench/prompt
+                #:finish-prompt)
   (:documentation "Tests for YOGI/WORKBENCH/PDF-VIEWER."))
 
 (in-package :yogi-tests/workbench/pdf-viewer)

@@ -333,7 +333,7 @@ Nothing matches in a directory that cannot be read."
           names))
 
 (defun complete-path (text base)
-  "Complete the location TEXT, as a Tab does in a location bar, and
+  "Complete the location TEXT, as a Tab does in a minibuffer, and
 return the new text and the names of the directories that matched.
 A relative TEXT is taken from the directory BASE. The text grows to what
 all the matches share, and when there is one match it ends in a slash.

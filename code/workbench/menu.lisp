@@ -21,14 +21,11 @@
                 #:run-command)
   (:import-from :yogi/core/process
                 #:doas-active-p)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act-open
-                #:frame-active
-                #:frame-reset
                 #:pane-directory
                 #:pane-mode
                 #:refresh-marks
-                #:say
                 #:show-status
                 #:sort-listing-by
                 #:toggle-hidden-listing
@@ -44,6 +41,10 @@
                 #:ask-transfer
                 #:ask-trash
                 #:toggle-doas)
+  (:import-from :yogi/workbench/frame
+                #:say
+                #:frame-active
+                #:frame-reset)
   (:export #:context-targets
            #:menu-items
            #:background-items
@@ -78,7 +79,7 @@ commands of yogi do, with the keys that do it too."))
 
 (define-setting :address-bar-width 520
   :type '(integer 200 2000)
-  :documentation "The width, in pixels, of the address bar in the header,
+  :documentation "The width, in pixels, of the minibuffer in the header,
 which leaves room at its sides to take the window by.")
 
 (defparameter *scribe-actions*

@@ -13,6 +13,7 @@
                "cl-gtk4" 
                "cl-gdk4" 
                "cl-gtk4.adw"
+               ;; Self-registering independent modules
                "yogi/library/pdf-writer"
                "yogi/workbench/nord-graphite-theme"
                "yogi/workbench/yogit"

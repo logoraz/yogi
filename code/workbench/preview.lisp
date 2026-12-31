@@ -13,10 +13,11 @@
                 #:run-command)
   (:import-from :yogi/workbench/buffer
                 #:show-buffer)
-  (:import-from :yogi/workbench/window
-                #:frame-active
-                #:pane-buffer
-                #:say)
+  (:import-from :yogi/workbench/pane
+                #:pane-buffer)
+  (:import-from :yogi/workbench/frame
+                #:say
+                #:frame-active)
   (:export #:define-previewer
            #:remove-previewer
            #:previewer-for
@@ -50,7 +51,7 @@ prints it is the toolkit's: it answers PRINT-PREVIEW and shows the buffer."))
 (define-setting :print-prompt nil
   :type 'boolean :kind :config
   :documentation "True to ask where to write the PDF when a preview is
-printed, in the address bar, which starts out with the name it would have.
+printed, in the minibuffer, which starts out with the name it would have.
 False to write it beside the text, with the name of the text and the type
 pdf, without asking.")
 

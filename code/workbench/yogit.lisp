@@ -16,8 +16,7 @@
                 #:job-post
                 #:start-job)
   (:import-from :yogi/core/rail
-                #:find-rail-basket
-                #:set-project-root)
+                #:find-rail-basket)
   (:import-from :yogi/core/commits
                 #:commit-item)
   (:import-from :yogi/core/yogit
@@ -58,17 +57,19 @@
                 #:yogit-section-kind
                 #:yogit-section-message
                 #:sync-repository)
-  (:import-from :yogi/workbench/echelon
-                #:ask-bar-text
+  (:import-from :yogi/workbench/prompt
+                #:ask-minibuffer-text
                 #:ask-choice
                 #:ask-path)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/frame
                 #:alert
-                #:frame-active
-                #:frame-rail
                 #:rail-focus-field
                 #:*action-basket*
-                #:say)
+                #:say
+                #:frame-active
+                #:frame-rail)
+  (:import-from :yogi/core/scribe-basket
+                #:set-project-root)
   (:export #:yogit-basket-of)
   (:documentation "The commands of Yogit, which is source control: what
 the buttons of its view and of its page do. The work itself, which is git
@@ -181,7 +182,7 @@ at, and start it."
 directory that Yogit looks at, or into one that is asked for when the
 setting :CLONE-ASK-DIRECTORY is true. The clone becomes the root of
 Scribe."
-  (ask-bar-text (frame-active frame) "Clone repository (URL):"
+  (ask-minibuffer-text (frame-active frame) "Clone repository (URL):"
                 (lambda (url) (clone-into frame url))))
 
 
@@ -408,13 +409,13 @@ tag on the commit that is checked out, an annotated one, or a plain one
 when no words are given, and send it to the remote that the branch goes
 to, and look at the graph again."
   (let ((kind (share-kind)))
-    (ask-bar-text
+    (ask-minibuffer-text
      (frame-active frame) "Tag name:"
      (lambda (name)
        (let ((name (string-trim '(#\Space #\Newline) name)))
          (if (zerop (length name))
              (say frame "No tag was made")
-             (ask-bar-text
+             (ask-minibuffer-text
               (frame-active frame)
               (format nil "Annotation for ~A:" name)
               (lambda (message)

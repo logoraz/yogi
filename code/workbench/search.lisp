@@ -13,18 +13,19 @@
                 #:search-basket-matches
                 #:search-files-found
                 #:search-replace)
-  (:import-from :yogi/workbench/window
-                #:focus-entries
-                #:frame-active
-                #:frame-rail
+  (:import-from :yogi/workbench/pane
+                #:focus-entries)
+  (:import-from :yogi/workbench/prompt
+                #:ask-yes-or-no)
+  (:import-from :yogi/workbench/frame
                 #:rail-focus
                 #:rail-focus-hits
                 #:rail-reveal
                 #:rail-show
                 #:say
-                #:set-zone)
-  (:import-from :yogi/workbench/echelon
-                #:ask-yes-or-no)
+                #:set-zone
+                #:frame-active
+                #:frame-rail)
   (:documentation "The commands of the Search view of the sidebar, whatever
 shows it: M-s g to look for text in the project, M-s d to look in the
 directory of the active pane, the keys of its line and its list, and the

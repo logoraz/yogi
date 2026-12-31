@@ -10,7 +10,7 @@
                 #:command-context
                 #:lookup-key)
   (:import-from :yogi/workbench/startup
-                #:palette-commands)
+                #:minibuffer-commands)
   (:import-from :yogi/workbench/editor)
   (:documentation "Tests for YOGI/WORKBENCH/EDITOR."))
 
@@ -45,21 +45,21 @@
 and are not bound to a key, so that the palette lists them."
   (loop :for command :in '(:toggle-word-wrap :toggle-line-numbers)
         :do (is (eq :view (command-context command)))
-            (is (member command (palette-commands)))))
+            (is (member command (minibuffer-commands)))))
 
 (test editor-commands-are-not-for-the-palette
   "The palette does not list commands that only work in the text."
   (is (notany (lambda (name)
                 (search "EDITOR-" (symbol-name name)))
-              (palette-commands))))
+              (minibuffer-commands))))
 
 (test hard-wrapping-has-its-keys-and-its-toggle
   "M-q fills in the text, the space is the key of the :AUTO-FILL keymap,
 which the palette does not list, and the toggle is for the palette."
   (is (eq :fill-paragraph (lookup-key :editor (list "M-q"))))
   (is (eq :auto-fill-space (lookup-key :auto-fill (list "SPC"))))
-  (is (member :toggle-auto-fill (palette-commands)))
-  (is (not (member :auto-fill-space (palette-commands))))
+  (is (member :toggle-auto-fill (minibuffer-commands)))
+  (is (not (member :auto-fill-space (minibuffer-commands))))
   (is (eq :view (command-context :toggle-auto-fill))))
 
 (test the-point-follows-the-words-through-a-fill

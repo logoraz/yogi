@@ -44,8 +44,8 @@
                 #:nord-color
                 #:syntax-palette
                 #:theme-color)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view-entry-stack)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view-entry-stack)
   (:export #:make-diff-page
            #:diff-side-lines)
   (:documentation "The page of a difference in a pane: the old file on the
@@ -272,5 +272,5 @@ of VIEW as NAME, and return it."
     (box-append sides (make-side view buffer rows :right width))
     (box-append page captions)
     (box-append page scroller)
-    (stack-add-named (browser-view-entry-stack view) page name)
+    (stack-add-named (pane-view-entry-stack view) page name)
     page))

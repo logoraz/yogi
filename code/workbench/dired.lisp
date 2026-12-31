@@ -53,14 +53,13 @@
                 #:transfer-conflicts
                 #:resolve-path
                 #:trash-directory)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:act
                 #:act-load
                 #:act-open
                 #:alert-pane
                 #:*files-changed-functions*
                 #:entry-at-point
-                #:frame-active
                 #:pane-entries
                 #:move-point
                 #:move-row
@@ -69,23 +68,25 @@
                 #:pane-peer
                 #:pane-prompt
                 #:pane-typing-p
-                #:refresh-echelon
+                #:refresh-status-line
                 #:refresh-marks
                 #:say-pane
-                #:shelf-list-focused-p
+                #:sidebar-list-focused-p
                 #:show-status
                 #:start-inline-edit
                 #:sort-listing-by
                 #:toggle-hidden-listing
                 #:toggle-view-mode)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/core/custom
+                #:define-setting
+                #:setting)
+  (:import-from :yogi/workbench/prompt
                 #:ask-choice
                 #:ask-path
                 #:ask-secret
                 #:ask-yes-or-no)
-  (:import-from :yogi/core/custom
-                #:define-setting
-                #:setting)
+  (:import-from :yogi/workbench/frame
+                #:frame-active)
   (:export #:describe-entries
            #:toggle-mark-at
            #:anchor-entry
@@ -374,7 +375,7 @@ path. A name with no slash is in the same directory."
 (defun ask-delete (view &optional (entries (targets view)))
   "Ask whether to delete ENTRIES, which are the target entries of VIEW
 unless given, for good, and do it if the answer is yes. The answer is
-chosen from the list under the address bar, or typed in full, since there
+chosen from the list under the minibuffer, or typed in full, since there
 is no taking it back."
   (when entries
     (ask-choice view
@@ -609,11 +610,11 @@ its program."
 
 (defun say-doas (view text &optional (kind :alert))
   "Say TEXT on the status line of VIEW, as an alert, or as an echo when
-KIND is :ECHO, and have the echelon show whether doas is on."
+KIND is :ECHO, and have the status line show whether doas is on."
   (if (eq kind :echo)
       (say-pane view text)
       (alert-pane view text))
-  (refresh-echelon view))
+  (refresh-status-line view))
 
 (defun toggle-doas (view)
   "Turn doas off when it is on. Otherwise ask for the password in VIEW,
@@ -757,7 +758,7 @@ while the location is being typed or a question is open, or when the pane
 shows no directory."
   (unless (or (pane-typing-p view)
               (pane-prompt view)
-              (shelf-list-focused-p view)
+              (sidebar-list-focused-p view)
               (not (pane-listing-p view)))
     (run-key :dired keyval state view)))
 

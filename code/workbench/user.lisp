@@ -25,7 +25,7 @@
   (:import-from :yogi/workbench/fonts
                 #:set-font)
   (:documentation "What happens at the start of yogi: the config file of the
-user is read, and the lists of places and commands that the address bar offers
+user is read, and the lists of places and commands that the minibuffer offers
 are made.
 
 The package the config file of the user is read in, so

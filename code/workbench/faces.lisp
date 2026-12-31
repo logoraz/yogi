@@ -67,7 +67,7 @@ USE-PACKAGE, as keyword and value:
     :documentation \"Nord, with a warmer accent.\"
     :inherit nord
     :colors (:accent :nord12 :focus \"#d08770\")
-    :css \".echelon { font-style: italic; }\"
+    :css \".status-line { font-style: italic; }\"
     :enable t)"))
 
 (in-package :yogi/workbench/faces)
@@ -604,7 +604,7 @@ selected in it.")
     (:on-edit "The text that is selected in a name typed in the
 listing.")
     (:window-bg "The background of the window: the header, the rail, the
-shelf and the dock.")
+sidebar and the dock.")
     (:editor-bg "The background of the text of an editor, a shade
 lighter than the window.")
     (:pane-bg "The background of a listing, lighter than the editor.")

@@ -1,8 +1,8 @@
 (defpackage :yogi/ui/gtk/mrepl
   (:use :cl)
+  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :yogi/core/process
                 #:run-on-main)
-  (:local-nicknames (:bt2 :bordeaux-threads-2))
   (:import-from :gtk
                 #:+orientation-horizontal+
                 #:+orientation-vertical+
@@ -118,16 +118,17 @@
                 #:make-instances
                 #:pane-frame
                 #:set-target)
-  (:import-from :yogi/workbench/window
-                #:frame-active
+  (:import-from :yogi/workbench/pane
                 #:pane-directory)
   (:import-from :yogi/workbench/faces
                 #:syntax-palette
                 #:nord-color)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/keys
                 #:claim-keys
                 #:cycle-key-handler
                 #:connect-keys)
+  (:import-from :yogi/workbench/frame
+                #:frame-active)
   (:export #:make-mrepl-page)
   (:documentation "The page of the MREPL tab of the dock, drawn with GTK:
 a view of cells, from CELLVIEW, that holds what has been said, as in the

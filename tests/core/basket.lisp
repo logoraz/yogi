@@ -31,13 +31,13 @@
                 #:item-icon
                 #:item-name
                 #:item-path
-                #:load-shelf
+                #:load-bookmarks
                 #:parse-mountinfo
                 #:parse-user-dirs
-                #:shelf
-                #:shelf-add
-                #:shelf-member-p
-                #:shelf-remove
+                #:bookmarks
+                #:bookmarks-add
+                #:bookmarks-member-p
+                #:bookmarks-remove
                 #:watch-basket
                 #:*root-markers*
                 #:path-under-p
@@ -128,7 +128,7 @@ XDG_VIDEOS_DIR=\"$HOME/Videos\"
 them again, which notifies those who watch, and one for a menu to move the
 items about."
   (dolist (basket (list (make-instance 'favorites)
-                        (make-instance 'shelf)
+                        (make-instance 'bookmarks)
                         (make-instance 'drives)))
     (is (equal '("yogi-refresh-symbolic" "yogi-more-symbolic")
                (mapcar #'first (basket-actions basket))))
@@ -169,12 +169,12 @@ them back; bookmarks move and are saved."
                  (basket-act basket :reset)
                  (is (equal '("Home" "Documents" "Pictures") (names))))
             (setf (setting :favorites-order) old)))
-        (let ((shelf (make-instance 'shelf :file nil)))
-          (shelf-add shelf (tree-path root "Documents"))
-          (shelf-add shelf (tree-path root "Pictures"))
-          (basket-act shelf :move-up (second (basket-items shelf)))
+        (let ((bookmarks (make-instance 'bookmarks :file nil)))
+          (bookmarks-add bookmarks (tree-path root "Documents"))
+          (bookmarks-add bookmarks (tree-path root "Pictures"))
+          (basket-act bookmarks :move-up (second (basket-items bookmarks)))
           (is (equal '("Pictures" "Documents")
-                     (mapcar #'item-name (basket-items shelf))))))))))
+                     (mapcar #'item-name (basket-items bookmarks))))))))))
 
 (test favorites-show-trash
   "The trash is listed last once it exists, and not before."
@@ -245,54 +245,54 @@ listed twice, and mounts that are not drives.")
   (is (null (basket-items
              (make-instance 'drives :source "/no/such/file")))))
 
-(test shelf-add-remove
+(test bookmarks-add-remove
   "Adding twice adds once, and a trailing slash does not matter."
-  (let ((shelf (make-instance 'shelf)))
-    (is (string= "Bookmarks" (basket-title shelf)))
-    (is (basket-editable-p shelf))
-    (is (null (basket-items shelf)))
-    (shelf-add shelf "/home/locutus/Work")
-    (shelf-add shelf "/srv/data/" "Data")
-    (shelf-add shelf "/home/locutus/Work/")
+  (let ((bookmarks (make-instance 'bookmarks)))
+    (is (string= "Bookmarks" (basket-title bookmarks)))
+    (is (basket-editable-p bookmarks))
+    (is (null (basket-items bookmarks)))
+    (bookmarks-add bookmarks "/home/locutus/Work")
+    (bookmarks-add bookmarks "/srv/data/" "Data")
+    (bookmarks-add bookmarks "/home/locutus/Work/")
     (is (equal '(("Work" . "/home/locutus/Work") ("Data" . "/srv/data"))
-               (summary shelf)))
-    (is (shelf-member-p shelf "/srv/data/"))
-    (shelf-remove shelf "/srv/data")
-    (shelf-remove shelf "/not/there")
-    (is (not (shelf-member-p shelf "/srv/data")))
-    (is (equal '(("Work" . "/home/locutus/Work")) (summary shelf)))))
+               (summary bookmarks)))
+    (is (bookmarks-member-p bookmarks "/srv/data/"))
+    (bookmarks-remove bookmarks "/srv/data")
+    (bookmarks-remove bookmarks "/not/there")
+    (is (not (bookmarks-member-p bookmarks "/srv/data")))
+    (is (equal '(("Work" . "/home/locutus/Work")) (summary bookmarks)))))
 
 (defparameter *odd-names*
   (list "with \"quotes\"" "back\\slash"
         (format nil "caf~C ~C" (code-char #xe9) (code-char #x4e2d)))
   "Names that need care when written out and read back.")
 
-(test shelf-save-and-load
-  "A saved shelf comes back whole, and every change is saved."
+(test bookmarks-save-and-load
+  "A saved bookmarks comes back whole, and every change is saved."
   (with-temp-tree (root '())
-    (let ((file (tree-path root "new" "shelf.sexp")))
-      (let ((shelf (load-shelf file)))
-        (is (null (basket-items shelf)))
-        (shelf-add shelf "/a/one")
+    (let ((file (tree-path root "new" "bookmarks.sexp")))
+      (let ((bookmarks (load-bookmarks file)))
+        (is (null (basket-items bookmarks)))
+        (bookmarks-add bookmarks "/a/one")
         (loop :for name :in *odd-names*
               :for n :from 1
-              :do (shelf-add shelf (format nil "/a/n~D" n) name))
-        (shelf-add shelf "/a/gone")
-        (shelf-remove shelf "/a/gone")
-        (is (equal (summary shelf) (summary (load-shelf file)))))
-      (is (= 4 (length (basket-items (load-shelf file)))))
+              :do (bookmarks-add bookmarks (format nil "/a/n~D" n) name))
+        (bookmarks-add bookmarks "/a/gone")
+        (bookmarks-remove bookmarks "/a/gone")
+        (is (equal (summary bookmarks) (summary (load-bookmarks file)))))
+      (is (= 4 (length (basket-items (load-bookmarks file)))))
       (is (equal *odd-names*
                  (mapcar #'item-name
-                         (rest (basket-items (load-shelf file)))))))))
+                         (rest (basket-items (load-bookmarks file)))))))))
 
-(test shelf-bad-file
-  "A missing file, or one that holds no shelf, gives an empty shelf."
+(test bookmarks-bad-file
+  "A missing file, or one that holds no bookmarks, gives an empty basket."
   (with-temp-tree (root '(("junk" . "(((")
                           ("other" . "(:something-else :version 1)")
-                          ("name" . "(:yogi-shelf :version 1
+                          ("name" . "(:yogi-bookmarks :version 1
                                       :items ((:name 5 :path \"/a\")))")))
     (dolist (name '("missing" "junk" "other" "name"))
-      (is (null (basket-items (load-shelf (tree-path root name))))))))
+      (is (null (basket-items (load-bookmarks (tree-path root name))))))))
 
 ;;; Project
 
@@ -522,7 +522,7 @@ that is in two of them once."
   "The baskets of the places each say what to show when they are empty."
   (is (string= "No favorites added"
                (basket-note (make-instance 'favorites))))
-  (is (string= "Bookmarks" (basket-note (make-instance 'shelf))))
+  (is (string= "Bookmarks" (basket-note (make-instance 'bookmarks))))
   (is (string= "Drives"
                (basket-note (make-instance 'drives)))))
 

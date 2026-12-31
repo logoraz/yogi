@@ -1,4 +1,4 @@
-(defpackage :yogi-tests/workbench/echelon
+(defpackage :yogi-tests/workbench/status-line
   (:use :cl)
   (:import-from :fiveam
                 #:in-suite
@@ -33,11 +33,9 @@
                 #:job-name
                 #:running-jobs
                 #:start-job)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/workbench/status-line
                 #:*echo-functions*
                 #:*notice-functions*
-                #:ask-path
-                #:ask-yes-or-no
                 #:clear-echo
                 #:current-echo
                 #:cursor-position
@@ -45,14 +43,12 @@
                 #:echo-text
                 #:items-text
                 #:line-count
-                #:matches-text
                 #:note-echo
                 #:note-notice
                 #:notice-text
                 #:notices
                 #:pending-text-p
                 #:processes-text
-                #:prompt-key
                 #:read-notices
                 #:segment-icon-name
                 #:segment-names
@@ -60,16 +56,21 @@
                 #:segment-warning-p
                 #:segment-silver-p
                 #:unread-notices)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*said-functions*
                 #:alert-pane
                 #:pane-buffer
                 #:pane-prompt
                 #:say-pane)
-  (:documentation "Tests for YOGI/WORKBENCH/ECHELON, with a pane that draws
+  (:import-from :yogi/workbench/prompt
+                #:ask-path
+                #:ask-yes-or-no
+                #:matches-text
+                #:prompt-key)
+  (:documentation "Tests for YOGI/WORKBENCH/STATUS-LINE, with a pane that draws
 nothing."))
 
-(in-package :yogi-tests/workbench/echelon)
+(in-package :yogi-tests/workbench/status-line)
 
 
 (in-suite workbench-suite)
@@ -97,7 +98,7 @@ on and how things are shown."
   (is (null (segment-text :no-such-segment nil))))
 
 (test items-text
-  "The echelon counts the entries, and agrees with one."
+  "The status line counts the entries, and agrees with one."
   (with-temp-tree (root '("a" "b"))
     (is (string= "2 items"
                  (items-text (make-directory-buffer :location root)))))
@@ -289,7 +290,7 @@ line, and does not end the program."
 as the pane of a toolkit does."))
 
 (defmethod say-pane ((view announcing-pane) text)
-  (yogi/workbench/window:announce view text))
+  (yogi/workbench/pane:announce view text))
 
 (test an-echo-is-cut-to-twenty-four-characters
   "A short echo is shown whole, a long one is cut with three dots so it

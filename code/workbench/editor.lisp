@@ -36,10 +36,11 @@
                 #:buffer-mode
                 #:buffer-setting
                 #:mode-keymaps)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:pane-buffer
                 #:pane-editors
-                #:pane-frame
+                #:pane-frame)
+  (:import-from :yogi/workbench/frame
                 #:say)
   (:export #:editor-of
            #:editor-state

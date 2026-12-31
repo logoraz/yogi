@@ -37,42 +37,43 @@
   (:import-from :yogi/core/custom
                 #:define-setting
                 #:setting)
-  (:import-from :yogi/workbench/window
-                #:alert
-                #:close-view
+  (:import-from :yogi/workbench/pane
                 #:focus-entries
-                #:frame
-                #:frame-active
-                #:frame-echelon
-                #:frame-key
-                #:frame-maker
-                #:frame-views
-                #:frame-zone
-                #:mark-views
                 #:pane-active-p
                 #:pane-directory
-                #:pane-echelon-function
+                #:pane-status-line-function
                 #:pane-frame
                 #:pane-peer
-                #:pane-selected
-                #:pane-shelf-list-function
+                #:pane-sidebar-list-function
                 #:pane-typing-p
                 #:pane-zone-function
-                #:select-view
-                #:set-zone
-                #:show-browser
-                #:split-frame
-                #:swap-views)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view-bar
-                #:browser-view-nav
-                #:browser-view-pane
-                #:browser-view-pill)
-  (:import-from :yogi/workbench/location
+                #:show-browser)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view-bar
+                #:pane-view-nav
+                #:pane-view-pane
+                #:pane-view-pill)
+  (:import-from :yogi/workbench/minibuffer
                 #:typing-p)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/keys
                 #:connect-keys
                 #:keys-claimed-p)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:close-view
+                #:frame
+                #:frame-key
+                #:mark-views
+                #:pane-selected
+                #:select-view
+                #:set-zone
+                #:split-frame
+                #:swap-views
+                #:frame-active
+                #:frame-status-line
+                #:frame-maker
+                #:frame-views
+                #:frame-zone)
   (:export #:window-frame
            #:make-frame
            #:start-frame
@@ -80,7 +81,7 @@
            #:frame-header
            #:frame-nav
            #:frame-paned
-           #:frame-shelf
+           #:frame-sidebar
            #:frame-dock
            #:frame-focusers
            #:reset-split
@@ -89,7 +90,7 @@
   (:documentation "The widgets of the panes of a window: the holder they
 are in, the stack of the bars of the panes that is the header, the paned
 that holds two of them, and the sidebar. The state of the panes is in
-YOGI/WORKBENCH/WINDOW.
+YOGI/WORKBENCH/PANE.
 
 A pane is a view, which the function given to MAKE-FRAME builds from a
 browser, with its PANE and BAR widgets in place."))
@@ -110,7 +111,7 @@ of the active view shows.")
         :documentation "A stack of the buttons to move about of the
 views, and the one of the active view shows.")
    (paned :initform nil :accessor frame-paned)
-   (shelf :initform nil :accessor frame-shelf
+   (sidebar :initform nil :accessor frame-sidebar
           :documentation "The sidebar, if there is one.")
    (dock :initform nil :accessor frame-dock
          :documentation "The widgets of the dock along the bottom of the
@@ -137,9 +138,9 @@ function of a browser and a mode."
     (make-instance 'window-frame :maker maker :holder holder
                                  :header header :nav nav)))
 
-(defmethod pane-typing-p ((view yogi/ui/gtk/browser-view:browser-view))
+(defmethod pane-typing-p ((view yogi/ui/gtk/pane-view:pane-view))
   (or (typing-p view)
-      (and (yogi/ui/gtk/browser-view:browser-view-edit view) t)))
+      (and (yogi/ui/gtk/pane-view:pane-view-edit view) t)))
 
 (defmethod set-zone :after ((frame window-frame) zone)
   "Give the widget of the zone the focused class, which shows a border,
@@ -151,9 +152,9 @@ and the widgets of the other zones lose it."
                  (widget-remove-css-class widget "focused")))))
     (dolist (view (frame-views frame))
       (let ((active (eq view (frame-active frame))))
-        (mark (browser-view-pane view) (and active (eq zone :pane)))
-        (mark (browser-view-pill view) (and active (eq zone :bar)))))
-    (mark (frame-shelf frame) (eq zone :shelf))))
+        (mark (pane-view-pane view) (and active (eq zone :pane)))
+        (mark (pane-view-pill view) (and active (eq zone :bar)))))
+    (mark (frame-sidebar frame) (eq zone :sidebar))))
 
 (defmethod mark-views ((frame window-frame))
   "Tell each pane of FRAME whether it is the active one, and mark the
@@ -164,18 +165,18 @@ one."
       (setf (pane-active-p view) active)
       (flet ((mark (class on)
                (if on
-                   (widget-add-css-class (browser-view-pane view) class)
-                   (widget-remove-css-class (browser-view-pane view)
+                   (widget-add-css-class (pane-view-pane view) class)
+                   (widget-remove-css-class (pane-view-pane view)
                                             class))))
         (mark "active" (and active (rest (frame-views frame))))
         (mark "inactive" (and (not active) (rest (frame-views frame)))))))
   (setf (stack-visible-child (frame-header frame))
-        (browser-view-bar (frame-active frame))
+        (pane-view-bar (frame-active frame))
         (stack-visible-child (frame-nav frame))
-        (browser-view-nav (frame-active frame)))
+        (pane-view-nav (frame-active frame)))
   (set-zone frame :pane)
-  (when (frame-echelon frame)
-    (funcall (frame-echelon frame))))
+  (when (frame-status-line frame)
+    (funcall (frame-status-line frame))))
 
 (defun adopt-view (frame view)
   "Tie VIEW to FRAME: the view can tell which zone has the focus, and a
@@ -183,15 +184,15 @@ click in its pane gives the pane the keys, and the focus."
   (setf (pane-frame view) frame
         (pane-zone-function view)
         (lambda (zone) (set-zone frame zone))
-        (pane-shelf-list-function view)
+        (pane-sidebar-list-function view)
         (lambda ()
-          (and (eq (frame-zone frame) :shelf)
-               (frame-shelf frame)
+          (and (eq (frame-zone frame) :sidebar)
+               (frame-sidebar frame)
                t))
-        (pane-echelon-function view)
+        (pane-status-line-function view)
         (lambda ()
-          (when (and (frame-echelon frame) (eq view (frame-active frame)))
-            (funcall (frame-echelon frame)))))
+          (when (and (frame-status-line frame) (eq view (frame-active frame)))
+            (funcall (frame-status-line frame)))))
   (let ((gesture (make-gesture-click)))
     (setf (event-controller-propagation-phase gesture)
           +propagation-phase-capture+)
@@ -208,15 +209,15 @@ click in its pane gives the pane the keys, and the focus."
                      (set-zone frame :pane)
                      (pane-selected frame))
                    (select-view frame view))))
-    (widget-add-controller (browser-view-pane view) gesture)))
+    (widget-add-controller (pane-view-pane view) gesture)))
 
 (defun start-frame (frame browser)
   "Put the first pane in FRAME, on BROWSER. Return its view."
   (let ((view (funcall (frame-maker frame) browser
                        (setting :left-view-mode))))
-    (box-append (frame-holder frame) (browser-view-pane view))
-    (stack-add-child (frame-header frame) (browser-view-bar view))
-    (stack-add-child (frame-nav frame) (browser-view-nav view))
+    (box-append (frame-holder frame) (pane-view-pane view))
+    (stack-add-child (frame-header frame) (pane-view-bar view))
+    (stack-add-child (frame-nav frame) (pane-view-nav view))
     (adopt-view frame view)
     (setf (frame-views frame) (list view)
           (frame-active frame) view)
@@ -258,9 +259,9 @@ The active pane stays the one the keys are for."
                                (setting :right-view-mode)))
                  (paned (make-paned :orientation +orientation-horizontal+)))
             (setf (pane-active-p new) nil)
-            (box-remove holder (browser-view-pane old))
-            (setf (paned-start-child paned) (browser-view-pane old)
-                  (paned-end-child paned) (browser-view-pane new)
+            (box-remove holder (pane-view-pane old))
+            (setf (paned-start-child paned) (pane-view-pane old)
+                  (paned-end-child paned) (pane-view-pane new)
                   (paned-resize-start-child-p paned) t
                   (paned-resize-end-child-p paned) t
                   (paned-shrink-start-child-p paned) t
@@ -278,8 +279,8 @@ The active pane stays the one the keys are for."
                                                (/ (paned-position paned)
                                                   width 1.0))))))))
             (box-append holder paned)
-            (stack-add-child (frame-header frame) (browser-view-bar new))
-            (stack-add-child (frame-nav frame) (browser-view-nav new))
+            (stack-add-child (frame-header frame) (pane-view-bar new))
+            (stack-add-child (frame-nav frame) (pane-view-nav new))
             (adopt-view frame new)
             (setf (frame-paned frame) paned
                   (frame-views frame) (list old new)
@@ -296,8 +297,8 @@ line between them, and in the list of panes."
   (let ((paned (frame-paned frame))
         (views (frame-views frame)))
     (when (and paned (rest views))
-      (let ((start (browser-view-pane (first views)))
-            (end (browser-view-pane (second views))))
+      (let ((start (pane-view-pane (first views)))
+            (end (pane-view-pane (second views))))
         (setf (paned-start-child paned) nil
               (paned-end-child paned) nil)
         (setf (paned-start-child paned) end
@@ -315,9 +316,9 @@ the whole window and becomes the active one."
       (setf (paned-start-child paned) nil
             (paned-end-child paned) nil)
       (box-remove holder paned)
-      (box-append holder (browser-view-pane survivor))
-      (stack-remove (frame-header frame) (browser-view-bar view))
-      (stack-remove (frame-nav frame) (browser-view-nav view))
+      (box-append holder (pane-view-pane survivor))
+      (stack-remove (frame-header frame) (pane-view-bar view))
+      (stack-remove (frame-nav frame) (pane-view-nav view))
       (unregister-buffer (pane-directory view))
       (setf (frame-paned frame) nil
             (frame-views frame) (list survivor)

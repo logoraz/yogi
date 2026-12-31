@@ -62,8 +62,8 @@
                 #:open-hit
                 #:perform-action
                 #:select-match)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view)
   (:import-from :yogi/ui/gtk/basket
                 #:add-item-buttons
                 #:after-make-page
@@ -75,14 +75,10 @@
                 #:page-list-box
                 #:reveal-group
                 #:show-page)
-  (:import-from :yogi/workbench/window
-                #:alert
+  (:import-from :yogi/workbench/pane
                 #:focus-entries
-                #:frame-active
-                #:frame-rail
                 #:pane-directory
-                #:pane-editors
-                #:set-zone)
+                #:pane-editors)
   (:import-from :yogi/workbench/buffer
                 #:line-offset
                 #:open-text-file)
@@ -93,13 +89,18 @@
                 #:select-offsets)
   (:import-from :yogi/workbench/faces
                 #:file-icon-name)
-  (:import-from :yogi/ui/gtk/location
-                #:connect-keys)
-  (:import-from :yogi/workbench/echelon
-                #:ask-yes-or-no)
   (:import-from :yogi/ui/gtk/search-view
                 #:escape-markup
                 #:hit-markup)
+  (:import-from :yogi/ui/gtk/keys
+                #:connect-keys)
+  (:import-from :yogi/workbench/prompt
+                #:ask-yes-or-no)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:set-zone
+                #:frame-active
+                #:frame-rail)
   (:export #:snippet)
   (:documentation "The Search view of the sidebar, as the Search view of
 VS Code has it: a line to type what to look for, with buttons for the
@@ -253,7 +254,7 @@ matched in bold."
 
 ;;; Opening
 
-(defmethod select-match ((view browser-view) path line start end)
+(defmethod select-match ((view pane-view) path line start end)
   (let* ((buffer (find-text-buffer path))
          (editor (and buffer (gethash buffer (pane-editors view))))
          (sbuf (and editor (sbuf-of editor))))

@@ -27,7 +27,7 @@
                 #:note-opened
                 #:quick-open-list
                 #:quick-open-root)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:*file-opened-functions*
                 #:pane-buffer)
   (:documentation "Tests for YOGI/WORKBENCH/QUICK-OPEN."))

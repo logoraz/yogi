@@ -47,11 +47,11 @@
                 #:pane-finding
                 #:set-find-field
                 #:show-find)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/pane
                 #:resolve-view)
-  (:import-from :yogi/ui/gtk/browser-view
-                #:browser-view
-                #:browser-view-find-panel)
+  (:import-from :yogi/ui/gtk/pane-view
+                #:pane-view
+                #:pane-view-find-panel)
   (:import-from :yogi/ui/gtk/basket
                 #:make-icon-button
                 #:make-toggle
@@ -61,7 +61,7 @@
                 #:iter-at
                 #:offset-in-window-p
                 #:sbuf-of)
-  (:import-from :yogi/ui/gtk/location
+  (:import-from :yogi/ui/gtk/keys
                 #:connect-keys)
   (:export #:make-find-panel
            #:connect-find-keys)
@@ -90,7 +90,7 @@ changes is not taken for what the user did.")
 
 (defun bar-of (view)
   "Return the find bar of VIEW."
-  (browser-view-find-panel view))
+  (pane-view-find-panel view))
 
 (defun track-focus (bar entry key)
   "Note in BAR whether ENTRY has the focus, as KEY, :FIND or :REPLACE."
@@ -199,13 +199,13 @@ chevron it is."
                  (note-field-change view :replace))))
     (track-focus bar find :find)
     (track-focus bar replace :replace)
-    (setf (browser-view-find-panel view) bar)
+    (setf (pane-view-find-panel view) bar)
     box))
 
 
 ;;; What the toolkit does for YOGI/WORKBENCH/FIND
 
-(defmethod open-find-panel ((view browser-view) text replace-p)
+(defmethod open-find-panel ((view pane-view) text replace-p)
   (let ((bar (bar-of view)))
     (let ((*quiet* t))
       (setf (editable-text (bar-find bar)) text)
@@ -214,12 +214,12 @@ chevron it is."
     (widget-grab-focus (bar-find bar))
     (editable-select-region (bar-find bar) 0 -1)))
 
-(defmethod close-find-panel ((view browser-view))
+(defmethod close-find-panel ((view pane-view))
   (let ((bar (bar-of view)))
     (setf (widget-visible-p (bar-box bar)) nil
           (bar-focused bar) '())))
 
-(defmethod find-field ((view browser-view) which)
+(defmethod find-field ((view pane-view) which)
   (let ((bar (bar-of view)))
     (editable-text (if (eq which :replace)
                        (bar-replace bar)
@@ -230,15 +230,15 @@ chevron it is."
   (let ((bar (bar-of view)))
     (if (eq which :replace) (bar-replace bar) (bar-find bar))))
 
-(defmethod find-field-position ((view browser-view) which)
+(defmethod find-field-position ((view pane-view) which)
   (editable-position (field-entry view which)))
 
-(defmethod find-field-selection ((view browser-view) which)
+(defmethod find-field-selection ((view pane-view) which)
   (multiple-value-bind (selected start end)
       (editable-selection-bounds (field-entry view which))
     (and selected (< start end) (values start end))))
 
-(defmethod set-find-field ((view browser-view) which text position mark)
+(defmethod set-find-field ((view pane-view) which text position mark)
   (let ((entry (field-entry view which)))
     (unless (string= text (editable-text entry))
       (setf (editable-text entry) text))
@@ -246,12 +246,12 @@ chevron it is."
     (when mark
       (editable-select-region entry mark position))))
 
-(defmethod find-focused ((view browser-view))
+(defmethod find-focused ((view pane-view))
   (let ((focused (bar-focused (bar-of view))))
     (cond ((member :replace focused) :replace)
           ((member :find focused) :find))))
 
-(defmethod focus-find-field ((view browser-view) which)
+(defmethod focus-find-field ((view pane-view) which)
   (let ((bar (bar-of view)))
     (when (eq which :replace)
       (show-replace-row bar t))
@@ -261,7 +261,7 @@ chevron it is."
       (widget-grab-focus entry)
       (editable-select-region entry 0 -1))))
 
-(defmethod show-find ((view browser-view) text problem-p)
+(defmethod show-find ((view pane-view) text problem-p)
   (let* ((bar (bar-of view))
          (*quiet* t))
     (setf (label-text (bar-count bar)) text)

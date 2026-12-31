@@ -37,7 +37,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Optional doas: file operations as root, after a password
 - List or thumbnail grid (images, PDFs, videos)
 - Branching history tree, with fuzzy search
-- Address bar with completion and breadcrumbs; `M-x` palette
+- Command Palette (the minibuffer) with completion and breadcrumbs; `M-x`
 - Quick Open (`C-x C-f`): recent files, project files by name, new files
 - Search in the sidebar: text or regex in files, with replace, or
   file names
@@ -47,7 +47,7 @@ A configurable GTK4 File Manager in Common Lisp.
 - Projects, a scratch buffer and a messages buffer
 - Sidebar rail of baskets: places, search, buffers, Scribe, Yogit (source
   control), extensions
-- Echelon: the status bar, with segments, an echo and a bell
+- Status line: the status bar, with segments, an echo and a bell
 - Nord colors; state kept between runs
 - Config file in Lisp: `define-key` and `define-theme`
 
@@ -108,7 +108,7 @@ All the keys are in [docs/keybindings.md](docs/keybindings.md).
 
 `~/.config/yogi/config.lisp` is read at start, and again by the
 `reload-config` command, in the package `yogi-user`. A file with an error
-does not stop yogi; the error shows in the echelon and in `*messages*`.
+does not stop yogi; the error shows in the status line and in `*messages*`.
 
 ```lisp
 ;; No keymap name: bound where the command's context is, :frame or :pane.
@@ -127,13 +127,13 @@ does not stop yogi; the error shows in the echelon and in `*messages*`.
 (define-theme dusk
   :inherit nord
   :colors (:accent :nord12 :focus "#d08770")
-  :css ".echelon { font-style: italic; }"
+  :css ".status-line { font-style: italic; }"
   :enable t)
 
 ;; Settings of the kind :config
 (setf (setting :history-limit) 200)
 
-;; Seconds a command's echo stays in the echelon; NIL keeps it until
+;; Seconds a command's echo stays in the status line; NIL keeps it until
 ;; the next command runs. Alerts go to the bell either way.
 (setf (setting :echo-seconds) 8)
 
@@ -163,8 +163,8 @@ Markdown are built on Text, and the rest on Lisp. Their keymaps are `:lisp`
 for Lisp and what is built on it. A Markdown file is colored by headings,
 emphasis, code, fences, links and list marks.
 
-Keymaps: `:window` `:frame` `:pane` `:dired` `:location-entry` `:prompt`
-`:history` `:basket` `:search` `:search-list` `:search-panel`
+Keymaps: `:window` `:frame` `:pane` `:dired` `:minibuffer` `:prompt`
+`:minibuffer-list` `:basket` `:search` `:search-list` `:search-panel`
 `:search-panel-list` `:lisp` `:auto-fill`. Roles: `:accent`
 `:on-accent` `:accent-text` `:folder` `:marked` `:danger`
 `:danger-pressed` `:on-danger` `:focus` `:handle`.

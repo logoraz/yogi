@@ -19,12 +19,12 @@
   (:import-from :yogi/core/keymap
                 #:define-command
                 #:run-command)
-  (:import-from :yogi/workbench/window
-                #:alert
-                #:frame-active
-                #:say)
-  (:import-from :yogi/workbench/echelon
+  (:import-from :yogi/workbench/prompt
                 #:ask-text)
+  (:import-from :yogi/workbench/frame
+                #:alert
+                #:say
+                #:frame-active)
   (:export #:extension-line
            #:extension-choices
            #:parse-extension-name)

@@ -7,10 +7,10 @@
                 #:setting)
   (:import-from :yogi/core/keymap
                 #:define-command)
-  (:import-from :yogi/workbench/echelon
-                #:ask-bar-text
+  (:import-from :yogi/workbench/prompt
+                #:ask-minibuffer-text
                 #:ask-choice)
-  (:import-from :yogi/workbench/window
+  (:import-from :yogi/workbench/frame
                 #:alert
                 #:say)
   (:export #:*fonts-changed-functions*
@@ -224,11 +224,11 @@ next run as well. An empty family or size is the one of the system."
                           :ui-font-size
                           :monospace-font-size))
         (name (if (eq kind :ui) "UI" "monospace")))
-    (ask-bar-text
+    (ask-minibuffer-text
      view (format nil "Family of the ~A font (empty is the system font):"
                   name)
      (lambda (family)
-       (ask-bar-text
+       (ask-minibuffer-text
         view (format nil "Size of the ~A font in points (empty is the ~
                           system size):" name)
         (lambda (text)

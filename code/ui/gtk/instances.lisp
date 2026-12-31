@@ -55,8 +55,6 @@
                 #:*dock-tabs*
                 #:dock-tab-name
                 #:show-dock)
-  (:import-from :yogi/workbench/window
-                #:say)
   (:import-from :yogi/workbench/instances
                 #:add-instance
                 #:instance-group
@@ -70,6 +68,8 @@
                 #:make-instance-set
                 #:remove-instance
                 #:select-instance)
+  (:import-from :yogi/workbench/frame
+                #:say)
   (:export #:*close-instance*
            #:*instance-changed*
            #:close-all-instances
