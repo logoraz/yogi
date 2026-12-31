@@ -430,7 +430,7 @@ round all the directories there are."
 (bind-key :frame "C-x s" :save-buffer)
 (bind-key :frame "C-x k" :close-buffer)
 (bind-key :frame "C-x d" :show-directory)
-(bind-key :frame "C-h e" :show-messages)
+(bind-key :frame-base "C-h e" :show-messages)
 (bind-key :frame "C-x x s" :show-scratch)
 
 (bind-key :frame "C-x x n" :new-file)

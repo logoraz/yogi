@@ -267,7 +267,7 @@ default."
 (bind-key :frame "C-x 0" :close-pane)
 (bind-key :frame "C-x 1" :keep-pane)
 (bind-key :frame "C-x g" :reset-layout)
-(bind-key :frame "C-g" :quit)
+(bind-key :frame-base "C-g" :quit)
 
 (defun frame-key (frame keyval state)
   "Do what the key with the key value KEYVAL does for the panes of

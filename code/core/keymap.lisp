@@ -290,7 +290,7 @@ BINDING."
   "Return the names of the keymaps that :GLOBAL stands for: the ones that
 work wherever a pane or a window is, with no question or entry in the
 way."
-  '(:window :frame :pane))
+  '(:window :frame-base :frame :pane))
 
 (defun global-keymap (binding)
   "Return the name of the keymap that a global key bound to BINDING goes
@@ -624,9 +624,16 @@ leaves things as they were."
   "Keys that work anywhere in a window. The context is the frame of the
 window.")
 
+(define-keymap :frame-base
+  "The generic keys of a window, which :FRAME inherits: to quit, to go
+round the parts of the window and the views of the rail, and to ask for
+help. A key that :FRAME binds itself wins over these. The context is the
+frame.")
+
 (define-keymap :frame
   "Keys for the panes of a window, which do nothing while the location is
-being typed or a question is open. The context is the frame.")
+being typed or a question is open. The context is the frame."
+  :frame-base)
 
 (define-keymap :pane
   "Keys for the active pane, which do nothing while a question is open.

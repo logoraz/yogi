@@ -370,6 +370,6 @@ over the file that it shows, which stays open."
 
 (bind-key :frame "C-x v v" :show-view-page)
 
-(bind-key :frame "C-Tab" :next-rail-view)
+(bind-key :frame-base "C-Tab" :next-rail-view)
 
-(bind-key :frame "C-S-Tab" :previous-rail-view)
+(bind-key :frame-base "C-S-Tab" :previous-rail-view)

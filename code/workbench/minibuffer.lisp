@@ -316,7 +316,7 @@ pane that shows text, a command."
   (let ((view (frame-active frame)))
     (start-typing view (and (not (pane-listing-p view)) ">"))))
 
-(bind-key :frame "C-x a" :focus-minibuffer)
+(bind-key :frame-base "C-x a" :focus-minibuffer)
 
 (bind-key :minibuffer "Tab" :complete-minibuffer)
 (bind-key :minibuffer "Escape" :stop-typing)

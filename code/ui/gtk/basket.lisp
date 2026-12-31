@@ -2143,6 +2143,58 @@ its caption, which start hidden."
 
 ;;; Pages
 
+(define-setting :basket-scroll-beyond-last-row t
+  :type 'boolean
+  :documentation "True to leave blank room under the last row of a section
+of the sidebar that scrolls, as high as the section, so that the rows keep
+their place when the section is made higher or lower, as the text of a
+pane does. False to stop the scrolling at the last row, which scrolls the
+rows when the section grows.")
+
+(defconstant +row-space-priority+ 100
+  "The priority at which the room under the last row is fitted: once the
+window has laid out what it shows, and before it draws it.")
+
+(defun fit-row-space (scroller list-box)
+  "Give LIST-BOX, in SCROLLER, the blank room under its last row that the
+setting :BASKET-SCROLL-BEYOND-LAST-ROW asks for: as high as the section,
+less one row, but only for a section that scrolls, and whose rows are more
+than it shows. The rows then keep their place when the section changes its
+height. None when the setting is false."
+  (let* ((adjustment (gir:property scroller "vadjustment"))
+         (page (gir:property adjustment "page-size"))
+         (upper (gir:property adjustment "upper"))
+         (margin (widget-margin-bottom list-box))
+         (first (list-box-get-row-at-index list-box 0))
+         (scrolls (eql (nth-value 2 (gir:invoke (scroller 'get-policy)))
+                       +policy-type-automatic+))
+         (overflows (> (- upper margin) page))
+         (wanted (if (and scrolls overflows first
+                          (setting :basket-scroll-beyond-last-row))
+                     (max 0 (round (- page (widget-height first))))
+                     0)))
+    (unless (eql wanted margin)
+      (setf (widget-margin-bottom list-box) wanted))))
+
+(defun watch-row-space (scroller list-box)
+  "Fit the room under the last row of LIST-BOX, in SCROLLER, whenever the
+height of the section or of its rows changes, once for any number of
+changes."
+  (let* ((pending nil)
+         (fit (lambda (&rest arguments)
+                (declare (ignore arguments))
+                (unless pending
+                  (setf pending t)
+                  (glib:idle-add
+                   (lambda ()
+                     (setf pending nil)
+                     (fit-row-space scroller list-box)
+                     nil)
+                   +row-space-priority+))))
+         (adjustment (gir:property scroller "vadjustment")))
+    (connect adjustment "notify::page-size" fit)
+    (connect adjustment "notify::upper" fit)))
+
 (defun make-rows-list (page)
   "Return the scrolled window of the rows of PAGE, which sets its list."
   (let ((list-box (make-list-box))
@@ -2156,6 +2208,7 @@ its caption, which start hidden."
           (widget-vexpand-p scroller) t
           (widget-hexpand-p scroller) t
           (scrolled-window-child scroller) list-box)
+    (watch-row-space scroller list-box)
     (connect list-box "row-activated"
              (lambda (list-box row)
                (declare (ignore list-box))

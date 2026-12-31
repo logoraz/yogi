@@ -115,3 +115,15 @@ nothing to do."
     (is (null (minibuffer-buffer-chosen buffer)))
     (is (eq :pass (special-open buffer view)))
     (is (string= "x" (pick-text (make-pick "x"))))))
+
+(test frame-keymap-inherits-the-generic-keys
+  "The generic keys of a window are bound in :FRAME-BASE, and :FRAME has
+them as well, also after a prefix such as C-x."
+  (loop :for (keys command) :in '(("C-g" :quit) ("C-x o" :cycle-focus)
+                                  ("C-x w" :focus-pane)
+                                  ("C-Tab" :next-rail-view)
+                                  ("C-h e" :show-messages))
+        :do (is (eq command (lookup-key :frame-base (parse-keys keys))))
+            (is (eq command (lookup-key :frame (parse-keys keys)))))
+  (is (null (lookup-key :frame-base (parse-keys "C-x 3"))))
+  (is (eq :split-pane (lookup-key :frame (parse-keys "C-x 3")))))

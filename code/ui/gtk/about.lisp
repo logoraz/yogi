@@ -47,4 +47,4 @@ libadwaita, on the status line."
   (alert frame (about-text))
   t)
 
-(bind-key :frame "C-h v" :show-about)
+(bind-key :frame-base "C-h v" :show-about)

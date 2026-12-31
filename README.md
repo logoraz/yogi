@@ -150,7 +150,10 @@ The settings of a text are `:tab-width` `:indent-width`
 `:indent-with-tabs` `:word-wrap` `:line-numbers` `:fill-column` (80),
 `:auto-fill` `:fill-style` `:show-fill-column`, `:scroll-beyond-last-line`
 (true: blank room under the last line, as in VS Code, so the text keeps its
-place when the window changes height), `:max-colored-line` and
+place when the window changes height), `:basket-scroll-beyond-last-row`
+(true: the same for the rows of a section of the sidebar that scrolls, so
+they keep their place when a line between sections is dragged),
+`:max-colored-line` and
 `:max-wrapped-line`: a line longer than the first of these two is left
 plain, and a text with a line longer than the second is not wrapped.
 `:word-wrap` wraps lines at the window and changes only what is shown.

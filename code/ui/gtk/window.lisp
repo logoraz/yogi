@@ -347,7 +347,7 @@ the view that is shown in it."
            (unless (focus-page frame (stack-visible-child-name sidebar))
              (say frame "Nothing to focus here"))))))
 
-(bind-key :frame "C-x b" :focus-sidebar)
+(bind-key :frame-base "C-x b" :focus-sidebar)
 
 (defun make-shell (body status-line)
   "Return what fills the window: BODY, which takes the room there is,
