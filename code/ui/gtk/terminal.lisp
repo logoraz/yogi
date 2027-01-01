@@ -86,7 +86,8 @@
                 #:cycle-key-handler
                 #:connect-keys)
   (:import-from :yogi/workbench/frame
-                #:frame-active)
+                #:frame-active
+                #:frame-layout)
   (:import-from :yogi/core/scribe-basket
                 #:scribe-basket-root)
   (:export #:make-terminal-page)
@@ -239,22 +240,24 @@ whichever thread it is asked."
 
 (defun visited-directory (frame view)
   "Return the directory that a shell of FRAME starts in, as a string, or
-NIL: the root of Scribe, the project, when it has one. Otherwise what the
-pane VIEW is at: the directory it lists, or, when it shows a file, the
-directory of the file."
-  (let ((root (let ((scribe (scribe-of frame)))
-                (and scribe (scribe-basket-root scribe)))))
-    (cond (root root)
-          ((pane-listing-p view)
+NIL, as the view of the rail that is laid out gives it, not as the
+contexts do: what the pane VIEW, the focused one, lists, when it lists a
+directory; else the root of Scribe, the project, while the view is Scribe
+and it has one; else the directory of the file that VIEW shows."
+  (let ((root (and (equal (frame-layout frame) "scribe")
+                   (let ((scribe (scribe-of frame)))
+                     (and scribe (scribe-basket-root scribe))))))
+    (cond ((pane-listing-p view)
            (directory-location (pane-directory view)))
+          (root root)
           ((and (pane-editing-p view)
                 (text-buffer-path (pane-buffer view)))
            (directory-namestring (text-buffer-path (pane-buffer view)))))))
 
 (defun session-directory (tv)
   "Return the directory that the shell of TV starts in, as a string: the
-root of Scribe, or, when it has none, the one that the active pane of its
-window is at, or, when there is none that exists, the home directory."
+one that VISITED-DIRECTORY gives for the active pane of its window, or,
+when there is none that exists, the home directory."
   (or (ignore-errors
        (let* ((frame (tv-frame tv))
               (location (visited-directory frame (frame-active frame))))
