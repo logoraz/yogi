@@ -19,6 +19,9 @@
                 #:item-action
                 #:item-operation
                 #:row-item)
+  (:import-from :yogi/core/scribe-basket
+                #:scribe-basket
+                #:toggle-scribe-hidden)
   (:import-from :yogi/core/keymap
                 #:bind-key
                 #:define-command
@@ -326,6 +329,16 @@ done, and the one at the place of the chosen row is chosen then."
           (t (basket-act (page-basket page) :rename item)
              t))))
 
+(define-command :scribe-toggle-hidden (view)
+  "List the files that start with a dot in the project tree, or leave
+them out."
+  (let* ((page (key-page view))
+         (basket (and page (page-basket page))))
+    (cond ((typep basket 'scribe-basket)
+           (toggle-scribe-hidden basket)
+           t)
+          (t :pass))))
+
 (bind-key :yogit-basket "s" :yogit-stage)
 (bind-key :yogit-basket "u" :yogit-unstage)
 (bind-key :yogit-basket "k" :yogit-discard)
@@ -335,6 +348,7 @@ done, and the one at the place of the chosen row is chosen then."
 (bind-key :yogit-basket "j" :yogit-current)
 (bind-key :scribe-basket "F2" :scribe-rename)
 (bind-key :scribe-basket "r" :scribe-rename)
+(bind-key :scribe-basket "." :scribe-toggle-hidden)
 (bind-key :places-basket "F2" :scribe-rename)
 (bind-key :places-basket "r" :scribe-rename)
 

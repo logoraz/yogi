@@ -294,17 +294,22 @@ not chosen, and what is under it is always shown.")
   ((directory-p :initarg :directory-p :initform nil
                 :reader item-directory-p)
    (show-hidden :initarg :show-hidden :initform nil
-                :reader file-item-show-hidden))
+                :reader file-item-show-hidden)
+   (omit :initarg :omit :initform '() :reader file-item-omit
+         :documentation "The names of the entries that are left out of
+the children, at every depth, whether hidden ones are shown or not."))
   (:documentation "A file or a directory. A directory has the entries in
 it as children, which are read when it is opened."))
 
-(defun make-file-item (path &key name directory-p show-hidden)
+(defun make-file-item (path &key name directory-p show-hidden omit)
   "Return the file item for PATH, called NAME, or by the last part of
-PATH. DIRECTORY-P says it is a directory."
+PATH. DIRECTORY-P says it is a directory. OMIT is a list of the names of
+entries that are never among the children."
   (make-instance 'file-item :path path
                             :name (or name (base-name path))
                             :directory-p directory-p
-                            :show-hidden show-hidden))
+                            :show-hidden show-hidden
+                            :omit omit))
 
 (defmethod item-action ((item file-item))
   (if (item-directory-p item)
@@ -321,9 +326,14 @@ PATH. DIRECTORY-P says it is a directory."
                   (make-file-item (entry-path entry)
                                   :name (entry-name entry)
                                   :directory-p (entry-directory-p entry)
-                                  :show-hidden (file-item-show-hidden item)))
-                (list-directory (item-path item)
-                                :show-hidden (file-item-show-hidden item)))
+                                  :show-hidden (file-item-show-hidden item)
+                                  :omit (file-item-omit item)))
+                (remove-if (lambda (entry)
+                             (member (entry-name entry) (file-item-omit item)
+                                     :test #'string=))
+                           (list-directory
+                            (item-path item)
+                            :show-hidden (file-item-show-hidden item))))
       (unreadable-directory () '()))))
 
 (defclass subsection-item (item)

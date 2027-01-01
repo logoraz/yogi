@@ -55,6 +55,7 @@ changed in `~/.config/yogi/config.lisp` with `define-key`; see the
 | `C-x p s` | choose a pinned project to open   |
 | `g`       | in the sidebar: refresh the tree  |
 | `F2` `r`  | in the sidebar: rename in the row |
+| `.`       | in the tree: toggle dotfiles      |
 | `Return`  | in the sidebar: open a pinned one |
 | `k`       | in the sidebar: remove a pinned one |
 | `j`       | in Buffers: open the project      |

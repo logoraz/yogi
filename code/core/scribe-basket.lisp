@@ -55,6 +55,8 @@
   (:import-from :yogi/core/buffers-basket
                 #:buffer-item)
   (:export #:scribe-basket-root
+           #:scribe-basket-show-hidden-p
+           #:toggle-scribe-hidden
            #:scribe-basket-start
            #:file-buffer-item
            #:file-folder
@@ -260,11 +262,24 @@ some and gray when there are none. The title stays either way."
 (defclass scribe-basket (basket)
   ((root :initform nil :reader scribe-basket-root)
    (pending :initform nil :accessor scribe-basket-pending)
+   (show-hidden :initform t :accessor scribe-basket-show-hidden-p
+                :documentation "True when the entries whose names start
+with a dot are in the tree, as they are by default.")
    (start :reader scribe-basket-start))
   (:default-initargs :title "Scribe")
   (:documentation "Scribe: the files under its root, as a tree whose
-directories open and shut. With no root it has nothing, and the ways to
-begin, a section under it, are all there is."))
+directories open and shut, with the files whose names start with a dot,
+except .git, unless they are turned off. With no root it has nothing, and
+the ways to begin, a section under it, are all there is."))
+
+(defun toggle-scribe-hidden (basket)
+  "List the entries that start with a dot in the tree of BASKET if they
+were left out, and leave them out if they were listed. Tell those who
+watch it. Return BASKET."
+  (setf (scribe-basket-show-hidden-p basket)
+        (not (scribe-basket-show-hidden-p basket)))
+  (notify-basket basket)
+  basket)
 
 (defmethod initialize-instance :after ((basket scribe-basket) &key)
   (setf (slot-value basket 'start)
@@ -291,7 +306,11 @@ begin, a section under it, are all there is."))
 (defmethod basket-items ((basket scribe-basket))
   (let ((root (scribe-basket-root basket)))
     (when root
-      (item-children (make-file-item root :directory-p t)))))
+      (item-children
+       (make-file-item root :directory-p t
+                            :show-hidden
+                            (scribe-basket-show-hidden-p basket)
+                            :omit '(".git"))))))
 
 (defmethod basket-actions ((basket scribe-basket))
   (when (scribe-basket-root basket)

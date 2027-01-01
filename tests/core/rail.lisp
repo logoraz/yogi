@@ -94,6 +94,8 @@
                 #:recent-projects
                 #:set-project-root
                 #:scribe-basket-root
+                #:scribe-basket-show-hidden-p
+                #:toggle-scribe-hidden
                 #:scribe-basket-start)
   (:import-from :yogi/core/projects
                 #:pinned-projects
@@ -175,6 +177,25 @@ name of the root in capitals, and has buttons for the tree."
       (is (equal '("src" "app.asd" "README") (names basket)))
       (is (= 4 (length (basket-actions basket))))
       (is (not (basket-open-p (scribe-basket-start basket)))))))
+
+(test project-toggles-dotfiles
+  "The tree lists the files that start with a dot, but not .git, and
+toggling leaves them out and lists them again, telling those who watch
+it."
+  (with-temp-tree (root '(("app" . ((".git" . ("HEAD")) ".editorconfig"
+                                    "README"))))
+    (with-project (basket)
+      (set-project-root basket (tree-path root "app"))
+      (let ((told 0))
+        (watch-basket basket (lambda () (incf told)))
+        (is (scribe-basket-show-hidden-p basket))
+        (is (equal '(".editorconfig" "README") (names basket)))
+        (toggle-scribe-hidden basket)
+        (is (not (scribe-basket-show-hidden-p basket)))
+        (is (equal '("README") (names basket)))
+        (is (= 1 told))
+        (toggle-scribe-hidden basket)
+        (is (equal '(".editorconfig" "README") (names basket)))))))
 
 (test project-keeps-its-root
   "The root is kept in a setting, and a new project basket starts from
