@@ -122,6 +122,8 @@ by entries, which in a grid are across a row."
   (is (eq :next-line (lookup-key :dired (list "C-n"))))
   (is (eq :previous-line (lookup-key :dired (list "C-p"))))
   (is (eq :next-entry (lookup-key :dired (list "C-f"))))
+  (is (eq :first-entry (lookup-key :dired (list "M-<"))))
+  (is (eq :last-entry (lookup-key :dired (list "M->"))))
   (is (eq :previous-entry (lookup-key :dired (list "C-b")))))
 
 (test c-x-o-moves-the-focus-and-tab-goes-to-the-other-pane

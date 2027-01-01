@@ -578,6 +578,14 @@ line."
   "Move the point to the entry before, across a row in a grid."
   (move-point view -1))
 
+(define-command :first-entry (view)
+  "Move the point to the first entry."
+  (move-point view most-negative-fixnum))
+
+(define-command :last-entry (view)
+  "Move the point to the last entry."
+  (move-point view most-positive-fixnum))
+
 (define-command :empty-trash (frame)
   "Ask whether to delete everything in the trash for good, and do it if the
 answer is yes."
@@ -730,6 +738,8 @@ when another pane shows a directory to take them to."
 (bind-key :dired "C-p" :previous-line)
 (bind-key :dired "C-f" :next-entry)
 (bind-key :dired "C-b" :previous-entry)
+(bind-key :dired "M-<" :first-entry)
+(bind-key :dired "M->" :last-entry)
 (bind-key :dired "(" :toggle-view-mode)
 (bind-key :dired "g" :refresh)
 (bind-key :dired "^" :go-up)
