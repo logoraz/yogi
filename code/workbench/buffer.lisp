@@ -22,6 +22,7 @@
                 #:scratch-buffer
                 #:text-buffer-modified-p
                 #:text-buffer-path
+                #:buffer-entries
                 #:the-messages-buffer
                 #:the-scratch-buffer
                 #:the-scribe-buffer
@@ -42,6 +43,7 @@
   (:import-from :yogi/workbench/pane
                 #:*entering-entry*
                 #:*entry-scope-function*
+                #:*rest-function*
                 #:*entry-open-functions*
                 #:*file-opened-functions*
                 #:*files-changed-functions*
@@ -247,19 +249,39 @@ there yet is a change of the files."
     (error (condition)
       (alert-pane view (princ-to-string condition)))))
 
+(defun in-scope-p (view buffer)
+  "True when BUFFER is not a file that belongs to another context or
+project than the one that the view of the rail that VIEW is laid out for
+has now."
+  (let* ((frame (pane-frame view))
+         (scope (and frame *entry-scope-function*
+                     (funcall *entry-scope-function* frame
+                              (frame-layout frame)))))
+    (or (null scope)
+        (not (eq (buffer-kind buffer) :text))
+        (null (text-buffer-path buffer))
+        (member scope (buffer-entries buffer) :test #'equal))))
+
 (defun show-previous (view closing)
   "Show in the pane VIEW what it showed before the buffers CLOSING, which
 are going away, so that closing a buffer goes back to where it was opened
-from: the directory a file was opened in, or the text a link was followed
-in. When that is a directory, or there is nothing, the pane goes home."
+from: the text a link was followed in, or the file shown before, of the
+context or project that is there. When that is a directory, or there is
+nothing, the pane rests on the page of its view of the rail, or goes home
+when that has none, so that closing a file never changes the view."
   (let ((target (find-if (lambda (buffer)
                            (and (not (member buffer closing))
                                 (or (eq buffer (pane-directory view))
-                                    (member buffer *buffers*))))
+                                    (member buffer *buffers*))
+                                (in-scope-p view buffer)))
                          (pane-back view))))
     (if (and target (not (eq (buffer-kind target) :directory)))
         (show-buffer view target)
-        (show-home view))))
+        (let ((rest (and *rest-function*
+                         (funcall *rest-function* view))))
+          (if rest
+              (show-buffer view rest)
+              (show-home view))))))
 
 (defun close-text-buffer (frame buffer)
   "Close the text BUFFER: every pane of FRAME that shows it, or its

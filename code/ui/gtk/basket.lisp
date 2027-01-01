@@ -92,6 +92,7 @@
                 #:pane-buffer
                 #:pane-frame)
   (:import-from :yogi/workbench/basket
+                #:follow-project
                 #:view-bookmarks
                 #:create-entry
                 #:rename-entry
@@ -501,6 +502,7 @@ if given, is called with the name of a view when the button of its header
 asks for its page."
   (let ((stack (gtk:make-stack)))
     (setf (frame-rail frame) entries)
+    (follow-project frame)
     (dolist (entry entries)
       (let ((page (make-basket-page frame (rail-entry-name entry)
                                     (rail-entry-basket entry)))

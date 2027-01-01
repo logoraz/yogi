@@ -27,9 +27,12 @@
                 #:tree-path
                 #:with-temp-tree)
   (:import-from :yogi/workbench/pane
+                #:*entry-scope-function*
                 #:*files-changed-functions*
+                #:*rest-function*
                 #:pane-buffer
-                #:pane-directory)
+                #:pane-directory
+                #:pane-frame)
   (:import-from :yogi/workbench/buffer
                 #:buffer-closable-p
                 #:close-text-buffer
@@ -429,6 +432,37 @@ back to that file, and when that is closed too, to the directory."
     (is (eq first (pane-buffer view)))
     (close-text-buffer frame first)
     (is (equal '(:home) (fake-pane-events view)))))
+
+(test closing-the-last-file-rests-on-the-page-of-the-view
+  "With nothing to go back to, the pane rests on the page of its view of
+the rail, when it has one, and does not go to its directory."
+  (with-two-texts (frame view first second)
+    (let ((*rest-function* (lambda (pane)
+                             (declare (ignore pane))
+                             second)))
+      (show-buffer view first)
+      (close-text-buffer frame first)
+      (is (eq second (pane-buffer view)))
+      (is (null (fake-pane-events view))))))
+
+(test closing-a-file-does-not-go-back-to-one-of-another-project
+  "What a pane goes back to is not a file of another context or project
+than the one that is there."
+  (with-two-texts (frame view first second)
+    (let* ((scope "scope-a")
+           (*entry-scope-function* (lambda (frame entry)
+                                     (declare (ignore frame entry))
+                                     scope)))
+      (setf (pane-frame view) frame)
+      (show-buffer view first)
+      (setf scope "scope-b")
+      (show-buffer view second)
+      (close-text-buffer frame second)
+      (is (equal '(:home) (fake-pane-events view)))
+      (setf scope "scope-a")
+      (show-buffer view second)
+      (close-text-buffer frame second)
+      (is (eq first (pane-buffer view))))))
 
 (test a-file-closed-in-one-pane-goes-from-the-others-too
   "A buffer is one for every pane: closing it takes it out of what each

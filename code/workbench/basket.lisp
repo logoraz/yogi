@@ -18,6 +18,7 @@
                 #:item-name
                 #:item-path
                 #:notify-basket
+                #:watch-basket
                 #:project-name
                 #:make-row
                 #:row-depth
@@ -72,6 +73,7 @@
   (:import-from :yogi/core/buffer
                 #:buffer-entries
                 #:buffer-kind
+                #:buffer-viewed
                 #:buffer-size
                 #:find-text-buffer
                 #:make-text-buffer
@@ -125,13 +127,15 @@
                 #:say
                 #:frame-active
                 #:frame-rail
+                #:frame-layout
                 #:frame-views)
   (:import-from :yogi/core/scribe-basket
                 #:create-project-entry
                 #:rename-project-entry
                 #:set-project-root
                 #:scribe-basket-root
-                #:scribe-scope)
+                #:scribe-scope
+                #:entry-files)
   (:import-from :yogi/core/projects
                 #:pinned-projects
                 #:pin-project
@@ -150,6 +154,8 @@
            #:restore-active-context
            #:context-switcher-label
            #:entry-scope
+           #:follow-project
+           #:show-last-file
            #:context-switcher-items
            #:capture-state
            #:restore-state
@@ -732,6 +738,34 @@ other views."
 
 (setf *entry-scope-function* 'entry-scope)
 
+(defun show-last-file (frame)
+  "Show in the active pane of FRAME the file of the context or project of
+the view of the rail that is laid out, which was looked at last. When it
+has none, Scribe shows its page, and the others leave the pane as it is."
+  (let* ((entry (frame-layout frame))
+         (scope (and entry (entry-scope frame entry)))
+         (files (and scope (entry-files scope)))
+         (last (first (sort (copy-list files) #'>
+                            :key #'buffer-viewed))))
+    (cond (last (show-buffer (frame-active frame) last))
+          ((equal entry "scribe")
+           (show-buffer (frame-active frame) (the-scribe-buffer))))))
+
+(defun follow-project (frame)
+  "Have FRAME show the file that was looked at last of a project when
+Scribe is given another, so that a file of the one that was left is not
+left in the pane."
+  (let ((scribe (scribe-of frame)))
+    (when scribe
+      (let ((root (scribe-basket-root scribe)))
+        (watch-basket scribe
+                      (lambda ()
+                        (let ((now (scribe-basket-root scribe)))
+                          (unless (equal now root)
+                            (setf root now)
+                            (when now
+                              (show-last-file frame))))))))))
+
 (defun open-quietly (path)
   "Return the text buffer for the file at PATH, opened if there is none,
 without showing it in a pane, or NIL when there is no such file, or it
@@ -836,6 +870,8 @@ context of a project shows that project in Scribe."
              (missing 0))
          (cond (state
                 (setf missing (restore-state frame state)))
+               ((default-context-p context)
+                (show-last-file frame))
                ((and old (context-roots context))
                 (visit-directory (frame-active frame)
                                  (first (context-roots context)))))

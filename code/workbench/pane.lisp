@@ -77,7 +77,8 @@
            #:toggle-hidden-listing
            #:sort-listing-by
            #:*entering-entry*
-           #:*entry-scope-function*)
+           #:*entry-scope-function*
+           #:*rest-function*)
   (:documentation "The pane: what one view of a directory or a buffer is,
 what a toolkit draws for it, and what the user does in it, such as opening
 and listing."))
@@ -162,6 +163,12 @@ view that is left. NIL at other times.")
 the name of what the view is for now, as the context of the places or the
 project of Scribe, or NIL for none, so that a file is noted as opened
 while that was there. NIL when the views have no such thing.")
+
+(defvar *rest-function* nil
+  "A function of a pane that returns the buffer it rests on when what it
+showed is closed and there is nothing to go back to, as the page of the
+view of the rail that it is laid out for, or NIL to go to its directory.
+NIL when the views have no such thing.")
 
 (defvar *sidebar-typing* nil
   "True while a name is typed in a row of a list of the sidebar, so that

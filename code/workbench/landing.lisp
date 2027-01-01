@@ -31,7 +31,9 @@
   (:import-from :yogi/workbench/pane
                 #:*entering-entry*
                 #:act-load
+                #:*rest-function*
                 #:pane-back
+                #:pane-frame
                 #:pane-buffer
                 #:pane-directory
                 #:pane-listing-p)
@@ -222,6 +224,18 @@ others."
            (the-scribe-buffer))
           (landing
            (funcall (landing-buffer landing) frame)))))
+
+(defun view-rest (view)
+  "Return the page of the view of the rail that the pane VIEW is laid out
+for, which it rests on when the file it showed is closed and nothing is
+before it, or NIL for Dired, whose page is the directory of the pane."
+  (let* ((frame (pane-frame view))
+         (name (and frame (frame-layout frame))))
+    (and name
+         (string/= name "places")
+         (rail-page frame name))))
+
+(setf *rest-function* 'view-rest)
 
 (defun remembered-file (frame name)
   "Return the file that the main area of FRAME showed when the view NAME

@@ -18,12 +18,16 @@
                 #:buffer-kind
                 #:make-text-buffer
                 #:text-buffer-path)
+  (:import-from :yogi/core/buffer
+                #:note-buffer-entry
+                #:note-buffer-viewed)
   (:import-from :yogi/core/context
                 #:activate-context
                 #:add-context
                 #:context-state
                 #:contexts
                 #:contexts-active
+                #:context-scope
                 #:contexts-default
                 #:current-context)
   (:import-from :yogi/workbench/basket
@@ -32,6 +36,7 @@
                 #:context-switcher-items
                 #:context-switcher-label
                 #:entry-scope
+                #:show-last-file
                 #:restore-active-context
                 #:restore-state
                 #:save-active-context
@@ -47,6 +52,7 @@
                 #:mark-views
                 #:split-frame
                 #:frame-active
+                #:frame-layout
                 #:frame-views)
   (:documentation "Tests for the state that a context keeps in
 YOGI/WORKBENCH/BASKET."))
@@ -259,3 +265,24 @@ and one in Scribe under its project, and the other views have none."
     (activate-context basket (add-context basket "one"))
     (is (equal "places/one" (entry-scope frame "places")))
     (is (null (entry-scope frame "search")))))
+
+(test switching-shows-the-file-looked-at-last-in-the-scope
+  "Showing the last file of the context that is there picks the one of its
+files that was looked at last, and leaves the pane when it has none."
+  (with-temp-tree (root '(("a" . ("one.txt" "two.txt"))))
+    (let* ((basket (make-instance 'contexts))
+           (*baskets* (list basket))
+           (*buffers* '())
+           (frame (make-context-frame))
+           (scope (context-scope (contexts-default basket)))
+           (one (open-file-buffer root "a/one.txt"))
+           (two (open-file-buffer root "a/two.txt")))
+      (setf (frame-layout frame) "places")
+      (show-last-file frame)
+      (is (not (member (pane-buffer (frame-active frame)) (list one two))))
+      (note-buffer-entry one scope)
+      (note-buffer-entry two scope)
+      (note-buffer-viewed two)
+      (note-buffer-viewed one)
+      (show-last-file frame)
+      (is (eq one (pane-buffer (frame-active frame)))))))
