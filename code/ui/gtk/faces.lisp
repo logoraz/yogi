@@ -842,8 +842,14 @@ row:focus-within .buffer-close {
 .sidebar-title {
   color: ${sidebar-title};
 }
-.dock {
-  border-top: 1px solid alpha(currentColor, 0.12);
+.dock-sash {
+  min-height: 7px;
+}
+.dock-grip-dot {
+  min-width: 3px;
+  min-height: 3px;
+  border-radius: 100%;
+  background-color: alpha(currentColor, 0.35);
 }
 .dock-header {
   padding: 0 4px;

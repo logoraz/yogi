@@ -427,6 +427,21 @@ back."
                (set-maximized dock (not (dock-view-maximized dock)))))
     button))
 
+(defun make-grip ()
+  "Return the three dots, centered, that show the line above the dock is
+one to drag."
+  (let ((grip (make-box :orientation +orientation-horizontal+
+                        :spacing 4)))
+    (setf (widget-halign grip) +align-center+
+          (widget-valign grip) +align-center+
+          (widget-vexpand-p grip) t)
+    (dotimes (count 3)
+      (let ((dot (make-box :orientation +orientation-vertical+
+                           :spacing 0)))
+        (widget-add-css-class dot "dock-grip-dot")
+        (box-append grip dot)))
+    grip))
+
 (defun wrap-dock (frame holder)
   "Return what holds HOLDER, the panes of FRAME, with the dock under it,
 and keep the widgets of the dock in FRAME. The dock starts as the settings
@@ -452,6 +467,8 @@ say, and follows the tabs as they change."
           (widget-vexpand-p box) nil
           (widget-cursor-from-name sash) "ns-resize")
     (widget-add-css-class sash "section-sash")
+    (widget-add-css-class sash "dock-sash")
+    (box-append sash (make-grip))
     (widget-add-css-class panel "dock")
     (widget-add-css-class header "dock-header")
     (setf (dock-view-maximize dock) (make-maximize-button dock))
