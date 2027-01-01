@@ -128,7 +128,9 @@ repository that the Yogit BASKET looks at, while its WIDGET is shown, and
 once when it becomes shown, for what changed while it was not. NOTICED, a
 function with no arguments, is called after a change whether the WIDGET is
 shown or not, and when the repository is another. The watch goes to
-another repository when the basket does."
+another repository when the basket does. Return a function with no
+arguments that looks for the repository again, and goes there when it is
+another, as the directory of the window may have changed."
   (let ((watch nil)
         (shown nil))
     (labels ((changed ()
@@ -160,7 +162,8 @@ another repository when the basket does."
                  (declare (ignore widget))
                  (setf shown nil)))
       (watch-basket basket #'retarget)
-      (glib:idle-add (lambda () (retarget) nil)))))
+      (glib:idle-add (lambda () (retarget) nil))
+      #'retarget)))
 
 
 ;;; The files of a tree

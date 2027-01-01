@@ -120,6 +120,7 @@
                 #:cancel-key-p
                 #:connect-keys)
   (:import-from :yogi/workbench/frame
+                #:*pane-located-functions*
                 #:*pane-selected-functions*
                 #:rail-focus
                 #:rail-focus-hits
@@ -394,6 +395,10 @@ both."
       (box-append box splash))
     box))
 
+(defvar *repository-retargets* (make-hash-table :test 'eq :weakness :key)
+  "For each frame, the functions that look for the repository of the
+Yogit page of its window again.")
+
 (defun make-basket-page (frame name basket)
   "Return the page called NAME that draws BASKET in FRAME, which the
 frame notes, and which is made again whenever the basket changes."
@@ -441,12 +446,22 @@ frame notes, and which is made again whenever the basket changes."
     (when (typep basket 'scribe-basket)
       (follow-tree basket (page-widget page) #'scribe-watched-directories))
     (when (typep basket 'yogit-basket)
-      (follow-repository basket (page-widget page)
-                         (lambda () (notify-basket basket))
-                         (lambda () (update-yogit-count basket))))
+      (push (follow-repository basket (page-widget page)
+                               (lambda () (notify-basket basket))
+                               (lambda () (update-yogit-count basket)))
+            (gethash frame *repository-retargets*)))
     (fill-page page)
     (after-make-page basket page)
     page))
+
+(defun retarget-repositories (frame)
+  "Have the Yogit page of FRAME look at the repository of the directory
+that its active pane shows now, so that the count of changed files on the
+rail is of that one and stays up to date, whether Yogit is shown or not."
+  (dolist (retarget (gethash frame *repository-retargets*))
+    (funcall retarget)))
+
+(pushnew 'retarget-repositories *pane-located-functions*)
 
 (defun make-sidebar-view (title widget &optional on-page)
   "Return WIDGET, a page of the sidebar, under a header that says TITLE

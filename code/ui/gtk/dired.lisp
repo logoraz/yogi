@@ -2,6 +2,9 @@
   (:use :cl)
   (:import-from :yogi/core/process
                 #:run-on-main)
+  (:import-from :yogi/workbench/frame
+                #:frame-active
+                #:pane-located)
   (:import-from :yogi/workbench/pane
                 #:act
                 #:act-open
@@ -12,6 +15,7 @@
                 #:pane-by-name
                 #:pane-directory
                 #:pane-entries
+                #:pane-frame
                 #:pane-list-location
                 #:pane-listing-p
                 #:pane-mode
@@ -522,7 +526,9 @@ would take away, or it is being listed already, which will be the newest."
 (defun follow-directory (view)
   "Have VIEW list its directory again as soon as it changes on disk, which
 it is watched for as long as it is shown, and is watched again when it is
-another directory. Then do what was waiting for the pane to be free."
+another directory, which those that follow the directory of the window are
+told when the pane is the active one. Then do what was waiting for the pane
+to be free."
   (let ((location (directory-location (pane-directory view)))
         (follow (pane-view-monitor view)))
     (if (and follow (equal (first follow) location))
@@ -542,7 +548,10 @@ another directory. Then do what was waiting for the pane to be free."
                         (lambda ()
                           (setf (pane-view-stale view) t)
                           (flush-stale view)))
-                       (list location))))))
+                       (list location))))
+          (let ((frame (pane-frame view)))
+            (when (and frame (eq view (frame-active frame)))
+              (pane-located frame)))))
     (flush-stale view)))
 
 (defun same-listing-p (view entries location)

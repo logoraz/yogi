@@ -50,6 +50,8 @@
            #:frame-history
            #:*pane-selected-functions*
            #:pane-selected
+           #:*pane-located-functions*
+           #:pane-located
            #:say
            #:alert
            #:select-view
@@ -200,6 +202,17 @@ active pane of FRAME."
   (dolist (function *pane-selected-functions*)
     (funcall function frame)))
 
+(defvar *pane-located-functions* '()
+  "Functions called with the frame when its active pane shows another
+location, which is what the places that follow the directory of the
+window, as Yogit follows its repository, need to know.")
+
+(defun pane-located (frame)
+  "Tell the *PANE-LOCATED-FUNCTIONS* that the active pane of FRAME shows
+another location."
+  (dolist (function *pane-located-functions*)
+    (funcall function frame)))
+
 (defun say (frame text)
   "Echo TEXT on the status line of the active pane of FRAME: what a
 command did, which the status line shows for a few seconds."
@@ -216,7 +229,8 @@ sidebar, and give it the keys."
   (mark-views frame)
   (show-browser view)
   (focus-entries view)
-  (pane-selected frame))
+  (pane-selected frame)
+  (pane-located frame))
 
 (defun other-view (frame)
   "Return the pane of FRAME that is not the active one, or NIL."
