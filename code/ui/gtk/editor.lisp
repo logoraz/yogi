@@ -23,6 +23,7 @@
                 #:editor-of
                 #:editor-state
                 #:place-point
+                #:recenter-point
                 #:request-paste
                 #:select-offsets
                 #:selection-offsets
@@ -96,6 +97,14 @@ everywhere else in GTK."))
   (let ((sbuf (sbuf-of editor)))
     (reveal-offset sbuf offset)
     (gir:invoke (sbuf 'place-cursor) (iter-at sbuf offset))))
+
+(defmethod recenter-point (editor position)
+  (let ((insert (gir:invoke ((sbuf-of editor) 'get-insert))))
+    (gir:invoke (editor 'scroll-to-mark) insert 0d0 t 0d0
+                (ecase position
+                  (:top 0d0)
+                  (:center 0.5d0)
+                  (:bottom 1d0)))))
 
 (defmethod select-offsets (editor insert bound)
   (let ((sbuf (sbuf-of editor)))

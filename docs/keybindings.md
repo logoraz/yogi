@@ -113,14 +113,15 @@ the next start, unless yogi was started on a directory.
 
 ## Moving and killing
 
-| Key                     | Does                             |
-| ----------------------- | -------------------------------- |
-| `C-n` `C-p` `C-f` `C-b` | move in text                     |
-| `C-a` `C-e` `M-f` `M-b` | line, word                       |
-| `C-k` `C-y` `C-w` `M-w` | kill, yank                       |
-| `M-d` `M-BackSpace`     | kill word forward, back          |
-| `M-y`                   | after a yank, the entry before   |
-| `M-q`                   | fill the paragraph at the cursor |
+| Key                     | Does                               |
+| ----------------------- | ---------------------------------- |
+| `C-n` `C-p` `C-f` `C-b` | move in text                       |
+| `C-a` `C-e` `M-f` `M-b` | line, word                         |
+| `C-k` `C-y` `C-w` `M-w` | kill, yank                         |
+| `M-d` `M-BackSpace`     | kill word forward, back            |
+| `M-y`                   | after a yank, the entry before     |
+| `M-q`                   | fill the paragraph at the cursor   |
+| `C-M-l`                 | cursor line to middle, top, bottom |
 
 ## Mark, undo and rectangles
 
@@ -136,6 +137,15 @@ the next start, unless yogi was started on a directory.
 | Key               | Does            |
 | ----------------- | --------------- |
 | `C-x C-s` `C-x s` | save the buffer |
+
+The palette command `delete-trailing-whitespace` deletes the spaces and tabs
+at the ends of the lines, and the blank lines at the end of the text, in the
+region alone when there is one. To have it done each time a text is saved, set
+this in your config:
+
+```lisp
+(setf (setting :delete-trailing-whitespace-on-save) t)
+```
 
 ## Find in the text
 

@@ -45,6 +45,7 @@
                 #:*file-opened-functions*
                 #:*files-changed-functions*
                 #:*saved-functions*
+                #:*saving-functions*
                 #:act
                 #:alert-pane
                 #:entry-at-point
@@ -222,10 +223,13 @@ for where to put it."
                  (notify-buffers))))))
 
 (defun write-buffer-file (view buffer)
-  "Write the text of BUFFER to its file, and say so in the pane VIEW. A
-file that was not there yet is a change of the files."
+  "Write the text of BUFFER to its file, and say so in the pane VIEW, after
+what wants the text made ready for it has done so. A file that was not
+there yet is a change of the files."
   (handler-case
       (let ((new-p (not (probe-file (text-buffer-path buffer)))))
+        (dolist (function *saving-functions*)
+          (funcall function view buffer))
         (save-buffer-text buffer (text-buffer-path buffer))
         (notify-buffers)
         (refresh-status-line view)

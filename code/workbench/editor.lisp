@@ -16,6 +16,8 @@
                 #:remove-change-hook
                 #:set-mark
                 #:with-change-group)
+  (:import-from :yogi/core/whitespace
+                #:delete-trailing-whitespace)
   (:import-from :yogi/core/fill
                 #:fill-break
                 #:fill-paragraph-region)
@@ -37,6 +39,7 @@
                 #:buffer-setting
                 #:mode-keymaps)
   (:import-from :yogi/workbench/pane
+                #:*saving-functions*
                 #:pane-buffer
                 #:pane-editors
                 #:pane-frame)
@@ -58,6 +61,7 @@
            #:give-up-mark
            #:kill-offsets
            #:place-point
+           #:recenter-point
            #:select-offsets
            #:selection-offsets
            #:clear-selection
@@ -89,9 +93,15 @@ text, and M-y after a yank puts in the entry before. The ring is copied to
 the clipboard of the desktop, and what another program puts on the
 clipboard joins the ring when it is yanked.
 
+C-M-l puts the line of the cursor in the middle of the window, then at the
+top, then at the bottom, as C-l does in Emacs; C-l itself goes to the
+command palette. The command delete-trailing-whitespace cleans the ends of
+the lines, and can be had each time a text is saved.
+
 What the toolkit has to do is the generics here: EDITOR-MOVE, EDITOR-DELETE,
-PLACE-POINT, SELECT-OFFSETS, SELECTION-OFFSETS, CLEAR-SELECTION, WORD-OFFSET
-and the three of the clipboard. Undo is the buffer's."))
+PLACE-POINT, RECENTER-POINT, SELECT-OFFSETS, SELECTION-OFFSETS,
+CLEAR-SELECTION, WORD-OFFSET and the three of the clipboard. Undo is the
+buffer's."))
 
 (in-package :yogi/workbench/editor)
 
@@ -145,6 +155,11 @@ backwards when it is negative. Extend the region when the mark is set."))
 (defgeneric place-point (editor offset)
   (:documentation "Put the cursor of EDITOR at the character OFFSET, with
 nothing selected."))
+
+(defgeneric recenter-point (editor position)
+  (:documentation "Scroll EDITOR so that the line of its cursor is at
+POSITION of the window: :CENTER, :TOP or :BOTTOM. The cursor stays where
+it is."))
 
 (defgeneric select-offsets (editor insert bound)
   (:documentation "Select the text of EDITOR between the characters INSERT
@@ -581,3 +596,67 @@ the line is not to be broken, so that the space is typed as it is."
   "Break the lines of this text at the fill column as they are typed, or
 stop doing it."
   (or (toggle-buffer-setting view :auto-fill "Auto fill") :pass))
+
+
+;;; Recentering
+
+(defparameter *recenter-positions* '(:center :top :bottom)
+  "Where C-M-l puts the line of the cursor, one after the other, and then
+again from the first.")
+
+(defvar *recentered* (make-hash-table :test #'eq :weakness :key)
+  "For each editor, as (OFFSET . POSITION), where its cursor was and where
+the line of it was put by the last recentering.")
+
+(defun next-recenter (editor)
+  "Return where the line of the cursor of EDITOR is to be put: the middle
+of the window, and then the places that follow it one by one as long as
+the cursor is where it was put, else the middle again."
+  (let ((last (gethash editor *recentered*)))
+    (if (and last (eql (car last) (point-of editor)))
+        (or (second (member (cdr last) *recenter-positions*))
+            (first *recenter-positions*))
+        (first *recenter-positions*))))
+
+(define-editing :recenter-top-bottom "C-M-l" "Put the line of the cursor
+in the middle of the window, and the next time at the top, and the next
+at the bottom, as C-l does in Emacs." (editor)
+  (let ((position (next-recenter editor)))
+    (recenter-point editor position)
+    (setf (gethash editor *recentered*)
+          (cons (point-of editor) position))))
+
+
+;;; Trailing whitespace
+
+(define-command :delete-trailing-whitespace (view)
+  "Delete the spaces and tabs at the ends of the lines of the text, and
+the blank lines at its end; in the lines of the region alone when there is
+one. Set :DELETE-TRAILING-WHITESPACE-ON-SAVE to have it done each time the
+text is saved."
+  (let ((editor (editor-of view)))
+    (if (and editor (eq (buffer-kind (pane-buffer view)) :text))
+        (let ((buffer (pane-buffer view)))
+          (multiple-value-bind (start end) (selection-offsets editor)
+            (let ((count (if start
+                             (delete-trailing-whitespace buffer :start start
+                                                                :end end)
+                             (delete-trailing-whitespace buffer))))
+              (say (pane-frame view)
+                   (if (zerop count)
+                       "No trailing whitespace"
+                       (format nil "Deleted ~D character~:P of trailing ~
+                                    whitespace" count)))
+              t)))
+        :pass)))
+
+(defun clean-text-for-saving (view buffer)
+  "Delete the trailing whitespace of BUFFER, a text, when it is to be
+written and its setting :DELETE-TRAILING-WHITESPACE-ON-SAVE is true. VIEW
+is the pane it is written from."
+  (declare (ignore view))
+  (when (and (eq (buffer-kind buffer) :text)
+             (buffer-setting buffer :delete-trailing-whitespace-on-save))
+    (delete-trailing-whitespace buffer)))
+
+(pushnew 'clean-text-for-saving *saving-functions*)

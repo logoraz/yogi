@@ -6,9 +6,17 @@
                 #:test)
   (:import-from :yogi-tests/suite
                 #:workbench-suite)
+  (:import-from :yogi/core/buffer
+                #:buffer-insert
+                #:buffer-string
+                #:make-text-buffer)
   (:import-from :yogi/core/keymap
                 #:command-context
                 #:lookup-key)
+  (:import-from :yogi/core/mode
+                #:buffer-setting)
+  (:import-from :yogi/workbench/pane
+                #:*saving-functions*)
   (:import-from :yogi/workbench/startup
                 #:minibuffer-commands)
   (:import-from :yogi/workbench/editor)
@@ -71,3 +79,28 @@ the filled text, and a large text is looked at in a part about the point."
     (is (= 7 (yogi/workbench/editor::place-after-words
               (format nil "aa b~%cc d") count))))
   (is (= 0 (yogi/workbench/editor::place-after-words "abc" 0))))
+
+(test recentering-is-on-a-key-that-is-not-the-palette-key
+  "C-M-l recenters the text, as C-l does in Emacs, and C-l stays the
+key of the palette."
+  (is (eq :recenter-top-bottom (lookup-key :editor (list "C-M-l"))))
+  (is (eq :view (command-context :recenter-top-bottom)))
+  (is (eq :edit-minibuffer (lookup-key :pane (list "C-l")))))
+
+(test trailing-whitespace-has-a-command-for-the-palette
+  "The command is for a view, has no key, and the palette lists it."
+  (is (eq :view (command-context :delete-trailing-whitespace)))
+  (is (member :delete-trailing-whitespace (minibuffer-commands))))
+
+(test a-text-is-cleaned-when-it-is-saved-if-the-setting-says-so
+  "What a save does first cleans the text only when the setting is true."
+  (let ((buffer (make-text-buffer "/tmp/locutus.txt"))
+        (text (format nil "a  ~%b~%")))
+    (buffer-insert buffer 0 text)
+    (dolist (function *saving-functions*)
+      (funcall function nil buffer))
+    (is (string= text (buffer-string buffer)))
+    (setf (buffer-setting buffer :delete-trailing-whitespace-on-save) t)
+    (dolist (function *saving-functions*)
+      (funcall function nil buffer))
+    (is (string= (format nil "a~%b~%") (buffer-string buffer)))))

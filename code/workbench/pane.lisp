@@ -43,6 +43,7 @@
            #:pane-editing-p
            #:*sidebar-typing*
            #:*file-opened-functions*
+           #:*saving-functions*
            #:*saved-functions*
            #:*files-changed-functions*
            #:sidebar-list-focused-p
@@ -166,6 +167,10 @@ as the project follows the files that are opened.")
 (defvar *files-changed-functions* '()
   "Functions called with a pane after files were made, copied, moved or
 removed from it, as the project tree shows what is there.")
+
+(defvar *saving-functions* '()
+  "Functions called with a pane and the text buffer that is about to be
+written, before its file is, as a text is made clean when it is saved.")
 
 (defvar *saved-functions* '()
   "Functions called with a pane and the text buffer that was written from
