@@ -34,8 +34,7 @@
                 #:dired-context-items)
   (:import-from :yogi/core/scribe-basket
                 #:entry-files
-                #:file-buffer-items
-                #:sink-shut-subsections)
+                #:file-buffer-items)
   (:export #:basket-owners
            #:place-section-item
            #:place-section-owner
@@ -188,9 +187,6 @@ the drives."
                   :documentation "A function with no arguments that returns
 the root of the project that is open in Scribe, or NIL, which the folders
 of the files are shown from.")
-   (shut :initform '() :accessor dired-basket-shut
-         :documentation "The names of the subsections that are shut, in
-the order they were shut in.")
    (seen :initform '() :accessor dired-basket-seen
          :documentation "The files that were listed last, to tell the
 basket changed only when they are others, not when one is viewed."))
@@ -220,10 +216,7 @@ that is there in BASKET was, in the order they were opened in."
                                 :owner contexts
                                 :count (length (contexts-list contexts))
                                 :members (dired-context-items contexts)))))
-    (multiple-value-bind (ordered shut)
-        (sink-shut-subsections basket subsections (dired-basket-shut basket))
-      (setf (dired-basket-shut basket) shut)
-      ordered)))
+    subsections))
 
 (defmethod item-owner ((basket dired-basket) item)
   (if (or (typep item 'context-item) (typep item 'context-root-item))

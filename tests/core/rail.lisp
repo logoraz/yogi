@@ -518,7 +518,7 @@ it is in no project."
                                   (basket-items
                                    (third (basket-members basket))))))
                (is (item-open-p (context-section basket "one")))
-               (is (not (item-open-p (context-section basket "two"))))
+               (is (item-open-p (context-section basket "two")))
                (is (eq t (nth-value 1 (basket-badge
                                        (first (basket-members basket)))))))
           (dolist (buffer opened)

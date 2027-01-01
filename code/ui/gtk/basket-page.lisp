@@ -26,6 +26,7 @@
            #:page-footers
            #:page-footer-box
            #:page-open
+           #:page-clicked
            #:page-members-p
            #:page-progress
            #:page-pulse
@@ -83,6 +84,10 @@ footers, in their order.")
          :documentation "Whether the user has the section of this page
 open or shut, as T or NIL, for a member of a nested basket, which has no
 state of its own; :UNSET until the user has touched it.")
+   (clicked :initform 0 :accessor page-clicked
+            :documentation "When a heading was last toggled by a click, in
+internal time units, so the activation that the same click brings to its
+row is not taken for a second toggle.")
    (members-p :initform nil :accessor page-members-p
               :documentation "True when the footers of this page are the
 members of its basket, each a section of its own.")

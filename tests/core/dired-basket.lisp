@@ -149,16 +149,15 @@ general Dired, and is gray with none and blue when there are some."
                  (mapcar #'item-name
                          (subsection-item-members (section))))))))
 
-(test a-shut-subsection-of-basket-drops-to-the-bottom
-  "File Buffers comes first, then Contexts, and the one that is shut goes
-under the one that is open."
+(test file-buffers-stays-above-contexts-whatever-is-shut
+  "File Buffers comes first, then Contexts, shut or open."
   (let* ((contexts (make-instance 'contexts))
          (basket (make-instance 'dired-basket :owners (list contexts)
                                               :contexts contexts)))
     (is (equal '("File Buffers" "Contexts") (section-names basket)))
     (setf (basket-item-open-p basket (first (basket-items basket))) nil)
-    (is (equal '("Contexts" "File Buffers") (section-names basket)))
-    (setf (basket-item-open-p basket (first (basket-items basket))) nil)
+    (is (equal '("File Buffers" "Contexts") (section-names basket)))
+    (setf (basket-item-open-p basket (second (basket-items basket))) nil)
     (is (equal '("File Buffers" "Contexts") (section-names basket)))
     (setf (basket-item-open-p basket (first (basket-items basket))) t)
     (is (equal '("File Buffers" "Contexts") (section-names basket)))))

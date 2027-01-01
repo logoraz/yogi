@@ -395,8 +395,10 @@ one for each project that has a buffer, and for each context."
                                      (buffer-subsection-key item))))))))))
 
 (defmethod item-open-p ((item buffer-subsection))
-  (or (eq (buffer-subsection-kind item) :project)
-      (item-active-p item)))
+  (and (or (eq (buffer-subsection-kind item) :project)
+           (item-active-p item)
+           (buffer-subsection-buffers item))
+       t))
 
 (defmethod item-buttons ((item buffer-subsection))
   `(("window-close-symbolic" "Close Buffers" (:close-buffers ,item))))

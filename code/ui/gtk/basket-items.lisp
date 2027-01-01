@@ -109,6 +109,7 @@
                 #:act
                 #:pane-directory)
   (:import-from :yogi/workbench/basket
+                #:activate-item
                 #:context-item-menu
                 #:place-item-menu
                 #:project-item-menu
@@ -137,7 +138,8 @@
   (:import-from :yogi/ui/gtk/basket-inputs
                 #:make-menu-action-button)
   (:import-from :yogi/ui/gtk/basket-page
-                #:page-buttons)
+                #:page-buttons
+                #:page-clicked)
   (:import-from :yogi/ui/gtk/basket-widgets
                 #:make-icon-button
                 #:group-open-p)
@@ -427,6 +429,21 @@ of what can be done to it."
       (connect-item-menu page item box #'context-item-menu))
     box))
 
+(defun connect-heading-click (page item widget)
+  "Make a click with the left button on WIDGET, the heading ITEM in PAGE,
+shut or open it at once, whether a click on the rows of PAGE only chooses
+them or does more. The time is noted in PAGE, for its row to leave alone
+the activation that the same click brings."
+  (let ((gesture (make-gesture-click)))
+    (setf (gesture-single-button gesture) 1)
+    (connect gesture "pressed"
+             (lambda (gesture presses x y)
+               (declare (ignore gesture x y))
+               (when (= presses 1)
+                 (setf (page-clicked page) (get-internal-real-time))
+                 (activate-item page item))))
+    (widget-add-controller widget gesture)))
+
 (defun make-heading-widget (item page row)
   "Return the row of ITEM, the heading of a group or of a subsection, in
 the color of the headers of the sections, with the arrow, the buttons of
@@ -457,6 +474,7 @@ ITEM and its count, for the window of PAGE. ROW says whether it is open."
     (box-append box name)
     (box-append box count)
     (box-append box (make-item-actions page item))
+    (connect-heading-click page item box)
     box))
 
 (defmethod make-item-widget ((item change-item) page owner row)

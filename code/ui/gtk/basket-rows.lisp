@@ -41,6 +41,7 @@
                 #:page-rows)
   (:import-from :yogi/ui/gtk/basket-page
                 #:after-fill
+                #:page-clicked
                 #:page-list-box
                 #:page-scroller
                 #:page-buttons)
@@ -73,6 +74,12 @@ keeping the scroll and the chosen row, and the room under the last row."))
       (if (item-heading-p item)
           (make-heading-row (item-name item))
           (make-item-widget item page (or owner (page-basket page)) row)))))
+
+(defun clicked-lately-p (page)
+  "True when a heading of PAGE was toggled by a click a moment ago, whose
+activation of the row is then not wanted."
+  (< (- (get-internal-real-time) (page-clicked page))
+     internal-time-units-per-second))
 
 (defun focused-key (page)
   "Return the key of the item of the row of PAGE that has the focus, or NIL
@@ -213,9 +220,11 @@ changes."
                (declare (ignore list-box))
                (let ((index (list-box-row-index row)))
                  (when (< -1 index (length (page-rows page)))
-                   (activate-item
-                    page (row-item (car (aref (page-rows page)
-                                              index))))))))
+                   (let ((item (row-item (car (aref (page-rows page)
+                                                    index)))))
+                     (unless (and (item-heading-p item)
+                                  (clicked-lately-p page))
+                       (activate-item page item)))))))
     (connect list-box "row-selected"
              (lambda (list-box row)
                (declare (ignore list-box))
