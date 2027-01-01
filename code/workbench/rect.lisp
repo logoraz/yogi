@@ -22,7 +22,8 @@
                 #:string-edits
                 #:yank-edits)
   (:import-from :yogi/workbench/pane
-                #:pane-frame)
+                #:pane-frame
+                #:pane-listing-p)
   (:import-from :yogi/workbench/editor
                 #:*mark-listeners*
                 #:*rectangle-copy*
@@ -34,6 +35,9 @@
                 #:select-offsets)
   (:import-from :yogi/workbench/prompt
                 #:ask-text)
+  (:import-from :yogi/workbench/dired
+                #:start-mark-rectangle)
+
   (:import-from :yogi/workbench/frame
                 #:say
                 #:frame-active)
@@ -157,14 +161,19 @@ there is no text or no region. Return true."
       *rectangle-copy* #'copy-rectangle-region)
 
 (define-command :rectangle-mark (frame)
-  "Set the mark, and start a rectangle between it and the cursor."
-  (let ((editor (editor-of (frame-active frame))))
-    (if editor
-        (progn (give-up-mark editor)
-               (set-mark (editor-state editor) :kind :rectangle)
-               (watch editor)
-               (paint editor))
-        (say frame "No text here"))
+  "Set the mark, and start a rectangle between it and the cursor. In a
+listing of a grid, start marking the entries of a rectangle as the point
+moves."
+  (let* ((view (frame-active frame))
+         (editor (editor-of view)))
+    (cond ((pane-listing-p view)
+           (start-mark-rectangle view))
+          (editor
+           (give-up-mark editor)
+           (set-mark (editor-state editor) :kind :rectangle)
+           (watch editor)
+           (paint editor))
+          (t (say frame "No text here")))
     t))
 
 (define-command :exchange-point-and-mark (frame)

@@ -63,6 +63,9 @@
                 #:pane-entries
                 #:move-point
                 #:move-row
+                #:pane-columns
+                #:pane-list-location
+                #:pane-mode
                 #:pane-directory
                 #:pane-listing-p
                 #:pane-peer
@@ -103,6 +106,8 @@
            #:commit-inline-edit
            #:toggle-doas
            #:dired-key
+           #:follow-mark-run
+           #:start-mark-rectangle
            #:entry-icon-name
            #:entry-size-text
            #:entry-mtime-text
@@ -562,6 +567,98 @@ line."
   "Mark what is not marked, and unmark what is."
   (change-marks view #'invert-marks))
 
+(defvar *runs* (make-hash-table :test #'eq :weakness :key)
+  "For each view, the run of marks that follows the point, as a list of its
+kind, :LINE or :RECTANGLE, the location it began in, the place it began at
+and the marks there were before it began.")
+
+(defun mark-run (view)
+  "Return the run of marks of VIEW, or NIL when it has none, or it began in
+a directory other than the one that is shown."
+  (let ((run (gethash view *runs*)))
+    (cond ((null run) nil)
+          ((equal (second run) (pane-list-location view)) run)
+          (t (remhash view *runs*) nil))))
+
+(defun end-mark-run (view)
+  "Make the marks of VIEW stop following the point."
+  (remhash view *runs*))
+
+(defun entry-place (view)
+  "Return the place in the list of VIEW of the entry at the point, or NIL."
+  (let ((entry (entry-at-point view)))
+    (and entry
+         (position (entry-path entry) (pane-entries view)
+                   :key #'entry-path :test #'string=))))
+
+(defun rectangle-places (view from to)
+  "Return the places in the list of VIEW of the cells in the rectangle
+that has the places FROM and TO at two of its corners, for the columns
+that VIEW has."
+  (let* ((columns (pane-columns view))
+         (count (length (pane-entries view)))
+         (rows (sort (list (floor from columns) (floor to columns)) #'<))
+         (across (sort (list (mod from columns) (mod to columns)) #'<)))
+    (loop :for row :from (first rows) :to (second rows)
+          :nconc (loop :for column :from (first across)
+                         :to (second across)
+                       :for place := (+ (* row columns) column)
+                       :when (< place count)
+                         :collect place))))
+
+(defun follow-mark-run (view)
+  "Mark what the point has come to, if VIEW has a run of marks: the entry
+it is on, for a run of a line, or the rectangle from where the run began
+to it, with the marks there were before, for a run of a rectangle."
+  (let ((run (mark-run view))
+        (place (entry-place view))
+        (browser (pane-directory view)))
+    (when (and run place)
+      (ecase (first run)
+        (:line (mark-entry browser (aref (pane-entries view) place)))
+        (:rectangle
+         (setf (directory-marks browser) (copy-list (fourth run)))
+         (dolist (spot (rectangle-places view (third run) place))
+           (mark-entry browser (aref (pane-entries view) spot)))))
+      (refresh-marks view)
+      (show-status view))))
+
+(defun begin-mark-run (view kind)
+  "Begin a run of marks of KIND, :LINE or :RECTANGLE, in VIEW at the entry
+at the point, and mark it."
+  (let ((place (entry-place view)))
+    (when place
+      (setf (gethash view *runs*)
+            (list kind (pane-list-location view) place
+                  (copy-list (directory-marks (pane-directory view)))))
+      (follow-mark-run view))))
+
+(define-command :mark-run (view)
+  "Mark the entry at the point, and every entry the point moves to after
+it, until this is done again: one to begin marking, and one to end it."
+  (cond ((mark-run view)
+         (end-mark-run view)
+         (say-pane view "Mark run ended"))
+        (t (begin-mark-run view :line)
+           (say-pane view "Marking as the point moves"))))
+
+(defun start-mark-rectangle (view)
+  "Begin a run of marks of a rectangle in VIEW, when it shows a grid, at
+the entry at the point: the entries of the rectangle between there and
+the point are marked as it moves, until the marks are given up."
+  (cond ((not (eq (pane-mode view) :grid))
+         (say-pane view "Rectangle marks need the grid"))
+        (t (begin-mark-run view :rectangle)
+           (say-pane view "Marking a rectangle"))))
+
+(define-command :clear-marks (view)
+  "End a run of marks, and take every mark off, as C-g does in Emacs; do
+nothing, so the key goes on, when there is neither."
+  (cond ((or (mark-run view) (directory-marks (pane-directory view)))
+         (end-mark-run view)
+         (change-marks view #'unmark-all))
+        (t :pass)))
+
 (define-command :next-line (view)
   "Move the point down a line, or in a grid down a row, in its column."
   (move-row view 1))
@@ -731,6 +828,8 @@ when another pane shows a directory to take them to."
 (bind-key :dired "d" :flag-delete)
 (bind-key :dired "x" :execute-flags)
 (bind-key :dired "U" :unmark-all)
+(bind-key :dired "C-SPC" :mark-run)
+(bind-key :dired "C-g" :clear-marks)
 (bind-key :dired "t" :invert-marks)
 (bind-key :dired "n" :next-line)
 (bind-key :dired "C-n" :next-line)

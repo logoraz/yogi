@@ -12,6 +12,7 @@
                 #:focus-entries
                 #:move-point
                 #:move-row
+                #:pane-columns
                 #:pane-by-name
                 #:pane-directory
                 #:pane-entries
@@ -33,6 +34,7 @@
                 #:entry-icon-name
                 #:entry-mtime-text
                 #:entry-size-text
+                #:follow-mark-run
                 #:anchor-entry
                 #:mark-between
                 #:set-anchor
@@ -404,6 +406,9 @@ it shows a list."
                (pane-view-bound view)))
     (max 1 (length across))))
 
+(defmethod pane-columns ((view pane-view))
+  (grid-columns view))
+
 (defmethod move-row ((view pane-view) rows)
   (let ((columns (grid-columns view))
         (count (length (pane-entries view)))
@@ -603,6 +608,7 @@ watched, so that it is listed again when it changes on disk."
     (connect (pane-view-selection view) "selection-changed"
              (lambda (model position count)
                (declare (ignore model position count))
+               (follow-mark-run view)
                (refresh-status-line view)))
     (attach-selection view)
     (cond ((and old entries)

@@ -60,6 +60,7 @@
            #:toggle-view-mode
            #:move-point
            #:move-row
+           #:pane-columns
            #:refresh-marks
            #:pane-typing-p
            #:call-later
@@ -261,6 +262,12 @@ in VIEW, or up when ROWS is negative, in the same column. A list has one
 column, so there a row is a line.")
   (:method (view rows)
     (move-point view rows)))
+
+(defgeneric pane-columns (view)
+  (:documentation "Return how many entries VIEW has in a row: one for a
+list, and the number across for a grid.")
+  (:method (view)
+    1))
 
 (defgeneric refresh-marks (view)
   (:documentation "Show which entries are marked in VIEW, without making

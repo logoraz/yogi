@@ -7,16 +7,29 @@
   (:import-from :yogi-tests/suite
                 #:workbench-suite)
   (:import-from :yogi/core/files
+                #:entry-path
                 #:make-entry)
+  (:import-from :yogi/core/dired
+                #:directory-marks
+                #:make-directory-buffer)
   (:import-from :yogi/core/keymap
-                #:lookup-key)
+                #:lookup-key
+                #:run-command)
   (:import-from :yogi-tests/harness/pane
                 #:fake-pane-said
                 #:fake-pane-typed
+                #:fake-pane
                 #:make-fake-pane)
   (:import-from :yogi/workbench/pane
+                #:entry-at-point
+                #:pane-columns
+                #:pane-directory
+                #:pane-entries
+                #:pane-list-location
+                #:pane-mode
                 #:pane-peer
-                #:pane-prompt)
+                #:pane-prompt
+                #:refresh-marks)
   (:import-from :yogi/workbench/dired
                 #:ask-make-directory
                 #:commit-inline-edit
@@ -24,7 +37,9 @@
                 #:entry-icon-name
                 #:entry-mtime-text
                 #:entry-size-text
+                #:follow-mark-run
                 #:result-text
+                #:start-mark-rectangle
                 #:transfer-target)
   (:documentation "Tests for YOGI/WORKBENCH/DIRED, the parts that need no
 display."))
@@ -149,3 +164,118 @@ between the two orders by name."
                                  ("d" :sort-by-flags)
                                  ("a" :sort-by-arrivals))
         :do (is (eq command (lookup-key :dired (list "s" key))))))
+
+
+;;; Marks that follow the point
+
+(defclass marking-pane (fake-pane)
+  ((place :initform 0 :accessor marking-pane-place)
+   (columns :initform 1 :accessor marking-pane-columns))
+  (:documentation "A fake pane with a point in a list of entries, and
+how many entries it has across."))
+
+(defmethod entry-at-point ((view marking-pane))
+  (aref (pane-entries view) (marking-pane-place view)))
+
+(defmethod pane-columns ((view marking-pane))
+  (marking-pane-columns view))
+
+(defmethod refresh-marks ((view marking-pane))
+  nil)
+
+(defun make-marking-pane (count &key (columns 1) (mode :list))
+  "Return a fake pane that lists COUNT entries named 0, 1 and so on, with
+COLUMNS across, shown as MODE."
+  (let ((view (make-instance 'marking-pane
+                             :directory (make-directory-buffer
+                                         :location "/tmp")
+                             :mode mode)))
+    (setf (pane-entries view)
+          (coerce (loop :for n :below count
+                        :collect (make-entry
+                                  :name (format nil "~D" n)
+                                  :path (format nil "/locutus/~D" n)))
+                  'vector)
+          (pane-list-location view) "/tmp"
+          (marking-pane-columns view) columns)
+    view))
+
+(defun move-to (view place)
+  "Put the point of VIEW on PLACE, and let the marks follow."
+  (setf (marking-pane-place view) place)
+  (follow-mark-run view))
+
+(defun marked-places (view)
+  "Return the places of the entries of VIEW that are marked, in order."
+  (loop :for entry :across (pane-entries view)
+        :for place :from 0
+        :when (member (entry-path entry)
+                      (directory-marks (pane-directory view))
+                      :test #'string=)
+          :collect place))
+
+(test c-space-marks-as-the-point-moves-until-it-is-pressed-again
+  "C-SPC marks the entry at the point, then each entry the point moves to,
+going down or up, and again it ends the run."
+  (let ((view (make-marking-pane 6)))
+    (setf (marking-pane-place view) 1)
+    (run-command :mark-run view)
+    (is (equal '(1) (marked-places view)))
+    (move-to view 2)
+    (move-to view 3)
+    (move-to view 2)
+    (move-to view 1)
+    (move-to view 0)
+    (is (equal '(0 1 2 3) (marked-places view)))
+    (run-command :mark-run view)
+    (move-to view 5)
+    (is (equal '(0 1 2 3) (marked-places view)))))
+
+(test a-rectangle-marks-the-cells-between-where-it-began-and-the-point
+  "C-x SPC in a grid marks the rectangle from the cell it began at to the
+point, and it shrinks as the point comes back."
+  (let ((view (make-marking-pane 8 :columns 3 :mode :grid)))
+    (setf (marking-pane-place view) 1)
+    (start-mark-rectangle view)
+    (is (equal '(1) (marked-places view)))
+    (move-to view 5)
+    (is (equal '(1 2 4 5) (marked-places view)))
+    (move-to view 3)
+    (is (equal '(0 1 3 4) (marked-places view)))
+    (move-to view 1)
+    (is (equal '(1) (marked-places view)))))
+
+(test a-rectangle-keeps-the-marks-there-were-before-it
+  "The marks that were there before a rectangle was begun stay."
+  (let ((view (make-marking-pane 6 :columns 3 :mode :grid)))
+    (setf (marking-pane-place view) 5)
+    (run-command :mark-run view)
+    (run-command :mark-run view)
+    (setf (marking-pane-place view) 0)
+    (start-mark-rectangle view)
+    (move-to view 1)
+    (is (equal '(0 1 5) (marked-places view)))))
+
+(test a-rectangle-needs-the-grid
+  "In a list C-x SPC says so, and marks nothing."
+  (let ((view (make-marking-pane 4)))
+    (start-mark-rectangle view)
+    (is (null (marked-places view)))
+    (is (equal "Rectangle marks need the grid"
+               (first (fake-pane-said view))))))
+
+(test c-g-takes-the-marks-off-and-ends-the-run
+  "C-g ends a run and unmarks everything, and with neither it gives the
+key back."
+  (is (eq :clear-marks (lookup-key :dired (list "C-g"))))
+  (is (eq :mark-run (lookup-key :dired (list "C-SPC"))))
+  (let ((view (make-marking-pane 4)))
+    (is (not (run-command :clear-marks view)))
+    (run-command :mark-run view)
+    (move-to view 1)
+    (move-to view 2)
+    (is (equal '(0 1 2) (marked-places view)))
+    (is (run-command :clear-marks view))
+    (is (null (marked-places view)))
+    (move-to view 3)
+    (is (null (marked-places view)))))
