@@ -243,8 +243,10 @@ whichever thread it is asked."
 NIL, as the view of the rail that is laid out gives it, not as the
 contexts do: what the pane VIEW, the focused one, lists, when it lists a
 directory; else the root of Scribe, the project, while the view is Scribe
-and it has one; else the directory of the file that VIEW shows."
-  (let ((root (and (equal (frame-layout frame) "scribe")
+or Yogit, which go as a pair, and it has one; else the directory of the
+file that VIEW shows."
+  (let ((root (and (member (frame-layout frame) '("scribe" "yogit")
+                           :test #'equal)
                    (let ((scribe (scribe-of frame)))
                      (and scribe (scribe-basket-root scribe))))))
     (cond ((pane-listing-p view)
