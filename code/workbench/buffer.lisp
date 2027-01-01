@@ -41,6 +41,7 @@
                 #:show-dock)
   (:import-from :yogi/workbench/pane
                 #:*entering-entry*
+                #:*entry-scope-function*
                 #:*entry-open-functions*
                 #:*file-opened-functions*
                 #:*files-changed-functions*
@@ -172,8 +173,12 @@ buffer the pane shows now is the one it goes back to when BUFFER is closed."
     (let ((frame (pane-frame view)))
       (when (and frame (eq (buffer-kind buffer) :text)
                  (text-buffer-path buffer))
-        (note-buffer-entry buffer (or *entering-entry*
-                                      (frame-layout frame)))))
+        (let ((entry (or *entering-entry* (frame-layout frame))))
+          (note-buffer-entry buffer entry)
+          (let ((scope (and *entry-scope-function*
+                            (funcall *entry-scope-function* frame entry))))
+            (when scope
+              (note-buffer-entry buffer scope))))))
     (let ((old (pane-buffer view)))
       (setf (pane-back view)
             (remove buffer (pane-back view)))

@@ -31,6 +31,7 @@
                 #:basket-title
                 #:basket-toggled
                 #:basket-members
+                #:basket-pinned-count
                 #:item-action
                 #:item-buttons
                 #:item-active-p
@@ -67,6 +68,9 @@
                 #:find-extension
                 #:start-extension
                 #:stop-extension)
+  (:import-from :yogi/core/dired-basket
+                #:dired-basket
+                #:quick-access)
   (:import-from :yogi/core/context
                 #:activate-context
                 #:add-context
@@ -796,15 +800,18 @@ that a change in any of them is shown at once and no other is watched."
       (is (equal (list (tree-path root "app"))
                  (scribe-watched-directories basket))))))
 
-(test file-buffers-come-before-the-contexts-of-dired
-  "The File Buffers section of Dired is put in before the Contexts, so it
-is above them when both are open, and below them when it is shut."
+(test dired-is-quick-access-and-basket
+  "Dired has two sections, QUICK ACCESS and then BASKET, of which only the
+first stays on top when they are shut."
   (let* ((contexts (make-instance 'contexts))
          (entries (make-rail-entries (list contexts)))
-         (members (basket-members (rail-entry-basket (first entries)))))
+         (dired (rail-entry-basket (first entries)))
+         (members (basket-members dired)))
     (is (= 2 (length members)))
-    (is (typep (first members) 'entry-files-basket))
-    (is (eq contexts (second members)))))
+    (is (typep (first members) 'quick-access))
+    (is (typep (second members) 'dired-basket))
+    (is (equal '("QUICK ACCESS" "BASKET") (mapcar #'basket-title members)))
+    (is (= 1 (basket-pinned-count dired)))))
 
 
 (defmacro with-pins (&body body)

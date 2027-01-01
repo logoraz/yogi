@@ -69,7 +69,9 @@ graph (role :GRAPH), when a section is open over it and it has none, is a
 third of the page high, and the section over it takes the room. The room
 goes to the drives (role :DRIVES), even when shut, when no section under
 them is open to take it, so that they stay by the favorites and the shut
-sections are at the bottom."
+sections are at the bottom. The main section (role :MAIN) takes it when it
+is open, as the tree of Scribe does, and when it is shut and no other is
+open, so that the others are at the bottom."
   (let* ((open (remove-if-not #'claim-open claims))
          (free (remove-if #'claim-fixed open))
          (capped (and (rest open)
@@ -77,12 +79,16 @@ sections are at the bottom."
          (found (find-if (lambda (claim) (not (eq claim capped)))
                          free :from-end t))
          (drives (find :drives claims :key #'claim-role))
-         (grower (if (and drives
-                          (or (null found) (eq found (first claims)))
-                          (not (claim-drawn-open drives))
-                          (not (claim-fixed drives)))
-                     drives
-                     found)))
+         (main (find :main claims :key #'claim-role))
+         (grower (cond ((and main (not (claim-fixed main))
+                             (or (claim-open main) (null found)))
+                        main)
+                       ((and drives
+                             (or (null found) (eq found (first claims)))
+                             (not (claim-drawn-open drives))
+                             (not (claim-fixed drives)))
+                        drives)
+                       (t found))))
     (mapcar (lambda (claim)
               (cond ((claim-fixed claim) nil)
                     ((eq claim grower) :grow)

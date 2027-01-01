@@ -62,6 +62,11 @@
            #:file-folder
            #:entry-files
            #:entry-files-basket
+           #:scribe-scope
+           #:sink-shut-subsections
+           #:start-files
+           #:start-basket
+           #:start-basket-scribe
            #:scribe-basket
            #:scribe-watched-directories
            #:set-project-root
@@ -152,6 +157,30 @@ is in, which is shown as it is under ROOT."
                                                 root)))
           files))
 
+(defun scribe-scope (root)
+  "Return the name that the buffers opened while the project at ROOT was
+open in Scribe are noted under, or the name of the view when there is no
+project."
+  (if root
+      (format nil "scribe/~A" root)
+      "scribe"))
+
+(defun start-files (basket)
+  "Return the open buffers of files that the project of the Scribe of
+BASKET, the basket of the ways to begin, showed: those opened while it was
+the project, and all of them when there is none."
+  (let ((scribe (start-basket-scribe basket)))
+    (entry-files (scribe-scope (and scribe (scribe-basket-root scribe))))))
+
+(defun refresh-start-files (basket)
+  "Tell those who watch BASKET, the basket of the ways to begin, when the
+files it lists are others than they were, which is not so when a file is
+only viewed."
+  (let ((files (start-files basket)))
+    (unless (equal files (start-basket-seen basket))
+      (setf (start-basket-seen basket) files)
+      (notify-basket basket))))
+
 (defclass entry-files-basket (basket)
   ((entry :initarg :entry :reader entry-files-entry
           :documentation "The name of the view of the rail it is for.")
@@ -187,8 +216,35 @@ some and gray when there are none. The title stays either way."
                        (setf (entry-files-seen basket) files)
                        (notify-basket basket))))))
 
+(defun sink-shut-subsections (basket subsections shut-names)
+  "Return SUBSECTIONS, the subsections of BASKET, in the order they are
+drawn, and the names of those that are shut as the second value, for the
+next time. A subsection that is shut goes under those that are open, and
+the one that was shut last goes at the very bottom. SHUT-NAMES are the
+names of the ones that were shut, in the order they were shut in."
+  (let* ((shut (remove-if (lambda (item) (basket-item-open-p basket item))
+                          subsections))
+         (names (append
+                 (remove-if-not (lambda (name)
+                                  (find name shut :key #'item-name
+                                                  :test #'string=))
+                                shut-names)
+                 (mapcar #'item-name
+                         (remove-if (lambda (item)
+                                      (member (item-name item) shut-names
+                                              :test #'string=))
+                                    shut)))))
+    (values (append (remove-if-not
+                     (lambda (item) (basket-item-open-p basket item))
+                     subsections)
+                    (mapcar (lambda (name)
+                              (find name shut :key #'item-name
+                                              :test #'string=))
+                            names))
+            names)))
+
 (defmethod basket-items ((basket start-basket))
-  (let* ((files (entry-files "scribe"))
+  (let* ((files (start-files basket))
          (scribe (start-basket-scribe basket))
          (root (and scribe (scribe-basket-root scribe)))
          (subsections
@@ -210,39 +266,18 @@ some and gray when there are none. The title stays either way."
                              ("Open File" :quick-open)
                              ("Open Directory" :open-directory)
                              ("Open Project" :open-project))))))))
-    ;; A subsection that is shut goes under those that are open, and the
-    ;; one that was shut last goes at the very bottom.
-    (let ((shut (remove-if (lambda (item) (basket-item-open-p basket item))
-                           subsections)))
-      (setf (start-basket-shut basket)
-            (append (remove-if-not
-                     (lambda (name)
-                       (find name shut :key #'item-name :test #'string=))
-                     (start-basket-shut basket))
-                    (mapcar #'item-name
-                            (remove-if
-                             (lambda (item)
-                               (member (item-name item)
-                                       (start-basket-shut basket)
-                                       :test #'string=))
-                             shut))))
-      (append (remove-if-not (lambda (item) (basket-item-open-p basket item))
-                             subsections)
-              (mapcar (lambda (name)
-                        (find name shut :key #'item-name :test #'string=))
-                      (start-basket-shut basket))))))
+    (multiple-value-bind (ordered shut)
+        (sink-shut-subsections basket subsections (start-basket-shut basket))
+      (setf (start-basket-shut basket) shut)
+      ordered)))
 
 (defmethod basket-shape ((basket start-basket))
   :tree)
 
 (defmethod initialize-instance :after ((basket start-basket) &key)
-  (setf (start-basket-seen basket) (entry-files "scribe"))
+  (setf (start-basket-seen basket) (start-files basket))
   (watch-pins (lambda () (notify-basket basket)))
-  (watch-buffers (lambda ()
-                   (let ((files (entry-files "scribe")))
-                     (unless (equal files (start-basket-seen basket))
-                       (setf (start-basket-seen basket) files)
-                       (notify-basket basket))))))
+  (watch-buffers (lambda () (refresh-start-files basket))))
 
 (defmethod basket-collapsible-p ((basket start-basket))
   t)
@@ -286,6 +321,9 @@ watch it. Return BASKET."
         (make-instance 'start-basket :scribe basket))
   (watch-basket (scribe-basket-start basket)
                 (lambda () (notify-basket basket)))
+  ;; Another project lists other files.
+  (watch-basket basket
+                (lambda () (refresh-start-files (scribe-basket-start basket))))
   (restore-project-root basket))
 
 (defmethod basket-title ((basket scribe-basket))

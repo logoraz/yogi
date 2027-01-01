@@ -7,6 +7,10 @@
                 #:watch-basket)
   (:import-from :yogi/core/context
                 #:contexts)
+  (:import-from :yogi/core/dired-basket
+                #:dired-basket
+                #:quick-access
+                #:quick-access-members)
   (:import-from :yogi/core/search-basket
                 #:search-basket)
   (:import-from :yogi/core/yogit
@@ -61,8 +65,9 @@ the buffers, Scribe, Yogit and the extensions. DIRECTORY-FUNCTION, a
 function with no arguments, tells the search and Yogit what directory the
 active pane is in when Scribe has no root."
   (let* ((scribe (make-instance 'scribe-basket))
-         (contexts (find-if (lambda (basket) (typep basket 'contexts))
-                            places))
+         (contexts (or (find-if (lambda (basket) (typep basket 'contexts))
+                                places)
+                       (make-instance 'contexts)))
          (buffers (make-instance 'buffers-basket
                                  :root-function
                                  (lambda () (scribe-basket-root scribe))
@@ -75,16 +80,18 @@ active pane is in when Scribe has no root."
                             :basket basket)))
     (list (entry "places" "yogi-folder-symbolic" "Dired"
                  (make-instance
-                  'places-basket :title "Dired"
-                                 :members
-                                 (insert-before
-                                  contexts places
-                                  (make-instance
-                                   'entry-files-basket
-                                   :entry "places"
-                                   :root-function
-                                   (lambda ()
-                                     (scribe-basket-root scribe))))))
+                  'places-basket
+                  :title "Dired"
+                  :members
+                  (list (make-instance 'quick-access
+                                       :owners (quick-access-members
+                                                places))
+                        (make-instance 'dired-basket
+                                       :owners (list contexts)
+                                       :contexts contexts
+                                       :root-function
+                                       (lambda ()
+                                         (scribe-basket-root scribe))))))
           (entry "search" "yogi-search-symbolic" "Search"
                  (make-instance 'search-basket
                                 :root-function

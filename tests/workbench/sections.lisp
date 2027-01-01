@@ -81,6 +81,19 @@ are shut, so that they stay by the favorites."
              (plan-room (claims '(t t nil) '(nil nil nil :drives)
                                '(t t nil))))))
 
+(test the-main-section-takes-the-room-when-it-is-open
+  "The main section takes the room whenever it is open, and when it is shut
+and no other is open, so that the others are at the bottom; a shut one
+leaves it to the last that is open."
+  (is (equal '(:grow nil)
+             (plan-room (claims '(t t nil :main) '(t t nil)))))
+  (is (equal '(nil :grow)
+             (plan-room (claims '(nil nil nil :main) '(t t nil)))))
+  (is (equal '(:grow nil)
+             (plan-room (claims '(nil nil nil :main) '(nil nil nil)))))
+  (is (equal '(nil :grow)
+             (plan-room (claims '(t t t :main) '(t t nil))))))
+
 (test sections-are-drawn-in-the-order-of-how-they-are-open
   "The first stay on top, and then the open ones, then the shut ones, each
 in the order of the baskets."

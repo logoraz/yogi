@@ -520,7 +520,8 @@ stay on top, shut or not.")
   (:documentation "Say what BASKET, a member of a nested basket that
 shares room, is for the sharing of it: :GRAPH for a section that is a
 third of the page high while another section is open over it, :DRIVES for
-the one that takes the room when no section under it is open, or NIL.")
+the one that takes the room when no section under it is open, :MAIN for
+the one that takes the room whenever it is open, or NIL.")
   (:method ((basket basket))
     nil))
 
@@ -736,6 +737,10 @@ drops."))
 
 (defmethod basket-shares-room-p ((basket places-basket))
   t)
+
+(defmethod basket-pinned-count ((basket places-basket))
+  "Only the first section stays on top, shut or not: QUICK ACCESS."
+  1)
 
 (defmethod initialize-instance :after ((basket nested-basket) &key)
   (dolist (member (basket-members basket))

@@ -30,6 +30,12 @@
                 #:context-kind
                 #:context-name
                 #:context-owns-p
+                #:context-scope
+                #:contexts-default
+                #:current-context
+                #:default-context-item
+                #:default-context-p
+                #:dired-context-items
                 #:context-roots
                 #:context-state
                 #:contexts
@@ -88,19 +94,70 @@ switch to it, while another has."
         (is (eq one (context-item-context (first items))))))))
 
 (test contexts-go-round-in-a-ring
-  "Stepping goes on from the active context and comes round again."
+  "Stepping goes on from the one that is there and comes round again. The
+general Dired is in the ring, before the contexts."
   (let ((basket (make-instance 'contexts)))
     (is (null (step-context basket 1)))
     (let ((one (add-context basket "one"))
           (two (add-context basket "two"))
-          (three (add-context basket "three")))
+          (three (add-context basket "three"))
+          (dired (contexts-default basket)))
+      (is (eq dired (current-context basket)))
       (is (eq one (step-context basket 1)))
       (is (eq three (step-context basket -1)))
       (activate-context basket one)
       (is (eq two (step-context basket 1)))
-      (is (eq three (step-context basket -1)))
+      (is (eq dired (step-context basket -1)))
       (activate-context basket three)
+      (is (eq dired (step-context basket 1)))
+      (activate-context basket dired)
+      (is (null (contexts-active basket)))
+      (is (eq dired (current-context basket)))
       (is (eq one (step-context basket 1))))))
+
+(test the-general-dired-is-a-context-that-is-kept
+  "The general Dired keeps what it had open as a context does, is not in
+the list, and cannot be made, renamed to, or named as another."
+  (with-temp-tree (root '())
+    (let* ((file (tree-path root "data" "contexts.sexp"))
+           (basket (make-instance 'contexts :file file))
+           (dired (contexts-default basket))
+           (state '(:files ("/tmp/a.txt") :panes ((:file "/tmp/a.txt"))
+                    :active 0)))
+      (is (default-context-p dired))
+      (is (equal "Dired" (context-name dired)))
+      (is (null (contexts-list basket)))
+      (is (eq dired (add-context basket "Dired")))
+      (is (null (contexts-list basket)))
+      (keep-context-state basket dired state)
+      (let ((one (add-context basket "one")))
+        (is (not (rename-context basket one "Dired")))
+        (is (equal state
+                   (context-state
+                    (contexts-default (load-contexts file)))))))))
+
+(test the-scope-of-a-context-names-the-places
+  "A context is noted under the name of its place in Dired."
+  (let ((basket (make-instance 'contexts)))
+    (is (equal "places/Dired"
+               (context-scope (current-context basket))))
+    (is (equal "places/one"
+               (context-scope (add-context basket "one"))))))
+
+(test dired-lists-its-contexts-once-there-is-one
+  "The general Dired is listed with the contexts once there is a context,
+marked while it is there, and is then not a heading with directories."
+  (let ((basket (make-instance 'contexts)))
+    (is (null (dired-context-items basket)))
+    (let* ((one (add-context basket "one"))
+           (items (dired-context-items basket)))
+      (is (equal '("Dired" "one") (mapcar #'item-name items)))
+      (is (item-active-p (first items)))
+      (is (not (item-active-p (second items))))
+      (activate-context basket one)
+      (is (not (item-active-p (first items))))
+      (is (item-active-p (second items)))
+      (is (typep (first items) 'default-context-item)))))
 
 (test deleting-and-renaming-contexts
   "Deleting the active context leaves none active; a name that is taken

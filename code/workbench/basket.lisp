@@ -2,6 +2,7 @@
   (:use :cl)
   (:import-from :yogi/core/basket
                 #:project-root
+                #:subsection-item
                 #:basket-act
                 #:basket-current-key
                 #:basket-field-delay
@@ -46,6 +47,7 @@
                 #:define-command
                 #:run-command)
   (:import-from :yogi/workbench/pane
+                #:*entry-scope-function*
                 #:act
                 #:act-load
                 #:*files-changed-functions*
@@ -68,6 +70,7 @@
                 #:peek-buffer
                 #:show-buffer)
   (:import-from :yogi/core/buffer
+                #:buffer-entries
                 #:buffer-kind
                 #:buffer-size
                 #:find-text-buffer
@@ -79,6 +82,10 @@
                 #:the-scribe-buffer)
   (:import-from :yogi/core/rail
                 #:find-rail-basket)
+  (:import-from :yogi/core/dired-basket
+                #:place-section-item
+                #:place-section-owner)
+
   (:import-from :yogi/core/context
                 #:activate-context
                 #:active-context
@@ -87,6 +94,11 @@
                 #:context-item
                 #:context-item-context
                 #:context-kind
+                #:context-scope
+                #:contexts-default
+                #:current-context
+                #:default-context-p
+                #:named-context
                 #:context-name
                 #:context-owns-p
                 #:context-roots
@@ -118,7 +130,8 @@
                 #:create-project-entry
                 #:rename-project-entry
                 #:set-project-root
-                #:scribe-basket-root)
+                #:scribe-basket-root
+                #:scribe-scope)
   (:import-from :yogi/core/projects
                 #:pinned-projects
                 #:pin-project
@@ -136,6 +149,7 @@
            #:save-active-context
            #:restore-active-context
            #:context-switcher-label
+           #:entry-scope
            #:context-switcher-items
            #:capture-state
            #:restore-state
@@ -390,18 +404,33 @@ is one. A :BASKET action goes to the basket, with the chosen item, and a
 (defun heading-rows (rows)
   "Return ROWS as a list of (ROW . OWNER) pairs, OWNER being the basket
 of the heading a row is under, or NIL, and without the headings that have
-nothing under them. A row under a heading is not indented for it."
+nothing under them. A row under a heading is not indented for it. Under
+the heading of a PLACE-SECTION-ITEM the rows keep their depth, and are
+for the basket of that heading, whatever they are."
   (let ((pairs '())
-        (owner nil))
+        (owner nil)
+        (section nil))
     (loop :for (row . more) :on rows
           :do (let ((item (row-item row)))
                 (cond ((item-heading-p item)
                        (setf owner (and (typep item 'basket-item)
-                                        (basket-item-basket item)))
+                                        (basket-item-basket item))
+                             section nil)
                        (when (and more
                                   (> (row-depth (first more))
                                      (row-depth row)))
                          (push (cons row nil) pairs)))
+                      ((typep item 'place-section-item)
+                       (setf section (place-section-owner item)
+                             owner nil)
+                       (push (cons row nil) pairs))
+                      ((and (typep item 'subsection-item)
+                            (zerop (row-depth row)))
+                       (setf section nil
+                             owner nil)
+                       (push (cons row nil) pairs))
+                      (section
+                       (push (cons row section) pairs))
                       (owner
                        (push (cons (make-row :item item
                                              :depth (max 0 (1- (row-depth
@@ -689,6 +718,20 @@ its whole path when another has the same name."
   (find-if (lambda (basket) (typep basket 'contexts))
            (pane-baskets (frame-active frame))))
 
+(defun entry-scope (frame entry)
+  "Return what the view ENTRY of the rail of FRAME is for now, as the
+name that a file opened in it is noted under: the context that is there,
+for the places, and the project that is open, for Scribe. NIL for the
+other views."
+  (cond ((string= entry "places")
+         (let ((basket (contexts-of frame)))
+           (and basket (context-scope (current-context basket)))))
+        ((string= entry "scribe")
+         (let ((scribe (scribe-of frame)))
+           (and scribe (scribe-scope (scribe-basket-root scribe)))))))
+
+(setf *entry-scope-function* 'entry-scope)
+
 (defun open-quietly (path)
   "Return the text buffer for the file at PATH, opened if there is none,
 without showing it in a pane, or NIL when there is no such file, or it
@@ -709,11 +752,16 @@ cannot be read as text."
 
 (defun context-files (context)
   "Return the paths of the open text files that are in the directories of
-CONTEXT, in the order they were opened."
+CONTEXT, in the order they were opened. For the general Dired, which has
+no directories, they are those that were opened while it was there."
   (loop :for buffer :in (listed-buffers)
         :for path := (and (eq (buffer-kind buffer) :text)
                           (text-buffer-path buffer))
-        :when (and path (context-owns-p context path))
+        :when (and path
+                   (if (default-context-p context)
+                       (member (context-scope context)
+                               (buffer-entries buffer) :test #'equal)
+                       (context-owns-p context path)))
           :collect path))
 
 (defun pane-state (view)
@@ -770,14 +818,13 @@ had open, and how the panes were, is kept with it, and what CONTEXT kept
 is brought back; one that kept nothing shows its first directory. A
 context of a project shows that project in Scribe."
   (let* ((basket (contexts-of frame))
-         (old (and basket (active-context basket))))
+         (old (and basket (current-context basket))))
     (cond
       ((null basket))
       ((eq old context)
        (say frame (format nil "Context: ~A" (context-name context))))
       (t
-       (when old
-         (keep-context-state basket old (capture-state frame old)))
+       (keep-context-state basket old (capture-state frame old))
        (activate-context basket context)
        (when (eq (context-kind context) :project)
          (let ((root (and (first (context-roots context))
@@ -908,7 +955,7 @@ in one that is asked for. Nothing when the window has no contexts."
 how the panes are, with the context and save it, so that the next run can
 bring it back. Do nothing when no context is active."
   (let* ((basket (contexts-of frame))
-         (context (and basket (active-context basket))))
+         (context (and basket (current-context basket))))
     (when context
       (keep-context-state basket context (capture-state frame context)))))
 
@@ -918,7 +965,7 @@ what it had open and how the panes were, and its project in Scribe when it
 is of one. Return how many files could not be opened, or NIL when no
 context is active."
   (let* ((basket (contexts-of frame))
-         (context (and basket (active-context basket))))
+         (context (and basket (current-context basket))))
     (when context
       (when (eq (context-kind context) :project)
         (let ((root (and (first (context-roots context))
@@ -946,13 +993,15 @@ active one marked, to make one, and under a divider to pin the project that
 is open in Scribe and to take it off."
   (let ((basket (contexts-of frame)))
     (when basket
-      (let ((active (active-context basket)))
+      (let ((active (current-context basket)))
         (append
          (mapcar (lambda (context)
                    (cons (format nil "~:[   ~;✓  ~]~A"
                                  (eq context active) (context-name context))
                          (lambda () (switch-context frame context))))
-                 (contexts-list basket))
+                 (and (contexts-list basket)
+                      (cons (contexts-default basket)
+                            (contexts-list basket))))
          (when (contexts-list basket)
            (list (cons nil nil)))
          (list (cons "New Context..."
@@ -973,9 +1022,11 @@ is open in Scribe and to take it off."
           ((null (contexts-list basket))
            (say frame "No contexts yet"))
           (t (ask-choice (frame-active frame) "Switch to context:"
-                         (mapcar #'context-name (contexts-list basket))
+                         (mapcar #'context-name
+                                 (cons (contexts-default basket)
+                                       (contexts-list basket)))
                          (lambda (choice)
-                           (let ((context (find-context basket choice)))
+                           (let ((context (named-context basket choice)))
                              (when context
                                (switch-context frame context)))))))))
 

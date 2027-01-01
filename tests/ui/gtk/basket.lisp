@@ -49,11 +49,11 @@ own that yogi draws, and a title."
   (is (member "yogi-settings-symbolic" (icon-names) :test #'string=)))
 
 (test open-sections-raise-and-shut-ones-drop
-  "In the places, the favorites and the drives stay on top, shut or not;
-of the others the open ones come next and the shut ones last, each in the
-order of the baskets, whatever order they were in."
-  (let* ((baskets (loop :for title :in '("Favorites" "Drives" "Bookmarks"
-                                         "Contexts")
+  "In the places, the first section stays on top, shut or not; of the
+others the open ones come next and the shut ones last, each in the order of
+the baskets, whatever order they were in."
+  (let* ((baskets (loop :for title :in '("QUICK ACCESS" "First" "Second"
+                                         "Third")
                         :collect (make-instance 'yogi/core/basket:basket
                                                 :title title)))
          (nest (make-instance 'yogi/core/basket:places-basket
@@ -70,19 +70,19 @@ order of the baskets, whatever order they were in."
                        (yogi/core/basket:basket-title
                         (yogi/workbench/basket:page-basket footer)))
                      list))
-           (arranged (favorites drives bookmarks contexts)
-             (destructuring-bind (f d b c) footers
-               (setf (page-open f) favorites
-                     (page-open d) drives
-                     (page-open b) bookmarks
-                     (page-open c) contexts)
+           (arranged (quick first second third)
+             (destructuring-bind (q f s th) footers
+               (setf (page-open q) quick
+                     (page-open f) first
+                     (page-open s) second
+                     (page-open th) third)
                (raise-open-footers
-                page (list c d b f)))))
-      (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
+                page (list th s f q)))))
+      (is (equal '("QUICK ACCESS" "First" "Second" "Third")
                  (titles (arranged t t t t))))
-      (is (equal '("Favorites" "Drives" "Contexts" "Bookmarks")
+      (is (equal '("QUICK ACCESS" "First" "Third" "Second")
                  (titles (arranged t t nil t))))
-      (is (equal '("Favorites" "Drives" "Contexts" "Bookmarks")
+      (is (equal '("QUICK ACCESS" "Third" "First" "Second")
                  (titles (arranged nil nil nil t))))
-      (is (equal '("Favorites" "Drives" "Bookmarks" "Contexts")
-                 (titles (arranged t nil nil nil)))))))
+      (is (equal '("QUICK ACCESS" "First" "Second" "Third")
+                 (titles (arranged nil t nil nil)))))))

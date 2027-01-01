@@ -87,7 +87,8 @@
                 #:special-buffer-p
                 #:text-buffer-path)
   (:import-from :yogi/core/context
-                #:context-item)
+                #:context-item
+                #:default-context-item)
   (:import-from :yogi/core/extension
                 #:extension-author
                 #:extension-description
@@ -133,6 +134,8 @@
   (:import-from :yogi/core/buffers-basket
                 #:buffer-item
                 #:buffer-item-buffer)
+  (:import-from :yogi/ui/gtk/basket-inputs
+                #:make-menu-action-button)
   (:import-from :yogi/ui/gtk/basket-page
                 #:page-buttons)
   (:import-from :yogi/ui/gtk/basket-widgets
@@ -372,8 +375,11 @@ PAGE, which are for what can be done to it."
                            :spacing 0)))
     (loop :for (icon tooltip action) :in (item-buttons item)
           :do (box-append actions
-                          (make-change-button page item icon tooltip
-                                              action)))
+                          (if (eq (first action) :menu)
+                              (make-menu-action-button page icon tooltip
+                                                       (second action))
+                              (make-change-button page item icon tooltip
+                                                  action))))
     actions))
 
 (defun make-file-line (icon-name markup tooltip &key (start 16) (vertical 1)
@@ -416,7 +422,8 @@ in a round badge. A click shuts or opens it."
 of what can be done to it."
   (declare (ignore owner))
   (let ((box (make-heading-widget item page row)))
-    (when (typep item 'context-item)
+    (when (and (typep item 'context-item)
+               (not (typep item 'default-context-item)))
       (connect-item-menu page item box #'context-item-menu))
     box))
 

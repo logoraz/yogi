@@ -73,6 +73,13 @@ back those of the one you go to. One that kept nothing shows its first
 directory. The active context is kept when yogi is left, and comes back at
 the next start, unless yogi was started on a directory.
 
+The general Dired is the context that is there when no other is switched
+to. It has no directories of its own, keeps what it had open like the
+others, and is listed first under Contexts in the BASKET of the Dired view
+once there is a context. The ring and the title bar menu go through it.
+File Buffers, in that BASKET and in the one of Scribe, lists the files that
+were opened while that context, or that project, was there.
+
 | Where                          | Does                                  |
 | ------------------------------ | ------------------------------------- |
 | title bar, at the right        | shows the active context; its menu    |

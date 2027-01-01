@@ -37,6 +37,14 @@
            #:contexts-active
            #:contexts-list
            #:contexts-file
+           #:contexts-default
+           #:current-context
+           #:default-context-p
+           #:default-context-name
+           #:named-context
+           #:context-scope
+           #:dired-context-items
+           #:default-context-item
            #:context-item
            #:context-item-context
            #:context-root-item
@@ -70,7 +78,7 @@ each change, so that a bad file never keeps yogi from starting."))
          :documentation "What the context is called, which no other has.")
    (kind :initarg :kind :initform :dired :reader context-kind
          :documentation ":DIRED for a set of directories, :PROJECT for the
-root of a project.")
+root of a project, and :DEFAULT for the general Dired.")
    (roots :initarg :roots :initform '() :accessor context-roots
           :documentation "The directories of the context, as paths.")
    (state :initarg :state :initform nil :accessor context-state
@@ -82,7 +90,13 @@ that had the keys."))
 and the layout of the panes it had when it was left."))
 
 (defclass contexts (basket)
-  ((file :initarg :file :initform nil :reader contexts-file
+  ((default :initform (make-instance 'context :name "Dired"
+                                             :kind :default)
+            :reader contexts-default
+            :documentation "The context that is there when no other is
+switched to: the general Dired, which has no directories of its own. It
+keeps what it had open, as the others do, but is not in the list.")
+   (file :initarg :file :initform nil :reader contexts-file
          :documentation "Where the contexts are kept, or NIL to keep them
 in memory only.")
    (list :initform '() :accessor contexts-list
@@ -100,6 +114,33 @@ or NIL when there is none."))
 (defun find-context (basket name)
   "Return the context of BASKET called NAME, or NIL."
   (find name (contexts-list basket) :key #'context-name :test #'string=))
+
+(defun default-context-name ()
+  "Return the name of the general Dired, the context that is there when
+none is switched to."
+  "Dired")
+
+(defun default-context-p (context)
+  "True when CONTEXT is the general Dired, the context that is there when
+none is switched to."
+  (eq (context-kind context) :default))
+
+(defun current-context (basket)
+  "Return the context of BASKET that is there now: the active one, or the
+general Dired when none is."
+  (or (active-context basket) (contexts-default basket)))
+
+(defun context-scope (context)
+  "Return the name that the buffers opened while CONTEXT was there are
+noted under, in the stack of the view of the places."
+  (format nil "places/~A" (context-name context)))
+
+(defun named-context (basket name)
+  "Return the context of BASKET called NAME, the general Dired included,
+or NIL."
+  (if (string= name (default-context-name))
+      (contexts-default basket)
+      (find-context basket name)))
 
 (defun context-owns-p (context path)
   "True when the file or directory PATH is in one of the directories of
@@ -156,7 +197,9 @@ done for a basket with no file. Return BASKET."
           (with-standard-io-syntax
             (setf *print-readably* nil)
             (format out "(:yogi-contexts~% :version 1~% :active ~S~% ~
-:contexts~% (" (contexts-active basket))
+:default-state ~S~% :contexts~% ("
+                    (contexts-active basket)
+                    (context-state (contexts-default basket)))
             (loop :for first := t :then nil
                   :for context :in (contexts-list basket)
                   :do (unless first
@@ -173,7 +216,8 @@ done for a basket with no file. Return BASKET."
 
 (defun read-contexts (data)
   "Return the contexts that DATA, as read from a file, describes, and the
-name of the active one as the second value. Signal an error if it is not
+name of the active one as the second value, and what the general Dired
+kept as the third. Signal an error if it is not
 the contents of a file of contexts."
   (unless (and (consp data)
                (eq (first data) :yogi-contexts)
@@ -194,7 +238,8 @@ the contents of a file of contexts."
                                        :state (valid-state
                                                (getf plist :state)))))
            (getf (rest data) :contexts))
-   (getf (rest data) :active)))
+   (getf (rest data) :active)
+   (valid-state (getf (rest data) :default-state))))
 
 (defun load-contexts (file)
   "Return the contexts basket that keeps what it holds in FILE and holds
@@ -206,11 +251,12 @@ basket with none."
                          :external-format :utf-8
                          :if-does-not-exist nil)
        (when in
-         (multiple-value-bind (list active)
+         (multiple-value-bind (list active default-state)
              (read-contexts (with-standard-io-syntax
                               (let ((*read-eval* nil))
                                 (read in))))
            (setf (contexts-list basket) list
+                 (context-state (contexts-default basket)) default-state
                  (contexts-active basket)
                  (and (stringp active)
                       (find-context basket active)
@@ -223,7 +269,7 @@ basket with none."
   "Make the context called NAME, of KIND, over the directories ROOTS, in
 BASKET, unless there is one called that, which is returned instead. Save
 the contexts, and tell those who watch BASKET."
-  (or (find-context basket name)
+  (or (named-context basket name)
       (let ((context (make-instance
                       'context :name name :kind kind
                                :roots (mapcar #'normalize-path roots))))
@@ -245,7 +291,7 @@ the contexts, and tell those who watch BASKET."
 (defun rename-context (basket context name)
   "Call CONTEXT, of BASKET, NAME, unless another has that name. Return
 true when it was renamed."
-  (unless (find-context basket name)
+  (unless (or (named-context basket name) (default-context-p context))
     (when (equal (contexts-active basket) (context-name context))
       (setf (contexts-active basket) name))
     (setf (context-name context) name)
@@ -275,23 +321,23 @@ when it was added."
   context)
 
 (defun activate-context (basket context)
-  "Make CONTEXT, of BASKET, the active one, which is kept. Return it."
-  (setf (contexts-active basket) (context-name context))
+  "Make CONTEXT, of BASKET, the active one, which is kept. The general
+Dired is the one that is there when none is active. Return it."
+  (setf (contexts-active basket)
+        (if (default-context-p context) nil (context-name context)))
   (save-contexts basket)
   (notify-basket basket)
   context)
 
 (defun step-context (basket step)
-  "Return the context STEP places after the active one in the ring of the
-contexts of BASKET, which is the first for STEP 1 when none is active, and
-the last for STEP -1, or NIL when there are none."
-  (let* ((list (contexts-list basket))
-         (count (length list))
-         (at (position (contexts-active basket) list
-                       :key #'context-name :test #'equal)))
-    (when (plusp count)
-      (nth (mod (if at (+ at step) (if (plusp step) 0 -1)) count)
-           list))))
+  "Return the context STEP places after the one that is there in the ring
+of BASKET, which is the general Dired and then each context, in the order
+they were made, or NIL when there are no contexts to go to."
+  (let ((list (contexts-list basket)))
+    (when list
+      (let* ((ring (cons (contexts-default basket) list))
+             (at (position (current-context basket) ring)))
+        (nth (mod (+ (or at 0) step) (length ring)) ring)))))
 
 ;;; Drawing them
 
@@ -345,6 +391,34 @@ many there are. The active one is marked and open."))
                                                :icon "folder-symbolic"))
                               (context-roots context))))
           (contexts-list basket)))
+
+(defclass default-context-item (context-item) ()
+  (:documentation "The general Dired, as a context in the list: a heading
+with no directories, marked while it is the one that is there."))
+
+(defmethod item-key ((item default-context-item))
+  "context-default")
+
+(defmethod item-active-p ((item default-context-item))
+  (default-context-p (current-context (context-item-owner item))))
+
+(defmethod item-buttons ((item default-context-item))
+  (unless (item-active-p item)
+    `(("yogi-context-symbolic" "Switch to Dired"
+       (:switch-context ,(context-item-context item))))))
+
+(defun dired-context-items (basket)
+  "Return the items of the contexts of BASKET as the basket of the places
+lists them: the general Dired first, the others after it. There are none
+while there is no context but the general Dired."
+  (when (contexts-list basket)
+    (cons (make-instance 'default-context-item
+                         :name (context-name (contexts-default basket))
+                         :path (context-name (contexts-default basket))
+                         :context (contexts-default basket)
+                         :owner basket
+                         :members '())
+          (basket-items basket))))
 
 (defmethod basket-note ((basket contexts))
   "Contexts")

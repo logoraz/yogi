@@ -23,12 +23,15 @@
                 #:add-context
                 #:context-state
                 #:contexts
-                #:contexts-active)
+                #:contexts-active
+                #:contexts-default
+                #:current-context)
   (:import-from :yogi/workbench/basket
                 #:capture-state
                 #:context-add-items
                 #:context-switcher-items
                 #:context-switcher-label
+                #:entry-scope
                 #:restore-active-context
                 #:restore-state
                 #:save-active-context
@@ -157,7 +160,8 @@ the pane that had them. A file that is gone is left out, and said."
 (test the-active-context-is-kept-when-yogi-is-left-and-comes-back
   "The state of the active context is kept to be saved, and is what the
 window shows again when yogi starts and that context is active; with no
-active context, nothing is done."
+active context, the general Dired is kept, and there is nothing to bring
+back until it has been."
   (with-temp-tree (root '(("a" . ("one.txt" "two.txt"))))
     (let* ((a (tree-path root "a"))
            (basket (make-instance 'contexts))
@@ -165,8 +169,8 @@ active context, nothing is done."
            (*buffers* '())
            (frame (make-context-frame))
            (here (add-context basket "here" :roots (list a))))
-      (is (null (save-active-context frame)))
       (is (null (restore-active-context frame)))
+      (is (getf (save-active-context frame) :panes))
       (activate-context basket here)
       (setf (pane-buffer (frame-active frame))
             (open-file-buffer root "a/two.txt"))
@@ -198,7 +202,7 @@ line how to pin the open project and take it off."
     (activate-context basket two)
     (is (equal "two" (context-switcher-label frame)))
     (let ((items (context-switcher-items frame)))
-      (is (equal '("   one" "✓  two" nil "New Context..."
+      (is (equal '("   Dired" "   one" "✓  two" nil "New Context..."
                    "New Project Context" nil "Pin Project"
                    "Remove Project")
                  (mapcar #'car items))))))
@@ -220,3 +224,38 @@ second; with no contexts in the window, nothing."
       (activate-context basket made)
       (is (equal '("Add to work" "Add to Context...")
                  (items-of (list basket)))))))
+
+(test switching-to-the-general-dired-keeps-and-brings-back-its-state
+  "Going to a context keeps what the general Dired had open with it, and
+going back to it brings that back, as for any context."
+  (with-temp-tree (root '(("a" . ("one.txt" "two.txt"))))
+    (let* ((a (tree-path root "a"))
+           (basket (make-instance 'contexts))
+           (*baskets* (list basket))
+           (*buffers* '())
+           (frame (make-context-frame))
+           (dired (contexts-default basket))
+           (there (add-context basket "there" :roots (list a))))
+      (setf (pane-buffer (frame-active frame))
+            (open-file-buffer root "a/one.txt"))
+      (switch-context frame there)
+      (is (eq there (current-context basket)))
+      (is (equal (list :file (tree-path a "one.txt"))
+                 (first (getf (context-state dired) :panes))))
+      (setf *buffers* '())
+      (switch-context frame dired)
+      (is (eq dired (current-context basket)))
+      (is (null (contexts-active basket)))
+      (is (equal (tree-path a "one.txt")
+                 (text-buffer-path (pane-buffer (frame-active frame))))))))
+
+(test the-scope-of-a-file-is-the-context-and-the-project
+  "A file opened in the places is noted under the context that is there,
+and one in Scribe under its project, and the other views have none."
+  (let* ((basket (make-instance 'contexts))
+         (*baskets* (list basket))
+         (frame (make-context-frame)))
+    (is (equal "places/Dired" (entry-scope frame "places")))
+    (activate-context basket (add-context basket "one"))
+    (is (equal "places/one" (entry-scope frame "places")))
+    (is (null (entry-scope frame "search")))))

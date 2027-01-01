@@ -13,6 +13,9 @@
                 #:order-sections)
   (:import-from :yogi/core/yogit
                 #:yogit-section)
+  (:import-from :yogi/core/dired-basket
+                #:basket-owners
+                #:quick-access)
   (:import-from :yogi/core/basket
                 #:basket-pinned-count
                 #:basket-raising-p
@@ -120,6 +123,10 @@ opened, once the page has noted it."
     (watch-basket basket (lambda () (schedule-fill page)))
     (when (typep basket 'drives)
       (follow-mounts basket (page-widget page)))
+    (when (typep basket 'quick-access)
+      (dolist (owner (basket-owners basket))
+        (when (typep owner 'drives)
+          (follow-mounts owner (page-widget page)))))
     page))
 
 (defun raise-open-footers (page footers)

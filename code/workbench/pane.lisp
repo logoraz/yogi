@@ -76,7 +76,8 @@
            #:*entry-open-functions*
            #:toggle-hidden-listing
            #:sort-listing-by
-           #:*entering-entry*)
+           #:*entering-entry*
+           #:*entry-scope-function*)
   (:documentation "The pane: what one view of a directory or a buffer is,
 what a toolkit draws for it, and what the user does in it, such as opening
 and listing."))
@@ -155,6 +156,12 @@ what it draws with."))
   "The name of the view of the rail that is being entered, while it shows
 what it remembered, so that a file is noted as shown by it and not by the
 view that is left. NIL at other times.")
+
+(defvar *entry-scope-function* nil
+  "A function of a window and the name of a view of the rail that returns
+the name of what the view is for now, as the context of the places or the
+project of Scribe, or NIL for none, so that a file is noted as opened
+while that was there. NIL when the views have no such thing.")
 
 (defvar *sidebar-typing* nil
   "True while a name is typed in a row of a list of the sidebar, so that
