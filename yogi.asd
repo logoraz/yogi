@@ -44,8 +44,8 @@ are set in a Lisp config file.")
 
 ;;; Register System Packages
 
-(register-system-packages "cl-gtk4" '(:gtk))
-(register-system-packages "bordeaux-threads" '(:bordeaux-threads-2))
-(register-system-packages "yogi/agent/agent" '(:yogi-agent))
+(register-system-packages "cl-gtk4"             '(:gtk))
+(register-system-packages "bordeaux-threads"    '(:bordeaux-threads-2))
+(register-system-packages "yogi/agent/agent"    '(:yogi-agent))
 (register-system-packages "yogi/workbench/user" '(:yogi-user))
-(register-system-packages "yogi/yogi" '(:yogi))
+(register-system-packages "yogi/yogi"           '(:yogi))

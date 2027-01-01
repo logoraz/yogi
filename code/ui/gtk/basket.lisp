@@ -444,7 +444,9 @@ frame notes, and which is made again whenever the basket changes."
                           nil)))))
     (watch-basket basket (lambda () (schedule-fill page)))
     (when (typep basket 'scribe-basket)
-      (follow-tree basket (page-widget page) #'scribe-watched-directories))
+      (follow-tree basket (page-widget page) #'scribe-watched-directories)
+      ;; Yogit looks at the project of Scribe, so it goes where that goes.
+      (watch-basket basket (lambda () (retarget-repositories frame))))
     (when (typep basket 'yogit-basket)
       (push (follow-repository basket (page-widget page)
                                (lambda () (notify-basket basket))
