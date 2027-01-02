@@ -280,7 +280,8 @@ the button of the view that is shown hides the sidebar."))
               (widget-visible-p (page-status page)) (and status t))))
     (when (and (page-section page) (null (page-footers page)))
       (setf (widget-visible-p (page-section page)) (or any (and note t))))
-    (when (and (page-footers page) (not (page-members-p page)))
+    (when (and (page-footers page) (not (page-members-p page))
+               (not (eq (basket-shape basket) :fields)))
       (setf (widget-visible-p (page-scroller page)) any)
       (when (page-section page)
         (setf (widget-visible-p (page-section page)) any)))
@@ -306,6 +307,7 @@ the button of the view that is shown hides the sidebar."))
                 (and (or filled (basket-note (page-basket footer))) t)))
         (setf (widget-vexpand-p (page-widget footer))
               (and (not any) open (not (page-members-p page))
+                   (not (eq (basket-shape basket) :fields))
                    (not (gethash footer (page-heights page)))))))
     (when (and (page-members-p page) (basket-shares-room-p basket))
       (when (basket-raising-p basket)
@@ -347,19 +349,20 @@ both."
            (box-append body (make-details page fields))
            (box-append body status)
            (box-append body scroller)
-           (box-append box
-                       (make-section
-                        (string-upcase (basket-title basket)) body t
-                        :grow t
-                        :actions (mapcar (lambda (spec)
-                                           (field-button page spec))
-                                         (basket-actions basket)))))
-         ;; The history of searches has no rows yet.
-         (box-append box (make-section
-                          "HISTORY"
-                          (make-box :orientation +orientation-vertical+
-                                    :spacing 0)
-                          t))))
+           ;; The History under it is a section of its own, a footer,
+           ;; so the line between them can be dragged.
+           (multiple-value-bind (section heading show sash)
+               (make-section
+                (string-upcase (basket-title basket)) body t
+                :grow t
+                :actions (mapcar (lambda (spec)
+                                   (field-button page spec))
+                                 (basket-actions basket)))
+             (setf (page-section page) section
+                   (page-heading page) heading
+                   (page-show page) show
+                   (page-sash page) sash)
+             (box-append box section)))))
       ((typep basket 'nested-basket)
        (box-append box scroller))
       (t

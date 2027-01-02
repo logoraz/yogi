@@ -5,10 +5,12 @@
                 #:basket
                 #:basket-act
                 #:basket-actions
+                #:basket-badge
                 #:basket-close-all
                 #:basket-field-delay
                 #:basket-field-value
                 #:basket-fields
+                #:basket-footers
                 #:basket-items
                 #:basket-refresh
                 #:basket-shape
@@ -58,6 +60,9 @@
                 #:replace-in-file
                 #:search-content)
   (:export #:search-basket
+           #:search-history
+           #:search-history-entries
+           #:search-basket-history
            #:search-basket-matches
            #:search-basket-file-count
            #:search-basket-hits
@@ -242,6 +247,26 @@ the number of matches, and the lines under it."))
                                 (:basket :scope-here)))))
   "The inputs of a search, in the order they are drawn.")
 
+;;; HISTORY
+
+(defclass search-history (basket)
+  ((entries :initform '() :accessor search-history-entries
+            :documentation "The earlier searches, the last first."))
+  (:default-initargs :title "History")
+  (:documentation "The searches that were made, as a section under the
+search. It keeps none yet."))
+
+(defmethod basket-items ((basket search-history))
+  '())
+
+(defmethod basket-badge ((basket search-history))
+  "The number of the earlier searches, drawn blue when there are some and
+gray when there are none."
+  (let ((count (length (search-history-entries basket))))
+    (values count (plusp count))))
+
+;;; SEARCH
+
 (defclass search-basket (basket)
   ((values :initform (make-hash-table :test #'eq) :reader search-values)
    (root-function :initarg :root-function :initform nil
@@ -257,6 +282,9 @@ returns the directory of the active pane.")
               :documentation "A function of a line of text, to say
 something to the user, or NIL.")
    (items :initform '() :accessor search-items)
+   (history :initform (make-instance 'search-history)
+            :reader search-basket-history
+            :documentation "The section of the earlier searches.")
    (hits :initform '() :accessor search-basket-hits
          :documentation "What a search of names found, the best first.")
    (files :initform '() :accessor search-files-found
@@ -278,6 +306,9 @@ names."))
 
 (defmethod basket-fields ((basket search-basket))
   *fields*)
+
+(defmethod basket-footers ((basket search-basket))
+  (list (search-basket-history basket)))
 
 (defun field-setting (key)
   "Return the setting that the toggle KEY is, or NIL."

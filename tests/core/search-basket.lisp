@@ -11,6 +11,9 @@
                 #:with-temp-tree)
   (:import-from :yogi/core/basket
                 #:basket-act
+                #:basket-badge
+                #:basket-footers
+                #:basket-title
                 #:basket-field-delay
                 #:basket-field-value
                 #:basket-fields
@@ -34,6 +37,8 @@
                 #:name-item
                 #:search-basket
                 #:search-basket-busy-p
+                #:search-basket-history
+                #:search-history-entries
                 #:search-basket-file-count
                 #:search-basket-matches)
   (:documentation "Tests for YOGI/CORE/SEARCH-BASKET."))
@@ -235,3 +240,19 @@ search is made again."
                  (with-open-file (in (tree-path root "code" "a.lisp"))
                    (let ((text (make-string (file-length in))))
                      (subseq text 0 (read-sequence text in)))))))))
+
+(test search-history-section
+  "Under the search goes a section called History, whose count is gray
+while it has no searches."
+  (let* ((basket (searching "/"))
+         (footers (basket-footers basket)))
+    (is (equal (list (search-basket-history basket)) footers))
+    (is (equal "History" (basket-title (first footers))))
+    (is (null (basket-items (first footers))))
+    (multiple-value-bind (count active) (basket-badge (first footers))
+      (is (eql 0 count))
+      (is (null active)))
+    (push "locutus" (search-history-entries (first footers)))
+    (multiple-value-bind (count active) (basket-badge (first footers))
+      (is (eql 1 count))
+      (is (eq t active)))))
