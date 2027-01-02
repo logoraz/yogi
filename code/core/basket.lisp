@@ -125,6 +125,10 @@
            #:bookmarks-file
            #:bookmarks-add
            #:bookmarks-remove
+           #:basket-remove
+           #:favorites-add
+           #:favorites-remove
+           #:favorites-member-p
            #:bookmarks-member-p
            #:bookmarks-file-name
            #:save-bookmarks
@@ -882,6 +886,16 @@ PATH) pairs, or NIL when there is no user-dirs.dirs file."
   :documentation "The paths of the favorites in the order the user put
 them in, which the places not in it follow.")
 
+(define-setting :favorites-added '()
+  :type 'list
+  :documentation "The paths of the directories the user put among the
+favorites, besides the places that are there by default.")
+
+(define-setting :favorites-hidden '()
+  :type 'list
+  :documentation "The paths of the places that are among the favorites by
+default, which the user took off.")
+
 (define-setting :drives-order '()
   :type 'list
   :documentation "The paths of the drives in the order the user put them
@@ -903,6 +917,14 @@ and a menu to move them about, or put them back in their order.")
              ("Done Editing" (:basket :done))))))
   "The buttons in the header of the bookmarks and the drives, which have no
 order to go back to: to list them again, and a menu to move them about.")
+
+(defgeneric basket-remove (basket path)
+  (:documentation "Take the place at PATH out of BASKET, a basket that the
+user may remove items from, as BASKET-EDITABLE-P says. Most baskets have
+nothing to take out.")
+  (:method ((basket basket) path)
+    (declare (ignore path))
+    nil))
 
 (defun apply-order (items order)
   "Return ITEMS, a list, with those whose path is in ORDER, a list of paths,
@@ -967,12 +989,17 @@ DELTA places."
                 (move-place :favorites-order basket item delta))
               (lambda (basket)
                 (declare (ignore basket))
-                (setf (setting :favorites-order) '()))))
+                (setf (setting :favorites-order) '()
+                      (setting :favorites-added) '()
+                      (setting :favorites-hidden) '()))))
 
 (defmethod basket-note ((basket favorites))
   "No favorites added")
 
-(defmethod basket-items ((basket favorites))
+(defun favorite-default-items ()
+  "Return the items of the places that are among the favorites by default:
+the home directory, the folders of the user that exist, and the trash, in
+that order."
   (let* ((home (home-directory))
          (set (user-dirs))
          (items (list (make-item :name "Home" :path home
@@ -988,8 +1015,91 @@ DELTA places."
         (push (make-instance 'trash-item :name "Trash" :path trash
                                          :icon "user-trash-symbolic")
               items)))
-    (apply-order (nreverse items) (setting :favorites-order))))
+    (nreverse items)))
 
+(defun path-in-p (path paths)
+  "True when PATH is one of PATHS, whichever way each is written."
+  (let ((path (normalize-path path)))
+    (and (member path paths :key #'normalize-path :test #'string=) t)))
+
+(defun favorites-added-items ()
+  "Return the items of the directories the user added to the favorites,
+that still exist."
+  (loop :for path :in (setting :favorites-added)
+        :when (directory-exists-p path)
+          :collect (make-item :name (base-name path) :path path)))
+
+(defmethod basket-items ((basket favorites))
+  (let* ((hidden (setting :favorites-hidden))
+         (shown (remove-if (lambda (item)
+                             (path-in-p (item-path item) hidden))
+                           (favorite-default-items)))
+         (added (remove-if (lambda (item)
+                             (find (normalize-path (item-path item)) shown
+                                   :key (lambda (shown)
+                                          (normalize-path
+                                           (item-path shown)))
+                                   :test #'string=))
+                           (favorites-added-items))))
+    (apply-order (append shown added) (setting :favorites-order))))
+
+(defun favorites-member-p (favorites path)
+  "True when the directory PATH is among the favorites."
+  (and (find (normalize-path path) (basket-items favorites)
+             :key (lambda (item) (normalize-path (item-path item)))
+             :test #'string=)
+       t))
+
+(defun favorites-add (favorites path)
+  "Put the directory PATH among FAVORITES: a place that is there by
+default comes back when it was taken off, and any other is added at the
+end. Do nothing when PATH is not a directory, or is there. Return
+FAVORITES."
+  (let ((path (normalize-path path)))
+    (cond ((not (directory-exists-p path)))
+          ((favorites-member-p favorites path))
+          ((find path (favorite-default-items)
+                 :key (lambda (item) (normalize-path (item-path item)))
+                 :test #'string=)
+           (setf (setting :favorites-hidden)
+                 (remove path (setting :favorites-hidden)
+                         :key #'normalize-path :test #'string=)))
+          (t
+           (setf (setting :favorites-added)
+                 (append (setting :favorites-added) (list path)))))
+    (notify-basket favorites))
+  favorites)
+
+(defun favorites-remove (favorites path)
+  "Take the directory PATH off FAVORITES: a place that is there by default
+is hidden, and one the user added is forgotten. Return FAVORITES."
+  (let ((path (normalize-path path)))
+    (cond ((not (favorites-member-p favorites path)))
+          ((path-in-p path (mapcar #'item-path (favorite-default-items)))
+           (setf (setting :favorites-hidden)
+                 (append (setting :favorites-hidden) (list path))))
+          (t
+           (setf (setting :favorites-added)
+                 (remove path (setting :favorites-added)
+                         :key #'normalize-path :test #'string=))))
+    (notify-basket favorites))
+  favorites)
+
+(defmethod basket-badge ((basket favorites))
+  "The count of the favorites, in the accent color only while the user has
+added a directory of their own: the default places do not change."
+  (values (length (basket-items basket))
+          (and (some (lambda (item)
+                       (path-in-p (item-path item)
+                                  (setting :favorites-added)))
+                     (basket-items basket))
+               t)))
+
+(defmethod basket-editable-p ((basket favorites))
+  t)
+
+(defmethod basket-remove ((basket favorites) path)
+  (favorites-remove basket path))
 
 ;;; Drives
 
@@ -1123,7 +1233,7 @@ time one is added or removed."))
   (concatenate 'string (data-directory) "/bookmarks.sexp"))
 
 (defun bookmarks-member-p (bookmarks path)
-  "True when the directory PATH is on BOOKMARKS."
+  "True when PATH, a directory or a file, is on BOOKMARKS."
   (let ((path (normalize-path path)))
     (and (find path (bookmarks-items bookmarks)
                :key #'item-path :test #'string=)
@@ -1153,14 +1263,31 @@ for a bookmarks basket with no file. Return BOOKMARKS."
         (psx:rename part file))))
   bookmarks)
 
+(defclass bookmark-file-item (item) ()
+  (:documentation "A bookmark of a file, which is opened when it is
+chosen."))
+
+(defmethod item-action ((item bookmark-file-item))
+  (list :open (item-path item)))
+
+(defun plain-file-p (path)
+  "True when PATH names something that exists and is not a directory."
+  (and (not (directory-exists-p path))
+       (probe-file (sb-ext:parse-native-namestring path))
+       t))
+
 (defun make-bookmarks-item (name path)
-  "Return the item for a bookmark of the directory PATH called NAME."
-  (make-item :name name :path path :icon "folder-symbolic"))
+  "Return the item for a bookmark of PATH called NAME: a directory, or a
+file, which is opened when it is chosen."
+  (if (plain-file-p path)
+      (make-instance 'bookmark-file-item :name name :path path
+                                         :icon "text-x-generic-symbolic")
+      (make-item :name name :path path :icon "folder-symbolic")))
 
 (defun bookmarks-add (bookmarks path &optional name)
-  "Put the directory PATH on BOOKMARKS, unless it is there, and save the
-bookmarks. The item is called NAME, or by the last part of PATH. Return the
-item."
+  "Put PATH, a directory or a file, on BOOKMARKS, unless it is there, and
+save the bookmarks. The item is called NAME, or by the last part of PATH.
+Return the item."
   (let ((path (normalize-path path)))
     (or (find path (bookmarks-items bookmarks)
               :key #'item-path :test #'string=)
@@ -1180,6 +1307,9 @@ Return BOOKMARKS."
                     :key #'item-path :test #'string=))
       (save-bookmarks bookmarks)))
   bookmarks)
+
+(defmethod basket-remove ((basket bookmarks) path)
+  (bookmarks-remove basket path))
 
 (defun read-bookmarks-items (data)
   "Return the items that DATA, as read from a file, describes. Signal an

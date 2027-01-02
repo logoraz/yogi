@@ -25,7 +25,12 @@
                 #:basket-title
                 #:make-subsection
                 #:drives
+                #:basket-badge
+                #:basket-remove
                 #:favorites
+                #:favorites-add
+                #:favorites-member-p
+                #:favorites-remove
                 #:item-badge-active-p
                 #:item-buttons
                 #:item-icon
@@ -110,7 +115,7 @@ XDG_VIDEOS_DIR=\"$HOME/Videos\"
       (with-environment ("XDG_CONFIG_HOME" (tree-path root "config"))
         (let ((basket (make-instance 'favorites)))
           (is (string= "Favorites" (basket-title basket)))
-          (is (not (basket-editable-p basket)))
+          (is (basket-editable-p basket))
           (is (equal (list (cons "Home" root)
                            (cons "Desktop" (tree-path root "Desktop"))
                            (cons "Documents" (tree-path root "Documents"))
@@ -175,6 +180,71 @@ them back; bookmarks move and are saved."
           (basket-act bookmarks :move-up (second (basket-items bookmarks)))
           (is (equal '("Pictures" "Documents")
                      (mapcar #'item-name (basket-items bookmarks))))))))))
+
+(defun blue-p (basket)
+  "True when the count of BASKET is shown as active, which is its second
+value."
+  (and (nth-value 1 (basket-badge basket)) t))
+
+(test favorites-can-be-removed-added-and-reset
+  "A default favorite can be removed, a directory can be added, and the
+reset puts the default layout back. The count is blue only while a
+directory that is not a default is there."
+  (with-temp-tree (root '(("Documents") ("Pictures") ("locutus")
+                          ("nodata") ("config")))
+    (with-environment ("HOME" root)
+     (with-environment ("XDG_DATA_HOME" (tree-path root "nodata"))
+      (with-environment ("XDG_CONFIG_HOME" (tree-path root "config"))
+        (let ((order (setting :favorites-order))
+              (added (setting :favorites-added))
+              (hidden (setting :favorites-hidden))
+              (basket (make-instance 'favorites))
+              (extra (tree-path root "locutus")))
+          (unwind-protect
+               (flet ((names ()
+                        (mapcar #'item-name (basket-items basket))))
+                 (setf (setting :favorites-order) '()
+                       (setting :favorites-added) '()
+                       (setting :favorites-hidden) '())
+                 (is (equal '("Home" "Documents" "Pictures") (names)))
+                 (is (not (blue-p basket)))
+                 (basket-remove basket (tree-path root "Documents"))
+                 (is (equal '("Home" "Pictures") (names)))
+                 (is (not (blue-p basket)))
+                 (is (not (favorites-member-p basket
+                                              (tree-path root "Documents"))))
+                 (favorites-add basket extra)
+                 (is (equal '("Home" "Pictures" "locutus") (names)))
+                 (is (blue-p basket))
+                 (is (= 3 (basket-badge basket)))
+                 (is (favorites-member-p basket extra))
+                 (favorites-add basket (tree-path root "nothing"))
+                 (is (= 3 (length (names))))
+                 (favorites-remove basket extra)
+                 (is (not (blue-p basket)))
+                 (favorites-add basket extra)
+                 (basket-act basket :reset)
+                 (is (equal '("Home" "Documents" "Pictures") (names)))
+                 (is (not (blue-p basket))))
+            (setf (setting :favorites-order) order
+                  (setting :favorites-added) added
+                  (setting :favorites-hidden) hidden))))))))
+
+(test bookmarks-can-hold-files
+  "A bookmark may be a file as well as a directory, and is opened."
+  (with-temp-tree (root '(("Documents") ("locutus.txt" . "")))
+    (with-environment ("HOME" root)
+      (let ((bookmarks (make-instance 'bookmarks :file nil))
+            (file (tree-path root "locutus.txt")))
+        (bookmarks-add bookmarks file)
+        (bookmarks-add bookmarks (tree-path root "Documents"))
+        (is (bookmarks-member-p bookmarks file))
+        (is (equal '("locutus.txt" "Documents")
+                   (mapcar #'item-name (basket-items bookmarks))))
+        (is (equal (list :open file)
+                   (item-action (first (basket-items bookmarks)))))
+        (basket-remove bookmarks file)
+        (is (not (bookmarks-member-p bookmarks file)))))))
 
 (test favorites-show-trash
   "The trash is listed last once it exists, and not before."

@@ -35,6 +35,8 @@
                 #:define-command)
   (:import-from :yogi/core/dired
                 #:directory-location
+                #:directory-show-hidden-p
+                #:make-directory-buffer
                 #:open-entry)
   (:import-from :yogi/core/mode
                 #:open-in-yogi-p)
@@ -55,6 +57,10 @@
                 #:pane-back
                 #:pane-buffer
                 #:pane-directory
+                #:directory-buffers
+                #:directory-owner
+                #:drop-directory
+                #:note-directory
                 #:pane-frame
                 #:refresh-status-line
                 #:say-pane
@@ -305,10 +311,12 @@ directory, and the text and its preview are let go."
 which becomes the active one, or else in the active pane; any other
 buffer in the active pane."
   (let ((view (and (eq (buffer-kind buffer) :directory)
-                   (find buffer (frame-views frame)
-                         :key #'pane-directory))))
+                   (find-if (lambda (view)
+                              (member buffer (directory-buffers view)))
+                            (frame-views frame)))))
     (cond (view
            (select-view frame view)
+           (setf (pane-directory view) buffer)
            (show-home view))
           (t (show-buffer (frame-active frame) buffer)))))
 
@@ -318,7 +326,7 @@ where it is. A directory is the one of its pane,
 which is shown only when that pane is the active one."
   (let ((view (frame-active frame)))
     (when (or (not (eq (buffer-kind buffer) :directory))
-              (eq buffer (pane-directory view)))
+              (member buffer (directory-buffers view)))
       (show-buffer view buffer :focus nil))))
 
 (defun cycle-class (buffer)
@@ -381,30 +389,71 @@ yogi opens itself, and return true. Otherwise do nothing."
 
 (defun buffer-closable-p (buffer)
   "True when BUFFER is one that is closed by itself, as a text, a search
-or a viewer is: not a directory, a preview, or what yogi says or shows
-at the start, which go away by showing something else."
-  (not (member (buffer-kind buffer)
-               '(:directory :preview :messages :scribe :splash))))
+or a viewer is: not a preview, or what yogi says or shows at the start,
+which go away by showing something else, and a directory only when its
+pane has another."
+  (if (eq (buffer-kind buffer) :directory)
+      (let ((view (directory-owner buffer)))
+        (and view (rest (directory-buffers view)) t))
+      (not (member (buffer-kind buffer)
+                   '(:preview :messages :scribe :splash)))))
+
+(defun close-directory-buffer (frame buffer)
+  "Close the directory BUFFER, which is one of several of its pane: the
+pane browses another, the one before it, and BUFFER is let go. When the
+pane has no other, say there is nothing to close."
+  (let ((view (or (directory-owner buffer)
+                  (find buffer (frame-views frame)
+                        :key #'pane-directory))))
+    (if (or (null view) (null (rest (directory-buffers view))))
+        (say frame "Nothing to close")
+        (let ((shown (eq (pane-buffer view) buffer))
+              (next (drop-directory view buffer)))
+          (dolist (one (frame-views frame))
+            (setf (pane-back one) (remove buffer (pane-back one))))
+          (when shown
+            (show-buffer view next))
+          (unregister-buffer buffer)))))
+
+(defun new-directory-buffer (view)
+  "Make another directory buffer for the pane VIEW, at the directory it is
+in, and show it. Return it."
+  (let* ((old (pane-directory view))
+         (buffer (register-buffer
+                  (make-directory-buffer
+                   :location (directory-location old)
+                   :show-hidden-p (directory-show-hidden-p old)))))
+    (note-directory view buffer)
+    (show-buffer view buffer)
+    buffer))
+
+(define-command :new-dired (frame)
+  "Open another Dired buffer in the active pane, at the directory it is
+in: each keeps its own place and history."
+  (new-directory-buffer (frame-active frame)))
 
 (defun close-buffer-asking (frame buffer)
   "Close BUFFER, which is closable, in FRAME, asking first when its text
 has not been saved."
-  (if (and (eq (buffer-kind buffer) :text)
+  (cond
+    ((eq (buffer-kind buffer) :directory)
+     (close-directory-buffer frame buffer))
+    ((and (eq (buffer-kind buffer) :text)
            (not (typep buffer 'scratch-buffer))
            (text-buffer-modified-p buffer))
       (ask-yes-or-no (frame-active frame)
                      (format nil "~A has unsaved changes. Close it?"
                              (buffer-name buffer))
-                     (lambda () (close-text-buffer frame buffer)))
-      (close-text-buffer frame buffer)))
+                     (lambda () (close-text-buffer frame buffer))))
+    (t (close-text-buffer frame buffer))))
 
 (define-command :close-buffer (frame)
   "Close the buffer of the active pane, asking first when its text has
-not been saved. A directory has nothing to close."
+not been saved. A directory is closed when its pane has another."
   (let* ((view (frame-active frame))
          (buffer (pane-buffer view)))
     (cond ((eq (buffer-kind buffer) :directory)
-           (say frame "Nothing to close"))
+           (close-directory-buffer frame buffer))
           ((eq (buffer-kind buffer) :preview)
            (show-buffer view (preview-buffer-source buffer)))
           ((member (buffer-kind buffer) '(:messages :scribe :splash))
@@ -465,6 +514,7 @@ round all the directories there are."
 (bind-key :frame "C-x x s" :show-scratch)
 
 (bind-key :frame "C-x x n" :new-file)
+(bind-key :frame "C-x x d" :new-dired)
 (bind-key :frame "C-x Right" :next-buffer)
 (bind-key :frame "C-x Left" :previous-buffer)
 (bind-key :frame "M-s f" :search-files)

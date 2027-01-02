@@ -38,6 +38,7 @@
                 #:define-setting
                 #:setting)
   (:import-from :yogi/workbench/pane
+                #:directory-buffers
                 #:focus-entries
                 #:pane-active-p
                 #:pane-directory
@@ -319,7 +320,7 @@ the whole window and becomes the active one."
       (box-append holder (pane-view-pane survivor))
       (stack-remove (frame-header frame) (pane-view-bar view))
       (stack-remove (frame-nav frame) (pane-view-nav view))
-      (unregister-buffer (pane-directory view))
+      (mapc #'unregister-buffer (directory-buffers view))
       (setf (frame-paned frame) nil
             (frame-views frame) (list survivor)
             (pane-peer survivor) nil

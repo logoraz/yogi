@@ -23,6 +23,10 @@
   (:import-from :yogi/workbench/pane
                 #:entry-at-point
                 #:pane-columns
+                #:directory-buffers
+                #:directory-owner
+                #:drop-directory
+                #:note-directory
                 #:pane-directory
                 #:pane-entries
                 #:pane-list-location
@@ -30,6 +34,8 @@
                 #:pane-peer
                 #:pane-prompt
                 #:refresh-marks)
+  (:import-from :yogi/workbench/buffer
+                #:buffer-closable-p)
   (:import-from :yogi/workbench/dired
                 #:ask-make-directory
                 #:commit-inline-edit
@@ -279,3 +285,23 @@ key back."
     (is (null (marked-places view)))
     (move-to view 3)
     (is (null (marked-places view)))))
+
+(test a-pane-can-have-several-directory-buffers
+  "A pane with a second directory buffer keeps both, in order, and
+closes one to browse the one before it, and the last is never dropped."
+  (let* ((view (make-fake-pane))
+         (first (pane-directory view))
+         (second (make-directory-buffer :location "/tmp")))
+    (is (equal (list first) (directory-buffers view)))
+    (is (not (buffer-closable-p first)))
+    (note-directory view second)
+    (setf (pane-directory view) second)
+    (is (equal (list first second) (directory-buffers view)))
+    (is (eq view (directory-owner second)))
+    (is (buffer-closable-p second))
+    (is (eq first (drop-directory view second)))
+    (is (eq first (pane-directory view)))
+    (is (equal (list first) (directory-buffers view)))
+    (is (not (directory-owner second)))
+    (is (eq first (drop-directory view first)))
+    (is (equal (list first) (directory-buffers view)))))

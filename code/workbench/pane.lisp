@@ -23,6 +23,11 @@
   (:export #:*entry-open-functions*
            #:pane
            #:pane-directory
+           #:pane-directories
+           #:directory-buffers
+           #:note-directory
+           #:directory-owner
+           #:drop-directory
            #:pane-mode
            #:pane-entries
            #:pane-by-name
@@ -104,6 +109,10 @@ It is how that pane was last left.")
               :documentation "The directory buffer the pane browses, and
 the one BUFFER is while the pane shows a listing; it is where the pane
 goes back to from a text.")
+   (directories :initform '() :accessor pane-directories
+                :documentation "The directory buffers the pane has when it
+has more than the one it browses, in the order they were made. Use
+DIRECTORY-BUFFERS, which has them all.")
    (mode :initarg :mode :initform :list :accessor pane-mode
          :documentation "How the entries are shown: :LIST or :GRID.")
    (entries :initform #() :accessor pane-entries
@@ -153,6 +162,52 @@ from a directory is closed back to it.")
 every pane there is when there is only one."))
   (:documentation "The state of one pane. A toolkit subclasses it to add
 what it draws with."))
+
+(defvar *directory-owners* (make-hash-table :test #'eq :weakness :key)
+  "The pane that each directory buffer of a pane that has several belongs
+to.")
+
+(defun directory-buffers (view)
+  "Return all the directory buffers of the pane VIEW, in the order they
+were made: the one it browses, and the others it keeps."
+  (let ((list (pane-directories view))
+        (current (pane-directory view)))
+    (if (or (null current) (member current list))
+        list
+        (append list (list current)))))
+
+(defun note-directory (view buffer)
+  "Make the directory BUFFER one of the directory buffers of the pane VIEW,
+which keeps it as its own. Return BUFFER."
+  (let ((all (directory-buffers view)))
+    (setf (pane-directories view)
+          (if (member buffer all) all (append all (list buffer))))
+    (dolist (one (pane-directories view))
+      (setf (gethash one *directory-owners*) view)))
+  buffer)
+
+(defun directory-owner (buffer)
+  "Return the pane that has the directory BUFFER among its directory
+buffers when it has several, else NIL."
+  (let ((view (gethash buffer *directory-owners*)))
+    (and view (member buffer (pane-directories view)) view)))
+
+(defun drop-directory (view buffer)
+  "Take the directory BUFFER off the directory buffers of the pane VIEW,
+and return what it browses after that: BUFFER when it is the only one,
+which is kept, else the one it goes on with, the one before BUFFER, or
+the first."
+  (let* ((all (directory-buffers view))
+         (at (position buffer all)))
+    (cond ((or (null at) (null (rest all))) buffer)
+          (t
+           (let ((rest (remove buffer all)))
+             (remhash buffer *directory-owners*)
+             (setf (pane-directories view) rest)
+             (when (eq buffer (pane-directory view))
+               (setf (pane-directory view)
+                     (nth (max 0 (1- at)) rest)))
+             (pane-directory view))))))
 
 (defvar *entering-entry* nil
   "The name of the view of the rail that is being entered, while it shows

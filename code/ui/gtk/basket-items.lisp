@@ -81,7 +81,7 @@
                 #:item-path
                 #:row-depth
                 #:row-open-p
-                #:bookmarks-remove
+                #:basket-remove
                 #:subsection-item)
   (:import-from :yogi/core/buffer
                 #:special-buffer-p
@@ -216,13 +216,13 @@ those of a group being shown only while the group is."
   "Return a button that takes ITEM out of the basket OWNER, in the window
 of PAGE. It is seen while its row is passed over, chosen or has the
 focus."
-  (make-row-button "window-close-symbolic" "Remove bookmark"
+  (make-row-button "window-close-symbolic" "Remove"
                    '("flat" "change-action")
                    (lambda (button)
                      (declare (ignore button))
                      (act (frame-active (page-frame page))
                           (lambda ()
-                            (bookmarks-remove owner (item-path item)))))
+                            (basket-remove owner (item-path item)))))
                    :center t))
 
 (defun finish-eject (view item problem)
@@ -370,6 +370,13 @@ focus."
                      (do-action page action item))
                    :center t))
 
+(defun hover-only (button)
+  "Make BUTTON, a menu button in the heading of a subsection, be seen only
+while its row is passed over, chosen or has the focus, as the other
+buttons of a row are. Return BUTTON."
+  (widget-add-css-class button "change-action")
+  button)
+
 (defun make-item-actions (page item)
   "Return the box of the buttons that ITEM has, as ITEM-BUTTONS says, for
 PAGE, which are for what can be done to it."
@@ -378,8 +385,9 @@ PAGE, which are for what can be done to it."
     (loop :for (icon tooltip action) :in (item-buttons item)
           :do (box-append actions
                           (if (eq (first action) :menu)
-                              (make-menu-action-button page icon tooltip
-                                                       (second action))
+                              (hover-only
+                               (make-menu-action-button page icon tooltip
+                                                        (second action)))
                               (make-change-button page item icon tooltip
                                                   action))))
     actions))

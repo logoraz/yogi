@@ -8,6 +8,8 @@
                 #:buffer-name
                 #:text-buffer-path
                 #:the-scratch-buffer
+                #:the-dired-buffer
+                #:dired-splash
                 #:the-buffers-buffer
                 #:the-extensions-buffer
                 #:the-search-buffer
@@ -137,7 +139,9 @@ is in, as it is when the view is entered."
 (defparameter *landings*
   (list (make-landing
          :view "places" :buffer #'directory-landing
-         :owns (lambda (buffer) (eq (buffer-kind buffer) :directory)))
+         :owns (lambda (buffer)
+                 (or (eq (buffer-kind buffer) :directory)
+                     (typep buffer 'dired-splash))))
         (make-landing
          :view "search" :buffer #'search-landing
          :owns (lambda (buffer)
@@ -219,7 +223,7 @@ others."
   (let ((landing (find name *landings* :key #'landing-view
                                        :test #'string=)))
     (cond ((string= name "places")
-           (pane-directory (frame-active frame)))
+           (the-dired-buffer))
           ((string= name "scribe")
            (the-scribe-buffer))
           (landing

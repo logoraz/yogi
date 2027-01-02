@@ -123,6 +123,8 @@
            #:splash-buffer-text
            #:splash-buffer-title
            #:the-extensions-buffer
+           #:the-dired-buffer
+           #:dired-splash
            #:the-buffers-buffer
            #:the-search-buffer
            #:the-yogit-buffer
@@ -860,15 +862,23 @@ the scratch."
 
 (defun buffer-display-name (buffer)
   "Return the name of BUFFER as it is shown. The name of a special buffer
-is set apart by stars; shown, it has none and begins with a capital."
+is set apart by stars; shown, it has none and begins with a capital. A
+directory is called by the last part of where it is, so that the ones
+there are are told apart by what they show, not by a number."
   (let ((name (buffer-name buffer)))
+    (if (eq (buffer-kind buffer) :directory)
+        (let* ((label (string-right-trim "/" (buffer-label buffer)))
+               (slash (position #\/ label :from-end t)))
+          (cond ((zerop (length label)) "/")
+                (slash (subseq label (1+ slash)))
+                (t label)))
     (if (special-buffer-p buffer)
         (let ((bare (string-trim "*" name)))
           (if (plusp (length bare))
               (concatenate 'string (string-upcase (subseq bare 0 1))
                            (subseq bare 1))
               name))
-        name)))
+        name))))
 
 (defclass messages-buffer (buffer)
   ((lines :initform '() :accessor %messages-lines)
@@ -914,6 +924,10 @@ logo, what the view is for and the first things to do."))
 
 (defmethod buffer-label ((buffer splash-buffer))
   (splash-buffer-title buffer))
+
+(defclass dired-splash (splash-buffer) ()
+  (:documentation "The page of Dired, laid out as the Scribe page is: the
+ways to start and the places visited last and the bookmarks, in columns."))
 
 (defclass preview-buffer (buffer)
   ((source :initarg :source :reader preview-buffer-source
@@ -1220,6 +1234,22 @@ first time."
                     :initialize-repository)
                    ("yogi-folder-symbolic" "Clone Git Repository" ""
                     :clone-repository))))))
+
+(defun the-dired-buffer ()
+  "Return the page that the Dired view shows of itself, which is opened
+the first time."
+  (or (find-buffer "*dired*")
+      (register-buffer
+       (make-instance
+        'dired-splash
+        :name "*dired*" :title "Dired" :icon "yogi-folder-symbolic"
+        :text "Browse and manage files and directories."
+        :actions '(("yogi-folder-symbolic" "New Dired Buffer" "C-x x d"
+                    :new-dired)
+                   ("yogi-folder-symbolic" "Home" "" :open-home)
+                   ("yogi-file-symbolic" "New File" "C-x x n" :new-file)
+                   ("yogi-file-symbolic" "Open File" "C-x C-f"
+                    :quick-open))))))
 
 (defun the-buffers-buffer ()
   "Return the page that the Buffers view lands on, which is opened the

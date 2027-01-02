@@ -24,7 +24,8 @@
   (:import-from :yogi/core/buffer
                 #:buffer
                 #:buffer-kind
-                #:buffer-label)
+                #:buffer-label
+                #:notify-buffers)
   (:import-from :yogi/core/history
                 #:can-step-back-p
                 #:can-step-forward-p
@@ -299,6 +300,9 @@ read."
           (directory-location dir) location
           (directory-show-hidden-p dir) show-hidden)
     (setf (directory-entries dir) (sort-listing dir entries))
+    ;; The list of buffers names each directory by where it is.
+    (unless same
+      (notify-buffers))
     dir))
 
 (defun can-go-up-p (dir)

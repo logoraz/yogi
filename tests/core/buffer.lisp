@@ -105,6 +105,14 @@
   (is (eq :messages (buffer-kind (make-messages-buffer))))
   (is (eq :special (buffer-kind (make-special-buffer "favorites")))))
 
+(test directory-buffers-are-called-by-their-place
+  "A directory shows the last part of where it is, and the root a slash,
+so that several are told apart by what they show."
+  (is (string= "tmp" (buffer-display-name
+                      (make-directory-buffer :location "/tmp"))))
+  (is (string= "/" (buffer-display-name
+                    (make-directory-buffer :location "/")))))
+
 (test scratch-buffer-is-text-with-no-file
   "The scratch buffer is a text that is in no file, until it is saved
 to one, and no search for a file finds it."

@@ -103,6 +103,7 @@ opened, once the page has noted it."
                                    (basket-toggled basket open)
                                    (when toggled
                                      (funcall toggled)))
+                      :hover-actions (typep basket 'quick-access)
                       :actions (mapcar (lambda (spec)
                                          (field-button page spec))
                                        (basket-actions basket)))

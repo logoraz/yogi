@@ -755,6 +755,13 @@ menubutton.search-action-bar > button {
 .search-action {
   opacity: 0;
 }
+.hover-actions .hover-action {
+  opacity: 0;
+}
+.hover-actions:hover .hover-action,
+.hover-actions:focus-within .hover-action {
+  opacity: 1;
+}
 .search-results row:hover .search-action,
 .search-results row:selected .search-action {
   opacity: 1;

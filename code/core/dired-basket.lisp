@@ -7,6 +7,7 @@
                 #:basket
                 #:basket-act
                 #:basket-actions
+                #:basket-badge
                 #:basket-collapsible-p
                 #:basket-items
                 #:basket-room-role
@@ -23,7 +24,13 @@
                 #:subsection-item-members
                 #:watch-basket)
   (:import-from :yogi/core/buffer
+                #:buffer-display-name
+                #:buffer-kind
+                #:buffer-name
                 #:watch-buffers)
+  (:import-from :yogi/core/buffers-basket
+                #:buffer-item
+                #:listed-buffers)
   (:import-from :yogi/core/context
                 #:context-item
                 #:context-root-item
@@ -94,15 +101,21 @@ with the buttons of that basket, and its items under it."))
       (length (subsection-item-members item))))
 
 (defmethod item-badge-active-p ((item place-section-item))
-  (plusp (item-count item)))
+  (let ((owner (place-section-owner item)))
+    (multiple-value-bind (count active)
+        (if owner (basket-badge owner) nil)
+      (if count
+          active
+          (plusp (item-count item))))))
 
 (defmethod item-buttons ((item place-section-item))
   (let ((owner (place-section-owner item)))
     (and owner
          (loop :for (icon tooltip action group) :in (basket-actions owner)
-               :collect (list icon tooltip
-                              (route-action (basket-title owner) action)
-                              group)))))
+               :unless (equal action '(:basket :refresh))
+                 :collect (list icon tooltip
+                                (route-action (basket-title owner) action)
+                                group)))))
 
 
 ;;; Baskets whose actions go to the baskets under their headings
@@ -177,6 +190,20 @@ the drives."
 (defmethod basket-room-role ((basket quick-access))
   :main)
 
+(defmethod basket-actions ((basket quick-access))
+  '(("yogi-refresh-symbolic" "Refresh" (:basket :refresh))
+    ("yogi-more-symbolic" "More Actions..."
+     (:menu (("Edit Order" (:basket :edit))
+             ("Done Editing" (:basket :done)))))))
+
+(defmethod basket-act ((basket quick-access) key &rest arguments)
+  "Refresh, and start or end moving the items about, for all the
+subsections at once; anything else goes to the one it is for."
+  (if (member key '(:refresh :edit :done))
+      (dolist (owner (basket-owners basket))
+        (apply #'basket-act owner key arguments))
+      (call-next-method)))
+
 
 ;;; BASKET
 
@@ -201,15 +228,27 @@ that is there in BASKET was, in the order they were opened in."
   (entry-files (context-scope
                 (current-context (dired-basket-contexts basket)))))
 
+(defun directory-buffer-items ()
+  "Return the items of the directory buffers there are, each called by
+the last part of the place it is at."
+  (loop :for buffer :in (listed-buffers)
+        :when (eq (buffer-kind buffer) :directory)
+          :collect (make-instance 'buffer-item
+                                  :buffer buffer
+                                  :name (buffer-display-name buffer)
+                                  :path (buffer-name buffer)
+                                  :icon "yogi-folder-symbolic")))
+
 (defmethod basket-items ((basket dired-basket))
   (let* ((contexts (dired-basket-contexts basket))
          (files (dired-basket-files basket))
          (subsections
            (list (make-subsection
-                  "File Buffers"
-                  (file-buffer-items files
-                                     (funcall (dired-basket-root-function
-                                               basket)))
+                  "Buffers"
+                  (append (directory-buffer-items)
+                          (file-buffer-items
+                           files
+                           (funcall (dired-basket-root-function basket))))
                   :badge-active (and files t))
                  (make-instance 'place-section-item
                                 :name "Contexts" :path "Contexts"

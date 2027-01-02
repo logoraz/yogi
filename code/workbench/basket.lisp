@@ -27,9 +27,14 @@
                 #:bookmarks
                 #:bookmarks-add
                 #:bookmarks-member-p
-                #:bookmarks-remove)
+                #:bookmarks-remove
+                #:favorites
+                #:favorites-add
+                #:favorites-member-p
+                #:favorites-remove)
   (:import-from :yogi/core/dired
                 #:directory-location
+                #:make-directory-buffer
                 #:navigate
                 #:open-entry)
   (:import-from :yogi/core/files
@@ -52,8 +57,11 @@
                 #:act
                 #:act-load
                 #:*files-changed-functions*
+                #:directory-buffers
+                #:note-directory
                 #:pane-baskets
                 #:pane-buffer
+                #:pane-directories
                 #:pane-directory
                 #:pane-frame
                 #:show-home)
@@ -65,6 +73,7 @@
                 #:ask-trash)
   (:import-from :yogi/workbench/buffer
                 #:buffer-closable-p
+                #:close-buffer-asking
                 #:close-text-buffer
                 #:go-to-buffer
                 #:open-text-file
@@ -78,6 +87,7 @@
                 #:find-text-buffer
                 #:make-text-buffer
                 #:register-buffer
+                #:unregister-buffer
                 #:scratch-buffer
                 #:text-buffer-path
                 #:text-buffer-modified-p
@@ -150,6 +160,7 @@
            #:switch-context
            #:contexts-of
            #:context-add-items
+           #:keep-items
            #:save-active-context
            #:restore-active-context
            #:context-switcher-label
@@ -330,7 +341,7 @@ it says how many there are. Return how many were closed."
                  (not (typep buffer 'scratch-buffer))
                  (text-buffer-modified-p buffer))
             (incf kept)
-            (progn (close-text-buffer frame buffer)
+            (progn (close-buffer-asking frame buffer)
                    (incf closed)))))
     (say frame (format nil "Closed ~D buffer~:P~:[~;, kept ~:*~D with ~
 unsaved changes~]" closed (and (plusp kept) kept)))
@@ -808,13 +819,55 @@ file, and else as (:DIRECTORY PATH) for the directory it browses."
         (list :file path)
         (list :directory (directory-location (pane-directory view))))))
 
+(defun dired-state (view)
+  "Return what the pane VIEW keeps of its directory buffers: the places
+they are at, in order, and which is the one it browses. Only the places
+are kept, so the history of each goes when the context is left."
+  (let ((all (directory-buffers view)))
+    (list (mapcar #'directory-location all)
+          (or (position (pane-directory view) all) 0))))
+
 (defun capture-state (frame context)
   "Return what CONTEXT is in FRAME now, as a context keeps it: the files
-it has open, what each pane shows, and which pane has the keys."
+it has open, what each pane shows, which pane has the keys, and the
+directory buffers of each pane."
   (let ((views (frame-views frame)))
-    (list :files (context-files context)
-          :panes (mapcar #'pane-state views)
-          :active (or (position (frame-active frame) views) 0))))
+    (append (list :files (context-files context)
+                  :panes (mapcar #'pane-state views))
+            (and (some (lambda (view) (rest (directory-buffers view)))
+                       views)
+                 (list :dired (mapcar #'dired-state views)))
+            (list :active (or (position (frame-active frame) views)
+                              0)))))
+
+(defun reset-directories (frame)
+  "Let go of the directory buffers of the panes of FRAME but the one each
+browses, which belong to the context that is left."
+  (dolist (view (frame-views frame))
+    (dolist (buffer (copy-list (directory-buffers view)))
+      (unless (eq buffer (pane-directory view))
+        (unregister-buffer buffer)))
+    (setf (pane-directories view) '())))
+
+(defun restore-directories (frame state)
+  "Bring back the directory buffers of the panes of FRAME that STATE
+keeps, each at its place, the one that is browsed being the one that is
+there now. A place that is gone is left out."
+  (loop :for view :in (frame-views frame)
+        :for (places at) :in (getf state :dired)
+        :when (rest places)
+          :do (let ((made
+                      (loop :for place :in places
+                            :for index :from 0
+                            :collect
+                            (cond ((eql index at) (pane-directory view))
+                                  ((directory-p place)
+                                   (register-buffer
+                                    (make-directory-buffer
+                                     :location place)))))))
+                (setf made (remove nil made))
+                (dolist (buffer made)
+                  (note-directory view buffer)))))
 
 (defun restore-state (frame state)
   "Bring back in FRAME what STATE keeps: open the files, lay the panes out
@@ -840,6 +893,7 @@ are left out."
                   (:file (let ((buffer (open-quietly path)))
                            (when buffer (show-buffer view buffer))))
                   (:directory (visit-directory view path))))
+      (restore-directories frame state)
       (let ((views (frame-views frame)))
         (select-view frame
                      (nth (min (getf state :active 0) (1- (length views)))
@@ -866,6 +920,7 @@ context of a project shows that project in Scribe."
                            frame (first (context-roots context))))))
            (when root
              (set-project-root (scribe-of frame) root))))
+       (reset-directories frame)
        (let ((state (context-state context))
              (missing 0))
          (cond (state
@@ -985,6 +1040,39 @@ in one that is asked for. Nothing when the window has no contexts."
                        (add-to-context frame basket active path)))))
        (list (cons "Add to Context..."
                    (lambda () (ask-add-to-context view path))))))))
+
+(defun view-favorites (view)
+  "Return the basket of VIEW that holds the favorites, if it has one."
+  (find-if (lambda (basket) (typep basket 'favorites))
+           (pane-baskets view)))
+
+(defun keep-items (view path)
+  "Return the items of a menu, as the context menu takes them, that put
+PATH among the bookmarks of VIEW, or take it off when it is there, and,
+for a directory, the same for the favorites."
+  (let ((bookmarks (view-bookmarks view))
+        (favorites (and (directory-p path) (view-favorites view))))
+    (append
+     (when favorites
+       (list (if (favorites-member-p favorites path)
+                 (cons "Remove from Favorites"
+                       (lambda ()
+                         (act view (lambda ()
+                                     (favorites-remove favorites path)))))
+                 (cons "Add to Favorites"
+                       (lambda ()
+                         (act view (lambda ()
+                                     (favorites-add favorites path))))))))
+     (when bookmarks
+       (list (if (bookmarks-member-p bookmarks path)
+                 (cons "Remove from Bookmarks"
+                       (lambda ()
+                         (act view (lambda ()
+                                     (bookmarks-remove bookmarks path)))))
+                 (cons "Add to Bookmarks"
+                       (lambda ()
+                         (act view (lambda ()
+                                     (bookmarks-add bookmarks path)))))))))))
 
 (defun save-active-context (frame)
   "Keep what the active context of FRAME is now, the files it has open and

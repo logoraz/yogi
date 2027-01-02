@@ -8,6 +8,7 @@
                 #:core-suite)
   (:import-from :yogi/core/basket
                 #:basket-act
+                #:basket-actions
                 #:basket-editing-p
                 #:basket-item-open-p
                 #:basket-items
@@ -20,8 +21,11 @@
                 #:item-count
                 #:item-name
                 #:subsection-item-members)
+  (:import-from :yogi/core/dired
+                #:make-directory-buffer)
   (:import-from :yogi/core/buffer
                 #:make-text-buffer
+                #:buffer-display-name
                 #:note-buffer-entry
                 #:register-buffer
                 #:unregister-buffer)
@@ -91,6 +95,36 @@ well, and reaches the basket when the basket it is in is asked to do it."
     (basket-act basket :section nil "Favorites" :done)
     (is (not (basket-editing-p favorites)))))
 
+(test quick-access-refreshes-and-has-a-menu
+  "QUICK ACCESS offers a refresh, of all its subsections, and a menu, and
+the subsections do not offer the refresh themselves."
+  (let* ((places (make-places))
+         (basket (make-instance 'quick-access
+                                :owners (quick-access-members places)))
+         (actions (basket-actions basket)))
+    (is (find '(:basket :refresh) actions :key #'third :test #'equal))
+    (is (find :menu actions :key (lambda (action) (first (third action)))))
+    (dolist (section (basket-items basket))
+      (is (notany (lambda (button)
+                    (equal '(:basket :refresh) (third button)))
+                  (item-buttons section))))
+    (is (not (basket-act basket :refresh)))))
+
+(test buffers-lists-the-directory-buffers
+  "Buffers lists the directory buffers too, each by the last part of its
+place."
+  (let* ((contexts (make-instance 'contexts))
+         (basket (make-instance 'dired-basket :owners (list contexts)
+                                              :contexts contexts))
+         (one (register-buffer (make-directory-buffer :location "/tmp")))
+         (two (register-buffer (make-directory-buffer :location "/"))))
+    (unwind-protect
+         (is (equal (list (buffer-display-name one)
+                          (buffer-display-name two))
+                    (file-names basket)))
+      (unregister-buffer one)
+      (unregister-buffer two))))
+
 (defmacro with-buffer ((buffer) &body body)
   "Run BODY with BUFFER the buffer of a file that is registered."
   `(let ((,buffer (register-buffer
@@ -99,13 +133,13 @@ well, and reaches the basket when the basket it is in is asked to do it."
        (unregister-buffer ,buffer))))
 
 (defun file-names (basket)
-  "Return the names of the files under File Buffers in BASKET."
-  (let ((section (find "File Buffers" (basket-items basket)
+  "Return the names of the files under Buffers in BASKET."
+  (let ((section (find "Buffers" (basket-items basket)
                        :key #'item-name :test #'string=)))
     (mapcar #'item-name (subsection-item-members section))))
 
 (test file-buffers-are-those-opened-in-the-context
-  "File Buffers lists the files that were opened while the context that is
+  "Buffers lists the files that were opened while the context that is
 there was, the general Dired being one, and a file that was opened in two
 is listed in both."
   (with-buffer (buffer)
@@ -150,14 +184,14 @@ general Dired, and is gray with none and blue when there are some."
                          (subsection-item-members (section))))))))
 
 (test file-buffers-stays-above-contexts-whatever-is-shut
-  "File Buffers comes first, then Contexts, shut or open."
+  "Buffers comes first, then Contexts, shut or open."
   (let* ((contexts (make-instance 'contexts))
          (basket (make-instance 'dired-basket :owners (list contexts)
                                               :contexts contexts)))
-    (is (equal '("File Buffers" "Contexts") (section-names basket)))
+    (is (equal '("Buffers" "Contexts") (section-names basket)))
     (setf (basket-item-open-p basket (first (basket-items basket))) nil)
-    (is (equal '("File Buffers" "Contexts") (section-names basket)))
+    (is (equal '("Buffers" "Contexts") (section-names basket)))
     (setf (basket-item-open-p basket (second (basket-items basket))) nil)
-    (is (equal '("File Buffers" "Contexts") (section-names basket)))
+    (is (equal '("Buffers" "Contexts") (section-names basket)))
     (setf (basket-item-open-p basket (first (basket-items basket))) t)
-    (is (equal '("File Buffers" "Contexts") (section-names basket)))))
+    (is (equal '("Buffers" "Contexts") (section-names basket)))))

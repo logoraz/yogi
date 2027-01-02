@@ -110,7 +110,8 @@ FUNCTION when it is clicked, for the header of a tree."
                (funcall function)))
     button))
 
-(defun make-section (title body open &key grow on-toggle actions)
+(defun make-section (title body open &key grow on-toggle actions
+                                     hover-actions)
   "Return a section of a view of the sidebar, as the explorer of VS Code
 has them: a header that is TITLE, in capitals, with an arrow that points
 down when the section is open and right when it is shut, over BODY, a
@@ -118,10 +119,11 @@ widget, which is shown while it is open. It starts open when OPEN is true,
 and fills the room that is left while it is open when GROW is. ON-TOGGLE,
 a function of whether it is open now, is called when the header is
 clicked. ACTIONS, a list of buttons, are put at the end of the header,
-always shown. The label of the header is the second value, the function
-that opens or shuts the section the third, and the line over it, which is
-hidden and which the caller shows and lets be dragged, the fourth, and the
-line that moves while work is going on, which is hidden, the fifth, and
+always shown, or with HOVER-ACTIONS true only while the header is passed
+over or has the focus. The label of the header is the second value, the
+function that opens or shuts the section the third, and the line over it,
+which is hidden and which the caller shows and lets be dragged, the fourth,
+and the line that moves while work is going on, which is hidden, the fifth, and
 the round count after the title, hidden until it is given, the sixth."
   (let* ((section (make-box :orientation +orientation-vertical+
                             :spacing 0))
@@ -170,7 +172,11 @@ the round count after the title, hidden until it is given, the sixth."
           (let ((top (make-box :orientation +orientation-horizontal+
                                :spacing 0)))
             (box-append top header)
+            (when hover-actions
+              (widget-add-css-class top "hover-actions"))
             (dolist (action actions)
+              (when hover-actions
+                (widget-add-css-class action "hover-action"))
               (box-append top action))
             (box-append section top))
           (box-append section header))

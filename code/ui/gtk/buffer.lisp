@@ -71,6 +71,7 @@
                 #:define-command
                 #:run-command)
   (:import-from :yogi/workbench/pane
+                #:pane-baskets
                 #:*file-opened-functions*
                 #:*said-functions*
                 #:*saved-functions*
@@ -128,6 +129,7 @@
                 #:text-buffer-path
                 #:scratch-buffer
                 #:the-scratch-buffer
+                #:dired-splash
                 #:splash-buffer-actions
                 #:splash-buffer-text
                 #:splash-buffer-title
@@ -136,11 +138,17 @@
                 #:save-buffer-text
                 #:unregister-buffer
                 #:watch-buffers)
+  (:import-from :yogi/core/basket
+                #:basket-items
+                #:bookmarks
+                #:directory-p
+                #:item-path)
   (:import-from :yogi/core/text
                 #:store-longest-line
                 #:store-offset-line)
   (:import-from :yogi/workbench/buffer
                 #:forget-editor
+                #:open-text-file
                 #:make-slice
                 #:show-buffer
                 #:slice-adjust
@@ -374,16 +382,17 @@ and the path, or a line that says there are none."
         (widget-add-css-class none "dim-label")
         (box-append column none))))
 
-(defun make-scribe-header ()
-  "Return the head of the Scribe page: the name of yogi, what it is and
-its version, in the first column, and the logo in the second. The second
-value is the list of the parts of the head that have the width of a
-column."
+(defun make-scribe-header (&optional (name "Yogi")
+                             (tagline "Browsing/Editing Reimagined"))
+  "Return the head of the Scribe page: the NAME of the page, what it is,
+TAGLINE, and the version of yogi, in the first column, and the logo in
+the second. The second value is the list of the parts of the head that
+have the width of a column."
   (let ((header (make-box :orientation +orientation-horizontal+
                           :spacing *scribe-column-gap*))
         (text (make-box :orientation +orientation-vertical+ :spacing 2))
-        (title (make-label :str "Yogi"))
-        (subtitle (make-label :str "Browsing/Editing Reimagined"))
+        (title (make-label :str name))
+        (subtitle (make-label :str tagline))
         (version (make-label
                   :str (format nil "Version ~A" (yogi-version))))
         (logo (page-logo)))
@@ -496,23 +505,24 @@ and the recent projects, as new lists."
 list if it were made now."
   (equal (gethash view *scribe-lists*) (scribe-lists view)))
 
-(defun make-scribe-page (view buffer name)
-  "Make the page of the Scribe BUFFER for the pane VIEW, add it to the
-stack of VIEW as NAME, and return the first button, which is what takes
-the focus. The page is laid out as that of VS Code is: the name, the tag
-line and the version, with the logo over the second column, and under
-them three columns: the ways to start, the directories that were visited
-last and the projects that were opened last. When the pane is too narrow
-for three columns side by side, the page is as wide as the pane and the
-columns go one under the other."
-  (declare (ignore buffer))
+(defun make-columns-page (view name heading tagline actions
+                          second-heading second-paths second-function
+                          third-heading third-paths third-function)
+  "Make a page for the pane VIEW, add it to the stack of VIEW as NAME, and
+return the first button, which is what takes the focus. The page is laid
+out as that of VS Code is: HEADING, TAGLINE and the version, with the
+logo over the second column, and under them three columns: the ways to
+begin, which ACTIONS are, and two lists of paths, each with a heading,
+that call a function of the frame and the path when one is chosen. When
+the pane is too narrow for three columns side by side, the page is as
+wide as the pane and the columns go one under the other."
   (let* ((frame (pane-frame view))
          (page (make-box :orientation +orientation-vertical+ :spacing 0))
          (columns (make-box :orientation +orientation-horizontal+
                             :spacing *scribe-column-gap*))
          (start (make-scribe-column "Start"))
-         (places (make-scribe-column "Recent places"))
-         (projects (make-scribe-column "Recent projects"))
+         (places (make-scribe-column second-heading))
+         (projects (make-scribe-column third-heading))
          (outer (make-box :orientation +orientation-vertical+ :spacing 0))
          (sensor (make-drawing-area))
          (compact :unknown)
@@ -522,21 +532,18 @@ columns go one under the other."
           (widget-margin-top page) *page-gap*
           (widget-hexpand-p page) t
           (widget-vexpand-p page) t)
-    (dolist (action *scribe-actions*)
+    (dolist (action actions)
       (let ((button (make-action-button view action)))
         (unless first-button
           (setf first-button button))
         (box-append start button)))
-    (add-scribe-paths
-     places (recent-values (frame-history frame) *scribe-recent-count*)
-     #'open-recent-place frame)
-    (add-scribe-paths
-     projects (recent-projects *scribe-recent-count*)
-     #'open-recent-project frame)
+    (add-scribe-paths places second-paths second-function frame)
+    (add-scribe-paths projects third-paths third-function frame)
     (box-append columns start)
     (box-append columns places)
     (box-append columns projects)
-    (multiple-value-bind (header head-sized) (make-scribe-header)
+    (multiple-value-bind (header head-sized)
+        (make-scribe-header heading tagline)
       (let ((sized (append head-sized (list start places projects))))
         (box-append page header)
         (box-append page columns)
@@ -563,8 +570,52 @@ columns go one under the other."
         (box-append outer sensor)
         (box-append outer page)
         (stack-add-named (pane-view-entry-stack view) outer name)))
+    first-button))
+
+(defun make-scribe-page (view buffer name)
+  "Make the page of the Scribe BUFFER for the pane VIEW, add it to the
+stack of VIEW as NAME, and return the first button, which is what takes
+the focus: the ways to start, the directories that were visited last and
+the projects that were opened last."
+  (declare (ignore buffer))
+  (let* ((frame (pane-frame view))
+         (first-button
+           (make-columns-page
+            view name "Yogi" "Browsing/Editing Reimagined" *scribe-actions*
+            "Recent places"
+            (recent-values (frame-history frame) *scribe-recent-count*)
+            #'open-recent-place
+            "Recent projects" (recent-projects *scribe-recent-count*)
+            #'open-recent-project)))
     (setf (gethash view *scribe-lists*) (scribe-lists view))
     first-button))
+
+(defun view-bookmark-paths (view)
+  "Return the paths of the bookmarks of the pane VIEW, files and
+directories, or none when it has no basket for them."
+  (let ((bookmarks (find-if (lambda (basket) (typep basket 'bookmarks))
+                            (pane-baskets view))))
+    (and bookmarks
+         (mapcar #'item-path (basket-items bookmarks)))))
+
+(defun open-bookmark (frame path)
+  "Show the bookmark PATH in the active pane of FRAME: a directory is
+browsed, and a file is opened as text."
+  (if (directory-p path)
+      (open-recent-place frame path)
+      (open-text-file (frame-active frame) path)))
+
+(defun make-dired-page (view buffer name)
+  "Make the page of the Dired splash BUFFER for the pane VIEW, laid out as
+the Scribe page is: the ways to start, the places visited last, and the
+bookmarks. Return the first button."
+  (make-columns-page
+   view name "Dired" "Browse and manage files"
+   (splash-buffer-actions buffer)
+   "Recent places"
+   (recent-values (frame-history (pane-frame view)) *scribe-recent-count*)
+   #'open-recent-place
+   "Bookmarks" (view-bookmark-paths view) #'open-bookmark))
 
 
 ;;; Buffer View
@@ -1452,7 +1503,9 @@ the pane has none yet."
               (:scribe
                (make-scribe-page view buffer (page-name buffer)))
               (:splash
-               (make-splash-page view buffer (page-name buffer)))
+               (if (typep buffer 'dired-splash)
+                   (make-dired-page view buffer (page-name buffer))
+                   (make-splash-page view buffer (page-name buffer))))
               (:preview
                (make-preview-page view buffer (page-name buffer)))
               (:viewer
@@ -1485,6 +1538,14 @@ the pane has none yet."
              ;; The page lists what was visited last, so it is made
              ;; again when that has changed, and kept when not, which
              ;; keeps it from being drawn again for nothing.
+             (stack-remove stack
+                           (stack-get-child-by-name stack
+                                                    (page-name buffer)))
+             (remhash buffer (pane-editors view)))
+           (when (and (typep buffer 'dired-splash)
+                      (gethash buffer (pane-editors view)))
+             ;; The page lists the places visited last and the
+             ;; bookmarks, so it is made again each time it is shown.
              (stack-remove stack
                            (stack-get-child-by-name stack
                                                     (page-name buffer)))
