@@ -48,6 +48,8 @@
            #:commit-item-root
            #:commit-item-owner
            #:commit-item-current-p
+           #:commit-item-first-p
+           #:commit-item-last-p
            #:more-item
            #:*page-size*)
   (:documentation "The commits of a repository, for the Graph of Yogit:
@@ -255,7 +257,13 @@ an empty string."
           :documentation "The section that lists it.")
    (current-p :initarg :current-p :initform nil
               :reader commit-item-current-p
-              :documentation "True for the commit at HEAD."))
+              :documentation "True for the commit at HEAD.")
+   (first-p :initarg :first-p :initform nil :reader commit-item-first-p
+            :documentation "True for the newest commit listed, which has
+no line above its dot.")
+   (last-p :initarg :last-p :initform nil :reader commit-item-last-p
+           :documentation "True for the oldest commit there is, which has
+no line under its dot: not when more commits can be listed."))
   (:documentation "A commit, as a row of the Graph, which opens into the
 files that it changed."))
 
@@ -357,14 +365,16 @@ it lists, which lists more when it is chosen."))
                           (yogit-section-all-refs section))
         (let ((head (head-hash root)))
           (append
-           (mapcar (lambda (commit)
-                     (make-instance
-                      'commit-item
-                      :commit commit :root root :owner section
-                      :name (commit-subject commit)
-                      :path (commit-hash commit)
-                      :current-p (equal head (commit-hash commit))))
-                   commits)
+           (loop :for (commit . rest) :on commits
+                 :for first := t :then nil
+                 :collect (make-instance
+                           'commit-item
+                           :commit commit :root root :owner section
+                           :name (commit-subject commit)
+                           :path (commit-hash commit)
+                           :current-p (equal head (commit-hash commit))
+                           :first-p first
+                           :last-p (and (null rest) (not more))))
            (and more
                 (list (make-instance 'more-item
                                      :name "Show more commits"

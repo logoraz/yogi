@@ -14,6 +14,7 @@
                 #:basket-members
                 #:basket-busy-p
                 #:basket-note
+                #:basket-note-heading-p
                 #:basket-splash
                 #:basket-title)
   (:import-from :yogi/core/basket
@@ -138,6 +139,13 @@ the answer is the directory."
     (is (equal '(:changes :graph)
                (mapcar #'yogit-section-kind (basket-members basket))))
     (is (every #'basket-note (basket-members basket)))))
+
+(test the-changes-section-keeps-its-title-when-empty
+  "Changes is called Changes even when there are none, and Graph says it
+has no commits in place of its title."
+  (let ((basket (make-instance 'yogit-basket)))
+    (is (equal '(nil t)
+               (mapcar #'basket-note-heading-p (basket-members basket))))))
 
 (test yogit-offers-to-initialize-a-directory-with-no-repository
   "With no repository the basket has a splash that says so, with a button

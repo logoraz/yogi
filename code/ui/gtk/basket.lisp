@@ -52,6 +52,7 @@
                 #:basket-actions
                 #:basket-fields
                 #:basket-note
+                #:basket-note-heading-p
                 #:basket-splash
                 #:basket-pending
                 #:basket-shape
@@ -260,7 +261,8 @@ the button of the view that is shown hides the sidebar."))
       (setf (widget-visible-p (page-scroller page)) nil))
     (when (page-heading page)
       (setf (label-text (page-heading page))
-            (string-upcase (if (and note (not any))
+            (string-upcase (if (and note (not any)
+                                    (basket-note-heading-p basket))
                                note
                                (basket-title basket)))))
     (when (page-badge page)

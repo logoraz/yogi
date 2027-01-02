@@ -21,6 +21,8 @@
                 #:commit-files
                 #:commit-hash
                 #:commit-item
+                #:commit-item-first-p
+                #:commit-item-last-p
                 #:commit-parent-ref
                 #:commit-parents
                 #:commit-refs
@@ -197,6 +199,8 @@ more when there are more, and a commit opens into its files."
           (is (= 3 (length items)))
           (is (every (lambda (item) (typep item 'commit-item)) items))
           (is (equal "fix: a" (item-name (first items))))
+          (is (equal '(t nil nil) (mapcar #'commit-item-first-p items)))
+          (is (equal '(nil nil t) (mapcar #'commit-item-last-p items)))
           (is (eq :head (first (find :head (item-badges (first items))
                                      :key #'first))))
           (is (equal '("a.lisp")
@@ -206,7 +210,8 @@ more when there are more, and a commit opens into its files."
         (setf (yogit-section-limit graph) 2)
         (let ((items (basket-items graph)))
           (is (= 3 (length items)))
-          (is (typep (third items) 'more-item)))))))
+          (is (typep (third items) 'more-item))
+          (is (notany #'commit-item-last-p (butlast items))))))))
 
 (test the-age-of-a-commit-is-told-in-one-unit
   "How long ago a commit was made is told in the greatest unit that fits."

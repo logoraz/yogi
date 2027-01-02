@@ -48,6 +48,8 @@
   (:import-from :yogi/core/commits
                 #:commit-item
                 #:commit-item-current-p
+                #:commit-item-first-p
+                #:commit-item-last-p
                 #:more-item)
   (:import-from :yogi/workbench/rows
                 #:change-markup)
@@ -512,6 +514,8 @@ through the rows of the files."
                                          (char-code (change-code change))))
       (box-append box (make-item-actions page item))
       (box-append box code)
+      (when lane-p
+        (mark-graph-row box))
       box)))
 
 (defmethod make-item-widget ((item file-buffer-item) page owner row)
@@ -529,21 +533,43 @@ while the row is passed over, as in the list of the buffers."
                                                 (buffer-item-buffer item))))
     box))
 
-(defun make-lane (current-p &optional (dot-p t))
+(defun mark-graph-row (box)
+  "Once BOX is in a row of a list, give the row the class of the rows of
+the graph, whose lines run into those of the rows next to them."
+  (connect box "realize"
+           (lambda (widget)
+             (let ((row (widget-parent widget)))
+               (when row
+                 (widget-add-css-class row "graph-row"))))))
+
+(defun make-lane (current-p &optional (dot-p t) first-p last-p)
   "Return the part of a row of the graph that draws the line of the
 history, with a dot on it, hollow for the commit at HEAD (CURRENT-P). With
 DOT-P false it is the line alone, for the rows under an open commit, so
-that the line goes on through them."
+that the line goes on through them. The line is two halves, so that there
+is none above the dot of the first commit (FIRST-P) and none under the dot
+of the last (LAST-P)."
   (let ((overlay (make-overlay))
         (line (make-box :orientation +orientation-vertical+ :spacing 0))
+        (above (make-box :orientation +orientation-vertical+ :spacing 0))
+        (below (make-box :orientation +orientation-vertical+ :spacing 0))
         (dot (make-box :orientation +orientation-vertical+ :spacing 0)))
     (setf (widget-halign line) +align-center+
           (widget-vexpand-p line) t
+          (gir:property line "homogeneous") t
           (widget-halign dot) +align-center+
           (widget-valign dot) +align-center+
           (gir:property overlay "width-request") 16
           (overlay-child overlay) line)
-    (widget-add-css-class line "graph-line")
+    (dolist (half (list above below))
+      (setf (widget-vexpand-p half) t
+            (widget-halign half) +align-center+)
+      (widget-add-css-class half "graph-line")
+      (box-append line half))
+    (when first-p
+      (widget-add-css-class above "graph-line-gone"))
+    (when last-p
+      (widget-add-css-class below "graph-line-gone"))
     (when dot-p
       (widget-add-css-class dot (if current-p "graph-dot-current" "graph-dot"))
       (overlay-add-overlay overlay dot))
@@ -699,11 +725,14 @@ click opens it into its files."
       (widget-add-css-class name "commit-current"))
     (loop :for (kind label) :in (item-badges item)
           :do (box-append badges (make-ref-badge kind label)))
-    (box-append box (make-lane (commit-item-current-p item)))
+    (box-append box (make-lane (commit-item-current-p item) t
+                               (commit-item-first-p item)
+                               (commit-item-last-p item)))
     (box-append box name)
     (box-append box (make-item-actions page item))
     (box-append box badges)
     (connect-item-card box item)
+    (mark-graph-row box)
     box))
 
 (defmethod make-item-widget ((item more-item) page owner row)

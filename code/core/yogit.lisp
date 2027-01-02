@@ -9,6 +9,7 @@
                 #:basket-items
                 #:basket-members
                 #:basket-note
+                #:basket-note-heading-p
                 #:basket-room-role
                 #:basket-shares-room-p
                 #:basket-shape
@@ -950,6 +951,9 @@ to commit, and the ways to commit and share, each as (LABEL ACTION)."
   (ecase (yogit-section-kind section)
     (:changes "No changes")
     (:graph "No commits yet")))
+
+(defmethod basket-note-heading-p ((section yogit-section))
+  (not (eq (yogit-section-kind section) :changes)))
 
 (defclass yogit-basket (nested-basket)
   ((directory-function :initarg :directory-function

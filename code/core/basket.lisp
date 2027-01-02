@@ -62,6 +62,7 @@
            #:basket-status
            #:basket-badge
            #:basket-note
+           #:basket-note-heading-p
            #:basket-busy-p
            #:basket-splash
            #:basket-footers
@@ -460,6 +461,12 @@ section of a nested basket that has no items shows it, in capitals, in
 place of its title, as the explorer of VS Code does.")
   (:method ((basket basket))
     nil))
+
+(defgeneric basket-note-heading-p (basket)
+  (:documentation "True when the note of BASKET, when it has no items, is
+shown in place of its title, which is so unless the basket says it is not.")
+  (:method ((basket basket))
+    t))
 
 (defgeneric basket-splash (basket)
   (:documentation "Return what BASKET says in place of all that it shows,

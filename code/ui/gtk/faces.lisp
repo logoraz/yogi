@@ -1125,6 +1125,15 @@ textview.view.diff-text > text {
   min-width: 2px;
   background-color: ${graph-line};
 }
+.graph-line-gone {
+  background-color: transparent;
+}
+.basket-sidebar row.graph-row {
+  border-top-width: 0;
+  border-bottom-width: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .graph-dot {
   min-width: 8px;
   min-height: 8px;
