@@ -13,6 +13,8 @@
   (:import-from :yogi/core/basket
                 #:basket-members
                 #:basket-busy-p
+                #:basket-item-open-p
+                #:basket-set-open
                 #:basket-note
                 #:basket-note-heading-p
                 #:basket-splash
@@ -26,6 +28,7 @@
                 #:composer-main
                 #:item-children
                 #:item-count
+                #:item-key
                 #:item-name)
   (:import-from :yogi/core/custom
                 #:setting)
@@ -296,6 +299,31 @@ run of git."
           (is (stage-changes work '()))
           (is (discard-changes work (repository-changes work)))
           (is (null (groups))))))))
+
+(test a-group-shut-by-hand-is-open-again-when-it-has-changes-again
+  "A group that was shut stays shut while it has changes, but once it has
+none it is forgotten as shut, so that it is open when it has changes
+again."
+  (with-git
+    (with-temp-tree (root '(("work" "a.lisp")))
+      (let* ((work (tree-path root "work"))
+             (basket (make-instance 'yogit-basket
+                                    :directory-function
+                                    (lambda () work)))
+             (section (first (basket-members basket))))
+        (initialize-repository work)
+        (let ((group (first (basket-items section))))
+          (basket-set-open section (item-key group) nil)
+          (is (not (basket-item-open-p section group)))
+          (is (not (basket-item-open-p section
+                                       (first (basket-items section)))))
+          (is (discard-changes work (repository-changes work)))
+          (is (null (basket-items section)))
+          (with-open-file (out (tree-path work "b.lisp")
+                               :direction :output)
+            (write-string "b" out))
+          (is (basket-item-open-p section
+                                  (first (basket-items section)))))))))
 
 (test the-changes-section-lists-groups-in-the-order-of-magit
   "The section of changes has a group for each that has any, with the

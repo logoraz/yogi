@@ -9,6 +9,7 @@
                 #:basket-items
                 #:basket-members
                 #:basket-note
+                #:basket-opened
                 #:basket-note-heading-p
                 #:basket-room-role
                 #:basket-shares-room-p
@@ -801,10 +802,13 @@ them.")
 (defun change-groups (section root changes)
   "Return the items of the Changes of SECTION, for CHANGES of the
 repository at ROOT: a group that can be shut for each that has any, with
-its changes under it, in the order of *GROUP-TITLES*."
+its changes under it, in the order of *GROUP-TITLES*. A group that has none
+is forgotten as shut, so that it is open when it has changes again."
   (loop :for (group . title) :in *group-titles*
         :for members := (remove group changes :key #'change-group
                                               :test-not #'eq)
+        :unless members
+          :do (remhash title (basket-opened section))
         :when members
           :collect (make-instance
                     'group-item

@@ -28,6 +28,8 @@
                 #:popover-popdown
                 #:popover-popup
                 #:widget-parent
+                #:widget-pick
+                #:+pick-flags-default+
                 #:widget-unparent
                 #:make-popover
                 #:popover-child
@@ -439,6 +441,15 @@ of what can be done to it."
       (connect-item-menu page item box #'context-item-menu))
     box))
 
+(defun on-button-p (widget x y)
+  "True when the point X, Y of WIDGET is on a button inside it, whose click
+is its own."
+  (loop :for hit := (widget-pick widget x y +pick-flags-default+)
+          :then (widget-parent hit)
+        :while (and hit (not (eq hit widget)))
+        :thereis (member (gir:property hit "css-name")
+                         '("button" "menubutton") :test #'string=)))
+
 (defun connect-heading-click (page item widget)
   "Make a click with the left button on WIDGET, the heading ITEM in PAGE,
 shut or open it at once, whether a click on the rows of PAGE only chooses
@@ -448,8 +459,8 @@ the activation that the same click brings."
     (setf (gesture-single-button gesture) 1)
     (connect gesture "pressed"
              (lambda (gesture presses x y)
-               (declare (ignore gesture x y))
-               (when (= presses 1)
+               (declare (ignore gesture))
+               (when (and (= presses 1) (not (on-button-p widget x y)))
                  (setf (page-clicked page) (get-internal-real-time))
                  (activate-item page item))))
     (widget-add-controller widget gesture)))
