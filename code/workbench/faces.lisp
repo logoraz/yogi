@@ -911,7 +911,7 @@ Night for the window, a blue accent, on the theme of GTK."
                           :on-graph-line :nord0
                           :ref-branch :nord10
                           :ref-remote :nord15
-                          :match :nord10
+                          :match :nord8
                           :match-file :nord12
                           :match-count :nord14))
 

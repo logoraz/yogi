@@ -1207,6 +1207,9 @@ textview.view.diff-text > text {
 .search-file {
   color: ${match-file};
 }
+.search-folder {
+  color: ${folder};
+}
 .group-count.match-count {
   background-color: alpha(${match-count}, 0.85);
   color: ${on-accent};

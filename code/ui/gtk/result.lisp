@@ -53,8 +53,9 @@
   (:export #:make-result-page)
   (:documentation "The page of a file that a search found, in a pane: the
 whole file, read only, with the code colored as its type is read and every
-match of the search set off in the color of the matches. The match that
-the keys have gone to is a lighter blue, and is scrolled into view; a line
+match of the search set off by its letters in the color of the matches,
+in bold. The match that the keys have gone to is underlined as well,
+and is scrolled into view; a line
 over the text says which match of how many it is."))
 
 (in-package :yogi/ui/gtk/result)
@@ -120,8 +121,8 @@ type of PATH reads it, with the colors of the theme."
 (defun mark-matches (buffer matches)
   "Set off the MATCHES, a list of (LINE START END), in the text BUFFER."
   (let ((tag (make-tag buffer "match"
-                       "background" (theme-color :match)
-                       "foreground" "#eceff4")))
+                       "foreground" (theme-color :match)
+                       "weight" 700)))
     (loop :for (line start end) :in matches
           :do (gir:invoke (buffer 'apply-tag) tag
                           (iter-at buffer line start)
@@ -196,8 +197,8 @@ stack of PANE as NAME, and return it."
     (let ((sbuf (text-view-buffer text-view)))
       (color-code sbuf path text)
       (mark-matches sbuf (result-buffer-matches buffer))
-      (make-tag sbuf "current" "background" (theme-color :accent-hover)
-                               "foreground" "#2e3440" "weight" 700))
+      (make-tag sbuf "current" "foreground" (theme-color :match)
+                               "weight" 700 "underline" 1))
     (connect-keys page
                   (lambda (keyval state)
                     (let ((frame (pane-frame pane)))

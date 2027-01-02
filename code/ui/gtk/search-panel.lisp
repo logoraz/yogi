@@ -23,7 +23,9 @@
                 #:directory-location)
   (:import-from :yogi/core/files
                 #:hit-directory-p
-                #:hit-path)
+                #:hit-name
+                #:hit-path
+                #:hit-places)
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-field-value
@@ -83,10 +85,12 @@
   (:import-from :yogi/workbench/editor
                 #:select-offsets)
   (:import-from :yogi/workbench/faces
-                #:file-icon-name)
+                #:file-icon-name
+                #:theme-color)
   (:import-from :yogi/ui/gtk/search-view
-                #:escape-markup
-                #:hit-markup)
+                #:escape-markup)
+  (:import-from :yogi/ui/gtk/icons
+                #:make-icon)
   (:import-from :yogi/ui/gtk/keys
                 #:connect-keys)
   (:import-from :yogi/workbench/prompt
@@ -233,24 +237,67 @@ matched set off, and a button to replace that match."
       (add-item-buttons box page item)
       box)))
 
+(defun name-markup (hit start end)
+  "Return the part of the name of HIT from START to END as markup, with
+the letters that the query matched set off in the color of the matches."
+  (let ((name (hit-name hit))
+        (places (hit-places hit)))
+    (with-output-to-string (out)
+      (loop :for index :from start :below end
+            :for char := (char name index)
+            :for marked := (member index places)
+            :do (when marked
+                  (format out "<span foreground=\"~A\" weight=\"bold\">"
+                          (theme-color :match)))
+                (write-string (escape-markup (string char)) out)
+                (when marked (write-string "</span>" out))))))
+
+(defun name-split (hit)
+  "Return where the last part of the name of HIT starts, and where the
+name ends, without the slash that ends a directory."
+  (let* ((name (string-right-trim "/" (hit-name hit)))
+         (slash (position #\/ name :from-end t)))
+    (values (if slash (1+ slash) 0) (length name))))
+
 (defmethod make-item-widget ((item name-item) page owner row)
-  "A name that matched: the icon of its kind and its name, with what
-matched in bold."
+  "A name that matched: the icon of its kind, its name, in orange for a
+file and in the color of folders for a folder, and the directory it is
+in, dimmed, as a file with matches has them. The letters that matched are
+set off in both."
   (declare (ignore page owner row))
   (let* ((hit (name-item-hit item))
          (box (make-box :orientation +orientation-horizontal+
-                        :spacing 6))
-         (icon (make-image :icon-name (if (hit-directory-p hit)
-                                          "yogi-folder-symbolic"
-                                          (file-icon-name
-                                           (item-name item))))))
+                        :spacing 4))
+         (icon (make-icon (if (hit-directory-p hit)
+                              "yogi-folder-symbolic"
+                              (file-icon-name (item-name item)))))
+         (name (make-label :str ""))
+         (directory (make-label :str "")))
+    (multiple-value-bind (start end) (name-split hit)
+      (setf (gir:property name "label") (name-markup hit start end)
+            (gir:property directory "label")
+            (name-markup hit 0 (max 0 (1- start)))))
     (setf (image-pixel-size icon) 14
+          (gir:property name "use-markup") t
+          (gir:property directory "use-markup") t
+          (label-xalign name) 0.0
+          (gir:property name "ellipsize") 2
+          (label-xalign directory) 0.0
+          (gir:property directory "ellipsize") 1
+          (widget-hexpand-p directory) t
           (widget-margin-start box) 8
-          (widget-margin-end box) 8
-          (widget-margin-top box) 3
-          (widget-margin-bottom box) 3)
+          (widget-margin-end box) 6
+          (widget-margin-top box) 1
+          (widget-margin-bottom box) 1
+          (widget-tooltip-text box) (hit-path hit))
+    (widget-add-css-class name (if (hit-directory-p hit)
+                                   "search-folder"
+                                   "search-file"))
+    (widget-add-css-class directory "dim-label")
+    (widget-add-css-class directory "caption")
     (box-append box icon)
-    (box-append box (make-markup-label (hit-markup hit) (hit-path hit)))
+    (box-append box name)
+    (box-append box directory)
     box))
 
 

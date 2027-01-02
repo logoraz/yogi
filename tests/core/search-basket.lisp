@@ -175,7 +175,8 @@ under it, and a status."
         (is (member "locutus.txt" (mapcar #'item-name items)
                     :test #'string=))
         (is (every (lambda (item) (typep item 'name-item)) items))
-        (is (eq :name (first (item-action (first items)))))))))
+        (is (eq :name (first (item-action (first items)))))
+        (is (every (lambda (item) (stringp (item-detail item))) items))))))
 
 (test search-basket-problems
   "A pattern that is wrong, and a directory that is not there, are said

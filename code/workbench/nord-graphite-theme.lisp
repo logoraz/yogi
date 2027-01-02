@@ -102,7 +102,7 @@ what a lexer of an extension gives needs no color here."))
            :on-graph-line :nord0
            :ref-branch :nord10
            :ref-remote :nord15
-           :match :nord10
+           :match :nord8
            :match-file :nord12
            :match-count :nord14)
   :enable t)

@@ -198,6 +198,8 @@
                 #:make-viewer-page)
   (:import-from :yogi/ui/gtk/diff
                 #:make-diff-page)
+  (:import-from :yogi/ui/gtk/icons
+                #:make-icon)
   (:import-from :yogi/ui/gtk/result
                 #:make-result-page)
   (:import-from :yogi/workbench/prompt
@@ -278,7 +280,7 @@ runs its command on the frame of the pane VIEW."
       (widget-add-css-class hint "dim-label")
       (widget-add-css-class button "flat")
       (widget-add-css-class button "scribe-item")
-      (box-append box (make-image :icon-name icon))
+      (box-append box (make-icon icon))
       (box-append box name)
       (box-append box hint)
       (setf (button-child button) box)
@@ -347,7 +349,7 @@ no arguments when it is clicked."
     (widget-add-css-class hint "caption")
     (widget-add-css-class button "flat")
     (widget-add-css-class button "scribe-item")
-    (box-append box (make-image :icon-name "yogi-folder-symbolic"))
+    (box-append box (make-icon "yogi-folder-symbolic"))
     (box-append box name)
     (box-append box hint)
     (setf (button-child button) box)

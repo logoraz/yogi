@@ -209,6 +209,9 @@ in order."
   ((hit :initarg :hit :reader name-item-hit))
   (:documentation "A file or folder whose name matched."))
 
+(defmethod item-detail ((item name-item))
+  (directory-text (yogi/core/files:hit-name (name-item-hit item))))
+
 (defmethod item-action ((item name-item))
   (list :name (name-item-hit item)))
 

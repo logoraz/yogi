@@ -147,6 +147,8 @@
   (:import-from :yogi/ui/gtk/basket-widgets
                 #:make-icon-button
                 #:group-open-p)
+  (:import-from :yogi/ui/gtk/icons
+                #:make-icon)
   (:export #:make-item-widget
            #:make-row-button
            #:add-item-buttons
@@ -273,7 +275,7 @@ items are moved about, buttons to move it up and down."
                         (item-buttons item)))
          (box (make-box :orientation +orientation-horizontal+
                         :spacing 6))
-         (icon (make-image :icon-name (item-icon item)))
+         (icon (make-icon (item-icon item)))
          (label (make-label :str (item-name item))))
     (setf (label-xalign label) 0.0
           (gir:property label "ellipsize") 2
@@ -404,7 +406,7 @@ short at its end, and with TOOLTIP. START is the room at its start and
 VERTICAL that over and under it. LEAD, a widget, is put before the icon.
 The label is the second value, for what is added to it."
   (let* ((box (make-box :orientation +orientation-horizontal+ :spacing 4))
-         (icon (make-image :icon-name icon-name))
+         (icon (make-icon icon-name))
          (name (make-label :str "")))
     (setf (image-pixel-size icon) 12
           (label-xalign name) 0.0

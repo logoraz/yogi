@@ -259,7 +259,8 @@ the button of the view that is shown hides the sidebar."))
 
 (defun set-status-text (label text spans)
   "Show TEXT in LABEL, with the SPANS, a list of (START END ROLE), in the
-color of their role: blue for :MATCHES and green for :FILES."
+color of their role: blue for :MATCHES and orange, as the names of
+files are, for :FILES."
   (let ((markup (with-output-to-string (out)
                   (let ((from 0))
                     (loop :for (start end role) :in spans
@@ -270,7 +271,7 @@ color of their role: blue for :MATCHES and green for :FILES."
 </span>"
                                       (if (eq role :matches)
                                           (theme-color :match)
-                                          (theme-color :match-count))
+                                          (theme-color :match-file))
                                       (escape-markup (subseq text start end)))
                               (setf from end))
                     (write-string (escape-markup (subseq text from)) out)))))
