@@ -13,6 +13,7 @@
                 #:directory-marks
                 #:make-directory-buffer)
   (:import-from :yogi/core/keymap
+                #:*command-name*
                 #:lookup-key
                 #:run-command)
   (:import-from :yogi-tests/harness/pane
@@ -42,6 +43,7 @@
                 #:describe-entries
                 #:entry-icon-name
                 #:entry-mtime-text
+                #:end-runs-for-operation
                 #:entry-size-text
                 #:follow-mark-run
                 #:result-text
@@ -220,9 +222,9 @@ COLUMNS across, shown as MODE."
                       :test #'string=)
           :collect place))
 
-(test c-space-marks-as-the-point-moves-until-it-is-pressed-again
+(test c-space-marks-as-the-point-moves-until-an-operation
   "C-SPC marks the entry at the point, then each entry the point moves to,
-going down or up, and again it ends the run."
+going down or up, and goes on until an operation on the marks is run."
   (let ((view (make-marking-pane 6)))
     (setf (marking-pane-place view) 1)
     (run-command :mark-run view)
@@ -233,9 +235,32 @@ going down or up, and again it ends the run."
     (move-to view 1)
     (move-to view 0)
     (is (equal '(0 1 2 3) (marked-places view)))
-    (run-command :mark-run view)
     (move-to view 5)
-    (is (equal '(0 1 2 3) (marked-places view)))))
+    (is (equal '(0 1 2 3 4 5) (marked-places view)))
+    (let ((*command-name* :flag-delete))
+      (end-runs-for-operation))
+    (move-to view 3)
+    (is (equal '(0 1 2 3 4 5) (marked-places view)))))
+
+(test an-operation-ends-the-run
+  "A command that works on the marks ends the run, and one that only
+moves does not."
+  (dolist (name '(:mark :flag-delete :unmark-all :trash :copy :move
+                  :rename :delete :invert-marks))
+    (let ((view (make-marking-pane 6)))
+      (setf (marking-pane-place view) 1)
+      (run-command :mark-run view)
+      (let ((*command-name* name))
+        (end-runs-for-operation))
+      (move-to view 4)
+      (is (equal '(1) (marked-places view)) "~S" name)))
+  (let ((view (make-marking-pane 6)))
+    (setf (marking-pane-place view) 1)
+    (run-command :mark-run view)
+    (let ((*command-name* :next-line))
+      (end-runs-for-operation))
+    (move-to view 3)
+    (is (equal '(1 2 3) (marked-places view)))))
 
 (test a-jump-marks-everything-between
   "After C-SPC, M-> marks from the entry to the last one, and M-< from it

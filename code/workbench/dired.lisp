@@ -29,6 +29,8 @@
                 #:start-job)
   (:import-from :yogi/core/keymap
                 #:bind-key
+                #:*before-command-functions*
+                #:*command-name*
                 #:define-command
                 #:run-key)
   (:import-from :yogi/core/buffer
@@ -106,6 +108,7 @@
            #:commit-inline-edit
            #:toggle-doas
            #:dired-key
+           #:end-runs-for-operation
            #:follow-mark-run
            #:start-mark-rectangle
            #:entry-icon-name
@@ -646,13 +649,26 @@ at the point, and mark it."
 
 (define-command :mark-run (view)
   "Mark the entry at the point, and every entry from there to where the
-point moves, a jump to the first or last entry included, until this is
-done again: one to begin marking, and one to end it."
-  (cond ((mark-run view)
-         (end-mark-run view)
-         (say-pane view "Mark run ended"))
-        (t (begin-mark-run view :line)
-           (say-pane view "Marking as the point moves"))))
+point moves, a jump to the first or last entry included. It goes on until
+an operation is done, such as flagging, trashing, copying or moving, or
+the marks are given up; pressed again, it begins again at the point."
+  (begin-mark-run view :line)
+  (say-pane view "Marking as the point moves"))
+
+(defparameter *run-ending-commands*
+  '(:mark :unmark :unmark-all :invert-marks :flag-delete :execute-flags
+    :trash :delete :copy :move :copy-to :move-to :rename :make-directory
+    :doas)
+  "The commands that work on the marks, or change them, which end a run
+of marks that follows the point.")
+
+(defun end-runs-for-operation ()
+  "End the runs of marks, when the command that is about to run is an
+operation on the marks."
+  (when (member *command-name* *run-ending-commands*)
+    (clrhash *runs*)))
+
+(pushnew 'end-runs-for-operation *before-command-functions*)
 
 (defun start-mark-rectangle (view)
   "Begin a run of marks of a rectangle in VIEW, when it shows a grid, at

@@ -9,8 +9,10 @@
                 #:define-command
                 #:chord-string
                 #:dispatch-key
-                #:keys-string)
+                #:keys-string
+                #:run-command)
   (:import-from :yogi/workbench/pane
+                #:pane-listing-p
                 #:pane-directory
                 #:pane-editing-p
                 #:pane-mode
@@ -276,8 +278,12 @@ default."
       (say frame "Nothing to reset")))
 
 (define-command :quit (frame)
-  "Give up a key that waits for the one that goes with it."
-  (say frame "Quit"))
+  "Give up a key that waits for the one that goes with it. In a listing
+with marks, or a run of marks, take them off first, as C-g does in Emacs."
+  (let ((view (frame-active frame)))
+    (unless (and (pane-listing-p view)
+                 (run-command :clear-marks view))
+      (say frame "Quit"))))
 
 (bind-key :frame "Tab" :other-pane)
 (bind-key :frame "C-x 3" :split-pane)

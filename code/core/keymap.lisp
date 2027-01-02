@@ -4,6 +4,7 @@
                 #:record-undo)
   (:export #:*recent-commands*
            #:*before-command-functions*
+           #:*command-name*
            #:command-count
            #:command-usage
            #:restore-command-usage
@@ -507,12 +508,17 @@ one for the window, then the frame, then the panes."
   "Functions with no arguments, called just before a command runs, from
 a key or from the palette, so that what the last one said can go.")
 
+(defvar *command-name* nil
+  "The name of the command that is about to run, while the
+*BEFORE-COMMAND-FUNCTIONS* are called, or NIL when it is a function.")
+
 (defun run-binding (binding context)
   "Run BINDING, the name of a command or a function, for CONTEXT. Return
 true, unless it gave :PASS. Signal a KEYMAP-ERROR if there is no command
 by the name. The *BEFORE-COMMAND-FUNCTIONS* are called first."
-  (dolist (function *before-command-functions*)
-    (funcall function))
+  (let ((*command-name* (and (symbolp binding) binding)))
+    (dolist (function *before-command-functions*)
+      (funcall function)))
   (let ((function (if (functionp binding)
                       binding
                       (let ((command (gethash binding *commands*)))
