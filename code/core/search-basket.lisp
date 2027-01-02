@@ -73,6 +73,7 @@
            #:search-replace
            #:hit-item
            #:hit-item-hit
+           #:hit-matches
            #:match-item
            #:match-item-line
            #:name-item
@@ -146,13 +147,15 @@ and the number of matches. A click goes to the first of them."))
 (defmethod item-count ((item hit-item))
   (file-hit-count (hit-item-hit item)))
 
+(defun hit-matches (hit)
+  "Return the places of the matches of the file HIT, as (LINE START END),
+in order."
+  (loop :for line :in (file-hit-lines hit)
+        :append (loop :for (start . end) :in (line-hit-ranges line)
+                      :collect (list (line-hit-number line) start end))))
+
 (defmethod item-action ((item hit-item))
-  (let* ((line (first (file-hit-lines (hit-item-hit item))))
-         (range (and line (first (line-hit-ranges line)))))
-    (if range
-        (list :match (item-path item) (line-hit-number line)
-              (car range) (cdr range))
-        (list :name (hit-item-hit item)))))
+  (list :result (item-path item) (hit-matches (hit-item-hit item))))
 
 (defmethod item-children ((item hit-item))
   (mapcar (lambda (line)

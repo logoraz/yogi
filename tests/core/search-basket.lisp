@@ -34,6 +34,8 @@
                 #:setting)
   (:import-from :yogi/core/search-basket
                 #:hit-item
+                #:hit-item-hit
+                #:hit-matches
                 #:match-item
                 #:name-item
                 #:search-basket
@@ -129,9 +131,11 @@ under it, and a status."
           (is (= 2 (item-count a)))
           (is (equal "code" (item-detail a)))
           (is (not (item-branch-p a)))
-          (is (equal (list :match (format nil "~A/code/a.lisp" root)
-                           1 4 11)
-                     (item-action a)))))
+          (is (equal (list :result (format nil "~A/code/a.lisp" root)
+                           (hit-matches (hit-item-hit a)))
+                     (item-action a)))
+          (is (equal '(1 4 11)
+                     (first (third (item-action a)))))))
       (is (= 4 (search-basket-matches basket)))
       (is (= 3 (search-basket-file-count basket)))
       (is (search "Matches: 4/3 files" (basket-status basket)))

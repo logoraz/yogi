@@ -198,6 +198,8 @@
                 #:make-viewer-page)
   (:import-from :yogi/ui/gtk/diff
                 #:make-diff-page)
+  (:import-from :yogi/ui/gtk/result
+                #:make-result-page)
   (:import-from :yogi/workbench/prompt
                 #:ask-path
                 #:ask-yes-or-no)
@@ -1512,6 +1514,8 @@ the pane has none yet."
                (make-viewer-page view buffer (page-name buffer)))
               (:diff
                (make-diff-page view buffer (page-name buffer)))
+              (:result
+               (make-result-page view buffer (page-name buffer)))
               (t (make-editor view buffer))))))
 
 (defmethod show-buffer ((view pane-view) buffer &key (focus t))
@@ -1563,7 +1567,7 @@ the pane has none yet."
 (defmethod forget-editor ((view pane-view) buffer)
   (let ((editor (gethash buffer (pane-editors view))))
     (cond ((null editor))
-          ((member (buffer-kind buffer) '(:preview :viewer :diff))
+          ((member (buffer-kind buffer) '(:preview :viewer :diff :result))
            (stack-remove (pane-view-entry-stack view) editor)
            (remhash buffer (pane-editors view)))
           (t

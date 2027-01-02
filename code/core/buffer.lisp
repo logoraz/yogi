@@ -857,7 +857,8 @@ messages, a search, the scribe, a difference, a preview, the splash and
 the scratch."
   (or (typep buffer 'scratch-buffer)
       (and (member (buffer-kind buffer)
-                   '(:messages :search :scribe :splash :preview :diff))
+                   '(:messages :search :scribe :splash :preview :diff
+                     :result))
            t)))
 
 (defun buffer-display-name (buffer)

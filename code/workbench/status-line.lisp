@@ -513,6 +513,7 @@ icon and the color, not by a star."
       (:messages "Messages")
       (:viewer (buffer-name buffer))
       (:diff (buffer-name buffer))
+      (:result (buffer-name buffer))
       (:preview (format nil "Preview of ~A"
                         (buffer-name (preview-buffer-source buffer))))
       (t ""))))
@@ -530,6 +531,7 @@ icon and the color, not by a star."
       (:preview "view-reveal-symbolic")
       (:viewer (file-icon-name (buffer-name buffer)))
       (:diff "yogi-branch-symbolic")
+      (:result (file-icon-name (buffer-name buffer)))
       (t nil))))
 
 (defun unsaved-p (view)
