@@ -23,6 +23,7 @@
                "yogi/extensions/thumbnailer/extension"
                "yogi/workbench/extensions"
                "yogi/workbench/search"
+               "yogi/ui/gtk/search-panel"
                "yogi/ui/gtk/about"
                "yogi/ui/gtk/mrepl"
                "yogi/ui/gtk/terminal"

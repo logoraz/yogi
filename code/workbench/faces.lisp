@@ -625,7 +625,10 @@ the tab of the dock that is shown.")
     (:graph-line "The line and the dots of the graph, and the head.")
     (:on-graph-line "What is written on the head of the graph.")
     (:ref-branch "The branches that the graph shows.")
-    (:ref-remote "The remotes that the graph shows."))
+    (:ref-remote "The remotes that the graph shows.")
+    (:match "The text that a search found, in the files and in the status.")
+    (:match-file "The name of a file that has matches.")
+    (:match-count "The count of matches of a file, and of files."))
   "The roles a color has in the window, each with what it is for.")
 
 (defun theme-roles ()
@@ -907,7 +910,10 @@ Night for the window, a blue accent, on the theme of GTK."
                           :graph-line :nord12
                           :on-graph-line :nord0
                           :ref-branch :nord10
-                          :ref-remote :nord15))
+                          :ref-remote :nord15
+                          :match :nord10
+                          :match-file :nord12
+                          :match-count :nord14))
 
 (define-syntax-theme nord
   (:comment "#616e88")

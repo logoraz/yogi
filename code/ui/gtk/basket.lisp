@@ -58,6 +58,7 @@
                 #:basket-shape
                 #:basket-status
                 #:basket-badge
+                #:basket-status-spans
                 #:basket-title
                 #:basket-toggled
                 #:item-action
@@ -80,7 +81,10 @@
   (:import-from :yogi/core/keymap
                 #:run-command)
   (:import-from :yogi/workbench/faces
-                #:file-icon-name)
+                #:file-icon-name
+                #:theme-color)
+  (:import-from :yogi/workbench/rows
+                #:escape-markup)
   (:import-from :yogi/ui/gtk/dired
                 #:select-name
                 #:watch-outside-clicks)
@@ -253,6 +257,26 @@ the button of the view that is shown hides the sidebar."))
 
 ;;; Code:
 
+(defun set-status-text (label text spans)
+  "Show TEXT in LABEL, with the SPANS, a list of (START END ROLE), in the
+color of their role: blue for :MATCHES and green for :FILES."
+  (let ((markup (with-output-to-string (out)
+                  (let ((from 0))
+                    (loop :for (start end role) :in spans
+                          :do (write-string (escape-markup
+                                             (subseq text from start))
+                                            out)
+                              (format out "<span foreground=\"~A\">~A~
+</span>"
+                                      (if (eq role :matches)
+                                          (theme-color :match)
+                                          (theme-color :match-count))
+                                      (escape-markup (subseq text start end)))
+                              (setf from end))
+                    (write-string (escape-markup (subseq text from)) out)))))
+    (setf (gir:property label "use-markup") t
+          (gir:property label "label") markup)))
+
 (defmethod fill-page ((page basket-page))
   (let* ((basket (page-basket page))
          (any (and (not (page-members-p page)) (fill-rows page)))
@@ -276,8 +300,9 @@ the button of the view that is shown hides the sidebar."))
                                        "group-count-active")))))
     (when (page-status page)
       (let ((status (basket-status basket)))
-        (setf (label-text (page-status page)) (or status "")
-              (widget-visible-p (page-status page)) (and status t))))
+        (set-status-text (page-status page) (or status "")
+                         (basket-status-spans basket))
+        (setf (widget-visible-p (page-status page)) (and status t))))
     (when (and (page-section page) (null (page-footers page)))
       (setf (widget-visible-p (page-section page)) (or any (and note t))))
     (when (and (page-footers page) (not (page-members-p page))
@@ -351,15 +376,17 @@ both."
            (box-append body scroller)
            ;; The History under it is a section of its own, a footer,
            ;; so the line between them can be dragged.
-           (multiple-value-bind (section heading show sash)
+           (multiple-value-bind (section heading show sash progress badge)
                (make-section
                 (string-upcase (basket-title basket)) body t
                 :grow t
                 :actions (mapcar (lambda (spec)
                                    (field-button page spec))
                                  (basket-actions basket)))
+             (declare (ignore progress))
              (setf (page-section page) section
                    (page-heading page) heading
+                   (page-badge page) badge
                    (page-show page) show
                    (page-sash page) sash)
              (box-append box section)))))

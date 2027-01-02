@@ -60,6 +60,7 @@
            #:basket-editing-p
            #:basket-movable-p
            #:basket-status
+           #:basket-status-spans
            #:basket-badge
            #:basket-note
            #:basket-note-heading-p
@@ -439,6 +440,13 @@ list of (ICON TOOLTIP ACTION).")
 as what a search found, or NIL.")
   (:method ((basket basket))
     nil))
+
+(defgeneric basket-status-spans (basket)
+  (:documentation "Return the parts of the line that BASKET-STATUS gives
+that a UI colors, as a list of (START END ROLE), the ROLE being :MATCHES
+or :FILES.")
+  (:method ((basket basket))
+    '()))
 
 (defgeneric basket-badge (basket)
   (:documentation "Return, for a section that wears a round count in its

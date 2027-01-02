@@ -1204,6 +1204,13 @@ textview.view.diff-text > text {
 .context-active {
   color: ${accent-text};
 }
+.search-file {
+  color: ${match-file};
+}
+.group-count.match-count {
+  background-color: alpha(${match-count}, 0.85);
+  color: ${on-accent};
+}
 "
           (nord-color :nord13) (nord-color :nord14) (nord-color :nord11)
           (nord-color :nord15) (nord-color :nord12)))

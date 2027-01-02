@@ -12,6 +12,7 @@
   (:import-from :yogi/core/basket
                 #:basket-act
                 #:basket-badge
+                #:basket-status-spans
                 #:basket-footers
                 #:basket-title
                 #:basket-field-delay
@@ -127,17 +128,18 @@ under it, and a status."
         (let ((a (find "a.lisp" items :key #'item-name :test #'string=)))
           (is (= 2 (item-count a)))
           (is (equal "code" (item-detail a)))
-          (is (item-branch-p a))
-          (is (equal (list :toggle) (item-action a)))
-          (let ((lines (item-children a)))
-            (is (= 2 (length lines)))
-            (is (typep (first lines) 'match-item))
-            (is (equal (list :match (format nil "~A/code/a.lisp" root)
-                             1 4 11)
-                       (item-action (first lines)))))))
+          (is (not (item-branch-p a)))
+          (is (equal (list :match (format nil "~A/code/a.lisp" root)
+                           1 4 11)
+                     (item-action a)))))
       (is (= 4 (search-basket-matches basket)))
       (is (= 3 (search-basket-file-count basket)))
-      (is (search "4 results in 3 files" (basket-status basket))))))
+      (is (search "Matches: 4/3 files" (basket-status basket)))
+      (is (equal '((9 10 :matches) (11 12 :files))
+                 (basket-status-spans basket)))
+      (multiple-value-bind (count active) (basket-badge basket)
+        (is (eql 3 count))
+        (is (eq t active))))))
 
 (test search-basket-narrowed
   "The globs and the directory narrow a search."

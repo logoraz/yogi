@@ -15,6 +15,7 @@
                 #:basket-refresh
                 #:basket-shape
                 #:basket-status
+                #:basket-status-spans
                 #:directory-p
                 #:field
                 #:item
@@ -131,8 +132,8 @@ finds very much does not slow the window.")
 (defclass hit-item (item)
   ((basket :initarg :basket :reader hit-item-basket)
    (hit :initarg :hit :reader hit-item-hit))
-  (:documentation "A file with matches: its name, the directory it is in,
-the number of matches, and the lines under it."))
+  (:documentation "A file with matches: its name, the directory it is in
+and the number of matches. A click goes to the first of them."))
 
 (defun directory-text (name)
   "Return the directory part of the path NAME, or an empty text."
@@ -145,14 +146,13 @@ the number of matches, and the lines under it."))
 (defmethod item-count ((item hit-item))
   (file-hit-count (hit-item-hit item)))
 
-(defmethod item-branch-p ((item hit-item))
-  t)
-
-(defmethod item-open-p ((item hit-item))
-  t)
-
 (defmethod item-action ((item hit-item))
-  (list :toggle))
+  (let* ((line (first (file-hit-lines (hit-item-hit item))))
+         (range (and line (first (line-hit-ranges line)))))
+    (if range
+        (list :match (item-path item) (line-hit-number line)
+              (car range) (cdr range))
+        (list :name (hit-item-hit item)))))
 
 (defmethod item-children ((item hit-item))
   (mapcar (lambda (line)
@@ -397,7 +397,7 @@ is wrong."
       ((zerop (search-basket-matches basket))
        (if busy "Searching..." "No results found"))
       (t
-       (format nil "~:D result~:P in ~:D file~:P~:[~;, searching...~]~
+       (format nil "Matches: ~:D/~:D file~:P~:[~;, searching...~]~
                     ~:[~; (only the first ones are counted)~]~
                     ~:[~; (the list is cut short)~]"
                (search-basket-matches basket)
@@ -405,6 +405,28 @@ is wrong."
                busy (search-truncated-p basket)
                (search-limited-p basket))))))
 
+(defmethod basket-status-spans ((basket search-basket))
+  "Mark the number of matches and the number of files of the status."
+  (when (and (not (search-problem basket))
+             (not (basket-field-value basket :names))
+             (plusp (search-basket-matches basket)))
+    (let* ((matches (format nil "~:D" (search-basket-matches basket)))
+           (files (format nil "~:D" (search-basket-file-count basket)))
+           (from (length "Matches: "))
+           (slash (+ from (length matches))))
+      (list (list from slash :matches)
+            (list (1+ slash) (+ 1 slash (length files)) :files)))))
+
+(defmethod basket-badge ((basket search-basket))
+  "The number of files that have the text, or of the names found, once a
+search has been made; NIL before. Drawn blue when there are some and gray
+when there are none."
+  (when (and (plusp (length (basket-field-value basket :query)))
+             (not (search-problem basket)))
+    (let ((count (if (basket-field-value basket :names)
+                     (length (search-basket-hits basket))
+                     (search-basket-file-count basket))))
+      (values count (plusp count)))))
 
 ;;; Searching
 
@@ -432,7 +454,7 @@ list is full, in which case the matches are only counted."
   (incf (search-basket-file-count basket))
   (incf (search-basket-matches basket) (file-hit-count hit))
   (push hit (search-files-found basket))
-  (let ((rows (+ (search-rows basket) 1 (length (file-hit-lines hit)))))
+  (let ((rows (1+ (search-rows basket))))
     (if (> rows *row-limit*)
         (setf (search-limited-p basket) t)
         (setf (search-rows basket) rows

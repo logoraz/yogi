@@ -5,7 +5,8 @@
                 #:setting)
   (:export #:find-selectable
            #:row-space
-           #:change-markup)
+           #:change-markup
+           #:escape-markup)
   (:documentation "What the rows of a basket need that does not depend on
 the toolkit that draws them: which row a key goes to, how much room to
 leave under the last row of a section, and the markup of the line of a

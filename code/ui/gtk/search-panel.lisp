@@ -1,6 +1,7 @@
 (defpackage :yogi/ui/gtk/search-panel
   (:use :cl)
   (:import-from :gtk
+                #:+align-center+
                 #:+orientation-horizontal+
                 #:box-append
                 #:image-pixel-size
@@ -16,7 +17,8 @@
                 #:widget-margin-end
                 #:widget-margin-start
                 #:widget-margin-top
-                #:widget-tooltip-text)
+                #:widget-tooltip-text
+                #:widget-valign)
   (:import-from :yogi/core/dired
                 #:directory-location)
   (:import-from :yogi/core/files
@@ -177,37 +179,33 @@ it is too long, and that shows TOOLTIP when the pointer rests on it."
     label))
 
 (defmethod make-item-widget ((item hit-item) page owner row)
-  "A file with matches: the arrow, the icon of its kind, its name, the
-directory it is in, dimmed, the number of matches and a button to replace
-in it."
-  (declare (ignore owner))
+  "A file with matches: the icon of its kind, its name in orange, the
+directory it is in, dimmed, the number of matches in a green bubble and a
+button to replace in it."
+  (declare (ignore owner row))
   (let* ((box (make-box :orientation +orientation-horizontal+
                         :spacing 4))
-         (arrow (make-image
-                 :icon-name (if (row-open-p row)
-                                "yogi-chevron-down-symbolic"
-                                "yogi-chevron-right-symbolic")))
          (icon (make-image :icon-name (file-icon-name (item-name item))))
          (name (make-label :str (item-name item)))
          (directory (make-label :str (or (item-detail item) "")))
          (count (make-label :str (format nil "~D" (item-count item)))))
     (setf (image-pixel-size icon) 14
-          (image-pixel-size arrow) 12
           (label-xalign name) 0.0
           (gir:property name "ellipsize") 2
           (label-xalign directory) 0.0
           (gir:property directory "ellipsize") 1
           (widget-hexpand-p directory) t
-          (widget-margin-start box) 4
+          (widget-valign count) +align-center+
+          (widget-margin-start box) 8
           (widget-margin-end box) 6
           (widget-margin-top box) 1
           (widget-margin-bottom box) 1
           (widget-tooltip-text box) (item-path item))
-    (widget-add-css-class arrow "dim-label")
+    (widget-add-css-class name "search-file")
     (widget-add-css-class directory "dim-label")
     (widget-add-css-class directory "caption")
-    (widget-add-css-class count "search-badge")
-    (box-append box arrow)
+    (widget-add-css-class count "group-count")
+    (widget-add-css-class count "match-count")
     (box-append box icon)
     (box-append box name)
     (box-append box directory)
