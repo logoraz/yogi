@@ -569,8 +569,9 @@ line."
 
 (defvar *runs* (make-hash-table :test #'eq :weakness :key)
   "For each view, the run of marks that follows the point, as a list of its
-kind, :LINE or :RECTANGLE, the location it began in, the place it began at
-and the marks there were before it began.")
+kind, :LINE or :RECTANGLE, the location it began in, the place it began at,
+the marks there were before it began, and, for a line, the place the
+point was at last.")
 
 (defun mark-run (view)
   "Return the run of marks of VIEW, or NIL when it has none, or it began in
@@ -607,15 +608,24 @@ that VIEW has."
                          :collect place))))
 
 (defun follow-mark-run (view)
-  "Mark what the point has come to, if VIEW has a run of marks: the entry
-it is on, for a run of a line, or the rectangle from where the run began
-to it, with the marks there were before, for a run of a rectangle."
+  "Mark what the point has come to, if VIEW has a run of marks: every
+entry from where the point was last to the one it is on, for a run of a
+line, so a jump to the first or last entry marks all that is between, or
+the rectangle from where the run began to it, for a run of a rectangle,
+with the marks there were before."
   (let ((run (mark-run view))
         (place (entry-place view))
         (browser (pane-directory view)))
     (when (and run place)
       (ecase (first run)
-        (:line (mark-entry browser (aref (pane-entries view) place)))
+        (:line
+         ;; Every entry between the last place and this one is marked,
+         ;; so a jump to the first or last entry marks all that is
+         ;; between, as a region does.
+         (let ((from (or (fifth run) place)))
+           (loop :for spot :from (min from place) :to (max from place)
+                 :do (mark-entry browser (aref (pane-entries view) spot))))
+         (setf (fifth run) place))
         (:rectangle
          (setf (directory-marks browser) (copy-list (fourth run)))
          (dolist (spot (rectangle-places view (third run) place))
@@ -630,12 +640,14 @@ at the point, and mark it."
     (when place
       (setf (gethash view *runs*)
             (list kind (pane-list-location view) place
-                  (copy-list (directory-marks (pane-directory view)))))
+                  (copy-list (directory-marks (pane-directory view)))
+                  nil))
       (follow-mark-run view))))
 
 (define-command :mark-run (view)
-  "Mark the entry at the point, and every entry the point moves to after
-it, until this is done again: one to begin marking, and one to end it."
+  "Mark the entry at the point, and every entry from there to where the
+point moves, a jump to the first or last entry included, until this is
+done again: one to begin marking, and one to end it."
   (cond ((mark-run view)
          (end-mark-run view)
          (say-pane view "Mark run ended"))

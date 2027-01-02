@@ -237,6 +237,17 @@ going down or up, and again it ends the run."
     (move-to view 5)
     (is (equal '(0 1 2 3) (marked-places view)))))
 
+(test a-jump-marks-everything-between
+  "After C-SPC, M-> marks from the entry to the last one, and M-< from it
+to the first, as the region does."
+  (let ((view (make-marking-pane 6)))
+    (setf (marking-pane-place view) 2)
+    (run-command :mark-run view)
+    (move-to view 5)
+    (is (equal '(2 3 4 5) (marked-places view)))
+    (move-to view 0)
+    (is (equal '(0 1 2 3 4 5) (marked-places view)))))
+
 (test a-rectangle-marks-the-cells-between-where-it-began-and-the-point
   "C-x SPC in a grid marks the rectangle from the cell it began at to the
 point, and it shrinks as the point comes back."
