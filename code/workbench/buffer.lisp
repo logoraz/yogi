@@ -412,7 +412,11 @@ pane has no other, say there is nothing to close."
           (dolist (one (frame-views frame))
             (setf (pane-back one) (remove buffer (pane-back one))))
           (when shown
-            (show-buffer view next))
+            ;; Where the view is not Dired, the pane rests on the page of
+            ;; its view, so that closing never changes the view.
+            (show-buffer view (or (and *rest-function*
+                                       (funcall *rest-function* view))
+                                  next)))
           (unregister-buffer buffer)))))
 
 (defun new-directory-buffer (view)

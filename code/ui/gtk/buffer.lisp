@@ -610,7 +610,7 @@ browsed, and a file is opened as text."
 the Scribe page is: the ways to start, the places visited last, and the
 bookmarks. Return the first button."
   (make-columns-page
-   view name "Dired" "Browse and manage files"
+   view name "Yogi" "Browsing/Editing Reimagined"
    (splash-buffer-actions buffer)
    "Recent places"
    (recent-values (frame-history (pane-frame view)) *scribe-recent-count*)

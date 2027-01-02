@@ -58,6 +58,7 @@
            #:jump-to-rail
            #:rail-view-of
            #:show-rail-page
+           #:show-start-page
            #:step-rail)
   (:documentation "What goes with each view of the rail: the landing
 buffer that the active pane shows when the view is chosen, and the
@@ -349,6 +350,14 @@ forward goes to the first one and a step back to the last."
 (define-command :jump-extensions (frame)
   "Jump to the Extensions view of the rail."
   (jump-to-rail frame "extensions"))
+
+(defun show-start-page (frame)
+  "Show the page of Dired in the active pane of FRAME, when the pane shows
+a directory, as it does when yogi starts, so that the first thing seen is
+the page, until a directory is chosen to be worked in."
+  (let ((view (frame-active frame)))
+    (when (eq (buffer-kind (pane-buffer view)) :directory)
+      (show-buffer view (the-dired-buffer)))))
 
 (defun show-rail-page (frame name)
   "Show the page of the view NAME of the rail of FRAME, in its sidebar,
